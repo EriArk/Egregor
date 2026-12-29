@@ -1,0 +1,18 @@
+[
+  ["Deliver to the exchange at %s","Сдай груз на бирже %s","交付到 %s 的交易所","Entrega en la lonja de %s","Entregue na bolsa de %s","%s の取引所に届ける"],
+  ["Collect at the village office on %s","Забери груз в конторе посёлка %s","去 %s 村庄事务所提货","Recoge en la oficina de %s","Retire no escritório de %s","%s の案内所で集荷"],
+  ["Pier freight","Грузовой рейс","码头货运","Carga del muelle","Carga do cais","桟橋の貨物"],
+  ["Received at %s","Груз принят на %s","已在 %s 签收","Recibido en %s","Recebido em %s","%s で受領"],
+  ["Collect at %s","Забрать на %s","在 %s 提货","Recoger en %s","Retirar em %s","%s で集荷"],
+  ["Deliver to %s","Доставить на %s","送到 %s","Entregar en %s","Entregar em %s","%s に届ける"],
+  ["Return the sealed crate","Вернуть ящик отправителю","退回封箱","Devolver la caja sellada","Devolver a caixa lacrada","封印した箱を返す"],
+  ["Collect the crate","Забрать ящик","领取货箱","Recoger la caja","Retirar a caixa","箱を受け取る"],
+  ["Hand over the crate","Сдать ящик","交付货箱","Entregar la caja","Entregar a caixa","箱を引き渡す"],
+  ["Withdraw from the run","Отказаться от рейса","取消委托","Renunciar al encargo","Desistir da entrega","依頼を辞退"],
+  ["Carry a shipment","Взять груз на станцию","送货到空间站","Llevar carga a la estación","Levar carga à estação","ステーションへ運ぶ"],
+  ["Take a freight order","Взять заказ на доставку","接受货运委托","Aceptar un encargo de carga","Aceitar entrega de carga","配送を受注"],
+  ["Install the compression module on the lower deck first.","Установи модуль сжатия на нижней палубе.","请先在下层甲板安装压缩模块。","Instala el módulo de compresión en la cubierta inferior.","Instale o módulo de compressão no convés inferior.","下層デッキで圧縮モジュールを取り付ける"],
+  ["The exchange has no funds. Your crate stays aboard.","На бирже закончились деньги. Ящик остался на борту.","交易所资金不足。货箱仍在船上。","La lonja no tiene fondos. La caja sigue a bordo.","A bolsa está sem fundos. A caixa continua a bordo.","取引所の資金が不足。荷物は船内に保管。"],
+  ["Delivered  ·  +%d cr","Доставлено  ·  +%d кр.","已交付  ·  +%d 信用点","Entregado  ·  +%d cr","Entregue  ·  +%d cr","配送完了  ·  +%d cr"],
+  ["Freight order closed","Заказ отменён","货运委托已取消","Encargo cancelado","Entrega cancelada","配送依頼をキャンセル"]
+]

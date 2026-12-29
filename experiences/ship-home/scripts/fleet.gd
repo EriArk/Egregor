@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## The active ship lives in the original save slots. Berths use stable keys,
-## not mutable contact indices. Only the hold travels with a hull. Deposit
+## not mutable contact indices. Mounted kits and both holds stay aboard. Deposit
 ## timers, freight contracts and the wallet have a single campaign owner.
 const HOME:="saucer"
 const INDUSTRIAL:="bison"
@@ -48,6 +48,74 @@ static func switch_block(pc,id:String) -> String:
  if h.walker.resting_in_bed or h.riding or h.editing:return "Finish the current activity."
  return ""
 
+# A server-made kit is consumed once per pilot. Its hardware stays on the
+# ship where it was installed, just like a part assembled from local ore.
+# An inventory refresh only places previously unassigned kits on this hull.
+static func account_kit(parked:Dictionary,key:String) -> String:
+ for id in parked:
+  var flight:Dictionary=parked[id].flight
+  if key in flight.get("installed",[]) and key not in flight.get("fittings",[]):return id
+ return ""
+
+static func mounted(store,avionics,stock:Array) -> Array:
+ var here:=[]
+ for kit in stock:
+  if kit is String and kit not in here and account_kit(store.parked,kit)=="":here.append(kit)
+ return avionics.with_fittings(here)
+
+# The technical order identifies both hulls, berth and origin of the
+# actual installation. No inventory call, payment or new part is needed.
+static func refit_offer(pc,key:String) -> Dictionary:
+ var h=pc.ship
+ var s=h.store
+ var a=h.flight.avionics
+ if key not in pc.YardParts.KITS or not a.world.devices.online():return {}
+ var send:bool=key in a.installed
+ for id in s.parked:
+  var remote:Dictionary=s.parked[id].flight
+  if (key in remote.get("installed",[]))==send or switch_block(pc,id)!="":continue
+  var made:bool=key in a.fittings if send else key in remote.get("fittings",[])
+  return {"move":key,"parked":id,"donor":s.model if send else id,"target":id if send else s.model,"site":pc.freight_port(),"made":made}
+ return {}
+
+static func refit(pc,offer:Dictionary) -> String:
+ var key:String=offer.get("move","")
+ if key.is_empty() or refit_offer(pc,key)!=offer:return "Yard offer changed · Review again"
+ var h=pc.ship
+ var s=h.store
+ var a=h.flight.avionics
+ var prior:Dictionary=s.parked
+ var saved:Dictionary=s.systems
+ var installed:Array=a.installed
+ var fittings:Array=a.fittings
+ s.parked=prior.duplicate(true)
+ var remote:Dictionary=s.parked[offer.parked].flight
+ # An unvisited new hull has the same defaults as load_systems({}).
+ if remote.is_empty():remote.merge({"fuel":a.TANK,"pips":[2,2,2],"modules":[true,true,true,true,true,true]})
+ if not remote.has("installed"):remote.installed=[]
+ if not remote.has("fittings"):remote.fittings=[]
+ a.installed=installed.duplicate()
+ a.fittings=fittings.duplicate()
+ if offer.donor==s.model:
+  a.installed.erase(key)
+  remote.installed.append(key)
+  if offer.made:
+   a.fittings.erase(key)
+   remote.fittings.append(key)
+ else:
+  remote.installed.erase(key)
+  a.installed.append(key)
+  if offer.made:
+   remote.fittings.erase(key)
+   a.fittings.append(key)
+ s.systems=a.snapshot()
+ if not s.save(h.rows):
+  s.parked=prior;s.systems=saved
+  a.installed=installed;a.fittings=fittings
+  return "Save failed · Ship unchanged"
+ h._sync_service_deck()
+ return preload("game_language.gd").t("Module transferred","devices")
+
 static func change(pc,id:String) -> String:
  var why:=switch_block(pc,id)
  if why!="":return why
@@ -58,19 +126,25 @@ static func change(pc,id:String) -> String:
  var incoming:Dictionary=s.parked[id]
  var outgoing:=build_order(s,h.flight.berth)
  outgoing.items=h.rows;outgoing.flight=a.snapshot();outgoing.stock=s.drift.stock
- var shared:Array=a.installed.filter(func(key):return key not in a.fittings)
+ if not s.locker.held.is_empty():outgoing.locker=s.locker.held.duplicate()
  # Build a candidate manifest without mutating the running ship. The normal
  # save hook samples the outgoing craft, so override only the ship slots.
  var parked:Dictionary=s.parked.duplicate()
  parked.erase(id);parked[previous]=outgoing
  var incoming_state:Dictionary=incoming.flight.duplicate(true)
- if not incoming_state.is_empty():incoming_state.installed=shared
- var swap:={"model":id,"parked":parked,"flight":incoming_state,"stock":incoming.stock}
+ # Older garages mirrored account kits on every visited ship. The
+ # departing ship keeps its mounts. Never remove an independent local kit.
+ if incoming_state.get("installed") is Array:
+  var fitted:Array=incoming_state.get("fittings",[])
+  var active:Array=outgoing.flight.installed
+  incoming_state.installed=incoming_state.installed.filter(func(key):
+   return key in fitted or key not in active or key in outgoing.flight.fittings)
+ var swap:={"model":id,"parked":parked,"flight":incoming_state,"stock":incoming.stock,"locker":incoming.get("locker",{})}
  if not s.save(incoming.items,swap):return "Save failed · Ship unchanged"
  s.model=id;s.parked=parked;s.drift.stock=incoming.stock
  h.rows=incoming.items;h.undo_rows=[];h.has_undo=false;h.moving_index=-1
  a.load_systems(incoming_state)
- a.installed=a.with_fittings(shared)
+ s.locker.restore(swap.locker)
  s.systems=a.snapshot()
  h.apply_hull()
  h._draw_furniture()

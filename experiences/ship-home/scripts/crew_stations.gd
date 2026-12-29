@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## The captain owns the simulation. Remote seats send bounded controls, never ship state.
 const Session=preload("res://addons/avatar/world_session.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
@@ -37,18 +38,35 @@ func setup(home,layer):
  ship.flight.add_child(wing);wing.setup(ship);wing.crew_remote=true
  add_child(bridge);bridge.setup(self)
  layer.add_child(panel);panel.setup(self)
+ net.generation_ended.connect(_reset_crew.bind(true))
+
+# A new session may broadcast before the next tick or the next directory update.
+func _reset_crew(temporary:=false):
+ bridge.reset(temporary)
+ leave();roles=["","","",""];seen.clear();feedback.clear();telemetry={}
+ order=[0,WAIT,0];wing.orders=NONE.slice(4)
+ if wing.active:
+  wing.returning=true
+  # The bay can take over movement before the previous pilot's beam expires.
+  wing.flash_time=0.
+  if is_instance_valid(wing.flash):wing.flash.hide()
 
 func set_roster(all:Array):
  var members=all.filter(func(r):return r.kind=="crew")
  var mine=members.filter(func(r):return r.me)
  var id=str(mine[0].group_id) if mine and members.size()>1 else ""
  if group==id and members==roster:return
- if id!=group:
-  bridge.reset()
-  leave();roles=["","","",""];seen.clear();feedback.clear();telemetry.clear()
-  if wing.active:wing.returning=true
+ var promoted=not mine.is_empty() and mine[0].captain
+ var team=str(mine[0].get("team_id","")) if mine else ""
+ var previous=str(roster[0].get("team_id","")) if roster else ""
+ var transfer=team!="" and team==previous and mine[0].group_id!=roster[0].group_id
+ var follow=transfer and not promoted and (bridge.guest or bridge.transfer_until>Time.get_ticks_msec())
+ # A re-created team can have the same captain and therefore the same world key.
+ # Retire the old visit before clearing its command serials.
+ if id and id==group and team!=previous:net.select_world("","Solo")
+ if id!=group or captain!=promoted or team!=previous:_reset_crew()
  displayed=[];group=id;roster=members
- captain=not mine.is_empty() and mine[0].captain
+ captain=promoted
  var n=clampi(members.size()-1,0,2)
  if seat>=members.size():leave()
  while seats.size()>n:
@@ -61,6 +79,12 @@ func set_roster(all:Array):
  if id and ship.avatar_client.dispatch_player:
   net.select_world("crew."+id,"Public",ship.avatar_client.endpoint_override,ship.avatar_client.dispatch_player)
  else:net.select_world("","Solo")
+ if transfer:
+  var leaders=members.filter(func(row):return row.captain)
+  var title="Captain  ·  "+str(leaders[0].get("name","")).left(24) if leaders else "New captain"
+  if captain:ship.notify("You are captain  ·  Hosting from your ship")
+  elif follow and id and not bridge.request_board(true):ship.notify(title+"  /  Boarding…")
+  else:ship.notify(title+"  /  Board from Field link → Crew")
 
 func _build(i:int)->Node3D:
  var root=Node3D.new()
@@ -167,6 +191,7 @@ func _valid(data)->bool:
  return data[0]<=3 and data[2]<=BYPASS
 
 func _pose()->Array:
+ if net.host and captain!=net.is_host():return []
  return _controls()+[bridge.sample()]
 
 func _controls()->Array:
@@ -196,6 +221,7 @@ func _snapshot()->Dictionary:
  return state
 
 func _restore(data:Dictionary)->bool:
+ if captain:return false
  var a=ship.flight.avionics
  var r=data.get("roles")
  if not r is Array or r.size()!=4 or r[0]!=net.host or not data.get("reply") is Dictionary:return false
@@ -233,10 +259,11 @@ func send(op:int,arg:=0):
  order=[order[0]+1,op,arg];notice="Sending…"
 
 # Keep existing claims first. A seated player wins over a late packet or a simultaneous claim.
-func assign(poses:Dictionary):
+func assign(poses:Dictionary,held:Dictionary={}):
  var before=roles.duplicate()
  roles[0]=net.visit
  for i in range(1,4):
+  if i<roster.size() and roles[i] and held.has(roles[i]):continue
   if i>=roster.size() or int(poses.get(roles[i],NONE)[0])!=i:roles[i]=""
  for id in poses:
   var index=int(poses[id][0])
@@ -247,6 +274,11 @@ func assign(poses:Dictionary):
   for i in range(1,4):
    if roles[i]:tags.append(TITLES[i]+"  ·  "+str(net.members.get(roles[i],"Crew")))
   ship.notify("    /    ".join(tags) if tags else "Helm  ·  All stations returned")
+  var book:=Traits.current(ship)
+  if ship.walker.seated:
+   var radio=ship.flight.avionics
+   radio.reply_time=Traits.value(book,"management","task_memory",radio.reply_time)
+  else:ship.message_time=Traits.value(book,"management","task_memory",ship.message_time)
  for id in seen.keys():
   if not net.members.has(id):seen.erase(id);feedback.erase(id)
  for id in poses:
@@ -285,9 +317,16 @@ func tick(dt:float):
  bridge.step(dt)
  if captain and group and net.admitted and not net.releasing and net.is_host():
   var fresh={}
+  var held={}
+  var now_ms:=Time.get_ticks_msec()
   for id in net.poses:
-   if net.members.has(id) and Time.get_ticks_msec()-net.last_seen.get(id,0)<1200:fresh[id]=net.poses[id]
-  assign(fresh)
+   if not net.members.has(id) or not net.last_seen.has(id):continue
+   var age:int=now_ms-net.last_seen[id]
+   if age<1200:fresh[id]=net.poses[id]
+   # A brief stall must not evict a seated pilot. No commands, steering
+   # or firing from a stale pose while the reservation is held.
+   elif age<Session.SILENCE_MS:held[id]=true
+  assign(fresh,held)
  elif captain and roles[0]:
   roles=["","","",""];feedback.clear();seen.clear()
   if wing.active:wing.returning=true
@@ -301,7 +340,8 @@ func tick(dt:float):
  if bridge.guest or ship.bay.remote_away:ship.bay.follow_peer(self,dt)
  if not seat:return
  var now=Time.get_ticks_msec()
- if not net.admitted or net.releasing or now-net.last_snapshot>3200 or (roles[seat]!=net.visit and now-requested_at>1550):
+ if roles[seat]==net.visit:requested_at=now
+ if not net.admitted or net.releasing or now-net.last_snapshot>Session.SILENCE_MS or (roles[seat]!=net.visit and (roles[seat] or now-requested_at>1550)):
   leave();ship.notify("Station unavailable  ·  Try again");return
  if order[1]==WAIT and now>notice_until and notice!="Connecting…":notice=""
  panel.tick(dt)

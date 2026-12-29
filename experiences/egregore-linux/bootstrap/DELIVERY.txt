@@ -1,5 +1,5 @@
 Egregore for Windows and Linux
-Desktop client / launcher 1.0
+Desktop launcher 2.3
 Copyright (C) 2026 EriArk and contributors
 
 The original software of this release is distributed under the GNU General
@@ -10,6 +10,15 @@ implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 Get the corresponding source of this release, build instructions and the
 library source packages free of charge at
 https://abysstail.art/downloads/egregore/sources/
+
+The launcher version appears in its window. The separate 1.0 notice in
+the game directory refers to the original desktop runtime distributed
+with that client. The in-game title screen shows the game build.
+
+Game updates download and install automatically when you open the launcher.
+You can switch to manual updates in Settings. Your choice survives a reinstall.
+Run setup again to replace the launcher or remove the game. Select your
+existing game folder. Uninstall keeps your pilot and saved games.
 
 This release uses dynamically linked Qt 6 libraries under the GNU Lesser
 General Public License version 3. You may replace the shared libraries with

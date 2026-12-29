@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "station_counter.gd"
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## The directory only links to orders. The warehouse owns the handover,
 ## and yard bids are for loose salvage in the ship's hold alone.
+const BreadDesk=preload("residents/counter.gd")
 const Parts=preload("yard_catalog.gd")
+const Appraisal=preload("res://scripts/pilot_traits/appraisal.gd")
+var price_notes:Dictionary={}
+const Words=preload("game_language.gd")
 const MARKS:=["tea","modules","scan","fuel"]
 const TINTS:=[P.SOFT,P.PEACH,P.LILAC,P.BLUE]
 const INKS:=[P.HEAD,HONEY,PLUM,OCEAN]
@@ -21,6 +26,15 @@ var miniatures:Array[Control]=[]
 var link_second:=-1
 var auxiliary:Button
 
+static func caption(source:String)->String:
+ return Words.t(source,"quilt-signs")
+
+static func stock_caption(stock:int,reserved:int)->String:
+ return caption("%d free   ·   %d reserved")%[stock-reserved,reserved]
+
+static func cargo_label(product:String)->String:
+ return Words.t(Words.t(product,"mission"),"dock")
+
 func setup(computer):
  super.setup(computer)
  for i in 3:links.append(hit(Rect2(780,195+96*i,401,86),"",locate.bind(i)))
@@ -37,6 +51,7 @@ func locate(i:int):
 func reset_aux():
  if not auxiliary:return
  var parts:bool=auxiliary==pc.parts_button
+ if not parts:auxiliary.text="Call a local hauler"
  auxiliary.remove_theme_font_override("font")
  auxiliary.add_theme_font_size_override("font_size",20 if parts else 22)
  auxiliary.clip_text=false
@@ -50,6 +65,9 @@ func t(source:String)->String:
 func present():
  var row:Dictionary=pc.items[pc.index]
  if pc.page in [pc.WAREHOUSE,pc.SHARED_FREIGHT]:pc.ship.training.trip.payday.action(row)
+ if pc.action.visible and pc.action.text=="No demand":pc.action.text=caption("No demand")
+ sales.accessibility_name=Services.t("Sell cargo")
+ order.accessibility_name=Services.t("View shipment")
  line=row.get("production",{})
  lot=row.get("freight_preview",{})
  pinned.clear()
@@ -62,7 +80,7 @@ func present():
    return preview.get("kind")==i and preview.has("fee"))
   pinned.append(j)
   if j>=0:
-   b.accessibility_name=pc.items[j].name
+   b.accessibility_name=pc.ship.training.trip.payday.heading(pc.items[j].name)
    b.show()
  sales.visible=(pc.page==pc.WAREHOUSE or (pc.page==pc.SHARED_FREIGHT and not pc.manifest_only)) and Parts.eligible(pc)
  order_id=matching_order(row.peer) if row.has("peer") else ""
@@ -78,6 +96,7 @@ func present():
    auxiliary=b
    pc.desk.style_button(b,SECONDARY,"work" if b==pc.parts_button else "cargo")
    b.get_theme_stylebox("normal").bg_color=P.PAPER
+ if b:pc.desk.fit_label(b,20)
  if pc.page==pc.LOCAL:
   pc.services_button.visible=pc.terminal<0 and pc.ship.outside and not pc.parts_button.visible
  arrange_counter()
@@ -157,6 +176,10 @@ func populate_sales():
 func quote(row:Dictionary):
  if not row.has("bid"):return
  var bid:Dictionary=row.bid
+ var book:=Traits.current(pc.ship)
+ if book and book.has("trade","price_memory") and Parts.eligible(pc) and bid==Parts.lot(pc,row.id):
+  price_notes=Appraisal.observe(book,price_notes,pc.ship.store.pilot.get_instance_id(),bid,pc.ship.flight.avionics.world.now,int(Time.get_unix_time_from_system()))
+ elif not book or not book.has("trade","price_memory"):price_notes={}
  pc.action.show()
  pc.action.disabled=bid.units==0 or pc.wallet.pending()
  pc.action.text="No demand" if bid.units==0 else ("Confirm sale" if pc.confirmation.get("bid")==bid else "Sell × %d"%bid.units)
@@ -180,43 +203,44 @@ func product_card(i:int,row:Dictionary):
  if not f.is_empty():
   var k:int=f.get("kind",3)
   var label:String=row.name if row.has("freight_preview") else row.measure
-  var detail:="%s   × %d"%[t(f.cargo),f.units]
+  var detail:="%s   × %d"%[cargo_label(t(f.cargo)),f.units]
   var tag:String=row.measure if row.has("freight_preview") else ""
   if f.get("stage")==3:label=t("Delivery complete")
   tile(i,pc.ship.training.trip.payday.heading(label),detail,product_icon(k,f.cargo) if f.has("kind") else "cargo",TINTS[k],INKS[k],t(tag))
  elif row.id=="stock":tile(i,t("Warehouse stock"),pc.ship.training.trip.payday.stock_label(row.measure),"cargo",TINTS[0],INKS[0])
- elif row.has("production"):tile(i,row.name,row.measure,"work",P.SUN,HONEY)
+ elif row.has("production"):tile(i,Words.t(row.name,"dock"),Words.t(row.measure,"station"),"work",P.SUN,HONEY)
  elif row.has("bid"):
   var price:int=row.bid.cr
-  tile(i,row.name,row.measure,"",P.PAPER,OCEAN,"+%d cr"%price if price else "No demand")
+  tile(i,Words.t(row.name,"goods"),caption("%d aboard")%row.aboard,"",P.PAPER,OCEAN,"+"+Services.t("%d cr")%price if price else caption("No demand"))
  elif row.has("peer"):tile(i,row.name,row.measure,"course",P.BLUE,OCEAN)
  else:
   var symbol:String={"stock":"cargo","community":"friends","dispatch":"radio","fuel-supply":"fuel","local-credits":"bag","basket":"tea","warehouse":"cargo","district":"island","industry-board":"work","empty":"cargo"}.get(row.id,row.get("symbol","station"))
   var k:int={"community":0,"basket":0,"local-credits":1,"fuel-supply":3,"foundry":1,"company":2,"dispatch":3}.get(row.id,0)
-  tile(i,row.name,row.measure.get_slice("\n",0),symbol,TINTS[k],INKS[k])
+  var name_tag:=caption(row.name)
+  if row.id=="foundry":name_tag=Words.t(row.name,"station")
+  elif row.id=="industry-board" or row.get("district_home",false):name_tag=Words.t(row.name,"dock")
+  var measure:=Words.t(row.measure,"goods") if row.id=="foundry" else caption(row.measure.get_slice("\n",0))
+  tile(i,name_tag,measure,symbol,TINTS[k],INKS[k])
 
 func _draw():
  if not visible or pc.items.is_empty() or pc.instrument!=self:return
  var row:Dictionary=pc.items[pc.index]
  var w=pc.ship.flight.avionics.world
  var title:String={pc.LOCAL:"Trade directory",pc.WAREHOUSE:"Freight exchange",pc.SHARED_FREIGHT:"Carrier network",pc.YARD_SALES:"Sell cargo"}.get(pc.page,"Freight")
- paper(t(title),"market" if pc.page in [pc.LOCAL,pc.YARD_SALES] else "cargo",pc.latest_label.text)
+ var hints:Array=[]
+ if order.visible or pc.collection_button.visible:hints.append(["previous_item","View shipment" if order.visible else "Call hauler"])
+ elif pc.parts_button.visible:hints.append(["quick_ship","Sell scrap"])
+ if sales.visible:hints.append(["next_item","Sell cargo"])
+ paper(t(title),"market" if pc.page in [pc.LOCAL,pc.YARD_SALES] else "cargo",caption(pc.latest_label.text),hints)
  for i in buttons.size():
   if buttons[i].visible:product_card(i,pc.items[first+i])
- var keys=pc.ship.prompts
- var pad:bool=keys.gamepad
- var foot:=Vector2(524,P.FOOTER.get_center().y)
  if sales.visible:
   P.pill(self,sales.get_rect(),P.SUN,P.CREAM,2)
   S.Icons.draw(self,"bag",Vector2(565,46),24,HONEY)
-  centered(647,53,t("Sell cargo"),142,21,HONEY)
-  P.hint(self,Vector2(814,foot.y),keys.glyph("next_item") if pad else "]",t("Sell cargo"),pad)
+  centered(647,53,Services.t("Sell cargo"),142,21,HONEY)
  if order.visible:
   P.pill(self,SECONDARY,P.BLUE)
-  centered(980,505,"View shipment",382,20,OCEAN)
- if order.visible or pc.collection_button.visible:
-  P.hint(self,foot,keys.glyph("previous_item") if pad else "[","View shipment" if order.visible else "Call hauler",pad)
- elif pc.parts_button.visible:P.hint(self,foot,keys.glyph("quick_ship"),"Sell scrap",pad)
+  centered(980,505,Services.t("View shipment"),382,20,OCEAN)
  if row.has("production"):production(row);return
  if row.id=="stock":stockroom(w,row);return
  if not lot.is_empty() or row.has("shipment"):shipment(w,row);return
@@ -231,7 +255,7 @@ func meter(r:Rect2,value:float,limit:float,ink:Color):
  if width>0:P.pill(self,Rect2(r.position,Vector2(maxf(width,6),r.size.y)),ink)
 
 func stockroom(w,row:Dictionary):
- heading("Stock on hand","cargo")
+ heading(caption("Stock on hand"),"cargo")
  var site:int=pc.local_port()
  var port:Dictionary=w.ports[str(site)]
  for i in 3:
@@ -243,18 +267,18 @@ func stockroom(w,row:Dictionary):
   var c:=r.position+Vector2(37,43)
   draw_circle(c,26,TINTS[i],true,-1,true)
   S.Icons.draw(self,product_icon(i,label),c,32,INKS[i])
-  P.print_at(self,r.position+Vector2(76,27),label,183,20,INK)
+  P.print_at(self,r.position+Vector2(76,27),cargo_label(label),183,20,INK)
   P.print_at(self,r.position+Vector2(264,27),"%d / %d"%[stock,w.MAX_STOCK],92,19,INKS[i],2)
   meter(Rect2(r.position+Vector2(76,39),Vector2(280,8)),stock,w.MAX_STOCK,INKS[i])
-  P.print_at(self,r.position+Vector2(76,70),"%d free   ·   %d reserved"%[stock-reserved,reserved],280,17,P.MUTED)
+  P.print_at(self,r.position+Vector2(76,70),stock_caption(stock,reserved),280,17,P.MUTED)
   if links[i].visible:S.Icons.draw(self,"next",r.position+Vector2(378,43),22,P.HEAD)
- note("Storage full. Ship goods out to resume production." if "paused" in row.body else "Choose a shipment to see the route and carrier fee." if pinned.max()>=0 else "No shipments here yet. Orders appear when buyers need supplies.")
+ note(caption("Storage full. Ship goods out to resume production." if "paused" in row.body else "Choose a shipment to see the route and carrier fee." if pinned.max()>=0 else "No shipments here yet. Orders appear when buyers need supplies."))
 
 func shipment(w,row:Dictionary):
  var f:Dictionary=row.get("shipment",lot)
  var kind:int=lot.get("kind",3)
  var stage:int=f.get("stage",-1)
- heading("%s   × %d"%[t(f.cargo),f.units],product_icon(kind,f.cargo) if not lot.is_empty() else "cargo",TINTS[kind],INKS[kind])
+ heading("%s   × %d"%[cargo_label(t(f.cargo)),f.units],product_icon(kind,f.cargo) if not lot.is_empty() else "cargo",TINTS[kind],INKS[kind])
  draw_dashed_line(Vector2(805,224),Vector2(805,306),P.SEA,3.,6.)
  for i in 2:
   var y:=224+i*82
@@ -267,8 +291,8 @@ func shipment(w,row:Dictionary):
   P.print_at(self,Vector2(843,y+21),w.R.CONTACTS[f.source if i==0 else f.dest].name,338,24,INK)
  divider(352)
  if not f.has("fee"):
-  heading_line(373,"Delivered by",f.carrier,P.SOFT,P.HEAD)
-  note("Signed receipt");return
+  heading_line(373,caption("Delivered by"),f.carrier,P.SOFT,P.HEAD)
+  note(caption("Signed receipt"));return
  var mine:=stage>=0
  heading_line(368,t("Paid" if stage==3 else "Your pay on delivery" if mine else "Carrier fee"),("+" if mine else "")+t("%d cr")%f.fee,P.SOFT,P.HEAD)
  var chapter=pc.ship.training.trip.payday
@@ -280,7 +304,7 @@ func shipment(w,row:Dictionary):
  if stage==0:who="Freight   ·   "+("Loads on acceptance" if not f.shared and pc.freight_port()==f.source else "Reserve for pickup")
  elif stage==1:who="Reserved   ·   Awaiting pickup"
  elif stage==2:who="Cargo secured"
- if not mine:who="Carrier   ·   "+lot.carrier if row.has("carrier") else "You already have a freight order."
+ if not mine:who=caption("Carrier   ·   %s")%lot.carrier if row.has("carrier") else caption("You already have a freight order.")
  if message!="" and pc.collection_button.visible:who=message
  centered(980,451,t(who),398,18,P.MUTED)
  if pc.collection_button.visible or (stage==3 and message.ends_with(pc.atlas_count.text)):return
@@ -299,7 +323,7 @@ func partner(w,row:Dictionary):
  var peer:int=row.peer
  heading(row.name,"course",P.BLUE,OCEAN)
  var distance:float=w.distance_between(site,peer)
- centered(980,218,w.R.range_text(distance)+"   ·   "+w.R.cruise_time(distance)+" cruise",390,21,OCEAN)
+ centered(980,218,w.R.range_text(distance)+"   ·   "+caption("%s cruise")%w.R.cruise_time(distance),390,21,OCEAN)
  var y:=244
  for pair in [[site,peer],[peer,site]]:
   var source:int=pair[0];var dest:int=pair[1]
@@ -308,13 +332,14 @@ func partner(w,row:Dictionary):
   var product:String=w.product_name(source,kind)
   box(Rect2(780,y,401,94),TINTS[kind],TINTS[kind],19)
   S.Icons.draw(self,product_icon(kind,product),Vector2(818,y+47),41,INKS[kind])
-  P.print_at(self,Vector2(855,y+38),product,308,22,INK)
-  P.print_at(self,Vector2(855,y+69),"Send from here" if source==site else "Bring back here",309,18,INKS[kind])
+  P.print_at(self,Vector2(855,y+38),cargo_label(product),308,22,INK)
+  P.print_at(self,Vector2(855,y+69),caption("Send from here" if source==site else "Bring back here"),309,18,INKS[kind])
   y+=108
- if not order.visible:note("Visit with your own ship to take freight." if pc.visiting() else "No matching shipment listed.")
+ if not order.visible:note(caption("Visit with your own ship to take freight." if pc.visiting() else "No matching shipment listed."))
+ elif message!="":P.print_at(self,Vector2(780,462),message,401,17,P.HEAD)
 
 func production(row:Dictionary):
- heading("Production","work",P.SUN,HONEY)
+ heading(Words.t("Production","station"),"work",P.SUN,HONEY)
  var inputs:Array=line.inputs
  var width:=425./maxi(1,inputs.size())-24.
  for i in inputs.size():
@@ -322,21 +347,22 @@ func production(row:Dictionary):
   var k:int=pc.ship.flight.avionics.world.GOODS.find(part.good)
   var x:=780+i*(width+24.)
   var ok:bool=part.stock>=part.required
-  box(Rect2(x,197,width,117),P.PAPER,P.RULE if ok else RUST,18)
+  var low:=Traits.stock_warning(Traits.current(pc.ship),part.stock,part.required)
+  box(Rect2(x,197,width,117),P.SUN if low else P.PAPER,P.RULE if ok else RUST,18)
   var mid:=x+width/2.
   S.Icons.draw(self,MARKS[k] if k>=0 else "cargo",Vector2(mid,224),35,INKS[k] if k>=0 else OCEAN)
-  centered(mid,264,str(part.good).capitalize(),width-12,21,INK)
-  centered(mid,294,"%d stock / %d needed"%[part.stock,part.required],width-12,17,P.HEAD if ok else RUST)
+  centered(mid,264,cargo_label(str(part.good).capitalize()),width-12,21,INK)
+  centered(mid,294,caption("%d stock / %d needed")%[part.stock,part.required],width-12,17,P.HEAD if ok else RUST)
   if i:S.Icons.draw(self,"plus",Vector2(x-12,254),20,P.MUTED)
   draw_polyline(PackedVector2Array([Vector2(mid,315),Vector2(mid,342),Vector2(980,342)]),P.RULE,3.,true)
  draw_line(Vector2(980,342),Vector2(980,372),P.RULE,3.)
  P.pill(self,Rect2(908,324,144,36),P.BLUE)
  S.Icons.draw(self,"clock",Vector2(932,342),22,OCEAN)
- centered(993,348,"%d s / batch"%line.cycle,105,16,OCEAN)
+ centered(993,348,caption("%d s / batch")%line.cycle,105,16,OCEAN)
  box(Rect2(780,371,401,91),P.SOFT,P.SOFT,18)
  S.Icons.draw(self,"cargo",Vector2(820,416),43,P.HEAD)
- P.print_at(self,Vector2(858,405),"+%d   %s"%[line.quantity,line.product],308,22,P.HEAD)
- P.print_at(self,Vector2(858,435),"%d / %d stored"%[line.stock,line.capacity],159,17,INK)
+ P.print_at(self,Vector2(858,405),"+%d   %s"%[line.quantity,caption(line.product)],308,22,P.HEAD)
+ P.print_at(self,Vector2(858,435),caption("%d / %d stored")%[line.stock,line.capacity],159,17,INK)
  meter(Rect2(1022,423,137,10),line.stock,line.capacity,P.SEA)
  var detail:String=line.get("note","")
  if detail!="":
@@ -348,16 +374,31 @@ func production(row:Dictionary):
 func offer(row:Dictionary):
  var bid:Dictionary=row.bid
  var review:bool=pc.confirmation.get("bid")==bid
- heading("Confirm sale" if review else "Buyer’s offer","bag",P.SUN,HONEY)
- heading_line(321,"Selling","%d of %d"%[bid.units,row.aboard],P.PAPER,INK)
- heading_line(389,"You receive","+%d cr"%bid.cr,P.SOFT,P.HEAD)
- note("The yard has enough stock or lacks funds." if not bid.units else "%d left aboard after this sale."%(row.aboard-bid.units) if review else "This price covers the whole batch.")
+ heading(Services.t("Confirm sale") if review else caption("Buyer’s offer"),"bag",P.SUN,HONEY)
+ var book:=Traits.current(pc.ship) if Parts.eligible(pc) else null
+ var store=pc.ship.store
+ var assessment:=Appraisal.inspect(book,bid,row.aboard,store.Fleet.MODELS[store.model].lot)
+ if assessment.has("average"):centered(847,253,"≈ %.2f / 1"%assessment.average,130,18,OCEAN)
+ if assessment.has("loads"):
+  S.Icons.draw(self,"cargo",Vector2(1110,222),24,OCEAN)
+  centered(1110,253,"%d × ≤%d"%[assessment.loads,assessment.capacity],132,18,OCEAN)
+ if assessment.has("shortfall"):centered(1110,286,"−%d"%assessment.shortfall,132,18,RUST)
+ if book:
+  var a=pc.ship.flight.avionics
+  var old:=Appraisal.previous(book,price_notes,store.pilot.get_instance_id(),bid,a.world.now,a.world.Orders.SHIFT)
+  if not old.is_empty():
+   var stamp_text:=Time.get_datetime_string_from_unix_time(old.utc,true).left(16)
+   var site_name:String=a.CATALOG[old.site].name
+   centered(980,461,"%sZ  ·  %s  ·  %s / %d"%[stamp_text,site_name,Services.t("%d cr")%old.cr,old.units],397,16,P.MUTED)
+ heading_line(321,caption("Selling"),caption("%d of %d")%[bid.units,row.aboard],P.PAPER,INK)
+ heading_line(389,caption("You receive"),"+"+Services.t("%d cr")%bid.cr,P.SOFT,P.HEAD)
+ note(caption("The yard has enough stock or lacks funds.") if not bid.units else caption("%d left aboard after this sale.")%(row.aboard-bid.units) if review else caption("This price covers the whole batch."))
 
 func foundry():
- heading("Salvage foundry","work")
+ heading(Words.t("Salvage foundry","station"),"work")
  if not pc.previews.get_child_count():note();return
  var view=pc.previews.get_child(0)
- heading_line(318,"Hull scrap","%d aboard"%view.count,P.PAPER,INK)
+ heading_line(318,Words.t("Hull scrap","goods"),caption("%d aboard")%view.count,P.PAPER,INK)
  if view.output!="":
   meter(Rect2(780,392,401,14),view.progress,1,P.SEA)
   centered(980,448,pc.figures.text.get_slice("    /    ",1),394,21,P.HEAD)
@@ -366,29 +407,38 @@ func foundry():
  if not pc.parts_button.visible:note()
 
 func information(w,row:Dictionary):
+ if row.id==BreadDesk.ID:
+  heading(row.name,"bag")
+  draw_texture_rect(preload("bakehouse/bread_art.gd").plate(),Rect2(775,184,205,128),false)
+  centered(1086,238,row.measure,190,22,HONEY)
+  P.lines(self,Rect2(994,254,187,70),row.body,18,INK)
+  heading_line(329,BreadDesk.t("Local credits"),Services.t("%d cr")%w.captain_credits,P.SOFT,P.HEAD)
+  heading_line(394,BreadDesk.t("In your bag"),"%d / %d"%[w.life.meals.get("bread",0),w.life.CAP],P.BLUE,OCEAN)
+  note(BreadDesk.t("One loaf restores %d energy.")%w.life.LOAF[3].energy)
+  return
  if row.id=="community":
-  heading("Community","friends",P.SOFT,P.HEAD)
+  heading(caption("Community"),"friends",P.SOFT,P.HEAD)
   var town=w.life.town(pc.local_port())
-  heading_line(203,"Residents","%d%%"%town.comfort,P.SOFT,P.HEAD)
-  heading_line(268,"Habitat","%d%%"%town.habitat,P.BLUE,OCEAN)
+  heading_line(203,caption("Residents"),"%d%%"%town.comfort,P.SOFT,P.HEAD)
+  heading_line(268,caption("Habitat"),"%d%%"%town.habitat,P.BLUE,OCEAN)
   var summary:=str(row.body).split("\n")
   if summary.size()>1:summary[1]=summary[1].get_slice("   ·   ",1)
   P.lines(self,Rect2(780,349,401,229),"\n".join(summary),20,INK)
   return
  if row.get("district_home",false):
   var p:Dictionary=w.districts[pc.local_port()]
-  heading("Local trade","market")
-  heading_line(201,"Needs",p.imports,P.PEACH,HONEY)
-  heading_line(268,"Exports",p.product,P.SOFT,P.HEAD)
+  heading(caption("Local trade"),"market")
+  heading_line(201,caption("Needs"),Words.t(p.imports,"station"),P.PEACH,HONEY)
+  heading_line(268,caption("Exports"),cargo_label(p.product),P.SOFT,P.HEAD)
   var details:=str(row.body).split("\n")
   details.remove_at(2);details.remove_at(1)
   P.lines(self,Rect2(780,348,401,166),"\n".join(details),19,INK)
   return
  if row.has("station_pickup"):
-  heading("Vessel pickup","ship",P.BLUE,OCEAN)
-  heading_line(209,"Carrier fee","%d cr"%row.station_pickup.fee,P.SOFT,P.HEAD)
+  heading(caption("Vessel pickup"),"ship",P.BLUE,OCEAN)
+  heading_line(209,Words.t("Carrier fee","payday"),Services.t("%d cr")%row.station_pickup.fee,P.SOFT,P.HEAD)
   P.lines(self,Rect2(780,288,401,160),row.body.get_slice("\n",0),21,INK)
  else:
-  heading(row.name,row.get("symbol","station"),P.BLUE,OCEAN)
-  P.lines(self,Rect2(780,208,401,246 if message!="" else 307),pc.description.text,21,INK)
+  heading(Words.t(row.name,"dock") if row.id=="industry-board" else caption(row.name),row.get("symbol","station"),P.BLUE,OCEAN)
+  P.lines(self,Rect2(780,208,401,246 if message!="" else 307),caption(pc.description.text),21,INK)
  if message!=pc.description.text:note()

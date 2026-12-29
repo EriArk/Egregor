@@ -53,7 +53,7 @@ func leave(ship) -> void:
 
 func move(ship,dt:float) -> void:
  if not is_instance_valid(camera) or rendering:return
- var look:Vector2=ship.walker.sticks.look_stick()+pan
+ var look:Vector2=(Vector2.ZERO if preload("menu_pointer.gd").steering() else ship.walker.sticks.look_stick())+pan
  pan=Vector2.ZERO
  direction.x-=look.x*dt*1.7;direction.y=clampf(direction.y-look.y*dt*1.5,-1.45,1.45)
  camera.rotation=Vector3(direction.y,direction.x,0)

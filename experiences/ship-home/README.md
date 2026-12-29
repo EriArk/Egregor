@@ -1,5 +1,16 @@
 # Ship Home — development preview
 
+## First day at Threshold
+
+The development build starts at the portal. Register at reception, visit
+the clinic and return for a temporary pass. Keep the hull number on your
+documents handy. The shipyard still owns the training ship until you sign
+after the practice flight. The council map lets you restore a walking route
+and check the public ferry before you have a ship. Rest stops and magic
+are optional. After commissioning, you can put off the first radio message.
+
+Build 81 starts a new pre-release campaign. Your sign-in and settings are preserved.
+
 ## Seeker’s notebook
 
 Open **Start** or **P**. Press a shoulder button or a square bracket immediately

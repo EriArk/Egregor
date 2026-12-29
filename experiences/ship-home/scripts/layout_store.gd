@@ -4,11 +4,20 @@ extends RefCounted
 signal saving
 signal saved
 const Relics=preload("res://scripts/relic_catalog.gd")
+const AtlasArchive=preload("atlas_archive.gd")
+const LaunchFund=preload("fares/launch_fund.gd")
+enum Origin { NONE, NEW, REGIONAL, MATCHED }
+var _origin:=Origin.NONE
+var _launch_log:Dictionary={}
+var _before_fund_path:=""
+var frontier:=preload("frontier_log.gd").new()
 var relics:Dictionary={}
-static var BERTH_KEYS:Array=["station","orchard","prism","table","cinder-port","cinder-garden","lantern-biolab","wayfarer-house","cinder-exchange","reedwater-delta","meridian-rift","kiln-caldera","crown-isle","twin-spurs","ember-isle","glass-atoll"]+preload("res://scripts/egregore_regions.gd").frontier.keys_list+Relics.keys()+preload("res://scripts/egregore_regions.gd").clusters.keys_list
+static var BERTH_KEYS:Array=["station","orchard","prism","table","cinder-port","cinder-garden","lantern-biolab","wayfarer-house","cinder-exchange","reedwater-delta","meridian-rift","kiln-caldera","crown-isle","twin-spurs","ember-isle","glass-atoll"]+preload("res://scripts/egregore_regions.gd").frontier.keys_list+Relics.keys()+preload("res://scripts/egregore_regions.gd").clusters.keys_list+preload("res://scripts/egregore_regions.gd").nearshore.keys_list
 const MAX_ITEMS=48
 # Different deck coordinates: preserve all earlier preview layouts in homes/.
-var directory="user://homes/studio-v1"
+const Pilot = preload("nearshore/profile.gd")
+var pilot: Pilot
+var directory="user://homes/"+Pilot.EPOCH
 var owner="guest"
 var error=""
 var writable=true
@@ -17,7 +26,9 @@ var shore_berth:=-1
 var recall:Dictionary={}
 var region_state:Dictionary={}
 const Director:=preload("res://scripts/region_director.gd")
-const MAX_HOME_BYTES:=196608
+# 192 KiB for the existing home, 256 KiB offline delivery journal, 48 KiB
+# registry, 16 KiB yard, inventory plus room for the additional sector.
+const MAX_HOME_BYTES:=655360
 const Fleet=preload("fleet.gd")
 var model:=Fleet.HOME
 var parked:Dictionary={}
@@ -60,13 +71,17 @@ var botany:Dictionary={}
 var personal_modules:={}
 var drift:=preload("drift_hold.gd").new()
 var ore:Dictionary={}
-var locker:=preload("cargo_locker.gd").new()
+const Locker=preload("cargo_locker.gd")
+var locker:=Locker.new()
 var bloom_pack:=[0,0,0]
 var shelf_id:=""
 var inventory_specimens:Dictionary={}
 var trophy_key:=""
 
-func path() -> String: return directory+"/"+owner.sha256_text()+".json"
+func path() -> String:
+ var key:String=owner
+ if pilot:key=JSON.stringify([owner,pilot.actor])
+ return directory+"/"+key.sha256_text()+".json"
 
 func picture_path(key:String) -> String:
  return directory.path_join(owner.sha256_text()+"-pictures").path_join(key+".png")
@@ -114,7 +129,7 @@ func valid_fleet(book:Variant) -> bool:
   if id not in Fleet.MODELS or not row is Dictionary or not valid(row.get("items")):return false
   var bay:=BERTH_KEYS.find(row.get("berth"))
   if bay<0 or not Director.is_yard(Director.R.BERTH_CONTACT[bay]):return false
-  if not check_hold.restore({"stock":row.get("stock")}):return false
+  if not check_hold.restore({"stock":row.get("stock")}) or not Locker.valid_hold(row.get("locker",{})):return false
   var state:Variant=row.get("flight")
   if not state is Dictionary or (not state.is_empty() and not valid_systems(state)):return false
  return true
@@ -127,7 +142,38 @@ static func valid_systems(state:Dictionary) -> bool:
  if not modules is Array or modules.size()!=6 or not modules.all(func(v):return v is bool):return false
  return finite_number(state.get("fuel"))
 
-func load_home(profile: String) -> Array:
+# A pilot switch always replaces both the region and its log. A bad home
+# stays read-only. A fresh balance may only come from a confirmed absence
+# or a validated layout predating cooperative accounts.
+func bind_launches(world)->bool:
+ if not writable or _origin==Origin.NONE or owner.is_empty() or world==null:return false
+ if frontier.launches!=null:return world.get_meta(LaunchFund.BINDING,null)==frontier.launches
+ var fund:=LaunchFund.new()
+ var ok:=false
+ match _origin:
+  Origin.NEW:ok=fund.start(owner,frontier,world)
+  Origin.REGIONAL:ok=fund.inherit_v10(owner,frontier,world)
+  Origin.MATCHED:ok=fund.restore(owner,frontier,world,region_state.launch_fund,_launch_log)
+ if not ok:
+  writable=false;error="Outpost record could not be read. Your save has been kept."
+  return false
+ _origin=Origin.MATCHED
+ _launch_log={}
+ return true
+
+func bind_pilot(world,transport=null)->bool:
+ if not pilot or not writable:return false
+ var fresh:=_origin==Origin.NEW
+ if not bind_launches(world) or not pilot.bind(world,fresh,transport):
+  writable=false;error="The pilot record does not match this port. Your save has been kept."
+  return false
+ return true
+
+func load_home(profile: String,verified: String="") -> Array:
+ if pilot:pilot.close()
+ pilot=null
+ _origin=Origin.NONE;_launch_log={};_before_fund_path=""
+ frontier.read({})
  splitter_trial_used=false
  companion={}
  tracked_job="";deferred_research=[];locker.held.clear()
@@ -136,7 +182,13 @@ func load_home(profile: String) -> Array:
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
  shelf_id="";trophy_key="";suit={};eva_kit="Dawn";last_meal=""
  owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;hare_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};scan_ports={};relics={};last_scan=""
+ if not verified.is_empty():
+  pilot=Pilot.new()
+  if not pilot.open(owner,verified):
+   error="The pilot could not be verified.";writable=false;return []
  if not FileAccess.file_exists(path()):
+  _origin=Origin.NEW
+  if pilot:berth=Pilot.Channel.BERTH
   # Existing captains keep a fitted board even if an old save has no flight.
   personal_modules[Director.DeviceSlots.MATRIX]=1
   systems={"device_slots":Director.DeviceSlots.equipment({Director.DeviceSlots.CARGO:""}),"fuel":100.0,"pips":[2,2,2],"modules":[true,true,true,true,true,true]}
@@ -149,9 +201,21 @@ func load_home(profile: String) -> Array:
  var value=parser.data if parsed==OK else null
  if not value is Dictionary or value.get("schema")!=1 or value.get("owner")!=owner or not valid(value.get("items")):
   error="This layout could not be loaded. Your saved file has been kept.";writable=false;return []
+ if pilot:
+  var record:=Pilot.new()
+  if value.get("layoutRevision")!=5 or not value.get("pilot") is Dictionary or not record.open(owner,verified,value.pilot):
+   error="The pilot record could not be read. Your save has been kept.";writable=false;return []
+  pilot=record
+ elif value.has("pilot") or value.get("layoutRevision")==5:
+  error="Sign in as the owner of this pilot record.";writable=false;return []
+ var raw:Variant=AtlasArchive.unpack(value.get("frontier",{}))
+ if not frontier.read(raw):
+  error="Outpost record could not be read. Your save has been kept.";writable=false;return value.items
  if not Director.DeviceSlots.valid_bag(value.get("personal_modules",{})):
   error="Module inventory could not be read. Your save has been kept.";writable=false;return value.items
  for sku in value.get("personal_modules",{}):personal_modules[sku]=int(value.personal_modules[sku])
+ if not Locker.valid_hold(value.get("locker",{})):
+  error="Fleet records could not be read. Your saved ships have been kept.";writable=false;return value.items
  locker.restore(value.get("locker",{}))
  splitter_trial_used=value.get("splitter_trial_used",false)!=false
  companion=preload("companion_memory.gd").read(value.get("companion"))
@@ -165,6 +229,21 @@ func load_home(profile: String) -> Array:
   if not Director.valid_save(expanded):
    error="Regional traffic could not be loaded. Your save has been kept.";writable=false;return value.items
   region_state=expanded
+ var paired:bool=value.get("layoutRevision",3)==4 or value.get("layoutRevision",3)==5
+ if pilot and (not region_state.has("keel_book") or not region_state.has("launch_fund")):
+  error="The shipyard order could not be read. Your save has been kept.";writable=false;return value.items
+ if paired!=raw.has("launches") or paired!=region_state.has("launch_fund"):
+  error="Outpost record could not be read. Your save has been kept.";writable=false;return value.items
+ if paired:
+  if not LaunchFund.valid_region(owner,frontier,region_state,raw.launches):
+   error="Outpost record could not be read. Your save has been kept.";writable=false;return value.items
+  _launch_log=raw.launches
+  _origin=Origin.MATCHED
+ else:
+  _origin=Origin.REGIONAL
+  _before_fund_path=path()
+ if not frontier.shifts.valid_at(region_state.get("now",0)):
+  error="Outpost record could not be read. Your save has been kept.";writable=false;return value.items
  var survey:Variant=value.get("observations",{})
  if not survey is Dictionary or not value.get("survey_started",false) is bool or not value.get("hare_started",false) is bool:
   error="Could not read the research records.";writable=false;return value.items
@@ -185,6 +264,8 @@ func load_home(profile: String) -> Array:
   error="Could not read the botanical samples. Your save has been kept.";writable=false;return value.items
  if not drift.restore(value.get("drift",{})):
   error="Could not read orbital cargo. Your save has been kept.";writable=false;return value.items
+ if not frontier.freight.valid_region(region_state,drift.deadlines,owner):
+  error="The pier freight ledger does not match the district. Your save has been kept.";writable=false;return value.items
  var saved_ore:Variant=value.get("ore",{})
  if not preload("res://scripts/botanical_garden.gd").valid_samples(saved_ore,preload("res://scripts/ore_outcrop.gd").ORES):
   error="Could not read the ore cargo. Your save has been kept.";writable=false;return value.items
@@ -258,11 +339,45 @@ func load_home(profile: String) -> Array:
   if _original_furnishings(value.items,previous_defaults()) or (not value.has("layoutRevision") and _original_furnishings(value.items,ORIGINAL_FURNISHINGS)):return defaults()
  return value.items
 
+# The launcher rolls back binaries only. The old layout, traffic, contracts
+# and exploration journal must travel as one file. Never install this copy
+# over a newer captain automatically.
+func recovery_path()->String:
+ return path()+".pre-80"
+
+func _preserve_home()->bool:
+ if _before_fund_path.is_empty():return true
+ if _before_fund_path!=path():return false
+ var backup:=recovery_path()
+ var exists:=FileAccess.file_exists(backup)
+ var source:=FileAccess.open(backup if exists else path(),FileAccess.READ)
+ if not source or source.get_length()<=0 or source.get_length()>MAX_HOME_BYTES:return false
+ var size:=source.get_length()
+ var bytes:=source.get_buffer(size)
+ source.close()
+ if bytes.size()!=size:return false
+ var home:Variant=JSON.parse_string(bytes.get_string_from_utf8())
+ if not home is Dictionary or home.get("owner")!=owner or home.get("schema")!=1 or not Director.whole(home.get("layoutRevision",0),0,3):return false
+ if not home.get("region_state",{}) is Dictionary or not Director.whole(home.get("region_state",{}).get("schema",0),0,10):return false
+ if exists:return true
+ var temp:=backup+".tmp"
+ var file:=FileAccess.open(temp,FileAccess.WRITE)
+ if not file:return false
+ file.store_buffer(bytes);file.flush()
+ var result:=file.get_error()
+ file.close()
+ if result!=OK or FileAccess.get_file_as_bytes(temp)!=bytes:return false
+ return DirAccess.rename_absolute(temp,backup)==OK
+
 func save(rows: Array,change:Dictionary={}) -> bool:
  if not writable:return false
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
+ if not frontier.freight.valid_region(region_state,drift.deadlines,owner):
+  error="The pier freight ledger does not match the district. Your save has been kept.";return false
+ if not frontier.shifts.valid_at(region_state.get("now",0)):
+  error="Outpost record could not be read. Your save has been kept.";return false
  if not valid_assignment(change.get("parked",parked)):
   error="A dispatched ship must keep its home berth.";return false
  if not change.is_empty() and region_state.get("company",{}).get("order",{}).get("stage")=="aboard":
@@ -277,7 +392,10 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  if splitter_trial_used:payload.splitter_trial_used=true
  if not companion.is_empty():payload.companion=companion
  if not personal_modules.is_empty():payload.personal_modules=personal_modules
- if not locker.held.is_empty():payload.locker=locker.held
+ var active_hold:Dictionary=change.get("locker",locker.held)
+ if not Locker.valid_hold(active_hold) or (payload.has("fleet") and not valid_fleet(payload.fleet)):
+  error="Fleet records could not be read. Your saved ships have been kept.";return false
+ if not active_hold.is_empty():payload.locker=active_hold
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth
  if not recall.is_empty():payload.recall=recall
@@ -286,14 +404,40 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  # Commit a newly accepted assignment and its first pin in the same write.
  var pin:String=choose_pin.call(tracked_job) if choose_pin.is_valid() else tracked_job
  if pin!="":payload.tracked_job=pin
+ var chart:=frontier.snapshot()
+ # A tool can open and save a checked home without entering flight. Keep
+ # the paired journal until the simulator owns it, never regenerate either.
+ if frontier.launches==null and not _launch_log.is_empty():
+  if chart.is_empty():chart={"chart":frontier.VERSION,"sites":[]}
+  chart.launches=_launch_log
+ if _origin==Origin.MATCHED or chart.has("launches") or region_state.has("launch_fund"):
+  if region_state.get("schema")!=11 or not LaunchFund.valid_region(owner,frontier,region_state,chart.get("launches")):
+   error="Outpost record could not be read. Your save has been kept.";return false
+  payload.layoutRevision=4
+ if pilot:
+  var voyage:=pilot.snapshot()
+  if voyage.is_empty() or pilot.profile!=owner or payload.layoutRevision!=4 or region_state.get("keel_book")!=pilot.world.keel.snapshot():
+   error="The pilot record does not match this port. Your save has been kept.";return false
+  payload.layoutRevision=5
+  payload.pilot=voyage
+ if not chart.is_empty():payload.frontier=chart
  if not region_state.is_empty():payload.region_state=region_state
  if not territories.is_empty():payload.territories=territories
  if not meadows.is_empty():payload.meadows=meadows
  var memory:=discoveries()
  payload.field_memory=memory.keys()
- var content:=JSON.stringify(payload,"\t")
+ var content:=JSON.stringify(payload) if pilot else JSON.stringify(payload,"\t")
  # Preserve space for existing full homes when the permanent log is added.
  if content.to_utf8_buffer().size()>MAX_HOME_BYTES:content=JSON.stringify(payload)
+ # A complete Atlas plus full wildlife books may outgrow plain JSON.
+ # Keep the old representation until needed. Verify our own conversion
+ # before committing, and keep the existing outer file and byte limit.
+ if content.to_utf8_buffer().size()>MAX_HOME_BYTES and payload.has("frontier"):
+  var archive:=AtlasArchive.pack(payload.frontier)
+  if archive.is_empty():error="Could not finish saving your home.";return false
+  if JSON.stringify(archive).length()<JSON.stringify(payload.frontier).length():
+   payload.frontier=archive
+   content=JSON.stringify(payload)
  if content.to_utf8_buffer().size()>MAX_HOME_BYTES and payload.has("territories"):
   payload.erase("territories")
   content=JSON.stringify(payload)
@@ -301,6 +445,9 @@ func save(rows: Array,change:Dictionary={}) -> bool:
   payload.erase("meadows")
   content=JSON.stringify(payload)
  if content.to_utf8_buffer().size()>MAX_HOME_BYTES:error="Home storage is full.";return false
+ if not _preserve_home():
+  error="Saving failed. Your previous layout is safe.";return false
+ _before_fund_path=""
  var temp=path()+".tmp";var f=FileAccess.open(temp,FileAccess.WRITE)
  if f==null:error="Could not write your home. Your previous layout is safe.";return false
  f.store_string(content);f.flush()

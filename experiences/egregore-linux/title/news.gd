@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 const L=preload("res://scripts/game_language.gd")
+const Paper=preload("res://scripts/world_paper.gd")
 var _daily:=""
 var _original:=""
 var _build:=0
 var _tags:Array[Label]=[]
 var _captions:Dictionary={}
-const Deck=preload("res://addons/avatar/deck_ui.gd")
 var tile:=Button.new()
 var overlay:=ColorRect.new()
-var close:=Button.new()
+var close:Button
 var resume:Control
 var hint:Label
 var available:=false
+var scroll:ScrollContainer
+var arrows:Array[Button]=[]
+var guide:Label
+var shortcut:="F2"
+var back:="Esc"
 
 func label(host:Control,content:String,at:Vector2,px:int,color:Color,span:int) -> Label:
  var l:=Label.new()
@@ -34,7 +39,7 @@ func _ready() -> void:
  mouse_filter=MOUSE_FILTER_IGNORE
  size=Vector2(1280,720)
  tile.hide();overlay.hide()
- add_child(tile);add_child(overlay);overlay.add_child(close)
+ add_child(tile);add_child(overlay)
  if not FileAccess.file_exists("res://title/news.json"):return
  var data=JSON.parse_string(FileAccess.get_file_as_string("res://title/news.json"))
  if not data is Dictionary or not data.get("lines") is Array:return
@@ -47,64 +52,130 @@ func _ready() -> void:
  _original=str(data.title)
  _daily=L.daily_catalog(_build,_original,data.lines)
  available=true
- tile.position=Vector2(748,532);tile.size=Vector2(466,112)
- tile.focus_mode=FOCUS_NONE;tile.mouse_default_cursor_shape=CURSOR_POINTING_HAND
- for state in ["normal","hover","pressed"]:
-  var trim:=Color("477074") if state=="normal" else Deck.AQUA
-  tile.add_theme_stylebox_override(state,Deck.frame(Color("091926ed"),trim,0,0,10))
- picture(tile,art,Vector2(10,10),Vector2(164,92))
- _tags.append(label(tile,"",Vector2(193,13),13,Deck.AQUA,255))
- var caption:=label(tile,str(data.title),Vector2(193,35),18,Deck.INK,255)
+ tile.position=Vector2(705,505);tile.size=Vector2(509,139)
+ Paper.button(tile)
+ var tile_box:=Paper.paper(Paper.CREAM,22)
+ tile.add_theme_stylebox_override("normal",tile_box)
+ picture(tile,art,Vector2(16,16),Vector2(190,107))
+ _tags.append(label(tile,"",Vector2(225,11),16,Paper.HEAD,265))
+ var caption:=label(tile,_original,Vector2(225,38),20,Paper.DARK,265)
  caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- # Keep two-line titles clear of the shortcut without moving the tile.
+ caption.max_lines_visible=2
+ caption.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  caption.add_theme_constant_override("line_spacing",-2)
- hint=label(tile,"",Vector2(193,81),13,Deck.GOLD,254)
- overlay.color=Color("040e1ac9");overlay.size=size
+ caption.clip_text=true;caption.size=Vector2(265,56)
+ hint=label(tile,"",Vector2(225,100),16,Paper.HEAD,265)
+ hint.add_theme_stylebox_override("normal",Paper.frame(Paper.SOFT,Paper.SOFT,10,2,14))
+ overlay.color=Color(Paper.DARK,.59);overlay.size=size
+ overlay.mouse_filter=MOUSE_FILTER_STOP
  var panel:=Panel.new()
- panel.position=Vector2(125,152);panel.size=Vector2(1030,416)
- panel.add_theme_stylebox_override("panel",Deck.frame(Color("0b1d2b"),Deck.LINE,0,0,14))
- overlay.add_child(panel)
- picture(panel,art,Vector2(24,64),Vector2(512,288))
- _tags.append(label(panel,"",Vector2(568,37),15,Deck.AQUA,424))
- var header:=label(panel,str(data.title),Vector2(568,67),25,Deck.INK,430)
+ panel.position=Vector2(70,82);panel.size=Vector2(1140,556)
+ Paper.panel(panel);overlay.add_child(panel)
+ var tag:=label(panel,"",Vector2(30,32),22,Paper.HEAD,480)
+ tag.add_theme_stylebox_override("normal",Paper.frame(Paper.SOFT,Paper.SOFT,15,8,22))
+ tag.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ _tags.append(tag)
+ picture(panel,art,Vector2(30,108),Vector2(480,270))
+ # Only the article scrolls. The installed build and Back remain visible,
+ # regardless of line count or language, with no guessed paragraph height.
+ scroll=ScrollContainer.new()
+ scroll.position=Vector2(544,32);scroll.size=Vector2(562,428)
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ scroll.scroll_deadzone=8
+ panel.add_child(scroll)
+ var copy:=VBoxContainer.new()
+ copy.size_flags_horizontal=SIZE_EXPAND_FILL
+ copy.add_theme_constant_override("separation",21)
+ scroll.add_child(copy)
+ var header:=label(copy,_original,Vector2.ZERO,31,Paper.HEAD,0)
  header.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  if _daily!="":
   _captions[caption]=_original
   _captions[header]=_original
- var y:=143
  for line in data.lines:
-  label(panel,"✦",Vector2(568,y),16,Deck.GOLD,28)
-  var body:=label(panel,str(line),Vector2(595,y),16,Deck.INK,410)
-  if _daily!="":_captions[body]=str(line)
-  body.size.y=60;body.clip_text=true
+  var row:=HBoxContainer.new()
+  row.add_theme_constant_override("separation",12)
+  copy.add_child(row)
+  var bullet:=label(row,"",Vector2.ZERO,19,Paper.HEAD,0)
+  bullet.custom_minimum_size=Vector2(22,26)
+  Paper.mark(bullet,"assigned",Paper.SEA,21,0)
+  bullet.size_flags_vertical=SIZE_SHRINK_BEGIN
+  var body:=label(row,str(line),Vector2.ZERO,20,Paper.DARK,0)
+  body.size_flags_horizontal=SIZE_EXPAND_FILL
   body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  y+=64
- overlay.move_child(close,-1)
- close.position=panel.position+Vector2(568,345);close.size=Vector2(180,44)
- for tint in ["font_color","font_hover_color","font_focus_color","font_pressed_color"]:close.add_theme_color_override(tint,Deck.BG)
- for state in ["normal","hover","pressed","focus"]:
-  close.add_theme_stylebox_override(state,Deck.frame(Color.TRANSPARENT if state=="focus" else Deck.AQUA,Deck.GOLD if state=="focus" else Deck.AQUA))
+  if _daily!="":_captions[body]=str(line)
+ close=Button.new();panel.add_child(close)
+ close.position=Vector2(30,464);close.size=Vector2(480,58)
+ close.add_theme_font_size_override("font_size",21)
+ Paper.button(close,"back",Paper.HEAD,18);Paper.selection(close,true)
  close.pressed.connect(toggle);tile.pressed.connect(toggle)
+ guide=label(panel,"",Vector2(544,480),18,Paper.HEAD,350)
+ for i in 2:
+  var button:=Button.new()
+  button.position=Vector2(916+i*100,472);button.size=Vector2(90,50)
+  button.text="↑" if i==0 else "↓"
+  button.add_theme_font_size_override("font_size",25)
+  button.focus_mode=FOCUS_NONE
+  Paper.button(button)
+  button.pressed.connect(_move.bind(-1 if i==0 else 1))
+  panel.add_child(button);arrows.append(button)
+ var bar:=scroll.get_v_scroll_bar()
+ bar.focus_mode=FOCUS_NONE
+ bar.changed.connect(_range_changed)
+ bar.value_changed.connect(_range_changed)
  refresh_language()
+ _range_changed()
+
+func _range_changed(_value:=0.) -> void:
+ var bar:=scroll.get_v_scroll_bar()
+ guide.visible=bar.max_value>bar.page
+ for b in arrows:b.visible=guide.visible
+ arrows[0].disabled=bar.value<=0.
+ arrows[1].disabled=bar.value+bar.page>=bar.max_value-1.
+
+func _move(direction:int,page:=false) -> void:
+ scroll.scroll_vertical+=direction*(int(scroll.size.y)-48 if page else 66)
+
+func navigate(event:InputEvent) -> bool:
+ if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  if event.pressed:_move(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+  return true
+ if event.is_action_pressed("ui_up",true):_move(-1)
+ elif event.is_action_pressed("ui_down",true):_move(1)
+ elif event.is_action_pressed("ui_left",true) or event.is_action_pressed("ui_page_up",true):_move(-1,true)
+ elif event.is_action_pressed("ui_right",true) or event.is_action_pressed("ui_page_down",true):_move(1,true)
+ elif event.is_action_pressed("ui_focus_next",true) or event.is_action_pressed("ui_focus_prev",true):close.grab_focus()
+ elif event.is_action_pressed("ui_accept") and not close.has_focus():toggle()
+ else:return false
+ return true
 
 func update_title(build:int,title:String) -> String:
  return L.t(title,_daily) if _daily!="" and build==_build and title==_original else title
 
 func refresh_language() -> void:
  if not available:return
+ Paper.stationery(self,19)
  var tag:=L.t("WHAT’S NEW    /    {build}","title").format({"build":_build})
  for heading in _tags:heading.text=tag
  for caption in _captions:caption.text=L.t(_captions[caption],_daily)
- close.text=L.t("Back","title")
- pad_hint()
+ tile.accessibility_name=tag+"   "+update_title(_build,_original)
+ guide.text="↑ ↓    "+L.t("Scroll","notebook")
+ for b in arrows:b.accessibility_name=b.text+" "+L.t("Scroll","notebook")
+ for button in arrows+[close]:button.add_theme_font_override("font",Paper.face())
+ pad_hint(shortcut,back)
 
-func pad_hint() -> void:
- if available:hint.text=L.t("{key}    Read update   ›","title").format({"key":"Y" if not Input.get_connected_joypads().is_empty() else "F2"})
+func pad_hint(key:="F2",cancel:="Esc") -> void:
+ if not available:return
+ shortcut=key;back=cancel
+ hint.text=L.t("{key}    Read update   ›","title").format({"key":shortcut}).strip_edges()
+ close.text=back+"    "+L.t("Back","title")
 
 func toggle() -> void:
  if overlay.visible:
   overlay.hide()
   if is_instance_valid(resume) and resume.is_visible_in_tree():resume.grab_focus()
+  elif tile.is_visible_in_tree():tile.grab_focus()
  elif tile.is_visible_in_tree():
   resume=get_viewport().gui_get_focus_owner()
   overlay.show();close.grab_focus()
+  _range_changed()

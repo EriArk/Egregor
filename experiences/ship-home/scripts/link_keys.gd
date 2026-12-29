@@ -2,7 +2,8 @@
 extends Control
 ## Compact pad composer. The preview is the actual draft. Done never sends it.
 signal finished
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Deck=preload("world_paper.gd")
+const L=preload("game_language.gd")
 const LETTERS=["qwertyuiop-asdfghjkl;'zxcvbnm,.?!","йцукенгшщзхфывапролджэячсмитьбюёъ","1234567890+@#$%&*()=_:/!?.,-;'\"~^"]
 var page:=0
 var shift:=false
@@ -23,9 +24,12 @@ func _ready():
 func refresh():
  for i in get_child_count():
   var b:=get_child(i) as Button
-  b.text=LETTERS[page][i] if i<33 else ["RU" if page==0 else ("123" if page==1 else "EN"),"Shift","Space","Erase","Done"][i-33]
+  b.text=LETTERS[page][i] if i<33 else L.t(["RU" if page==0 else ("123" if page==1 else "EN"),"Shift","Space","Erase","Done"][i-33],"companion")
   if shift and i<33:b.text=b.text.to_upper()
-  Deck.selection(b,cursor==i,Deck.GOLD)
+  Deck.selection(b,cursor==i or (i==34 and shift),Deck.HEAD)
+  var font_size:=19
+  while font_size>14 and Deck.face().get_string_size(b.text,0,-1,font_size).x>b.size.x-6.:font_size-=1
+  b.add_theme_font_size_override("font_size",font_size)
 
 func show_keys():
  show();cursor=0;refresh()

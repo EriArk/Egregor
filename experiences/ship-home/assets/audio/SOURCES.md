@@ -1,5 +1,11 @@
 # Ship Home audio
 
+The [Paper Suns suite](music/ORIGINALS.md) and [Wayfarer effects](WAYFARER_SFX.md)
+are original recordings generated for this game. The linked notes cover their
+instruments, sound design and reproduction. For names reused in older scenes,
+the new recording list takes precedence. The table below retains the earlier
+sources because some older layered mixes still use them.
+
 The authors listed below released the source recordings under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 This notice identifies the source material for the Ogg files in this directory.

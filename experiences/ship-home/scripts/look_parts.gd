@@ -3,7 +3,8 @@ extends PanelContainer
 const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
 const SUITS={"eva-dawn":preload("res://assets/eva-dawn.png"),"eva-tide":preload("res://assets/eva-tide.png")}
 const SETS=6
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Deck=preload("res://scripts/world_paper.gd")
+const UI=preload("activity_paper.gd")
 const L=preload("res://scripts/game_language.gd")
 const SET_TITLES={
  "racing-suit":"Circuit","rose-racing-suit":"Rose circuit","sundress":"Sundress",
@@ -42,7 +43,12 @@ var tiles:=GridContainer.new()
 var tile_buttons:Array[Button]=[]
 var apply:=Button.new()
 var debounce:=Timer.new()
+# Category rail, item grid, footer and (only on long lists) page controls.
 var cursor:=0
+var footer_button:Button
+var page_direction:=1
+var resume:={}
+var resume_item:=""
 var saving:=false
 
 func _text(source:String,domain:="wardrobe") -> String:
@@ -69,11 +75,10 @@ func _piece_name(option:Dictionary,sku:String) -> String:
  return _text(key,"wardrobe" if sku.ends_with("-gloves") else "pilot")
 
 func _fit_label(button:Button,width:int,size_px:int) -> void:
- if not localized:return
  # expand_icon uses only the space left by the caption. Reserve the
  # original icon area even for longer category names on a handheld.
  var font:=button.get_theme_font("font")
- while size_px>12 and font.get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x>width:
+ while size_px>14 and font.get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x>width:
   size_px-=1
  button.add_theme_font_size_override("font_size",size_px)
 
@@ -83,26 +88,30 @@ func _refresh_language() -> void:
  var next:=L.current() if ProjectSettings.get_setting("application/egregore/desktop",false) else "en"
  if language==next:return
  language=next;localized=language!="en"
- if localized or theme:L.apply_font(self)
+ Deck.stationery(self,18)
+ title.add_theme_font_override("font",Deck.face(950))
+ for b:Button in [previous,more,back,colours,apply]:b.add_theme_font_override("font",Deck.face())
+ previous.tooltip_text=UI.t("Previous page");more.tooltip_text=UI.t("Next page")
+ previous.accessibility_name=previous.tooltip_text;more.accessibility_name=more.tooltip_text
  for i in categories.size():
   var b:=categories[i]
   b.text=_text(LABELS[i],"wardrobe" if FIELDS[i]=="gloves" else "pilot")
-  b.remove_theme_font_size_override("font_size")
-  _fit_label(b,97,16)
- for button in tile_buttons:button.add_theme_font_size_override("font_size",14)
+  b.add_theme_font_override("font",Deck.face())
+  _fit_label(b,109,18)
+ for button in tile_buttons:button.add_theme_font_override("font",Deck.face())
  back.text=_text("Done")
 
 func _ready() -> void:
  debounce.one_shot=true;debounce.wait_time=0.12;add_child(debounce);debounce.timeout.connect(request_preview)
  set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
- offset_left=-696;offset_right=-26;offset_top=-292;offset_bottom=268
+ offset_left=-708;offset_right=-26;offset_top=-308;offset_bottom=280
  Deck.panel(self,17,16)
  var column:=VBoxContainer.new();add_child(column);column.add_theme_constant_override("separation",10)
  var header:=HBoxContainer.new();column.add_child(header)
  title.add_theme_font_size_override("font_size",24);title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(title);Deck.heading(title,"wardrobe")
  for b in [previous,more]:
-  b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size=Vector2(44,36);header.add_child(b)
+  b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size=Vector2(48,44);header.add_child(b)
   Deck.button(b,"back" if b==previous else "next",Deck.AQUA,9)
   b.pressed.connect(page.bind(-1 if b==previous else 1))
  header.add_child(page_label);header.move_child(page_label,2)
@@ -111,9 +120,9 @@ func _ready() -> void:
  var rail:=VBoxContainer.new();body.add_child(rail)
  for i in FIELDS.size():
   var b:=Button.new();b.focus_mode=Control.FOCUS_NONE
-  b.custom_minimum_size=Vector2(158,48);b.size_flags_vertical=Control.SIZE_EXPAND_FILL
+  b.custom_minimum_size=Vector2(168,48);b.size_flags_vertical=Control.SIZE_EXPAND_FILL
   b.icon=icon_for(EXAMPLES[i]);b.expand_icon=true;b.add_theme_constant_override("icon_max_width",35)
-  b.pressed.connect(category.bind(i));rail.add_child(b);categories.append(b);Deck.button(b)
+  b.pressed.connect(category.bind(i));rail.add_child(b);categories.append(b);Deck.button(b,"",Deck.HEAD,8)
  rail.move_child(categories[SETS],0)
  tiles.columns=3;tiles.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  tiles.add_theme_constant_override("h_separation",7);tiles.add_theme_constant_override("v_separation",7);body.add_child(tiles)
@@ -128,10 +137,10 @@ func _ready() -> void:
  status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;column.add_child(status)
  var footer:=HBoxContainer.new();column.add_child(footer)
  back.pressed.connect(done);Deck.button(back,"back")
- colours.pressed.connect(open_colours);Deck.button(colours,"paint",Deck.LILAC)
+ colours.pressed.connect(open_colours);Deck.button(colours,"paint",Deck.TONES[2])
  Deck.button(apply,"assigned")
  for b in [back,colours,apply]:
-  b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size.y=46;b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;footer.add_child(b)
+  b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size.y=49;b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;footer.add_child(b)
  apply.pressed.connect(save)
  _refresh_language()
  hide()
@@ -147,7 +156,7 @@ static func icon_for(sku:String) -> Texture2D:
 func category(index:int) -> void:
  if saving or look.is_empty():return
  cursor=1
- if field!=index:field=index;load_field()
+ if field!=index:field=index;resume_item="";load_field()
  else:refresh()
 
 func page(direction:int) -> void:
@@ -155,14 +164,18 @@ func page(direction:int) -> void:
  cursor=1;item=clampi(item-item%PAGE+PAGE*direction,0,options.size()-1);preview()
 
 func open_colours() -> void:
- if saving or client.garments.is_empty() or (dye_online.is_valid() and not dye_online.call()):return
+ if saving or client.wearing or client.garments.is_empty() or (dye_online.is_valid() and not dye_online.call()):return
+ # Only the same booth visit may resume this selection. No inventory copies.
+ resume={"visit":fitting.visit,"owner":client.profile_id,"look":look.get("id",""),"field":field,
+  "piece":str(options[item].id) if not options.is_empty() else ""}
  close();colours_requested.emit()
 
 func begin() -> void:
  if not fitting.active or fitting.returning:return
  _refresh_language()
  # Own the entire visit, including the first server round trip.
- waiting_for_looks=true;saving=false;cursor=1;field=SETS
+ waiting_for_looks=true;saving=false;cursor=1;field=SETS;resume_item=""
+ if resume.get("visit",-1)!=fitting.visit or resume.get("owner","")!=client.profile_id:resume.clear()
  options=[];look={};item=0;wanted="";displayed=""
  fitting.editing_parts=true;fitting.camera.h_offset=.73
  title.text=_text("Wardrobe");status.text=_text("Loading wardrobe…");show();refresh()
@@ -178,6 +191,9 @@ func open(row:Dictionary) -> void:
  _refresh_language()
  waiting_for_looks=false
  look=row;field=SETS if row.get("worn",false) else 0;cursor=1;saving=false;title.text=_look_name(row);show()
+ if not resume.is_empty() and resume.visit==fitting.visit and resume.owner==client.profile_id and resume.look==row.get("id",""):
+  field=resume.field;resume_item=resume.piece
+ resume.clear()
  fitting.camera.h_offset=.73
  fitting.editing_parts=true;load_field()
 
@@ -199,11 +215,16 @@ func receive(id:int,items:Array,error:String) -> void:
    for saved in fitting.saved_rows():
     options.append({"id":"look/"+str(saved.id),"name":saved.name,"recipe":saved.recipe,"saved":saved})
  if options.is_empty():
+  resume_item=""
   fitting.loading_piece=false
   status.text=_text("No pieces available") if error.is_empty() else _notice(error)
   refresh();return
  for i in options.size():
   if options[i].id==equipped_piece():item=i;break
+ if not resume_item.is_empty():
+  var restored:=options.find_custom(func(option):return option.id==resume_item)
+  resume_item=""
+  if restored>=0:item=restored
  if field==SETS and fitting.equipped_set=="" and options[item].id in FlightSet.IDS:
   # Opening Sets must leave a new pilot in their everyday clothes.
   fitting.restore_avatar();fitting.show_set("")
@@ -274,16 +295,26 @@ func refresh() -> void:
  previous.visible=pages>1;more.visible=pages>1
  previous.disabled=saving or current==0;more.disabled=saving or current+1>=pages
  colours.visible=not client.garments.is_empty()
- colours.disabled=dye_online.is_valid() and not dye_online.call()
- colours.text=_text("Dyes offline" if colours.disabled else "Dyes")
- for i in categories.size():Deck.selection(categories[i],i==field,Deck.GOLD if cursor==0 else Deck.AQUA)
+ var offline:bool=dye_online.is_valid() and not dye_online.call()
+ colours.disabled=offline or saving or client.wearing
+ colours.text=_text("Dyes offline" if offline else "Dyes")
+ back.disabled=saving or client.wearing
+ if cursor==3:
+  if pages==1:cursor=1
+  elif previous.disabled:page_direction=1
+  elif more.disabled:page_direction=-1
+ UI.highlight(previous,cursor==3 and page_direction<0)
+ UI.highlight(more,cursor==3 and page_direction>0)
+ for i in categories.size():
+  categories[i].disabled=saving or look.is_empty()
+  UI.highlight(categories[i],i==field and (cursor==0 or (cursor==1 and options.is_empty())),i==field)
  for n in tile_buttons.size():
   var button:=tile_buttons[n]
   var index:=item-item%PAGE+n
   # Keep the grid stable for categories with fewer than three items.
-  button.disabled=index>=options.size()
-  button.modulate.a=0.0 if button.disabled else 1.0
-  if button.disabled:button.tooltip_text="";continue
+  button.disabled=saving or index>=options.size()
+  button.modulate.a=0.0 if index>=options.size() else 1.0
+  if index>=options.size():button.tooltip_text="";continue
   var option:Dictionary=options[index]
   var sku:String=option.recipe.get("appearance",{}).get(FIELDS[field],option.id)
   if option.id=="reef-set" or option.id in FlightSet.IDS:sku=option.id
@@ -292,9 +323,9 @@ func refresh() -> void:
   var caption:=_piece_name(option,sku)
   if button.text!=caption:
    button.text=caption
-   _fit_label(button,140,14)
+   _fit_label(button,133,16)
   button.tooltip_text=caption
-  Deck.selection(button,index==item and cursor==1)
+  UI.highlight(button,index==item and cursor==1,index==item)
 
  apply.text=_text("Equipped" if not options.is_empty() and options[item].id==equipped_piece() else "Wear")
  apply.disabled=saving or client.wearing or client.looks_loading or options.is_empty() or options[item].id==equipped_piece() or options[item].recipe==look.recipe
@@ -302,7 +333,10 @@ func refresh() -> void:
  if not options.is_empty() and options[item].id in FlightSet.IDS:
   apply.text=_text("Take off" if options[item].id==equipped_piece() else "Wear set")
   apply.disabled=saving or client.wearing or client.looks_loading
- Deck.selection(apply,cursor==2)
+ if cursor==2 and (not footer_button or not footer_button.visible or footer_button.disabled):footer_button=back
+ for b:Button in [back,colours,apply]:
+  UI.fit(b,150,19)
+  UI.highlight(b,cursor==2 and b==footer_button)
 
 func choose_tile(n:int) -> void:
  if saving or item-item%PAGE+n>=options.size():return
@@ -310,15 +344,48 @@ func choose_tile(n:int) -> void:
 
 func vertical(direction:int) -> void:
  if saving:return
- if cursor==1 and item+direction*3>=0 and item+direction*3<options.size():
-  item+=direction*3;preview()
- elif cursor==0:category(posmod(field+direction,FIELDS.size()));cursor=0;refresh()
- elif cursor==1 and direction<0:cursor=0;refresh()
- else:cursor=1 if cursor==2 else 2;refresh()
+ if cursor==0 and not look.is_empty():
+  category(posmod(field+direction,FIELDS.size()));cursor=0
+ elif cursor==2:
+  cursor=1
+ elif cursor==3:
+  cursor=0 if direction<0 else 1
+ elif item%PAGE+direction*3>=0 and item+direction*3<options.size():
+  item+=direction*3;preview();return
+ elif direction>0 and item/3<(options.size()-1)/3:
+  item=options.size()-1;preview();return
+ elif direction<0 and not look.is_empty():
+  cursor=3 if previous.visible or more.visible else 0
+ else:
+  cursor=2;footer_button=apply if not apply.disabled else back
+ refresh()
+
+func horizontal(direction:int) -> void:
+ if saving:return
+ if cursor==2:
+  var actions:Array[Button]=[back]
+  if colours.visible and not colours.disabled:actions.append(colours)
+  if not apply.disabled:actions.append(apply)
+  footer_button=actions[posmod(actions.find(footer_button)+direction,actions.size())]
+ elif cursor==3:page_direction=direction
+ elif cursor==0:cursor=1
+ else:step(1,direction);return
+ refresh()
+
+func confirm() -> void:
+ if saving:return
+ if cursor==0:cursor=1;refresh()
+ elif cursor==3:page(page_direction)
+ elif cursor==2 and footer_button==back:done()
+ elif cursor==2 and footer_button==colours:open_colours()
+ else:save()
 
 func action_hints() -> Array:
- var actions:Array=[["tab_pair",_text("Category")],["vertical",_text("Browse")]]
- if not apply.disabled:actions.append(["interact",apply.text])
+ var actions:Array=[["tab_pair",_text("Category")],["grid",_text("Browse")]]
+ if cursor==2 and footer_button and not footer_button.disabled:actions.append(["interact",footer_button.text])
+ elif cursor==3:actions.append(["interact",previous.tooltip_text if page_direction<0 else more.tooltip_text])
+ elif cursor==0:actions.append(["interact",_text("Browse")])
+ elif not apply.disabled:actions.append(["interact",apply.text])
  if colours.visible and not colours.disabled:actions.append(["pick_item",_text("Dyes")])
  actions.append(["cancel_ship",_text("Done")])
  return actions
@@ -381,10 +448,8 @@ func _input(event:InputEvent) -> void:
  elif event.is_action_pressed("pick_item"):open_colours()
  elif event.is_action_pressed("ui_up",true):vertical(-1)
  elif event.is_action_pressed("ui_down",true):vertical(1)
- elif event.is_action_pressed("ui_right",true):step(1,1)
- elif event.is_action_pressed("ui_left",true):step(1,-1)
- elif event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
-  if cursor==0:cursor=1;refresh()
-  else:save()
+ elif event.is_action_pressed("ui_right",true):horizontal(1)
+ elif event.is_action_pressed("ui_left",true):horizontal(-1)
+ elif event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):confirm()
  else:return
  get_viewport().set_input_as_handled()

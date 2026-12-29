@@ -5,23 +5,27 @@ const Generator:=preload("res://scripts/region_generator.gd")
 const SOUNDING:=33
 const SOUNDING_BERTH:=16
 static var frontier:=Generator.build(Generator.CLUSTERS,3,SOUNDING,SOUNDING_BERTH)
-static var NAMES:Array=["Lantern Reach","Prism Shoal","Cinder Drift"]+frontier.names
+const Channel=preload("nearshore/channel.gd")
+static var nearshore:=Generator.build(Channel.SEED,Channel.SECTOR,Channel.GATE,Channel.BERTH-1)
+# The first four regions already have allocated relic, drift, raid and optical IDs.
+static var legacy_regions:Array=["Lantern Reach","Prism Shoal","Cinder Drift"]+frontier.names
+static var NAMES:Array=legacy_regions+nearshore.names
 # A rigid translation in field units keeps all jump legs, saved contacts and
 # local metre coordinates intact. Sky, chart and navigation share this frame.
 const HOME_ARM:=Vector3(-470,0,16)
-static var CENTRES:Array=([Vector3(-30,1,12),Vector3(0,4,33),Vector3(31,-1,11)]+frontier.centres).map(func(p:Vector3):return HOME_ARM+p)
-static var TINTS:Array=[Color("65e0cf"),Color("ae9dfd"),Color("ffb578")]+frontier.tints
+static var CENTRES:Array=([Vector3(-30,1,12),Vector3(0,4,33),Vector3(31,-1,11)]+frontier.centres+nearshore.centres).map(func(p:Vector3):return HOME_ARM+p)
+static var TINTS:Array=[Color("65e0cf"),Color("ae9dfd"),Color("ffb578")]+frontier.tints+nearshore.tints
 const JUMP_RANGE:=42.0
 const MAP_SCALE:=0.00012
 
 static func atlas_position(region:int,world:Vector3) -> Vector3:
  return CENTRES[region]+(world-ORIGINS[region])*MAP_SCALE
 
-static var ORIGINS:Array=[Vector3.ZERO,Vector3(64000,800,-68000),Vector3(127000,1800,9000)]+frontier.origins
-static var GATE_CONTACT:Array=[0,2,11]+frontier.gates
+static var ORIGINS:Array=[Vector3.ZERO,Vector3(64000,800,-68000),Vector3(127000,1800,9000)]+frontier.origins+nearshore.origins
+static var GATE_CONTACT:Array=[0,2,11]+frontier.gates+nearshore.gates
 const Relics=preload("res://scripts/relic_catalog.gd")
 static var relic_start:int=SOUNDING+frontier.contacts.size()
-static var PORT_CONTACT:Array=[0,1,2,8,11,12,15,16,17,18,19,20,9,10,13,14]+frontier.berths
+static var first_ports:Array=[0,1,2,8,11,12,15,16,17,18,19,20,9,10,13,14]+frontier.berths
 # Keep the original Twin Spurs contact, site and orbit for saves and tickets.
 const BAZAAR_CONTACT:=10
 const ISLAND_OFFSET:=Vector3(30,-5.352,-48)
@@ -63,20 +67,21 @@ const AUTHORED_CONTACTS:=[
  {"name":"Unlit courier","kind":"stranger","role":"Envoy","sector":1,"p":Vector3(-125,85,270),"orbit":Vector2(24,38),"period":80.0}]
 static var fixed_contacts:Array=AUTHORED_CONTACTS+frontier.contacts+Relics.contacts(SOUNDING_BERTH+frontier.berths.size())
 const Clusters=preload("regional_clusters.gd")
-static var clusters:=Clusters.build(fixed_contacts,PORT_CONTACT.size()+Relics.SITES.size())
+static var clusters:=Clusters.build(fixed_contacts,first_ports.size()+Relics.SITES.size())
 const Drift=preload("drift_generator.gd")
 static var settled:Array=fixed_contacts+clusters.contacts
-static var BERTH_CONTACT:Array=PORT_CONTACT+range(relic_start,settled.size())
-static var fields:=Drift.build(settled,NAMES)
+static var PORT_CONTACT:Array=first_ports+nearshore.berths
+static var BERTH_CONTACT:Array=first_ports+range(relic_start,settled.size())+nearshore.berths
+static var fields:=Drift.build(settled,legacy_regions)
 static var RAID_START:int=settled.size()+fields.size()
 const Optical=preload("lumi_contact.gd")
-static var BEACON:int=RAID_START+NAMES.size()
-static var CONTACTS:Array=settled+fields+reserve_raiders()+Optical.entries()
+static var BEACON:int=RAID_START+legacy_regions.size()
+static var CONTACTS:Array=settled+fields+reserve_raiders()+Optical.entries()+nearshore.contacts
 
 # Append transient contacts so all persisted ports, survey and drift IDs remain stable.
 static func reserve_raiders()->Array:
  var extra:=[]
- for region in NAMES.size():
+ for region in legacy_regions.size():
   extra.append({"name":"Night Shrike","role":"Pirate","kind":"hostile","sector":region,"p":Vector3.ZERO})
  return extra
 const HAULER:=21
@@ -117,7 +122,7 @@ const AUTHORED_ISLANDS={
  18:[136.0,11.9,"delta"], 19:[148.0,13.6,"rift"], 20:[143.0,15.3,"caldera"]
 }
 
-static var ISLANDS:Dictionary=AUTHORED_ISLANDS.merged(frontier.terrain)
+static var ISLANDS:Dictionary=AUTHORED_ISLANDS.merged(frontier.terrain).merged(nearshore.terrain)
 
 static func linked(from:int,to:int) -> bool:
  return from>=0 and to>=0 and from<CENTRES.size() and to<CENTRES.size() and from!=to and CENTRES[from].distance_to(CENTRES[to])<=JUMP_RANGE

@@ -1,0 +1,431 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Observer of Home's real helm. Only the explicit return command drives the
+## ship. Nothing here advances a separate lesson clock or survives a session.
+const Route = preload("route.gd")
+const Guide = preload("guidance.gd")
+const Plan = preload("../academy_day/syllabus.gd")
+const ASSIST := {"manual": "manual_selected", "assisted": "aid_selected", "auto": "auto_selected"}
+const LOCK := {"manual": "dock_locked", "assisted": "assisted_lock", "auto": "auto_lock"}
+
+signal accepted(event_id: String)
+signal save_failed(event_id: String)
+
+var _ship
+var _pilot
+var _flight
+var _actor := ""
+var _serial := ""
+var _paused := false
+var _writing := false
+var _pending := {}
+var _course := -1
+var _paid := -1
+var _locked := ""
+var _inherited := false
+var _sampling := false
+var _frame := {}
+var _drive := false
+var _braking := false
+var _manual := false
+
+
+func enter(ship, serial: String) -> bool:
+	if _writing:
+		return false
+	if _ship == ship and not serial.is_empty() and serial == _serial and _owns_helm() and _matching_plate():
+		return true
+	leave()
+	if not is_instance_valid(ship) or not ship.store.pilot or serial.is_empty():
+		return false
+	_ship = ship
+	_flight = ship.flight
+	_pilot = ship.store.pilot
+	_actor = _pilot.actor
+	_serial = serial
+	if not _owns_helm() or not _matching_plate():
+		leave()
+		return false
+	# Do not sign the previous helm's departure, charge, crossing or final.
+	_inherited = _manoeuvring()
+	_flight.avionics.course_set.connect(_plotted)
+	return true
+
+
+func _manoeuvring() -> bool:
+	return _flight.mode in [_flight.Mode.LANDING, _flight.Mode.DEPARTING] \
+		or _flight.avionics.charge > 0.0 or _flight.avionics.transit > 0.0
+
+
+func _owns_helm() -> bool:
+	if not is_instance_valid(_ship) or not is_instance_valid(_flight) or not _pilot:
+		return false
+	var store = _ship.store
+	if _ship.flight != _flight or store.pilot != _pilot or not store.writable \
+			or not _ship.cabin_ready or _ship.closing or _ship.transit_locked or _ship.crew.seat != 0 \
+			or store.shore_berth >= 0 or not store.recall.is_empty() \
+			or _ship.profile != _pilot.profile or store.owner != _ship.profile \
+			or _pilot.actor != _actor or not _pilot.world or _pilot.world != _flight.avionics.world \
+			or store.model != _flight.Fleet.HOME or _flight.hull_type != store.model \
+			or _ship.crew.bridge.guest or _flight.remote_helm or _ship.outside \
+			or not _ship.walker.seated or _ship.walker.helm_transfer.active \
+			or _ship.fighter.active or _ship.eva.active:
+		return false
+	var passage: Dictionary = _pilot.world.passage
+	if _pilot.world.Line.travelling(passage) or passage.get("phase") in ["visiting", "transfer"]:
+		return false
+	var feed = _ship.computer.captain_freight
+	if feed.has_flight and (feed.transit.following or feed.transit.control == "remote"):
+		return false
+	return not _pilot.course.graduated and _pilot.course.completed("helm") and _pilot.active()
+
+
+func _matching_plate() -> bool:
+	var plate: Dictionary = _pilot.world.keel.display(_actor)
+	return plate.get("owner") == "yard" and plate.get("stage") == "trial" \
+		and plate.get("booked") == true and plate.get("issued") == false \
+		and plate.get("origin") == Route.HOME and plate.get("serial") == _serial \
+		and _pilot.course.serial() == _serial
+
+
+func active() -> bool:
+	return not _paused and not _writing and _owns_helm() \
+		and not _ship.paused and not _ship.suspended_for_focus
+
+
+func pause(value: bool) -> void:
+	_paused = value
+	_sampling = false
+	_locked = ""
+
+
+func leave() -> void:
+	if is_instance_valid(_flight) and _flight.avionics.course_set.is_connected(_plotted):
+		_flight.avionics.course_set.disconnect(_plotted)
+	_ship = null
+	_flight = null
+	_pilot = null
+	_actor = ""
+	_serial = ""
+	_pending.clear()
+	_frame.clear()
+	_course = -1
+	_paid = -1
+	_inherited = false
+	pause(false)
+
+
+# A failed commit rolls back the profile. Keep just that pilot's actual
+# unsaved observations, in dependency order. Never hammer save on each frame.
+func _observed(id: String) -> bool:
+	return _pilot.course.completed(id) or _pending.has(id)
+
+
+func _witness(id: String, proof: String, place := "flight") -> void:
+	if not _pilot or _observed(id) or not active():
+		return
+	for prior: String in Plan.STEPS[id].needs:
+		if not _observed(prior):
+			return
+	_pending[id] = [place, proof]
+	if _pending.size() == 1:
+		_commit(id)
+
+
+func _commit(id: String) -> bool:
+	if _writing or not _owns_helm() or not _matching_plate() or not _pending.has(id):
+		return false
+	if _pilot.course.completed(id):
+		_pending.erase(id)
+		return true
+	var evidence: Array = _pending[id]
+	_writing = true
+	var saved: bool = _pilot.witness(id, evidence[0], evidence[1], _serial)
+	_writing = false
+	if saved:
+		_pending.erase(id)
+		accepted.emit(id)
+	else:
+		save_failed.emit(id)
+	return saved
+
+
+func retry() -> bool:
+	# The Training book can retry while the world is paused. It cannot
+	# produce evidence or choose which observation to sign.
+	if _writing or not _owns_helm() or _pending.is_empty():
+		return false
+	for id: String in _pending.keys():
+		if not _commit(id):
+			return false
+	return true
+
+
+# A selection only arms a check. Restore, a highlighted row, a rejected
+# course, and an unflown selection cannot be evidence of a manoeuvre.
+func _plotted(id: int) -> void:
+	_course = -1
+	if active() and Route.selected(_flight) == id and (id == Route.HOME or Route.outbound(_flight, id)):
+		_course = id
+
+
+func before_tick() -> void:
+	_sampling = false
+	_locked = ""
+	if not active():
+		if _pilot and not _writing and not _owns_helm():
+			leave()
+		return
+	var f = _flight
+	var a = f.avionics
+	if _inherited:
+		if _manoeuvring():
+			return
+		_inherited = false
+	if f.expedition.away() or f.expedition.pending >= 0 or a.raid.pulling or a.airlock_busy or a.plant.deployed:
+		_course = -1
+		_paid = -1
+		return
+	if f.mode == f.Mode.BERTH:
+		return
+	_sampling = true
+	_drive = false
+	_braking = false
+	_manual = false
+	_frame.mode = f.mode
+	_frame.at = f.location
+	_frame.speed = f.velocity.length()
+	_frame.sector = a.sector
+	_frame.route = a.route
+	_frame.transit = a.transit
+	_frame.charge = a.charge
+	_frame.fuel = a.fuel
+	_frame.cruise = a.cruise
+	_frame.boost = a.boost
+	_frame.auto = f.autopilot.active()
+	_frame.directed = _frame.auto and _course >= 0 and f.autopilot.destination == _course
+
+
+# Called with Home's filtered helm_sample, only on the manual physics path.
+# The automatic brake on the Landing page is not a pilot braking command.
+func controls(pad: Dictionary, stabilizing: bool) -> void:
+	if not _sampling or _manual or _frame.mode != _flight.Mode.FLYING or pad.neutral:
+		return
+	_manual = true
+	_braking = pad.brake or stabilizing
+	_drive = not _braking and (pad.thrust > 0.0 or not is_zero_approx(pad.trim) or _frame.boost > 0.0)
+
+
+func after_tick() -> void:
+	if not _sampling:
+		return
+	_sampling = false
+	if not active():
+		if not _owns_helm():
+			leave()
+		return
+	var f = _flight
+	var a = f.avionics
+	if f.expedition.away() or a.raid.pulling:
+		return
+	if f.mode == f.Mode.BERTH:
+		if not _locked.is_empty() and Route.at_yard(f) and _ship.store.berth == Route.BERTH:
+			_witness("dock", LOCK[_locked], "deck")
+		_locked = ""
+		_paid = -1
+		_course = -1
+		return
+	if _frame.mode == f.Mode.DEPARTING:
+		_departure()
+		return
+	if f.mode == f.Mode.LANDING:
+		# A restored itinerary can request its own automatic landing later,
+		# after the seat transfer. Only a pilot-directed leg can own that final.
+		if _frame.mode == f.Mode.FLYING and _frame.auto and not _frame.directed:
+			_inherited = true
+			return
+		_descent()
+		return
+	if _frame.mode != f.Mode.FLYING or f.mode != f.Mode.FLYING:
+		return
+	if _frame.transit > 0.0 or a.transit > 0.0:
+		_passage()
+		return
+	if a.sector != _frame.sector:
+		return
+	if a.charge > 0.0 and a.charge > _frame.charge:
+		_navigation(true)
+		return
+	if _frame.charge > 0.0 or f.location == _frame.at:
+		return
+	_motion()
+	_navigation(false)
+	_approach()
+
+
+func _departure() -> void:
+	var f = _flight
+	var a = f.avionics
+	if f.berth != Route.BERTH or a.sector != Route.SECTOR or not a.enabled[0] \
+			or a.drive_output() <= 0.0 or f.from.origin.distance_to(f.landing_point(f.berth)) > 0.02:
+		return
+	var rise: float = f.location.y - f.from.origin.y
+	if f.mode == f.Mode.DEPARTING and f.transition > 0.0 and rise > 0.0:
+		_witness("start", "engines_running", "deck")
+	elif f.mode == f.Mode.FLYING and f.transition >= 1.0 and rise >= 5.99:
+		_witness("undock", "berth_cleared")
+
+
+func _motion() -> void:
+	var f = _flight
+	var a = f.avionics
+	var speed: float = f.velocity.length()
+	if _manual and not f.autopilot.active() and a.enabled[0]:
+		if _drive and speed >= Guide.THRUST and speed > _frame.speed \
+				and (not is_zero_approx(f.throttle) or _frame.boost > 0.0):
+			_witness("thrust", "speed_gained")
+		elif _braking and _frame.speed >= Guide.BRAKE and speed < _frame.speed:
+			_witness("brake", "speed_reduced")
+	# A toggle, a boost and swerving at cruise speed with the drive off are
+	# different from paying for a powered cruise leg. A chosen AP can fly it.
+	if _frame.cruise and a.cruise and a.fuel < _frame.fuel and a.boost <= 0.0 \
+			and absf(f.throttle) > 0.0 and speed > 0.0 and a.enabled[0] and a.enabled[4] \
+			and ((_manual and not _frame.auto) or _frame.directed):
+		_witness("cruise", "cruise_engaged")
+
+
+func _navigation(charging: bool) -> void:
+	if _observed("heading") and _observed("fuel"):
+		return
+	var f = _flight
+	var a = f.avionics
+	var id := Route.selected(f)
+	if id != _course or id < 0:
+		return
+	var local_leg: bool = id == Route.HOME and a.sector == Route.SECTOR and a.route < 0
+	if not local_leg and not Route.corridor(a.sector, a.route):
+		return
+	var steering: bool = (_manual and not _frame.auto) or _frame.directed
+	var toward: Vector3 = a.course_vector().normalized()
+	if not _observed("heading") and (steering or charging) and (-f.attitude.z).dot(toward) >= 0.95:
+		_witness("heading", "course_set")
+		return
+	# Recompute, don't trust the old chart quotation. A charge drawing power
+	# or an actual local run back to the pad validates the live reserve.
+	if not _observed("fuel") and (charging or (local_leg and steering and f.velocity.dot(toward) > 0.0)):
+		var plan := Route.quote(f, id)
+		if not plan.is_empty() and plan.enough:
+			_witness("fuel", "reserve_checked")
+
+
+func _passage() -> void:
+	var f = _flight
+	var a = f.avionics
+	if _frame.transit <= 0.0:
+		_paid = -1
+		if _frame.charge > 0.0 and a.transit > 0.0 and _frame.route == a.route \
+				and (not _frame.auto or _frame.directed) \
+				and Route.corridor(_frame.sector, a.route) and a.Regions.linked(_frame.sector, a.route) \
+				and is_equal_approx(_frame.fuel - a.fuel, a.JUMP_COST):
+			_paid = a.route
+		return
+	if _paid >= 0 and _frame.sector != a.sector and a.sector == _paid and _frame.route == _paid \
+			and a.route == _paid and f.location.distance_to(a.ORIGINS[_paid] + a.ENTRY_OFFSET) < 0.02:
+		_paid = -1
+		_witness("transit", "gate_crossed")
+	if a.transit <= 0.0:
+		_paid = -1
+
+
+func _on_final(yard_only := true) -> bool:
+	var f = _flight
+	var a = f.avionics
+	var pad = f.landing
+	if f.mode != f.Mode.LANDING or pad.site < 0 or pad.site >= f.BERTHS.size() or f.destination != pad.site:
+		return false
+	if yard_only and (pad.site != Route.BERTH or a.sector != Route.SECTOR or a.target != Route.HOME):
+		return false
+	return pad.stage != pad.FREE and pad.method in ASSIST and a.target == f.Regions.BERTH_CONTACT[pad.site] \
+		and a.CATALOG[a.target].sector == a.sector and (a.CATALOG[a.target].kind != "station" or a.permit == a.target) \
+		and pad.goal == f.landing_point(pad.site) \
+		and pad.supports.size() == 4 and not pad.busy(f, pad.goal)
+
+
+func _approach() -> void:
+	# An island has no station radio permit. Enter its real, unobstructed
+	# capture window on a closing trajectory. A selection at rest is silent.
+	if _observed("approach") or not _observed("transit"):
+		return
+	var f = _flight
+	if f.avionics.sector != Route.SECTOR or f.avionics.target != Route.HOME \
+			or f.destination != Route.BERTH or f.avionics.route >= 0 or f.avionics.deployed \
+			or not f.avionics.enabled[0] or f.clearance(true) != "":
+		return
+	var pad: Vector3 = f.landing_point(Route.BERTH)
+	if f.location.distance_squared_to(pad) < _frame.at.distance_squared_to(pad) \
+			and not f.landing.busy(f, pad) and ((_manual and not _frame.auto) or (_frame.directed and _course == Route.HOME)):
+		_witness("approach", "cleared_approach")
+
+
+func _descent() -> void:
+	if (_observed("assist") and _observed("land")) or not _on_final(false):
+		return
+	var pad = _flight.landing
+	# A real service stop can demonstrate the chosen aid, never the yard's
+	# approach, touchdown or berth. Traffic holds are not pilot progress.
+	if pad.traffic.waiting:
+		return
+	if _flight.location != _frame.at or pad.stage == pad.CAPTURE:
+		_witness("assist", ASSIST[pad.method])
+		# Loading a cancelled approach places the pilot 70 m above the
+		# pad. Actual progress on that new approach is sufficient.
+		if pad.site == Route.BERTH and not _observed("approach") and _flight.in_approach(Route.BERTH):
+			_witness("approach", "cleared_approach")
+	if pad.site == Route.BERTH and pad.stage == pad.CAPTURE and pad.hold.is_empty():
+		_witness("land", "gear_contact")
+
+
+# Synchronous hook at the physical lock, immediately BEFORE reset erases the
+# landing method. Only after_tick may observe a real BERTH and publish dock.
+func clamped() -> void:
+	if not _sampling or not active() or not _on_final():
+		return
+	var pad = _flight.landing
+	if pad.stage != pad.CAPTURE or pad.lock_time < 0.26 or pad.offset.length() >= 0.012 \
+			or _flight.velocity.length() >= 0.10 or not pad.hold.is_empty():
+		return
+	_descent()
+	_locked = pad.method
+
+
+func return_to_yard() -> bool:
+	if not active() or not _matching_plate() or _flight.mode != _flight.Mode.FLYING:
+		return false
+	var f = _flight
+	var a = f.avionics
+	if f.expedition.away() or f.expedition.pending >= 0 or a.charge > 0.0 or a.transit > 0.0 \
+			or a.raid.block() != "" or a.airlock_busy or a.plant.deployed or a.deployed or not a.enabled[0]:
+		return false
+	var id := Route.return_contact(f)
+	if id < 0:
+		return false
+	if id == Route.HOME and Route.local_recovery(f, Route.quote(f, id)):
+		# Keep manual control in local range. Engage would refuse this leg.
+		return a.navigate_to(id)
+	if f.autopilot.active() and f.autopilot.destination == id:
+		_plotted(id)
+		return true
+	return f.autopilot.engage(f, id)
+
+
+func card() -> Dictionary:
+	if _writing or not _owns_helm():
+		return {}
+	var failure: String = "" if _pending.is_empty() else _pending.keys()[0]
+	return Guide.card(_ship, _pilot.course, failure, _course)
+
+
+func hint() -> String:
+	if not active() or _ship.training._covered():
+		return ""
+	return card().get("hint", "")

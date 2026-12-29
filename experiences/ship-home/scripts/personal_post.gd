@@ -126,6 +126,25 @@ static func story(posts:Dictionary,key:String) -> Array:
  if key in Stories.TALES:return Stories.TALES[key]
  return generate(posts,key)
 
+# Presentation only. The journal and the original port invitation share a
+# writer, subject, route and keepsake without translating saved identities.
+static func caption(source:String)->String:
+ return preload("game_language.gd").t(source,"contact-signs")
+
+static func display_writer(source:String)->String:
+ const Words=preload("game_language.gd")
+ if source in ["Ari","Tavi"]:return Words.t(source,"frontier-workshop")
+ return caption(source) if source in WRITERS else Words.t(source,"letters-talk")
+
+static func display_route(line:String,port:String)->String:
+ if port.is_empty():return caption(line)
+ return caption(line.replace(port,"{port}")).replace("{port}",port)
+
+# Format the existing subject only. Never regenerate a letter for its caption.
+static func display_title(subject:String) -> String:
+ if subject.begins_with("Re: "):return caption("Re: %s")%caption(subject.trim_prefix("Re: "))
+ return caption(subject)
+
 static func ready(book,key:String) -> bool:
  if key in Stories.TALES:return key!="chime" or book.memories.has("arrived")
  return book.post.has(key)

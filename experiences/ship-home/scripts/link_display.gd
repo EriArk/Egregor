@@ -1,90 +1,145 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
-const Deck=preload("res://addons/avatar/deck_ui.gd")
-const AQUA=Deck.AQUA
-const GOLD=Deck.GOLD
+## Online is a page of the personal book. Only the prop below goes on the rig.
+const Paper=preload("res://scripts/world_paper.gd")
+const Language=preload("game_language.gd")
+const Case=preload("link_case.gd")
+const SignalStrip=preload("field_signal.gd")
+const PAGE:=Vector2(982,556)
+const BODY:=Rect2(40,83,902,373)
 var heading:=Label.new()
 var contacts:=Button.new()
 var linked:=false
 var active:=false
 var empty_text:=""
-
 var routes:=false
-var hardware=preload("link_case.gd").new()
 var speaking:=false
 var mic_on:=false
+var voice:=false
+var hardware:=ScrollKeys.new()
+
+static func t(words:String)->String:
+ return Language.t(words,"online")
+
+# Retain both pairs of touch rockers and their original hold/release timing.
+class ScrollKeys extends Case:
+ func _ready():
+  super()
+  for i in 4:
+   var b:=get_child(i) as Button
+   b.position=Vector2(-7 if i<2 else 943,205+74*(i%2))
+   b.size=Vector2(46,68)
+   b.tooltip_text=Language.t("Scroll up" if i%2==0 else "Scroll down","online")
+
+ func _draw():
+  pass
+
+ func rocker(b:Button,n:int):
+  var fill:=Paper.SUN if b.button_pressed else Paper.SOFT if b.is_hovered() else Paper.CREAM
+  var box:=Rect2(2,3 if b.button_pressed else 0,42,64)
+  Paper.card(b,box,fill,18,false)
+  var p:=box.get_center()
+  var d:=1. if n%2 else -1.
+  b.draw_polyline(PackedVector2Array([p+Vector2(-9,-d*4),p+Vector2(0,d*4),p+Vector2(9,-d*4)]),Paper.HEAD,3,true)
 
 func _ready():
+ mouse_filter=MOUSE_FILTER_IGNORE
  add_child(hardware);hardware.size=size
  move_child(hardware,0)
- # The glass sits above the mechanical shell, beneath the actual controls.
- hardware.show_behind_parent=true
 
 func _draw():
- hardware.power(active)
- var ink=AQUA if active else GOLD
- var font:=ThemeDB.fallback_font
- draw_circle(Vector2(80,66),21,Color(ink,.11),true,-1,true)
- Deck.Icons.draw(self,"radio",Vector2(80,66),30,ink)
- for i in 3:
-  var h:=5+i*4
-  draw_rect(Rect2(239+i*5,73-h,3,h),ink if active else Deck.LINE)
- draw_line(Vector2(60,95),Vector2(921,95),Deck.LINE,1)
- draw_line(Vector2(60,480),Vector2(921,480),Deck.LINE,1)
- var color:=GOLD if mic_on else AQUA if speaking else Deck.LINE
- for i in 11:
-  var h:float=[3,5,9,4,13,8,5,10,6,4,3][i] if speaking else (6 if mic_on else 2)
-  draw_line(Vector2(861+i*5,500-h),Vector2(861+i*5,500+h),color,2,true)
- if routes:return
- if linked:
-  draw_style_box(Deck.frame(Color("06182387"),Color("102833"),0,0,14),Rect2(54,100,279,351))
-  draw_string(font,Vector2(68,128),"CONTACTS",HORIZONTAL_ALIGNMENT_LEFT,-1,16,AQUA)
+ Paper.card(self,Rect2(40,11,902,61),Paper.CREAM,28)
+ var icon:=Vector2(73,42)
+ draw_circle(icon,23,Paper.SOFT if active else Paper.SUN,true,-1,true)
+ Paper.Icons.draw(self,"radio",icon,30,Paper.HEAD)
+ draw_circle(icon+Vector2(16,15),7,Paper.CREAM,true,-1,true)
+ draw_circle(icon+Vector2(16,15),5,Paper.SEA if active else Paper.GOLD,true,-1,true)
+ Paper.card(self,Rect2(40,467,902,76),Paper.CREAM,24)
+ if voice:
+  var p:=Vector2(872,487)
+  Paper.pill(self,Rect2(853,472,78,31),Paper.SOFT if mic_on else Paper.PEACH)
+  Paper.Icons.draw(self,"mic" if mic_on else "mic_off",p,20,Paper.HEAD if mic_on else Paper.ROSE)
+  for i in 7:
+   var h:float=[3,6,10,4,8,5,2][i] if speaking else (4 if mic_on else 1.5)
+   var a:=p+Vector2(16+i*5,0)
+   draw_line(a-Vector2(0,h),a+Vector2(0,h),Paper.SEA if speaking else Paper.MUTED,2.5,true)
+ if routes:
+  Paper.card(self,BODY)
+ elif linked:
+  Paper.card(self,Rect2(40,83,297,373),Paper.CREAM)
+  Paper.card(self,Rect2(347,83,595,373),Paper.CREAM)
+  Paper.print_at(self,Vector2(56,127),t("Contacts"),119,21,Paper.HEAD)
   if empty_text:
-   _orbit(Vector2(634,241),.74)
-   draw_string(font,Vector2(352,394),empty_text,HORIZONTAL_ALIGNMENT_CENTER,566,19,Deck.INK)
- else:_orbit(Vector2(235,276),1.0)
+   _orbit(Vector2(644,219),.80)
+   Paper.lines(self,Rect2(385,355,518,75),empty_text,23,Paper.HEAD,900,HORIZONTAL_ALIGNMENT_CENTER)
+ else:
+  Paper.card(self,BODY)
+  _orbit(Vector2(233,267),1.15)
+  draw_dashed_line(Vector2(413,129),Vector2(413,409),Paper.RULE,2,6)
 
-# Each contact has a stable seal, without a second remote profile lookup.
+# A stable seal identifies a conversation without another remote profile lookup.
 static func contact(b:Button,key:String,caption:String,detail:String,current:bool,unread:bool,calling:bool,group:bool):
- var tint:Color=Deck.TONES[key.hash()%Deck.TONES.size()]
- if calling:tint=GOLD
- var r:=Rect2(Vector2.ZERO,b.size)
- var fill:=Color("12313e") if not current else Color("214958")
- if b.is_hovered() or b.button_pressed:fill=fill.lightened(.06)
- b.draw_style_box(Deck.frame(fill,GOLD if b.has_focus() else tint if current else Color.TRANSPARENT,0,0,11,2),r.grow(-1))
- var c:=Vector2(29,r.size.y*.5)
- b.draw_circle(c,19,Color(tint,.15),true,-1,true)
- b.draw_arc(c,18.5,.4,5.9,32,Color(tint,.76),1.5,true)
- if group:Deck.Icons.draw(b,"friends",c,23,tint)
- else:b.draw_string(ThemeDB.fallback_font,c+Vector2(-15,7),caption.substr(0,1).to_upper(),HORIZONTAL_ALIGNMENT_CENTER,30,20,tint)
- b.draw_string(ThemeDB.fallback_font,Vector2(57,24),caption,HORIZONTAL_ALIGNMENT_LEFT,r.size.x-89,18,Deck.INK)
- b.draw_string(ThemeDB.fallback_font,Vector2(57,44),detail,HORIZONTAL_ALIGNMENT_LEFT,r.size.x-67,15,tint if calling or unread else Deck.MUTED)
- if calling:Deck.Icons.draw(b,"radio",Vector2(r.size.x-20,21),22,GOLD)
- elif unread:b.draw_circle(Vector2(r.size.x-19,20),5,GOLD)
- elif current:Deck.Icons.draw(b,"next",Vector2(r.size.x-18,21),17,tint)
+ var index:=posmod(key.hash(),Paper.TONES.size())
+ var tone:Color=Paper.TONES[index]
+ var r:=Rect2(Vector2.ZERO,b.size).grow(-1)
+ Paper.row(b,r,b.has_focus())
+ if current and not b.has_focus():
+  b.draw_style_box(Paper.frame(Paper.SELECTED,Paper.SEA,0,0,16,2),r)
+ elif b.is_hovered() and not b.has_focus():
+  b.draw_style_box(Paper.frame(Paper.FERN,Paper.SEA,0,0,16,1),r)
+ var c:=Vector2(28,r.get_center().y)
+ b.draw_circle(c,19,Paper.SUN if calling else Paper.LIGHTS[index],true,-1,true)
+ if group:Paper.Icons.draw(b,"friends",c,23,tone)
+ else:Paper.print_at(b,c+Vector2(-15,7),caption.left(1).to_upper(),30,21,tone,HORIZONTAL_ALIGNMENT_CENTER)
+ Paper.print_at(b,Vector2(54,24),caption,b.size.x-84,18,Paper.DARK)
+ Paper.print_at(b,Vector2(54,45),detail,b.size.x-63,16,Paper.HEAD if calling or unread else Paper.MUTED,HORIZONTAL_ALIGNMENT_LEFT,800)
+ var at:=Vector2(b.size.x-17,19)
+ if calling:Paper.Icons.draw(b,"radio",at,21,Paper.GOLD)
+ elif unread:b.draw_circle(at,6,Paper.SEA,true,-1,true)
+ elif current:Paper.Icons.draw(b,"next",at,17,Paper.HEAD)
 
-func _orbit(origin:Vector2,k:float):
- draw_set_transform(origin,-.21,Vector2.ONE*k)
- var rng=RandomNumberGenerator.new();rng.seed=95
- for i in 116:
-  var p:=Vector2.from_angle(rng.randf_range(0,TAU))*sqrt(rng.randf())*153
-  draw_circle(p,rng.randf_range(.4,1.65),Color(AQUA,rng.randf_range(.24,.82)),true,-1,true)
- for i in 3:draw_arc(Vector2.ZERO,105+i*21,0,TAU,128,Color(AQUA,.16),1.2,true)
- for i in 14:draw_circle(Vector2.ZERO,98-2*i,Color(AQUA,.025))
- draw_circle(Vector2.ZERO,77,Color("184854"),true,-1,true)
- for i in range(-72,74,6):
-  var x=sqrt(77*77-i*i)
-  draw_line(Vector2(-x,i),Vector2(x,i),Color(AQUA,.12),2,true)
- draw_arc(Vector2.ZERO,77,2.9,6.0,96,AQUA,2,true)
- draw_set_transform(origin,-.21,Vector2(1,.24)*k)
- draw_arc(Vector2.ZERO,136,-.43,3.52,100,GOLD,3,true)
- draw_arc(Vector2.ZERO,143,-.6,3.64,100,Color(GOLD,.65),2,true)
- draw_set_transform(origin,0,Vector2.ONE*k)
- draw_circle(Vector2.ZERO,45,Color("102c38"),true,-1,true)
- Deck.Icons.draw(self,"radio",Vector2.ZERO,56,AQUA)
- for p in [Vector2(90,-88),Vector2(-114,65),Vector2(-66,-128)]:
-  draw_circle(p,11,Color(GOLD,.12));draw_circle(p,5,GOLD,true,-1,true)
+func _orbit(at:Vector2,k:float):
+ draw_set_transform(at,-.18,Vector2.ONE*k)
+ draw_circle(Vector2.ZERO,126,Paper.FERN,true,-1,true)
+ for radius in [96,127]:
+  draw_arc(Vector2.ZERO,radius,.3,5.8,96,Paper.RULE,2,true)
+ draw_circle(Vector2.ZERO,78,Paper.SELECTED,true,-1,true)
+ draw_circle(Vector2.ZERO,66,Paper.SEA,true,-1,true)
+ Paper.Icons.draw(self,"chat",Vector2.ZERO,78,Paper.CREAM)
+ draw_set_transform(at,0,Vector2.ONE*k)
+ for part in [[Vector2(-108,-52),"friends",Paper.PEACH],[Vector2(100,46),"pin",Paper.SUN],[Vector2(68,-94),"radio",Paper.BLUE]]:
+  var p:Vector2=part[0]
+  draw_circle(p,30,Paper.CREAM,true,-1,true)
+  draw_circle(p,26,part[2],true,-1,true)
+  Paper.Icons.draw(self,part[1],p,31,Paper.HEAD)
+ for p in [Vector2(4,-116),Vector2(-76,83),Vector2(28,107)]:
+  draw_circle(p,7,Paper.SUN,true,-1,true)
  draw_set_transform(Vector2.ZERO,0)
+
+# Keep the live strip's speaker selection, hit area and update path in one place.
+class VoiceBar extends SignalStrip:
+ func update_call(link,state:String,key:=""):
+  super(link,state,key)
+  channel=Language.t(channel,"online")
+  if not talking and key and muted and link.can_speak():
+   caption=Language.t("Hold %s to talk","online")%key
+  tooltip_text=channel+"  ·  "+caption+"  ·  "+Language.t("Mic off" if muted else "Mic live","online")
+  var w:=clampf(Paper.face().get_string_size(caption,0,-1,16).x+209,286,490)
+  offset_left=-w*.5;offset_right=w*.5
+
+ func _draw():
+  var y:=size.y*.5
+  Paper.pill(self,Rect2(Vector2.ZERO,size),Paper.FERN if is_hovered() else Paper.CREAM,Paper.HONEY if talking else Paper.RULE,2)
+  if talking:
+   for i in 5:
+    var h:float=[3,6,10,5,3][i]
+    var p:=Vector2(15+i*4,y)
+    draw_line(p-Vector2(0,h),p+Vector2(0,h),Paper.SEA,2.5,true)
+  else:Paper.Icons.draw(self,"radio",Vector2(23,y),21,Paper.HEAD)
+  Paper.print_at(self,Vector2(42,y+6),channel,85,16,Paper.HEAD)
+  draw_line(Vector2(130,9),Vector2(130,size.y-9),Paper.RULE,2)
+  Paper.print_at(self,Vector2(141,y+6),caption,size.x-184,16,Paper.DARK)
+  Paper.Icons.draw(self,"mic_off" if muted else "mic",Vector2(size.x-23,y),22,Paper.ROSE if muted else Paper.HEAD)
 
 static func wrist(socket:Node3D):
  var shell=Node3D.new();socket.add_child(shell)

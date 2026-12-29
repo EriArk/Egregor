@@ -63,7 +63,7 @@ static func inventory(home)->Array[Dictionary]:
    if not home.flight.avionics.world.devices.online():break
    for sku in store.drift.GOODS:
     raw.append(row("salvage",sku,store.drift.GOODS[sku][0],true))
-  for dish in Life.MENU:raw.append(row("meal",dish[0],dish[1],held))
+  for dish in Life.MEALS:raw.append(row("meal",dish[0],Life.meal_name(dish),held))
   for i in 3:raw.append(row("bloom",str(i),home.region_session.garden.NAMES[i],held))
  for sku in FOODS:raw.append(row("pantry",sku,FOODS[sku],false))
  for fish in store.fish:

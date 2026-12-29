@@ -38,6 +38,7 @@ static func person_id(row:Dictionary) -> String:
  return "commute-%d-%d"%[row.home,row.dest]
 
 static func job(w,site:int) -> String:
+ if w.is_yard(site):return w.port_service(site).title
  if w.districts.has(site):return w.districts[site].title
  return w.port_service(site).title
 
@@ -45,11 +46,12 @@ static func job(w,site:int) -> String:
 const CAST:=["OldClassy_Male","Casual_Female","Kimono_Female"]
 static func member(row:Dictionary) -> Dictionary:
  var person:=Service.member(person_id(row),"Commuter",0)
- person.model=CAST[{19:0,14:1,15:2,0:0,1:1}[row.dest]]
- person.uniform=Color({19:"527c99",14:"b66853",15:"478576",0:"bf8b54",1:"71905a"}[row.dest])
+ person.model=CAST[{19:0,14:1,15:2,0:0,1:1,Line.Channel.HOME:1}[row.dest]]
+ person.uniform=Color({19:"527c99",14:"b66853",15:"478576",0:"bf8b54",1:"71905a",Line.Channel.HOME:"397972"}[row.dest])
  return person
 
 static func role(w,site:int) -> String:
+ if w.is_yard(site):return "Yard fitter"
  var kind:String=w.districts.get(site,{}).get("id","")
  if kind!="":return {"homes":"Baker","nursery":"Grower","council":"Archivist"}.get(kind,"Dockhand")
  return "Yard fitter" if w.is_yard(site) else "Lab technician"
@@ -74,6 +76,7 @@ func present(site:int) -> Dictionary:
  var row:=assigned(site)
  return row if row.get("until",0)>0 else {}
 
+# Board only. Mill and relay subtract their own holds from this projection.
 static func budget(w,site:int) -> int:
  var contract:Dictionary=w.jobs.get(str(site),{})
  return w.ports[str(site)].credits-(0 if contract.is_empty() else w.purchase_total(contract))
@@ -83,11 +86,11 @@ static func relief(w,site:int) -> bool:
  return w.duty.has(str(site)) or Service.shift_en_route(w,site) or w.fare_offers.values().any(func(hold):return hold.dest==site)
 
 func demand(w,site:int) -> bool:
- if not assigned(site).is_empty() or budget(w,site)<WAGE:return false
+ if not assigned(site).is_empty() or w.available_credits(site)<WAGE:return false
  var port:Dictionary=w.ports[str(site)]
- if w.districts.has(site):
+ if w.districts.has(site) and w.port_service(site).is_empty():
   var d:Dictionary=w.districts[site]
-  return (not w.Life.awaiting_collection(d,port.stock,w.MAX_STOCK) and port.stock[d.need]-w.reserved_exports(site,d.need)>=w.League.shift_cost(d)) or incoming(site,d.need)>0
+  return (w.stock_room(site,d.output)>=d.units and port.stock[d.need]-w.reserved_exports(site,d.need)>=w.League.shift_cost(d)) or incoming(site,d.need)>0
  return not relief(w,site) and w.Yard.queued_batches(port,w.MAX_STOCK,w.port_service(site))>0
 
 # Reserve no public money just for riding. Pay once, on the first useful
@@ -96,7 +99,7 @@ func employ(w,site:int) -> bool:
  var worker:=present(site)
  if worker.is_empty():return false
  if worker.paid:return true
- if budget(w,site)<WAGE:return false
+ if w.available_credits(site)<WAGE:return false
  w.ports[str(site)].credits-=WAGE
  w.ports[str(worker.home)].credits+=WAGE
  worker.paid=1
@@ -106,7 +109,7 @@ func employ(w,site:int) -> bool:
  return true
 
 func district_shift(w,site:int,d:Dictionary,stock:Array) -> void:
- if stock[d.output]>=w.MAX_STOCK or not employ(w,site):return
+ if w.stock_room(site,d.output)<=0 or not employ(w,site):return
  stock[d.output]+=1
  stats(site).extra+=1
 
@@ -123,6 +126,7 @@ func arrive(w,line:int,run:Dictionary) -> void:
    w.ports[str(site)].stock[row.good]+=row.units
    stats(site).crates+=row.units
    employ(w,site)
+   if line==Line.ALDER:w.keel.alder_arrived(w,run,row)
    loads.erase(row)
   elif row.until<0:
    stats(site).homecomings+=1
@@ -134,6 +138,13 @@ func arrive(w,line:int,run:Dictionary) -> void:
   var town:Dictionary=w.life.town(Line.ROUTES[Line.LINK][1])
   town.habitat=maxi(0,int(town.habitat)-2)
 
+# Only invited dock and inspection shifts cross the Threshold boundary.
+# A commuter goes to the job named on that line and returns on the same line.
+static func work_route(home:int,dest:int,plan:String,districts:Dictionary)->bool:
+ if home==Line.Channel.HOME or dest==Line.Channel.HOME:
+  return home!=dest and home in Line.ROUTES[Line.ALDER] and dest in Line.ROUTES[Line.ALDER]
+ return plan in Line.PLANS and districts.has(home) and Line.network(home)!=Line.network(dest)
+
 func board(w,line:int,run:Dictionary) -> void:
  # Workers replace ordinary riders, never the captain, charter or field seats.
  var seats:int=run.riders-int(w.Ticket.held(w.record.memories,line,run))
@@ -141,10 +152,9 @@ func board(w,line:int,run:Dictionary) -> void:
   if not seats:break
   if row.leg!=-1 or row.site!=run.origin or row.until>0 or row.ready>w.now or next_line(row,w.corridor)!=line:continue
   row.leg=run.number;seats-=1
- if not w.districts.has(run.origin):return
  for dest:int in Line.PORTS:
   if not seats:break
-  if Line.network(dest)==Line.network(run.origin):continue
+  if not work_route(run.origin,dest,w.corridor,w.districts):continue
   var worker:={"site":run.origin,"home":run.origin,"dest":dest,"leg":run.number,"ready":w.now,"until":0,"paid":0}
   if next_line(worker,w.corridor)!=line or not demand(w,dest):continue
   workers.append(worker);seats-=1
@@ -175,9 +185,10 @@ func load_product(w,line:int,run:Dictionary,space:int,good:int) -> int:
  var bids:Array=[]
  for dest:int in Line.PORTS:
   if dest==source or incoming(dest,good)>0:continue
+  if w.corridor=="" and dest not in Line.ROUTES[Line.ALDER]:continue
   var recipe:Dictionary=w.port_service(dest)
   if not recipe.get("inputs",{w.PORTS[dest][1]:1}).has(good):continue
-  var gap:int=w.supply_gap(dest,good)
+  var gap:=mini(w.supply_gap(dest,good),w.stock_room(dest,good))
   if gap<=0:continue
   var path:=Line.path_between(source,dest,w.corridor)
   if Line.route_at(path,0)!=line:continue
@@ -187,13 +198,15 @@ func load_product(w,line:int,run:Dictionary,space:int,good:int) -> int:
  bids.sort_custom(func(a,b):return a.gap>b.gap)
  for bid:Dictionary in bids:
   var cost:int=w.goods_unit_price(good,free)
-  var units:=mini(mini(space,free),mini(bid.limit,mini(bid.gap,floori(float(budget(w,bid.dest))/cost))))
+  var affordable:int=w.available_credits(bid.dest)/cost
+  var units:=mini(mini(space,free),mini(bid.limit,mini(bid.gap,affordable)))
   if units<=0:continue
   depot.stock[good]-=units;free-=units;space-=units
   w.supply.draw(source,good,units)
   w.ports[str(bid.dest)].credits-=cost*units
   depot.credits+=cost*units
   loads.append({"site":source,"home":source,"dest":bid.dest,"leg":run.number,"ready":w.now,"good":good,"units":units})
+  if line==Line.ALDER:w.keel.alder_loaded(w,loads.back(),cost)
   employ(w,source)
   if space==0 or free==0:break
  return space
@@ -202,8 +215,10 @@ func tick(w) -> void:
  for row:Dictionary in workers:
   if row.until>0 and w.now>=row.until:row.until=-1;row.ready=w.now
  for line in Line.ROUTES.size():
+  if line!=Line.ALDER and w.corridor=="":continue
   if w.now%Line.period(line,w.corridor)==0:arrive(w,line,Line.service(w.now-1,line,w.corridor))
  for line in Line.ROUTES.size():
+  if line!=Line.ALDER and w.corridor=="":continue
   var at:int=w.now%Line.period(line,w.corridor)
   # Seat workers as the doors open, before the captain enters the cabin.
   if at==0 or w.now==1:board(w,line,Line.service(w.now,line,w.corridor))
@@ -224,7 +239,7 @@ func restore(value:Dictionary) -> void:
 static func valid(v:Variant,now:int,plan:String,ports:Dictionary,districts:Dictionary) -> bool:
  if not v is Dictionary:return false
  if v.is_empty():return true
- if plan not in Line.PLANS or not v.get("workers") is Array or not v.get("loads") is Array or not v.get("totals") is Dictionary:return false
+ if (plan!="" and plan not in Line.PLANS) or not v.get("workers") is Array or not v.get("loads") is Array or not v.get("totals") is Dictionary:return false
  if v.workers.size()>Line.PORTS.size() or v.loads.size()>3*Line.PORTS.size() or v.totals.size()>Line.PORTS.size():return false
  for key in v.totals:
   var counts:Variant=v.totals[key]
@@ -242,17 +257,21 @@ static func valid(v:Variant,now:int,plan:String,ports:Dictionary,districts:Dicti
     if not Line.whole(n) or n< -1 or n>2147483647:return false
    for site in [row.site,row.dest,row.home]:
     if int(site) not in Line.PORTS:return false
+    if plan=="" and int(site) not in Line.ROUTES[Line.ALDER]:return false
    if row.home==row.dest or row.ready>now+CHANGE:return false
    var key:=str(int(row.dest))
    if people:
     if not row.has_all(["until","paid"]) or row.paid>1 or row.paid<0:return false
-    if not districts.has(int(row.home)) or Line.network(row.home)==Line.network(row.dest):return false
+    if not work_route(int(row.home),int(row.dest),plan,districts):return false
     if row.until==0 and row.paid!=0:return false
     if row.until>0 and (row.until<=now or row.until>now+Service.SHIFT or row.leg!=-1 or row.site!=row.dest):return false
    else:
     if not row.has_all(["good","units"]) or row.good<0 or row.good>2 or row.units<1:return false
-    if districts.has(int(row.dest)) and ports[int(row.dest)][1]!=row.good:return false
-    if not districts.has(int(row.dest)) and ports[int(row.dest)][0]==row.good:return false
+    if int(row.dest)==Line.Channel.HOME:
+     if not preload("yard_production.gd").INPUTS.has(int(row.good)):return false
+    elif districts.has(int(row.dest)):
+     if ports[int(row.dest)][1]!=row.good:return false
+    elif ports[int(row.dest)][0]==row.good:return false
     key+="/"+str(int(row.good))
    if booked.has(key):return false
    booked[key]=true

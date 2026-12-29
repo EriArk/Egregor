@@ -70,8 +70,8 @@ int main(int argc,char** argv) {
 #else
     const auto engine=root+"/godot";
 #endif
-    // The downloadable PC client carries a release template and a compiled pack.
-    // Armada and development builds still use the existing local project.
+    // Both downloadable clients carry a release template and a compiled pack.
+    // Keep the unpacked project path for development and earlier Armada stages.
     const auto pack=root+"/godot.pck";
     const bool packed=QFileInfo(pack).isFile();
     if(!QFileInfo(engine).isExecutable() || (!packed &&
@@ -148,7 +148,7 @@ int main(int argc,char** argv) {
     const auto statusFile=session.filePath("title.json");
     Egregore::TitleState titleState(statusFile);
     int previewRequest=0;
-    // Packed clients receive updates from the PC launcher only, even if the
+    // Packed clients receive updates from the managed launcher only, even if the
     // installation still contains files from an older loose build.
     Daily::Notice updates(packed ? session.path() : root, session.filePath("daily.json"));
     const auto key=QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -237,12 +237,13 @@ int main(int argc,char** argv) {
     QObject::connect(&account,&BackendAccount::changed,&app,review);
     QObject::connect(&account,&BackendAccount::changed,&app,sync);
     QObject::connect(&pilot,&TrainerController::changed,&app,sync);
-#ifdef EGREGORE_ARMADA
-    const bool managed=qEnvironmentVariableIsSet("EGREGORE_MANAGED_LAUNCH");
-#else
-    // The PC launcher owns the install lock across all child lifetimes.
+    // The launcher owns the install lock across all child lifetimes.
     // Request relaunch from the same parent instead of detaching a new host.
-    const bool managed=packed && app.arguments().contains("--managed");
+    const bool managed=packed ? app.arguments().contains("--managed")
+#ifdef EGREGORE_ARMADA
+                              : qEnvironmentVariableIsSet("EGREGORE_MANAGED_LAUNCH");
+#else
+                              : false;
 #endif
     QObject::connect(&game,&QProcess::readyReadStandardOutput,&app,[&]{
         while(game.canReadLine()){

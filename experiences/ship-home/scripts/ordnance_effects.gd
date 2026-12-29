@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends MeshInstance3D
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## Arcade tracers in sector coordinates. The same endpoints drive damage and light.
 var intensity:=1.0
 var impact_life:=0.0
@@ -83,9 +84,10 @@ func refresh(a,dt:float,gain:float) -> void:
   right=right.normalized()
   var up:=ray.cross(right)
   var centre:Vector3=a.f.location+ray*6.5
-  var radius:=.22+(1.0-impact_life/.34)*2.1
+  var operator_book:=Traits.current(other)
+  var radius:=Traits.value(operator_book,"space","impact_error",.22+(1.0-impact_life/.34)*2.1)
   var ink:=Color("ffa363") if hull_contact else Color("65d8ff")
-  ink.a=impact_life/.34
+  ink.a=Traits.afterimage(operator_book,impact_life,.34)
   for i in 16:
    var angle:=TAU*i/16
    var v:=right*cos(angle)+up*sin(angle)

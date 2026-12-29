@@ -42,7 +42,7 @@ func _build(f)->void:
    art.cylinder(arrestors,p+Vector3.UP*.13,.4,.08,MINT).material_override=art.material(MINT,true)
  art.batch_static(arrestors)
 
-func _select(a,id:int,ship_name:String,point:Vector3,age:float)->void:
+func _select(a,id:int,ship_name:String,point:Vector3,age:float,rack:=false)->void:
  var berth:Vector3=a.Regions.contact_position(id,0)+a.Director.MOORING
  if berth.distance_squared_to(a.f.location)>RANGE*RANGE:return
  var gap:=point.distance_to(berth)
@@ -51,11 +51,15 @@ func _select(a,id:int,ship_name:String,point:Vector3,age:float)->void:
  if age>=0.:seconds=ceili(maxf(0.,a.Director.SERVICE_TIME-age))
  port=id;vessel=ship_name
  if not group:_build(a.f)
+ # The cross-sector lighter has two narrower keel rails. Align the
+ # same four magnets to the rails without rotating the port itself.
+ group.basis=Basis.looking_at(a.feeder.MOOR.slide(Vector3.UP).normalized()) if rack else Basis.IDENTITY
+ arrestors.scale.x=.85/1.1 if rack else 1.
  group.position=berth;group.show()
  var colour:=MINT if docked else AMBER
  if lights.albedo_color!=colour:
   lights.albedo_color=colour;lights.emission=colour
- arrestors.position.y=lerpf(-2.14,-.83,1.-smoothstep(.12,1.85,gap))
+ arrestors.position.y=lerpf(-2.14,-1.14 if rack else -.83,1.-smoothstep(.12,1.85,gap))
 
 func refresh(f)->void:
  port=-1;vessel="";phase="";seconds=-1;waiting=-1
@@ -90,6 +94,11 @@ func refresh(f)->void:
    if port>=0:
     if not remote:waiting=maxi(0,a.world.ports[str(port)].queue.size()-1)
     break
+ if port<0 and a.feeder.servicing():
+  var site:int=a.feeder.berth()
+  var w=a.world
+  _select(a,site,"Meridian Rift",a.feeder.craft.position,w.now+w.fraction-a.feeder.arrival(),true)
+  if port>=0:waiting=w.ports[str(port)].queue.size()
  if port<0 and group:group.hide()
 
 func summary(pad,contact:int)->String:

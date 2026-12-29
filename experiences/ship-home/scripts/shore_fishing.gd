@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 const Activity=preload("res://scripts/activity_controls.gd")
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Paper=preload("res://scripts/world_paper.gd")
+const Guide=preload("res://scripts/conversations/field_guide.gd")
 const Catch=preload("res://scripts/shore_catch.gd")
 const Shore=preload("shore_text.gd")
 const Equipment=preload("res://addons/avatar/character_equipment.gd")
@@ -18,10 +20,15 @@ var pole:=Node3D.new()
 var caught_model:Node3D
 var line:=MeshInstance3D.new()
 var float_root:=Node3D.new()
-var panel:=PanelContainer.new()
-var caption:=Label.new()
-var detail:=Label.new()
-var gauge:=ProgressBar.new()
+var panel:=Guide.new()
+var caption:=panel.caption
+var detail:=panel.detail
+var gauge:=panel.gauge
+enum Choice {KEEP, GALLEY, RELEASE}
+const CATCH_OPTIONS:=["Keep","Galley","Release"]
+var choice:int=Choice.KEEP
+var hook_ready:=true
+var previous_mouse:=Input.MOUSE_MODE_CAPTURED
 var reach:=0.0
 var timer:=0.0
 var elapsed:=0.0
@@ -52,14 +59,7 @@ func configure(scene:Node,overlay:CanvasLayer) -> void:
  var ripple:=MeshInstance3D.new();var ring:=TorusMesh.new();ring.inner_radius=0.23;ring.outer_radius=0.25;ring.rings=24;ring.ring_segments=5
  ripple.mesh=ring;ripple.material_override=art.material(Color("a3d8d0"));ripple.scale.y=0.16;float_root.add_child(ripple)
  overlay.add_child(aquarium);aquarium.configure(self)
- overlay.add_child(panel);panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
- if home.desktop_input:Shore.L.apply_font(panel)
- panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
- Deck.panel(panel,15,10)
- var column:=VBoxContainer.new();panel.add_child(column)
- caption.add_theme_font_size_override("font_size",22);column.add_child(caption);Deck.heading(caption,"fish",Deck.AQUA,25)
- detail.add_theme_font_size_override("font_size",16);detail.modulate=Color("c2d5ce");column.add_child(detail)
- gauge.custom_minimum_size=Vector2(214,7);gauge.show_percentage=false;column.add_child(gauge);Deck.meter(gauge)
+ panel.mount(overlay,"fish",Paper.BLUE)
  close()
 
 func cue(key:String,pulse:float) -> void:
@@ -98,6 +98,7 @@ func set_view(eye:Vector3,target:Vector3,aboard:bool) -> void:
  view.global_position=eye;view.look_at(target);view.make_current()
 
 func close() -> void:
+ if phase==Phase.LANDED:Input.mouse_mode=previous_mouse
  if phase!=Phase.AWAY:
   walker.show();walker.camera.make_current();walker.stationary=false
   if phase!=Phase.AQUARIUM:
@@ -114,16 +115,63 @@ func clear_catch() -> void:
 var cast_angle:=0.0
 var mouse_angle:=0.0
 
+func catch_control(event:InputEvent,hook:bool)->void:
+ if event.is_action_released("fish_hook"):hook_ready=true
+ if event is InputEventJoypadMotion and not hook:return
+ var action:=-1
+ if Guide.pointer(event):
+  action=panel.tap(event,panel.hit(event.position))
+  if action==Guide.LEAVE:close();return
+  if action==Guide.NONE:return
+ else:
+  var move:=Activity.step(event)
+  if move!=0:
+   panel.abort_contacts()
+   choice=posmod(choice+move,CATCH_OPTIONS.size())
+   refresh();return
+  if Activity.primary(event):action=choice
+  elif hook:
+   # An analog trigger can keep reporting its held value after the bite.
+   if event is InputEventJoypadMotion:
+    if not hook_ready:return
+    hook_ready=false
+   action=Choice.GALLEY
+  elif event.is_action_pressed("pick_item") or (Activity.key(event)==KEY_X and event.pressed and not event.echo):action=Choice.RELEASE
+  else:return
+ panel.abort_contacts()
+ choice=action
+ match choice:
+  Choice.KEEP:
+   outcome=home.keep_fish(specimen)
+   if outcome=="":kept.emit();phase=Phase.READY;specimen={};outcome="Catch kept" if home.can_export() else ("Saved aboard · pending inventory sync" if not home.profile.is_empty() else "Catch saved aboard")
+  Choice.GALLEY:
+   outcome=home.fillet_catch()
+   if outcome=="":kept.emit();phase=Phase.READY;specimen={};outcome="Fresh fillet · Ship galley"
+  Choice.RELEASE:
+   phase=Phase.READY;specimen={};outcome="Released into the water"
+ if phase==Phase.READY:
+  Input.mouse_mode=previous_mouse
+  clear_catch();line.hide()
+ refresh()
+
 func control(event:InputEvent) -> void:
  if phase==Phase.AQUARIUM:aquarium.control(event);return
  if event.is_action_pressed("cancel_ship"):close();return
+ var hook:=event.is_action_pressed("fish_hook") or Activity.mouse(event,MOUSE_BUTTON_RIGHT)
+ if phase==Phase.LANDED:
+  catch_control(event,hook);return
  if event is InputEventMouseMotion:
   if phase in [Phase.READY,Phase.WINDUP,Phase.FIGHT,Phase.MISSED]:
    mouse_angle=clampf(mouse_angle+event.relative.x*5/maxf(1,get_viewport().get_visible_rect().size.x),-1.,1.)
   return
+ # A real touch owns its press and release. In particular, an early hook
+ # must not start the next windup through a second emulated mouse press.
+ if event is InputEventMouseButton and event.device==InputEvent.DEVICE_ID_EMULATION:return
  var cast:=event.is_action_pressed("fish_reel") or Activity.mouse(event,MOUSE_BUTTON_LEFT)
  var release:bool=event.is_action_released("fish_reel") or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed)
- var hook:=event.is_action_pressed("fish_hook") or Activity.mouse(event,MOUSE_BUTTON_RIGHT)
+ if event is InputEventScreenTouch:
+  if event.device==InputEvent.DEVICE_ID_EMULATION or event.index!=0 or event.canceled:return
+  cast=event.pressed;release=not event.pressed;hook=event.pressed
  if phase in [Phase.READY,Phase.MISSED] and cast:
   var foot:=walker.global_position;var side:=direction.cross(Vector3.UP)
   set_view(foot-direction*1.65+side*1.15+Vector3.UP*1.65,foot+direction*2.8+side*0.4+Vector3.UP*0.90,false)
@@ -137,17 +185,6 @@ func control(event:InputEvent) -> void:
   fight.start(specimen,reach);phase=Phase.FIGHT;cue("reel",0.5);refresh()
  elif phase==Phase.WAIT and hook:
   miss("Too early · the float was still on the surface")
- elif phase==Phase.LANDED:
-  if Activity.primary(event):
-   outcome=home.keep_fish(specimen)
-   if outcome=="":kept.emit();phase=Phase.READY;specimen={};outcome="Catch kept" if home.can_export() else ("Saved aboard · pending inventory sync" if not home.profile.is_empty() else "Catch saved aboard")
-  elif hook:
-   outcome=home.fillet_catch()
-   if outcome=="":kept.emit();phase=Phase.READY;specimen={};outcome="Fresh fillet · Ship galley"
-  elif event.is_action_pressed("pick_item") or (Activity.key(event)==KEY_X and event.pressed and not event.echo):
-   phase=Phase.READY;specimen={};outcome="Released into the water"
-  if phase==Phase.READY:clear_catch();line.hide()
-  refresh()
 
 func miss(reason:String) -> void:
  walker.react("doubt")
@@ -160,8 +197,9 @@ func tick(dt:float) -> void:
  if phase==Phase.WAIT:timer-=dt
  else:timer+=dt
  var side:=direction.cross(Vector3.UP)
- var stick:=walker.sticks.look_stick().x
- var left:=walker.sticks.move_stick().x
+ # While deciding what to keep the sticks belong to the catch sheet.
+ var stick:=0. if phase==Phase.LANDED else walker.sticks.look_stick().x
+ var left:=0. if phase==Phase.LANDED else walker.sticks.move_stick().x
  if absf(left)>absf(stick):stick=left
  var digital:=Input.get_axis("rotate_left","rotate_right")
  var keys:=Activity.direction().x
@@ -169,7 +207,7 @@ func tick(dt:float) -> void:
  elif digital!=0:stick=digital
  if stick!=0:mouse_angle=0.
  else:stick=mouse_angle
- aim=lerpf(aim,clampf(stick,-1,1),1-exp(-dt*7))
+ if phase!=Phase.LANDED:aim=lerpf(aim,clampf(stick,-1,1),1-exp(-dt*7))
  if is_instance_valid(walker.motion):walker.motion.advance(dt,0,true)
  var hand:=walker.global_position+Vector3.UP*0.84+side*0.26+direction*0.18
  if hand_index>=0 and is_instance_valid(walker.skeleton):
@@ -200,11 +238,14 @@ func tick(dt:float) -> void:
    if timer<=0:phase=Phase.BITE;timer=0;cue("bite",0.65)
   elif phase==Phase.BITE:
    dest.y-=0.16+0.09*sin(elapsed*15)
-   if timer>1.45:miss("The fish let go");return
+   if timer>Traits.inverse(Traits.current(home),"biology","bite_threshold",1.45):miss("The fish let go");return
   else:
    var result:=fight.advance(dt,1. if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else Input.get_action_strength("fish_reel"),aim)
    if result=="caught":
     phase=Phase.LANDED;float_root.hide()
+    choice=Choice.KEEP
+    hook_ready=not Input.is_action_pressed("fish_hook")
+    previous_mouse=Input.mouse_mode;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
     caught_model=home.studio.make_fish(self,specimen)
     var grip:=pole.global_position
     set_view(grip+side*1.45-direction*0.75+Vector3.UP*0.56,grip+direction*0.65+Vector3.UP*0.62,false)
@@ -229,31 +270,37 @@ func hints() -> Array:
   Phase.WAIT:rows=[["fish_hook","Hook when it dips" if home.desktop_input else "Set hook"]]
   Phase.BITE:rows=[["fish_hook","Set hook"]]
   Phase.FIGHT:rows=[["fish_reel","Reel"],["fish_angle","Angle rod"]]
-  Phase.LANDED:rows=[["activity_use","Keep"],["fish_hook","Galley"],["fish_release","Release"]]
+  Phase.LANDED:
+   rows=[["activity_select","Select"],["activity_use",CATCH_OPTIONS[choice]]]
+   if choice!=Choice.GALLEY:rows.append(["fish_hook","Galley"])
+   if choice!=Choice.RELEASE:rows.append(["fish_release","Release"])
  rows.append(["cancel_ship","Leave"])
  return Shore.hints(home,rows)
 
 func refresh() -> void:
  if phase==Phase.AWAY:return
+ var title:=""
  var text:=""
+ var items:Array=[]
+ var alert:=phase==Phase.MISSED
  gauge.visible=phase in [Phase.WINDUP,Phase.FIGHT]
  match phase:
   Phase.READY,Phase.MISSED:
-   caption.text=Shore.t(home,outcome) if outcome!="" else str(Catch.WATERS[home.visit_berth()])
-   text=""
+   title=Shore.t(home,outcome) if outcome!="" else str(Catch.WATERS[home.visit_berth()])
   Phase.WINDUP:
-   caption.text=Shore.t(home,"Cast distance · %d m")%roundi(lerpf(4,17,minf(timer/1.1,1)))
+   title=Shore.t(home,"Cast distance · %d m")%roundi(lerpf(4,17,minf(timer/1.1,1)))
    gauge.value=minf(timer/1.1,1)*100
-  Phase.CAST:caption.text=Shore.t(home,"Casting");text=""
-  Phase.WAIT:caption.text=Shore.t(home,"Watch the float");text="Set the hook when it dips"
-  Phase.BITE:caption.text=Shore.t(home,"Bite!")
+  Phase.CAST:title=Shore.t(home,"Casting")
+  Phase.WAIT:title=Shore.t(home,"Watch the float");text="Set the hook when it dips"
+  Phase.BITE:title=Shore.t(home,"Bite!")
   Phase.FIGHT:
-   var pull:="Ease off!" if fight.tension>0.83 else ("Pulling right" if fight.direction>0 else "Pulling left")
-   caption.text=Shore.t(home,"%.1f m   ·   %s")%[fight.distance,Shore.t(home,pull)]
+   alert=fight.tension>0.83
+   var pull:="Ease off!" if alert else ("Pulling right" if fight.direction>0 else "Pulling left")
+   title=Shore.t(home,"%.1f m   ·   %s")%[fight.distance,Shore.t(home,pull)]
    gauge.value=clampf(fight.tension,0,1)*100
-   text=""
   Phase.LANDED:
-   caption.text=Shore.catch_title(home,specimen);text=outcome
+   title=Shore.catch_title(home,specimen);text=outcome;alert=outcome!=""
+   for key:String in CATCH_OPTIONS:items.append(Shore.t(home,key))
   Phase.AQUARIUM:aquarium.refresh();return
- detail.text=Shore.t(home,text);detail.visible=not text.is_empty()
- panel.reset_size();panel.position=Vector2(24,panel.get_viewport_rect().size.y-panel.size.y-66)
+ panel.present(title,Shore.t(home,text),"",alert,items,choice if phase==Phase.LANDED else -1,
+  -1,Shore.t(home,"Leave","payday") if phase==Phase.LANDED else "")

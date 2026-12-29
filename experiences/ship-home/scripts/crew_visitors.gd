@@ -3,6 +3,8 @@ extends Node
 ## Local presentation only. Remotes have no physics, inventory, camera or input.
 const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
 const Activity=preload("res://scripts/crew_activity.gd")
+const Stance=preload("armory_pose/stance.gd")
+const Campus=preload("campus_net/campus.gd")
 const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
 const Motion=preload("res://addons/avatar/avatar_locomotion.gd")
 const TONES=[Color("70dbcb"),Color("f5c77a"),Color("afa5de"),Color("73b3d7")]
@@ -18,6 +20,24 @@ var retry_at:=0
 
 func setup(owner):
  bridge=owner;net=owner.net;h=owner.h;details=owner.details
+ # Only the crew owns this callback here. RegionSession multiplexes sky and activity.
+ net.capture_visual=_crew_visual
+ net.valid_visual=Stance.valid
+
+func weapon_sample()->Array:
+ if not h.outside or h.fold_space or not h.get("weapons") or not h.day.pilot or h.day.pilot.actor!=net.account:return []
+ var pose:Array=h.weapons.snapshot()
+ return pose if pose and Stance.valid(pose) else []
+
+func weapon_view(id:String,pose:Array)->Array:
+ if not pose or not net.admitted or not net.linked or net.legacy or net.releasing or not net.members.has(id):return []
+ if not net.last_seen.has(id) or Time.get_ticks_msec()-int(net.last_seen[id])>net.SILENCE_MS:return []
+ return pose
+
+func _crew_visual():
+ if not bridge.crew.captain or not net.is_host() or not bridge.field.active():return null
+ var pose:=weapon_sample()
+ return pose if pose else null
 
 func bind_client():
  h.avatar_client.recipe_resolved.connect(_resolved)
@@ -29,6 +49,7 @@ func clear():
 
 func _drop(id):
  var root=actors[id].root
+ if actors[id].get("arms"):actors[id].arms.unbind()
  _release_lift(actors[id])
  _release_helm(actors[id])
  if actors[id].sit==1:h.art.deflect(Vector2.ZERO,0.)
@@ -74,6 +95,7 @@ func _resolved(key:String,descriptor:Dictionary):
  motion.compact_stride=true;motion.balance_joints=true
  if not motion.bind(model):
   model.queue_free();return
+ if actor.get("arms"):actor.arms.unbind()
  if is_instance_valid(actor.body):actor.body.hide();actor.body.queue_free()
  actor.body=model;actor.motion=motion;actor.rig=motion.target
  actor.transfer=preload("res://addons/avatar/avatar_transition.gd").new()
@@ -82,6 +104,9 @@ func _resolved(key:String,descriptor:Dictionary):
  actor.kit=""
  actor.recipe=recipe;actor.sit=-1;actor.task=-1
  Activity.bind(actor)
+ var arms:=Stance.new()
+ actor.arms=arms if arms.bind(actor.rig,actor.behavior) else null
+ actor.projected=false
 
 func _failed(key:String,_message:String):
  if tag==key:tag="";pending=""
@@ -98,21 +123,60 @@ func _appearance(id,actor):
  if client.resolve_recipe(recipe,key):
   pending=id;tag=key;actor.retry=now+5000;retry_at=now+550
 
+func _stow_weapon(actor):
+ if actor.get("projected",false):
+  actor.arms.stow()
+  actor.projected=false
+
+# Only an occupied weapon hand replaces the SDK carry pass. The normal path
+# still handles tools, traversal, greetings, fishing and their correctives.
+func _on_foot(actor,a:Array,gait:String,speed:float,dt:float,airborne:bool):
+ var pose:Array=actor.get("weapon_pose",[])
+ if not actor.get("arms") or pose.size()!=Stance.WirePose.COUNT or a.size()!=16 or int(a[2]) not in [0,3,4] or int(a[3]) not in [0,13] \
+  or gait in Activity.Parkour.GAITS or gait in ["roll","bullet_jump","jetpack"] \
+  or actor.has("car") or actor.get("school","") in ["portal","court","lab"]:
+  _stow_weapon(actor)
+  Activity.animate(actor,a,speed,dt,airborne,h)
+  return
+ var axes:Basis=actor.root.global_basis.orthonormalized()
+ var view:Basis=axes*Basis(Vector3.UP,PI)*Basis(Vector3.RIGHT,a[4]*.01)
+ actor.projected=true
+ if pose[1]==0:
+  # A holster-only projection does not pose any joints.
+  Activity.animate(actor,a,speed,dt,airborne,h)
+  actor.arms.observe(dt,pose,-view.z,axes.y)
+  return
+ Activity.stow(actor)
+ Activity.play(actor,a,h.echoes.fx)
+ var dir:=Vector2(sin(a[6]*.01),cos(a[6]*.01))
+ actor.motion.advance(dt,speed,true,bool(a[1]),not airborne,gait,dir,a[5]*.1)
+ actor.behavior.advance(dt,actor.motion,speed)
+ if actor.arms.observe(dt,pose,-view.z,axes.y):
+  actor.gear.stow_for_traversal()
+ else:
+  _stow_weapon(actor)
+  actor.gear.advance_switch(dt)
+ actor.behavior.correctives.apply(dt)
+
 func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
  if not actor.body:return
  var kit:String=details.get(actor.get("member",""),{}).get("kit","")
  if actor.get("kit","")!=kit:
   FlightSet.dress(actor.body,kit);actor.kit=kit
  var task=int(a[3])
- if actor.task!=task:
-  actor.label.text=actor.name+("  ·  "+Activity.TASKS[task] if task else "")
-  actor.task=task
+ var school:String=actor.get("school","")
+ if actor.task!=task or actor.get("last_school","")!=school:
+  var caption:String=Campus.Words.tag(school) if school else Activity.TASKS[task]
+  actor.label.text=actor.name+("  ·  "+caption if caption else "")
+  actor.task=task;actor.last_school=school
+ if actor.get("arms"):actor.arms.begin_frame()
+ if sitting or actor.transfer.active or actor.has("helm_move"):_stow_weapon(actor)
  if actor.has("helm_move"):
   var path=actor.helm_move
   actor.helm.board(actor.body,h.art,path,path.step_point(),path.weight())
   actor.behavior.correctives.apply(dt)
   return
- if sitting==4 and task==12:sitting=5
+ if sitting==4 and task==12 and not school:sitting=5
  if actor.sit!=sitting:
   var previous:int=actor.sit
   actor.wake.clear()
@@ -152,8 +216,8 @@ func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
   actor.helm.apply(h.art);actor.behavior.correctives.apply()
  if sitting==1:actor.helm.watch(actor.body,Vector2(a[13],a[14])*.01,a[15]*.01,false,false,dt,Vector2(a[6],a[4])*.01)
  if sitting:return
- Activity.animate(actor,a,speed,dt,airborne,h)
  var gait:=Activity.movement(a)
+ _on_foot(actor,a,gait,speed,dt,airborne)
  if actor.wake.visible or gait in ["bullet_jump","sprint","wall_kick","air_dash"]:
   var velocity:Vector3=actor.root.global_basis*Vector3(sin(a[6]*.01),0.,cos(a[6]*.01))*speed
   actor.wake.step(dt,actor.root.global_position,velocity,gait,not airborne,actor.shore)
@@ -188,7 +252,7 @@ func exchange(share:bool):
  senders[net.visit]=mine
  for peer in net.records.links.keys():
   var link=net.records.links[peer]
-  if not link.connected or link.credit>=2:continue
+  if not link.connected or link.has("deferred"):continue
   # The host can announce a member before the next roster heartbeat arrives.
   # Re-offer a bounded manifest once after that heartbeat, even on a quiet deck.
   if link.get("cabin_roster",[])!=net.members.keys():
@@ -202,8 +266,8 @@ func exchange(share:bool):
    if link.cabin_sent.get(actor)==body:continue
    var raw=JSON.stringify({"epoch":net.generation,"actor":actor,"detail":body},"",true,false).to_utf8_buffer()
    if raw.size()>8192:continue
-   net.records.send(peer,Marshalls.raw_to_base64(raw))
-   link.cabin_sent[actor]=body.duplicate(true)
+   if net.records.send(peer,Marshalls.raw_to_base64(raw),true):
+    link.cabin_sent[actor]=body.duplicate(true)
    break
 
 func _release_helm(actor):
@@ -267,6 +331,13 @@ func step(dt:float):
    if bridge.crew.seats.size()<sit-1 or bridge.crew.roles[sit-1]!=id:continue
    var chair=bridge.crew.seats[sit-2]
    pos=chair.get_node("Seat").global_position;yaw=chair.rotation.y+PI
+  var pupil:Dictionary={}
+  var landing:bool=p[0]==bridge.SHORE and sit==0 and p.size()==11 and bridge.field.active() and p[10][0]==bridge.field.trip
+  if landing and p[8]==Campus.Channel.BERTH:
+   pupil=h.region_session.shore.campus.view(net,id,int(p[10][0]))
+   if pupil:
+    pos+=h.global_basis.inverse()*pupil.shift
+    sit=int(pupil.sit)
   if shore and pos.distance_squared_to(h.walker.position)>150.*150.:continue
   present[id]=true
   if actors.has(id) and actors[id].shore!=shore:
@@ -281,6 +352,7 @@ func step(dt:float):
   # Only the authenticated captain, in the shared cabin and on foot, can
   # drive this visual sequence. Seated packets always carry real stick axes.
   var boarding:bool=id==net.host and sit==0 and p[0]==bridge.CABIN and p.size()>=10 and Activity.helm_move(p[9])
+  if boarding or sit:_stow_weapon(actor)
   if boarding:_move_helm(actor,p[9],dt)
   else:_release_helm(actor)
   var node:Node3D=actor.root
@@ -297,7 +369,15 @@ func step(dt:float):
    if actor.change_seat:actor.transfer.capture(actor.body,actor.motion)
   var alpha=1. if snap else 1.-exp(-dt*15.)
   node.position=node.position.lerp(pos,alpha)
-  node.rotation.y=lerp_angle(node.rotation.y,yaw,alpha)
+  actor.school=pupil.get("place","")
+  if pupil:
+   var facing:Basis=h.global_basis.inverse()*pupil.tilt*Basis(Vector3.UP,yaw)
+   node.basis=facing if snap else node.basis.slerp(facing,alpha).orthonormalized()
+  else:
+   if actor.get("was_pupil",false):node.basis=Basis(Vector3.UP,yaw)
+   node.rotation.y=lerp_angle(node.rotation.y,yaw,alpha)
+  actor.was_pupil=not pupil.is_empty()
+  actor.weapon_pose=weapon_view(id,net.visuals.get(id,[])) if landing and id==net.host else []
   _follow_lift(actor,p)
   actor.fresh=false
   var riding:bool=actor.has("car")

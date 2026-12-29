@@ -2,6 +2,26 @@
 
 For the current standalone desktop release see the [launcher](bootstrap/README.md) and [game build](DESKTOP_BUILD.md). The historical Daily installers and upload commands are retired.
 
+## Build 66 · Boarding
+
+If pressing **Board ship** left you at the title screen, close the game
+and let Launcher 2.1 update it. Your pilot and save stay in place.
+
+## Build 65 · Flying together
+
+[Как летать вместе на русском](MULTIPLAYER_RU.md)
+
+Choose **Public** in the World settings to meet pilots in the same region.
+Up to four pilots share a session. If you are flying alone, the game can look
+for company again during quiet flight. **Friends** and **Solo** keep their
+existing limits. Use **Field link → Invites** to form a party or crew.
+
+One of the players hosts the simulation. If the host disconnects or leaves
+the group, the game picks a remaining pilot. Give the link time to reconnect.
+The new captain flies their own ship. Crew members who were aboard try to
+board again automatically. If needed, open **Invites → Crew → Board captain’s ship**.
+Each pilot keeps their own ship and saves. Update all players to build 66 or later.
+
 ## Language on the development build
 
 Choose the globe in the upper right before signing in or in Settings. Press
@@ -184,6 +204,11 @@ The launcher shows a screenshot and the changes as it downloads a new build.
 On the title screen, select the picture or press F2 or Y to read the installed
 version’s notes offline. Back returns to the last selected action.
 
+**Desktop launcher 2.1** — For a managed installation of build 62 or 63,
+close the game and old launcher, then run the [new installer](https://abysstail.art/projects/egregore#install)
+in the same game folder. It reuses verified files. Game updates install automatically at startup unless you turn them off in Settings. See [installation and recovery](bootstrap/README.md)
+for older Daily copies and [Armada](armada/README.md) for ARM64.
+
 **Windows x64** — Run `Egregore-Setup-x64.exe` and choose a writable
 folder for the game. Updates reuse it. Open **Egregore** from Start or
 the desktop. This preview installer runs under your own account.
@@ -192,9 +217,9 @@ Uninstall through Installed apps. Local settings and saves remain in
 `%APPDATA%\egregore-game` and `%LOCALAPPDATA%\Egregore`. Sign out first
 if you also want to disconnect the account.
 
-**Linux x86-64** — Extract the whole directory to a permanent location, then run `./Egregore`.
-Run `./install.py` there to add **Egregore** to your account's Games menu.
-The latter requires Python 3 and does not copy the game or change your session.
+**Linux x86-64** — Extract the complete launcher archive and run
+`./"Install Egregore"` from the extracted Egregore directory. Choose the
+game folder and launch Egregore from the applications menu after setup.
 
 The local x86-64 build targets PikaOS with compatible Qt 6 Core, Gui,
 Widgets, Network, QML, OpenSSL (libcrypto.so.4), a graphics driver, a browser and
@@ -416,8 +441,8 @@ Confirm a request or accept an incoming request here. A lookup alone never
 sends a message, starts a call or joins a world.
 
 Open a conversation and choose **Call → Confirm** or **Join**. Windows and
-Linux x86-64 include in-game voice from Daily 46. On Armada the system voice
-module handles audio. Choose **Unmute** when ready to talk. Closing the panel
+Linux x86-64 include in-game voice from Daily 46. Armada includes its own
+voice module from build 65. Choose **Unmute** when ready to talk. Closing the panel
 keeps the call active. Use **Hang up** to leave. Party, Crew and World
 invitations do not activate voice. Chat history and drafts stay out of your game saves. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
 
@@ -463,7 +488,7 @@ Custom pictures stay private. While the game loads a friend's outfit,
 their name marks their position. Crew members and nearby pilots on foot
 use their own characters. You can see tools, movement, fishing and flight
 controls. A short activity label identifies what someone is doing at a
-station. Everyone should update to Daily 37 before boarding.
+station. Everyone should update to build 66 or later before boarding.
 
 The captain flies from the centre. With two people use the left console.
 With three, navigation moves left and power moves right. The remaining side seat inherits both when

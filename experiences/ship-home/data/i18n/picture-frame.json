@@ -1,0 +1,14 @@
+[
+ ["Choose a picture","Выберите картину","选择一张图片","Elige una imagen","Escolha uma imagem","絵を選ぶ"],
+ ["Pictures","Изображения","图片","Imágenes","Imagens","画像"],
+ ["Home","Домашняя","主目录","Inicio","Início","ホーム"],
+ ["Storage","Накопители","存储设备","Unidades","Unidades","ストレージ"],
+ ["%s  Parent folder     %s  Next location","%s  На уровень выше     %s  К другой папке","%s  上一级目录     %s  下一位置","%s  Subir     %s  Otra carpeta","%s  Pasta acima     %s  Outra pasta","%s  上の階層     %s  次の場所"],
+ ["Open","Открыть","打开","Abrir","Abrir","開く"],
+ ["Cancel","Отмена","取消","Cancelar","Cancelar","キャンセル"],
+ ["Path:","Путь","路径","Ruta","Caminho","パス"],
+ ["Favorites:","Избранное","收藏","Favoritos","Favoritos","お気に入り"],
+ ["Recent:","Недавние","最近","Recientes","Recentes","履歴"],
+ ["Directories & Files:","Папки и файлы","文件夹与文件","Carpetas y archivos","Pastas e arquivos","フォルダーとファイル"],
+ ["File:","Файл","文件","Archivo","Arquivo","ファイル"]
+]

@@ -2,6 +2,7 @@
 extends Control
 ## Personal supplies, distinct from the ship hold. Use the owning systems for every mutation.
 const Book=preload("seeker_book.gd")
+const Paper=preload("res://scripts/world_paper.gd")
 const Icons=Book.Icons
 const Deck=Book.Deck
 const Catalogue=preload("field_catalogue.gd")
@@ -16,6 +17,7 @@ const GROUPS={"garment":"Clothing","material":"Cartridges","pigment":"Colours","
 const FILTERS=["All","Gear","Fishing","Materials","Clothing","Plans","Meals"]
 const COLS=6
 const COUNT=18
+const POCKET:=Rect2(51,126,706,505)
 var menu
 var ship:
  get:return menu.ship
@@ -33,18 +35,32 @@ var tabs:Array[Button]=[]
 var prev:Button
 var next:Button
 var portrait:TextureRect
+var leave:Button
 var pilot_id:=""
+# A bookmark is a stock key and a cell, never an executable row or a receipt.
+# Rebuild from the current pilot's live stock before resolving it.
+var reader:=""
+var places:={}
+
+func remember():
+ if pilot_id=="" or reader!=pilot_id or index<0 or index>=shown.size():return
+ var row:=shown[index]
+ places[group]={"id":row.id,"group":row.group,"cell":index}
+
 var queued:=false
 var actions:Array[Button]=[]
 var choices:=[]
 var confirming:={}
 var accepting:=false
 var message:=Label.new()
-const VERBS={"eat":"Eat one","stow":"Move to cargo","discard":"Discard one","tank":"Add to aquarium","release":"Release one","wardrobe":"Open wardrobe","workbench":"View blueprint","refinery":"Open refinery","galley":"Open kitchen","dye":"Try colour","recipes":"View recipes"}
+const VERBS={"rack":"View loadout","eat":"Eat one","stow":"Move to cargo","discard":"Discard one","tank":"Add to aquarium","release":"Release one","wardrobe":"Open wardrobe","workbench":"View blueprint","refinery":"Open refinery","galley":"Open kitchen","dye":"Try colour","recipes":"View recipes"}
 
 func _ready():
  size=Book.BASE
- for j in FILTERS.size():tabs.append(button(FILTERS[j],filter.bind(FILTERS[j])))
+ for key in FILTERS:
+  var tab:=button("",filter.bind(key))
+  tab.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+  tabs.append(tab)
  for j in COUNT:
   var tile:=button("",choose.bind(j))
   tile.position=Vector2(82+(j%COLS)*108,229+floori(j/float(COLS))*110)
@@ -52,8 +68,8 @@ func _ready():
   cells.append(tile)
  prev=button("‹",turn.bind(-1));prev.position=Vector2(287,556);prev.size=Vector2(52,42)
  next=button("›",turn.bind(1));next.position=Vector2(454,556);next.size=prev.size
- var back:=button("Back",menu.back)
- back.position=Vector2(1080,57);back.size=Vector2(139,47)
+ leave=button("Back",menu.back)
+ Paper.return_button(leave,1219.,78.,Book.words("Back"))
  for label in [title,note]:
   label.mouse_filter=MOUSE_FILTER_IGNORE
   label.add_theme_color_override("font_color",INK)
@@ -87,7 +103,7 @@ func button(caption:String,callback:Callable)->Button:
 
 func style(b:Button,fill:Color,ink:Color,radius:int,selected:=false):
  for state in ["normal","pressed","hover"]:
-  var edge:=MINT if selected else (Book.HONEY if state!="normal" else Color.TRANSPARENT)
+  var edge:=MINT if selected or state!="normal" else Color.TRANSPARENT
   b.add_theme_stylebox_override(state,Deck.frame(fill,edge,0,0,radius,4 if selected else 2))
  for key in ["font_color","font_pressed_color","font_hover_color"]:b.add_theme_color_override(key,ink)
 
@@ -99,15 +115,19 @@ func open():
  if not ship.avatar_client.workshop_changed.is_connected(schedule):
   ship.avatar_client.workshop_changed.connect(schedule)
   ship.avatar_client.fish_stock_changed.connect(schedule)
- pilot_id=ship.profile;index=0;group="All";confirming={};message.hide()
+ if reader!=ship.profile or ship.profile=="":
+  places.clear();group="All";reader=ship.profile
+ pilot_id=ship.profile;index=0;confirming={};message.hide()
+ Paper.return_button(leave,1219.,78.,Book.words("Back"))
  portrait=preload("inventory_portrait.gd").new()
  add_child(portrait)
  if not portrait.load_pilot(ship.walker,pilot_id):portrait.free();portrait=null
  show();refresh()
 
 func close():
+ remember()
  if portrait:portrait.queue_free();portrait=null
- hide();confirming={};pilot_id="";rows.clear();shown.clear()
+ hide();confirming={};pilot_id="";rows.clear();shown.clear();choices=[]
  if preview:preview.queue_free();preview=null
 
 func schedule():
@@ -125,10 +145,16 @@ func refresh():
  confirming={}
  if pilot_id!=ship.profile:
   menu.back();return
- var previous:Dictionary=shown[index] if index<shown.size() else {}
+ remember()
  groups.assign(["All"]);rows.clear()
+ if ship.get(&"day") and ship.day.ready():
+  append("pilot-loadout",Book.words("Loadout"),"Tools","Gear",1,Book.words("Choose your weapons, tools and attachments."))
+  var glass:Dictionary=ship.study.sample()
+  if not glass.is_empty():append(glass.id,glass.name,glass.group,glass.category,glass.units,glass.note)
  for slot in range(1,ship.kit.ITEMS.size()):
-  append(ship.kit.IDS[slot],ship.kit.NAMES[slot],"Tools","Gear",1,NOTES[slot],slot)
+  if slot==ship.kit.WAND and not ship.kit.has_wand():continue
+  const Words=preload("game_language.gd")
+  append(ship.kit.IDS[slot],Words.t(ship.kit.NAMES[slot],"field-tools"),"Tools","Gear",1,Words.t(NOTES[slot],"field-tools"),slot)
  var slots=ship.flight.avionics.world.devices
  for id in slots.FACTORY:
   var sku:String=slots.FACTORY[id]
@@ -168,7 +194,7 @@ func refresh():
     "material":label=sku+" cartridge" if sku!=ship.hare.HIDE else "Reedhare hide"
     "pigment":label=str(data.get("colors",{}).get(sku,{}).get("name",label))+" cartridge"
     "blueprint":label+=" blueprint";category="Plans"
-   var carried:int=int(row.units)-locker.count(row.kind,sku)
+   var carried:int=locker.pocket_units(ship,row)
    if carried<=0:continue
    append(sku,label,kind,category,carried,Catalogue.cargo_note(kind,sku))
    if row.kind in locker.STOCK:rows.back().storage=[row.kind,sku]
@@ -176,42 +202,79 @@ func refresh():
  # order is also the recipe index used for consuming the exact dish.
  var kitchen=ship.galley
  var count:int=kitchen.BOOK.data.recipes.size()
- for i in count+kitchen.local_dishes.size():
+ for i in count+kitchen.Life.MEALS.size():
   if i<count and not synced:continue
   if not kitchen.table.has_portion(i):continue
-  var sku:String=kitchen.BOOK.data.recipes[i].id if i<count else kitchen.Life.MENU[i-count][0]
-  var dish:String=kitchen.BOOK.data.recipes[i].name if i<count else kitchen.Life.MENU[i-count][1]
+  var sku:String=kitchen.BOOK.data.recipes[i].id if i<count else kitchen.Life.MEALS[i-count][0]
+  var dish:String=kitchen.BOOK.data.recipes[i].name if i<count else kitchen.Life.meal_name(kitchen.Life.MEALS[i-count])
   var units:int=kitchen.workshop.units("food",sku) if i<count else kitchen.life.meals[sku]
   if units>0:
-   var effects:Dictionary=kitchen.Life.MENU[i-count][3] if i>=count else kitchen.workshop.inventory.galley.portions[sku].get("effects",{})
+   var effects:Dictionary=kitchen.Life.MEALS[i-count][3] if i>=count else kitchen.workshop.inventory.galley.portions[sku].get("effects",{})
    var perks:=[]
    for key in effects:perks.append(str(key).capitalize()+" +"+str(int(effects[key])))
    append(sku,dish,"Food","Meals",units,"   ·   ".join(perks))
    rows.back().plate=i
    if i>=count:rows.back().storage=["meal",sku]
- if group not in groups:group="All"
- filter(group,previous)
+ # A category can vanish with its last item. Use the prior All bookmark
+ # instead of focusing a now-invisible filter on the next visit.
+ var available:=group if group in groups else "All"
+ filter(available)
 
 func filter(key:String,previous:Dictionary={}):
  if key not in groups:return
- confirming={};group=key;shown.clear();index=0
+ remember()
+ var mark:Dictionary=places.get(key,{}) if previous.is_empty() else previous
+ confirming={};group=key;shown.clear();index=mark.get("cell",0)
  for row in rows:
   if group!="All" and group!=row.category:continue
-  if row.id==previous.get("id") and row.group==previous.get("group"):index=shown.size()
+  if row.id==mark.get("id") and row.group==mark.get("group"):index=shown.size()
   shown.append(row)
- var x:=83.
- var padding:=19 if groups.size()==FILTERS.size() else 27
- for j in FILTERS.size():
-  var b:=tabs[j];b.visible=FILTERS[j] in groups
-  if not b.visible:continue
-  b.position=Vector2(x,154);b.size=Vector2(menu.book.heavy.get_string_size(b.text,0,-1,19).x+padding,47);x+=b.size.x+8
-  style(b,MINT if b.text==group else Color("e3efd9"),CREAM if b.text==group else INK,24)
+ index=clampi(index,0,maxi(0,shown.size()-1))
+ layout_filters()
  rebuild()
 
+func layout_filters():
+ var visible_tabs:Array[Button]=[]
+ var font:=Paper.face()
+ for j in FILTERS.size():
+  var b:=tabs[j]
+  b.visible=FILTERS[j] in groups
+  if not b.visible:continue
+  Paper.tab_button(b,FILTERS[j]==group)
+  b.add_theme_font_override("font",font)
+  b.text=Book.words(FILTERS[j])
+  visible_tabs.append(b)
+ # Keep short filters compact. Share the padding after measuring the actual
+ # translations so longer names can use space left by shorter ones.
+ var count:=visible_tabs.size()
+ if count==0:return
+ var room:=POCKET.size.x-2.*Paper.INSET-Paper.TAB_GAP*(count-1)
+ var px:=19
+ var padding:=0.
+ var widths:Array[float]=[]
+ while true:
+  var total:=0.
+  widths.clear()
+  for b in visible_tabs:
+   var width:=maxf(Paper.TAB_HEIGHT,ceilf(font.get_string_size(b.text,0,-1,px).x))
+   widths.append(width);total+=width
+  padding=minf(26.,floorf((room-total)/count))
+  if padding>=2.*Paper.TAB_GAP or px<=14:break
+  px-=1
+ var at:=POCKET.position+Vector2(Paper.INSET,28)
+ for j in count:
+  var b:=visible_tabs[j]
+  b.add_theme_font_size_override("font_size",px)
+  b.position=at;b.size=Vector2(widths[j]+padding,Paper.TAB_HEIGHT)
+  at.x+=b.size.x+Paper.TAB_GAP
+
 func art(row:Dictionary,at:Rect2,parent:Control)->Control:
+ if row.id=="academy/loose-glass":return ship.study.Journal.sample_art(at,parent)
  var image:Texture2D=TOOLS[row.slot]
  if row.group=="Clothing":image=Parts.icon_for(row.id)
- if row.has("plate"):
+ if row.has("plate") and ship.galley.takeaway(row.plate):
+  image=preload("bakehouse/bread_art.gd").plate()
+ elif row.has("plate"):
   var tile:=AtlasTexture.new()
   tile.atlas=ship.galley.table.PLATES
   tile.region=Rect2((row.plate%4)*512,(row.plate/4)*320,512,320)
@@ -290,11 +353,11 @@ func update_item():
   title.position=Vector2(813,320);title.size=Vector2(402,46);title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   note.position=Vector2(819,370);note.size=Vector2(390,62);note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   note.add_theme_font_size_override("font_size",19)
- if row.slot>0 and n==0:note.text="Equip while exploring on foot."
+ if row.slot>0 and n==0:note.text=Book.words("Equip while exploring on foot.")
  if row.has("plate") and "eat" not in choices:
   var reason:="Eat on foot" if not can_use(row) else "Could not save" if not ship.store.writable else "Full"
   if not row.has("storage") and (not ship.galley.connected() or ship.avatar_client.busy):reason="Checking stock"
-  note.text+="  ·  "+reason
+  note.text+="  ·  "+Book.words(reason)
  for key in choices:
   var missing:=disconnected(key)
   if missing!="":
@@ -310,9 +373,9 @@ func update_item():
   var missing:=disconnected(key)
   b.disabled=missing!=""
   if b.disabled:label=("Cargo" if key=="stow" else ship.flight.avionics.world.devices.NAMES[missing])+" offline · Fit module"
-  b.text=label;b.position=Vector2(823,floor_y+i*55);b.size=Vector2(373,48)
+  b.text=Book.words(label);b.position=Vector2(823,floor_y+i*55);b.size=Vector2(373,48)
   var risk:=key in ["discard","release"]
-  style(b,Color("fbe3d8") if risk else MINT if i==0 else Color("daeddd"),Book.RUST if risk else CREAM if i==0 else INK,22)
+  Paper.command_button(b,i==0 and not risk,i==0,risk)
  queue_redraw()
 
 func disconnected(action:String)->String:
@@ -323,6 +386,7 @@ func on_board()->bool:
  return ship._on_deck(true) and not ship.crew.bridge.guest and not ship.suspended_for_focus and not ship.transit_locked and not ship.quick.visible and not ship.eva.active and not ship.fighter.active and not ship.galley.visible and not ship.rover.driving
 
 func options(row:Dictionary)->Array:
+ if row.id=="pilot-loadout":return ["rack"] if ship.day.ready() else []
  var list:=[]
  if row.slot>0:return ["equip"] if can_use(row) else []
  var aboard:=on_board()
@@ -355,7 +419,7 @@ func options(row:Dictionary)->Array:
 
 func can_use(row:Dictionary)->bool:
  if not row.has("plate") and row.slot==0:return false
- if ship.harbour.active or ship.suspended_for_focus or ship.transit_locked or ship.crew.seat or ship.quick.visible or ship.eva.active or ship.fighter.active or ship.galley.visible or ship.rover.driving:return false
+ if (ship.harbour.active or ship.frontier.active) or ship.suspended_for_focus or ship.transit_locked or ship.crew.seat or ship.quick.visible or ship.eva.active or ship.fighter.active or ship.galley.visible or ship.rover.driving:return false
  if row.has("plate"):
   return ship.walker.is_on_floor() and (ship.kit.available(true) or ship._on_deck(true))
  return ship.kit.available(true) or (row.slot==ship.kit.WAND and ship._on_deck(true))
@@ -378,14 +442,14 @@ func use(i:int):
  execute(row,key)
 
 func confirm_buttons():
- feedback(("Release one " if confirming.key=="release" else "Discard one ")+confirming.row.name+"?")
+ feedback(Book.words("Release one %s?" if confirming.key=="release" else "Discard one %s?")%confirming.row.name)
  actions[2].hide()
  for i in 2:
   var b:=actions[i];b.disabled=false;b.show()
   # Keep the destructive button above the old Discard/Release hit area.
   b.position=Vector2(822+i*195,485);b.size=Vector2(182,48)
-  b.text="Keep" if i==0 else ("Release" if confirming.key=="release" else "Discard")
-  style(b,Color("dcf1db") if i==0 else Color("ffe4d9"),INK if i==0 else Book.RUST,20,accepting==(i==1))
+  b.text=Book.words("Keep" if i==0 else ("Release" if confirming.key=="release" else "Discard"))
+  Paper.command_button(b,i==1,accepting==(i==1),i==1)
  queue_redraw()
 
 func action_press(i:int):
@@ -399,6 +463,8 @@ func action_press(i:int):
 func execute(row:Dictionary,key:String):
  var issue:=""
  match key:
+  "rack":
+   ship.day.desk.open("inventory");return
   "equip":
    ship._pause(false);ship.kit.select_slot(0 if row.slot==ship.kit.slot else row.slot);return
   "eat":
@@ -452,6 +518,7 @@ func cycle(step:int):
 
 func handle(e:InputEvent)->bool:
  if not confirming.is_empty():
+  if e is InputEventMouse or e is InputEventScreenTouch or e is InputEventScreenDrag:return false
   if e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right"):
    accepting=e.is_action_pressed("ui_right");confirm_buttons()
   elif e.is_action_pressed("ui_accept") or e.is_action_pressed("interact"):action_press(int(accepting))
@@ -474,7 +541,7 @@ func handle(e:InputEvent)->bool:
 
 func _draw():
  if not visible:return
- var panels:=[Rect2(51,126,706,505)]
+ var panels:=[POCKET]
  if portrait and portrait.visible:
   panels.append(Rect2(782,452 if action.visible else 484,454,179 if action.visible else 147))
  else:panels.append(Rect2(790,126,446,505))
@@ -483,15 +550,18 @@ func _draw():
   draw_style_box(Deck.frame(CREAM,Color.TRANSPARENT,0,0,43,0),panel)
  draw_style_box(Deck.frame(MINT,Color.TRANSPARENT,0,0,27,0),Rect2(55,47,248,61))
  Icons.draw(self,"bag",Vector2(94,78),35,YELLOW)
- draw_string(menu.book.heavy,Vector2(125,88),"Inventory",0,166,29,CREAM)
+ Paper.print_at(self,Vector2(125,88),Book.words("Inventory"),166,29,CREAM)
  if not portrait and choices.size()<=1:draw_circle(Vector2(1013,263),110,Color("f1ead0"),true,-1,true)
  if prev.visible:draw_string(menu.book.heavy,Vector2(340,586),"%d / %d"%[index/COUNT+1,ceili(shown.size()/float(COUNT))],HORIZONTAL_ALIGNMENT_CENTER,112,20,INK)
  var prompts=ship.prompts
  var pad:bool=prompts.gamepad
- var x:=Book.keycap(self,Vector2(73,683),prompts.glyph("category_pair"),"Filter",false)
- if confirming.is_empty():
-  for i in choices.size():
-   var cap:String=(prompts.menu_key(true) if pad else "Enter") if i==0 else prompts.glyph("pick_item" if i==1 else "decorate")
-   x=Book.keycap(self,Vector2(x,683),cap,actions[i].text,pad)
- else:x=Book.keycap(self,Vector2(x,683),prompts.menu_key(true) if pad else "Enter",actions[int(accepting)].text,pad)
- Book.keycap(self,Vector2(x,683),prompts.menu_key(false) if pad else "Esc","Back",pad)
+ if not confirming.is_empty():
+  Paper.legend(self,Paper.decision_hints(prompts,accepting,"horizontal",preload("menu_pointer.gd").steering()))
+  return
+ var hints:=[]
+ for i in choices.size():
+  var cap:String=(prompts.menu_key(true) if pad else "Enter") if i==0 else prompts.glyph("pick_item" if i==1 else "decorate")
+  hints.append([cap,actions[i].text,pad])
+ hints.append([prompts.glyph("category_pair"),Book.words("Filter"),false])
+ hints.append([prompts.menu_key(false) if pad else "Esc",Book.words("Back"),pad])
+ Paper.legend(self,hints)

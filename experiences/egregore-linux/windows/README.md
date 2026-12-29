@@ -22,7 +22,7 @@ JOBS=2 bash "$EG/windows/cross.sh" "$NATIVE" --pc
 python3 -B "$EG/windows/stage.py" --pc --prefix "$PWD/ucrt64" \
   --linux "$LINUX" --bin "$PWD" --engine "$TEMPLATES/windows_release_x86_64.exe" \
   --out "$PWD/windows-x86_64"
-cp "$EG/bootstrap/DELIVERY.txt" "$PWD/windows-x86_64/"
+cp "$EG/bootstrap/runtime-notice/DELIVERY.txt" "$PWD/windows-x86_64/"
 python3 -B "$EG/bootstrap/pack.py" "$PWD/windows-x86_64" --check
 ```
 

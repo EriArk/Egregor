@@ -16,7 +16,8 @@ const PALETTES:={
 const ANCHORS:={
  "orchard":"orchard","crown-isle":"fen","cinder-garden":"autumn","twin-spurs":"autumn",
  "kiln-caldera":"ember","ember-isle":"ember","glass-atoll":"prism","meridian-rift":"prism",
- "table":"steppe","reedwater-delta":"reed"
+ "table":"steppe","reedwater-delta":"reed",
+ "threshold-isle":"orchard","long-window":"autumn","spindle-heath":"steppe"
 }
 const COMPATIBLE:={"crown":["fen"],"ridge":["orchard","autumn"],"delta":["reed"],
  "spurs":["autumn","prism","orchard"],"summit":["ember","autumn"],"mesa":["steppe"],"rift":["prism"],"caldera":["ember"]}
@@ -66,8 +67,11 @@ static func describe(place:String,form:String) -> Dictionary:
  var stream:=place+"/habitat/v"+str(REV)
  var choices:Array=COMPATIBLE.get(form,["orchard"])
  var biome:String=ANCHORS.get(place,choices[floori(Seed.sample(stream+"/kind")*choices.size())])
+ # A long workday at the academy. Clock and all other habitats keep their
+ # existing deterministic timebases. No lesson waits for a particular hour.
+ var school:=place=="threshold-isle"
  return {"revision":REV,"key":place,"biome":biome,"seed":int(Seed.sample(stream+"/grove")*2147483647.),
-  "offset":snappedf(24.*Seed.sample(stream+"/meridian"),.01),"cycle":1800+roundi(Seed.sample(stream+"/cycle")*18.)*60}
+  "offset":8.4 if school else snappedf(24.*Seed.sample(stream+"/meridian"),.01),"cycle":16800 if school else 1800+roundi(Seed.sample(stream+"/cycle")*18.)*60}
 
 func _init(place:String,form:String) -> void:
  var plan:=describe(place,form)

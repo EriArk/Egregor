@@ -136,8 +136,8 @@ func _exit_tree() -> void:
   weaving_region=-1
 
 # At most one off-grid mesh is resident. It never enters the port cache.
-func visit(id:int,centre:Vector3,colour:Color)->void:
- _store(-2,_weave(id,centre,colour))
+func visit(id:int,centre:Vector3,colour:Color,prepared:Array=[])->void:
+ _store(-2,prepared if prepared.size()==2 else _weave(id,centre,colour))
  mesh=sectors[-2];last_region=-1
 
 func configure(region:int) -> void:

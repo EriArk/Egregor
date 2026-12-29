@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends ColorRect
+const Deeds = preload("pilot_deeds/deeds.gd")
+const Forwarding = preload("registry/freight_permit.gd")
 const DeckText=preload("deck_labels.gd")
 signal dismissed
 const Catalogue=preload("res://scripts/field_catalogue.gd")
@@ -43,6 +45,9 @@ var desk_key:=""
 var manifest_only:=false
 var return_page:=-1
 var services_button:Button
+# Only for drill-down links between desks. The original workstation, mailbox
+# and journal keep their own return contracts.
+var service_parents:Array[Dictionary]=[]
 const DriftBoard=preload("drift_board.gd")
 var portable:=false
 const WAREHOUSE:=5
@@ -67,6 +72,7 @@ const OFFERS=["case-plan","traveller-plan","merchant-plan","captain-plan","botan
 const TITLES=["Empty cartridge blueprint","Traveller set blueprint","Merchant set blueprint","Captain set blueprint","Botanist set blueprint","Polar set blueprint"]
 const YardParts=preload("res://scripts/yard_catalog.gd")
 const KITS=YardParts.KITS
+const BreadDesk=preload("residents/counter.gd")
 const FoundryDesk=preload("foundry_desk.gd")
 const SalvageArt=preload("res://scripts/salvage_plate.gd")
 const Style=preload("res://scripts/terminal_style.gd")
@@ -87,6 +93,8 @@ const FILTERS=["All blueprints","Clothing","Consumables"]
 var category:=0
 var index:=0
 var confirmation:Dictionary={}
+const Services=preload("res://scripts/services_paper.gd")
+var papers:=Services.new()
 var sheet:=Control.new()
 var details_frame:=Panel.new()
 var yard:=Ships.new()
@@ -97,7 +105,8 @@ var waybill:=preload("passage_panel.gd").new()
 var ledger:=preload("captain_log.gd").new()
 var science:=preload("research_panel.gd").new()
 var business:=preload("company_panel.gd").new()
-var exchange:=preload("trade_panel.gd").new()
+const TradePanel=preload("trade_panel.gd")
+var exchange:=TradePanel.new()
 var bridge=preload("bridge_home.gd").new()
 var boutique=preload("boutique.gd").new()
 var gallery=preload("trophy_gallery.gd").new()
@@ -168,7 +177,7 @@ func _ready() -> void:
  nameplate.text="Ship computer";typeface(nameplate,38,TEXT);place(nameplate,Rect2(42,18,636,60))
  typeface(account,22,INK);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;place(account,Rect2(710,26,370,42))
  close_button=button("Close",leave_page);place(close_button,Rect2(1100,23,137,46));Style.button(close_button,"back")
- services_button=button("Local services",open_terminal);Style.button(services_button,"station")
+ services_button=button("Local services",browse_services);Style.button(services_button,"station")
  place(services_button,Rect2(857,23,224,46))
  for i in TABS.size():
   var pitch:=1194.0/TABS.size()
@@ -203,11 +212,12 @@ func _ready() -> void:
  place(collection,Rect2(0,0,1280,720));collection.setup(self)
  typeface(notice,20,MINT);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;place(notice,Rect2(44,615,800,61))
  collection_button=button("Call a local hauler",call_hauler);place(collection_button,Rect2(550,608,310,49));collection_button.hide();Style.button(collection_button,"cargo",Style.GOLD)
- parts_button=button("",review_parts);place(parts_button,Rect2(550,608,310,49));parts_button.hide();Style.button(parts_button,"work",Style.GOLD)
+ parts_button=button("",request_parts);place(parts_button,Rect2(550,608,310,49));parts_button.hide();Style.button(parts_button,"work",Style.GOLD)
  parts_button.add_theme_font_size_override("font_size",20)
- action=button("",activate);place(action,Rect2(879,608,357,49));Style.button(action,"next",Style.AQUA)
+ action=button("",request_action);place(action,Rect2(879,608,357,49));Style.button(action,"next",Style.AQUA)
  action.add_theme_font_size_override("font_size",20)
  place(desk,Rect2(Vector2.ZERO,sheet.size));sheet.move_child(desk,0);desk.setup(self);freight.setup(self)
+ place(papers,Rect2(Vector2.ZERO,sheet.size));papers.setup(self)
  add_child(boutique);boutique.size=sheet.size;boutique.setup(self)
  add_child(portal);portal.chosen.connect(open_service)
  add_child(engineering);engineering.size=sheet.size;engineering.hide()
@@ -227,9 +237,9 @@ func fit() -> void:
 # A booking records the current helm state. Only an explicit route or a
 # later leg of a flight can supply a new destination. Tracking belongs to Journal.
 var saving_target:=-1
-func save_order(target:=-1)->bool:
+func save_order(target:=-1,deed=null)->bool:
  saving_target=target
- var ok:bool=ship.store.save(ship.rows)
+ var ok:bool=deed.save() if deed else ship.store.save(ship.rows)
  saving_target=-1
  return ok
 
@@ -246,6 +256,31 @@ func visiting() -> bool:
 
 func needs_local_ship(row:Dictionary)->bool:
  return page==BOARD and visiting() and not row.has("field_op") and not row.has("biology")
+
+func remember_service(child:int):
+ if not visible or index<0 or index>=items.size() or page==child:return
+ var row:=items[index]
+ service_parents.append({"page":page,"child":child,"index":index,"id":row.id,"peer":row.get("peer"),
+  "terminal":terminal,"desk":desk_key,"group":desk.selected,"back":return_page,"works":works_back,
+  "portable":portable,"field":field_only,"walk":warehouse_walk_in,"manifest":manifest_only})
+
+func restore_service()->bool:
+ if service_parents.is_empty() or service_parents.back().child!=page:return false
+ var parent:Dictionary=service_parents.pop_back()
+ terminal=parent.terminal;desk_key=parent.desk;desk.selected=parent.group
+ return_page=parent.back;works_back=parent.works;portable=parent.portable
+ field_only=parent.field;warehouse_walk_in=parent.walk;manifest_only=parent.manifest
+ memory[parent.page]=parent.index
+ select_page(parent.page)
+ if not visible or page!=parent.page:return true
+ var found:=items.find_custom(func(r):return r.id==parent.id and r.get("peer")==parent.peer)
+ if found>=0 and found!=index:select(found)
+ return true
+
+func browse_services():
+ if not visible or not services_button.visible or access.local_only() or local_port()<0:return
+ if page!=PORT_MAP:remember_service(SERVICES)
+ open_terminal()
 
 func open_terminal() -> void:
  if access.local_only():return
@@ -294,7 +329,7 @@ func open_service(key:String) -> void:
  if portal.visitor!=visiting():refresh();return
  desk_key=key
  match key:
-  "back":close()
+  "back":leave_page()
   "tailor":
    open_counter("tailor")
   "jobs":desk.selected=0;open(BOARD,0)
@@ -315,9 +350,11 @@ func open_service(key:String) -> void:
 
 func open(start_page:=-1,start_index:=-1) -> void:
  if access.local_only() and (visible or start_page not in [1,SIGNALS]):return
+ papers.reset()
  wallet.cancel_shift()
  freight.clear_result()
  if memory_owner!=ship.profile:
+  service_parents.clear();desk.office_focus.clear();works_back=-1;yard.focus_slot=-1
   letter_key="";mail_back=LOGBOOK;reply_back=LETTERS
   receipts_expanded=false;memory.clear();category=0;cargo_filter="All";page=0;memory_owner=ship.profile
  page=start_page if start_page>=0 else page
@@ -394,7 +431,9 @@ func open_deck_station(id:String) -> void:
  if id in ["dispatch","shared-dispatch","fuel-supply","local-credits","office","logbook"]:target_page=REPORTS
  elif id in ["yard-production","port-service","warehouse","foundry"] and freight_port()>=0:target_page=LOCAL
  elif id.begins_with("freight-") and id!="freight-pallet":
-  if freight_port()>=0:target_page=BOARD;desk.selected=0
+  if freight_port()>=0:
+   if page in [WORKS,LOCAL]:remember_service(BOARD)
+   target_page=BOARD;desk.selected=0
   else:
    open(1)
    var held:=freight.manifest()
@@ -448,6 +487,8 @@ func deck_manifest(world) -> void:
  expedition_row("Kite  /  Mini-fighter",status,reason if reason!="" else "Scout within 12 km, scan wildlife and send contacts to the helm. Automatic recovery on low charge.","scout","fighter-bay","Visit fighter cradle",not ship.outside)
 
 func close() -> void:
+ service_parents.clear();desk.office_focus.clear();works_back=-1;yard.focus_slot=-1
+ papers.reset()
  waybill.review=""
  waybill.restore_buttons()
  splitter.hide()
@@ -464,10 +505,13 @@ func close() -> void:
   hide();dismissed.emit()
 
 func leave_page() -> void:
+ if papers.visible:papers.cancel();return
+ if desk.themed and not confirmation.is_empty():confirmation.clear();draw_selection();return
  wallet.cancel_shift()
  if page==SIGNALS and receiver.scanning() and receiver.tuner.back():return
  if page==SIGNALS and receiver.reviewing():select(items.size()-1);return
  if page==COMPANY and business.back_to_fleet():return
+ if page==WORKS and interchange.back_from_release():return
  if page==YARD_SALES:
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:select_page(exchange.sales_back)
@@ -484,6 +528,7 @@ func leave_page() -> void:
   if mail_back<0:close()
   else:select_page(mail_back)
   return
+ if restore_service():return
  if page==WORKS and works_back>=0:
   select_page(works_back);works_back=-1;return
  if page==SERVICES:close()
@@ -502,6 +547,7 @@ func leave_page() -> void:
 
 func select_page(value:int) -> void:
  if access.local_only():return
+ papers.reset()
  wallet.cancel_shift()
  freight.clear_result()
  memory[page]=index;page=value;index=int(memory.get(page,0))
@@ -524,15 +570,19 @@ func reopen_workstation() -> void:
  refresh()
 
 func select(index_value:int) -> void:
+ if index_value<0 or index_value>=items.size():return
  index=index_value;confirmation.clear();draw_selection()
 
 func add_entry(name_value:String,measure:String,body:String,identity:="") -> void:
  items.append({"name":name_value,"measure":measure,"body":body,"id":identity})
 
+func has_free_kit(key:String) -> bool:
+ return workshop.units("upgrade",key)>0 and Ships.Fleet.account_kit(ship.store.parked,key)==""
+
 func module_row(key:String) -> Dictionary:
  var part:Dictionary=YardParts.FITTINGS[key]
  var loaded:bool=key in ship.flight.avionics.installed
- var status:String="Installed" if loaded else ("Kit in inventory" if workshop.units("upgrade",key)>0 else "%d cr"%part.cr)
+ var status:String="Installed" if loaded else ("Kit in inventory" if has_free_kit(key) else "%d cr"%part.cr)
  return {"id":key,"name":part.name,"body":part.effect,"measure":status,"symbol":part.icon}
 
 func online() -> bool:
@@ -561,7 +611,7 @@ func refresh() -> void:
  if page==LOCAL:
   var directory:bool=(desk_key=="sky_index" and terminal==local_port() and ship.visit_berth()==ship.flight.research_berth) or (desk_key.begins_with("delegation/") and terminal==local_port() and ship.visit_berth()==ship.flight.council_berth)
   instrument=wayfinder if directory else exchange
- desk.chrome(page in [BOARD,LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument in [exchange,album,public_yard,wayfinder,interchange])
+ desk.chrome(page in [BOARD,LOUNGE,PASSAGE,RESEARCH,COMPANY,RECORD,THROUGH,LOGBOOK,TROPHIES] or instrument in [exchange,album,public_yard,wayfinder,interchange])
  for panel in stations:panel.visible=panel==instrument
  desk.visible=page==BOARD
  detail.scale=Vector2.ONE;detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
@@ -783,8 +833,15 @@ func refresh() -> void:
     items.back().offer={"kind":"blueprint","sku":plan,"title":items.back().name,"price":int(offer.get("price",0)),"owned":owned>0,"id":OFFERS[i]}
  freight.show_result()
  for child in entries.get_children():entries.remove_child(child);child.queue_free()
- index=clampi(index,0,items.size()-1)
- if desk.visible:account.hide()
+ index=clampi(index,0,maxi(0,items.size()-1))
+ if desk.themed and page!=PORT_MAP:
+  if terminal>=0 or return_page>=0 or (not service_parents.is_empty() and service_parents.back().child==page):close_button.text="Back"
+  account.hide()
+  close_button.text=Services.t(close_button.text)
+  services_button.text=Services.t("Local services")
+  desk.fit_label(close_button,18)
+  desk.fit_label(services_button,18)
+ elif services_button.text!="Local services":services_button.text="Local services"
  if desk.visible or instrument:atlas_header.hide()
  if collection.visible or fittings.visible or desk.visible or instrument:
   draw_selection();return
@@ -927,9 +984,14 @@ func open_warehouse(walk_in:bool) -> void:
  open(WAREHOUSE,0)
 
 func local_information(a,world,site:int) -> void:
+ var counter:bool=site==BreadDesk.SITE and BreadDesk.entry(self,world)
+ if counter:freight_directory(a,site)
  var sector:int=a.CATALOG[site].sector
  if world.districts.has(site):district_directory(world,site)
- add_entry("Regional dispatch",a.SECTORS[sector],world.bulletin(sector),"dispatch")
+ var news_text:String=world.bulletin(sector)
+ # Live ship reports keep their wording. Translate the empty state at the counter.
+ if news_text=="No recent arrivals.":news_text=TradePanel.caption(news_text)
+ add_entry(TradePanel.caption("Regional dispatch"),a.SECTORS[sector],news_text,"dispatch")
  items.append(local_credit_report(world,site))
  if not visiting():items.append(fuel_report(world,site))
  if not world.port_service(site).is_empty():
@@ -939,7 +1001,10 @@ func local_information(a,world,site:int) -> void:
   add_entry("Salvage foundry","Hull scrap","", "foundry")
   items.back().symbol="ore"
  if visiting():items.append(warehouse_rows(world,site)[0])
- else:add_entry("Freight dispatch",a.CATALOG[site].name,"Warehouse stock, buyers, carriers and signed deliveries.","warehouse")
+ elif not counter:freight_directory(a,site)
+
+func freight_directory(a,site:int) -> void:
+ add_entry("Freight dispatch",a.CATALOG[site].name,"Warehouse stock, buyers, carriers and signed deliveries.","warehouse")
 
 
 func district_directory(world,site:int) -> void:
@@ -964,7 +1029,7 @@ func district_directory(world,site:int) -> void:
  var effect:="Short shifts" if town.comfort<35 or town.habitat<45 else "Regular shifts"
  if idle:effect="Awaiting collection"
  var detail:String="Local campaign   ·   "+effect+"\n"+ecology+"\n"+("Bring "+profile.imports.to_lower() if town.comfort<55 else "Basic needs met")
- if world.corridor!="" and site in world.Line.PORTS:
+ if site in world.Line.PORTS and (world.corridor!="" or site in world.Line.ROUTES[world.Line.ALDER]):
   var counts:Dictionary=world.transit.totals.get(str(site),{})
   detail+="\nFerries   ·   %d crates in   ·   %d paid shifts"%[counts.get("crates",0),counts.get("shifts",0)]
  if world.cooperative:detail+="\nClan deliveries   %d units"%life.shipments
@@ -973,6 +1038,7 @@ func district_directory(world,site:int) -> void:
   var food=life.PRODUCE[profile.id]
   add_entry("Galley supplies",str(food).capitalize()+"   ·   "+str(life.pantry.get(food,0))+" / 8 aboard","Collect one surplus portion for your ship. Local reserves and freight orders come first.","basket")
  for link:Dictionary in world.trade_links(site):
+  link.measure=TradePanel.Words.t(link.measure,"dock")
   var line:String=link.body
   if world.districts.has(link.peer):line=world.districts[link.peer].tier+"\n"+line
   if not shared:
@@ -1549,6 +1615,17 @@ func draw_selection() -> void:
    for control in [nameplate,close_button,latest_label,action,notice,parts_button]:
     control.add_theme_font_override("font",DeckText.L.font_for(DeckText.L.current()))
   collection.present()
+ if desk.themed and page!=PORT_MAP:
+  if action.visible:
+   action.text=Services.label(action.text)
+   desk.fit_label(action,22)
+  if parts_button.visible:
+   parts_button.text=Services.label(parts_button.text)
+   desk.fit_label(parts_button,20)
+  if collection_button.visible:
+   collection_button.text=Services.t(collection_button.text)
+   desk.fit_label(collection_button,20)
+  if papers.visible:papers.check_terms.call_deferred()
 
 func fill_selection() -> void:
  for i in tabs.size():
@@ -1599,6 +1676,8 @@ func fill_selection() -> void:
    action.text=FREIGHT_ACTIONS[row.operation];action.disabled=false;action.show()
   var status:=notice.text
   freight.present(row)
+  if row.id!="native-freight" and Forwarding.from_buyer(row.shipment,freight_port()):
+   Forwarding.inspect_order(self,row)
   if instrument==exchange and row.shipment.stage!=3:
    # Flight guidance belongs to the journal. Keep the dispatcher response
    # and leave room for the pallet and handover instructions.
@@ -1724,6 +1803,7 @@ func fill_selection() -> void:
   action.text="View tickets";action.disabled=false;action.show()
  if row.id=="trade-link":
   action.text="Plot course";action.disabled=visiting();action.show()
+ if row.id==BreadDesk.ID:BreadDesk.button(self,row);return
  if row.id=="basket":
   var w=ship.flight.avionics.world
   var reason:String=w.life.basket_reason(w,local_port())
@@ -1733,7 +1813,8 @@ func fill_selection() -> void:
  if row.id=="fuel-supply":
   action.text="Track depot" if freight_port()==ship.flight.avionics.world.R.GATE_CONTACT[ship.flight.avionics.sector] else "Track platform";action.disabled=false;action.show()
  if row.id=="dispatch":
-  action.text="Refresh dispatch";action.disabled=false;action.show()
+  action.text=TradePanel.caption("Refresh dispatch") if page==LOCAL else "Refresh dispatch"
+  action.disabled=false;action.show()
  if row.has("operation"):
   action.text=FREIGHT_ACTIONS[row.operation];action.disabled=false;action.show()
  if row.id=="delivery-log":
@@ -1796,10 +1877,10 @@ func fill_selection() -> void:
    else:
     action.show();action.disabled=false;action.text="Take one to inventory"
  if page==2 and row.id not in ship.flight.avionics.installed:
-  action.show();var held:int=workshop.units("upgrade",row.id)
-  if held>0:
+  action.show()
+  if has_free_kit(row.id):
    action.disabled=workshop.busy or not online() or wallet.pending()
-   if action.disabled or confirmation.get("revision")!=workshop.inventory.get("revision"):confirmation.clear()
+   if not confirmation.has("yard") and (action.disabled or confirmation.get("revision")!=workshop.inventory.get("revision")):confirmation.clear()
    action.text="Fit module" if confirmation.is_empty() else "Confirm installation"
    if not confirmation.is_empty():notice.text="Install "+row.name+" using one kit."
   else:
@@ -1817,10 +1898,23 @@ func fill_selection() -> void:
      notice.text="Use parts or pay credits." if reason=="" else "Fit with parts · No credits needed."
     elif reason=="":notice.text="Collect the missing parts or pay credits."
    elif reason=="":notice.text="Pay here or bring the parts to a shipyard."
+ if page==2 and not parts_button.visible and not access.local_only():
+  var move:=Ships.Fleet.refit_offer(self,row.id)
+  if not move.is_empty():
+   var other:String=Ships.Fleet.MODELS[move.parked].title
+   if move.donor==ship.store.model:
+    action.show();action.disabled=false;action.text=DeckText.t("Transfer module")
+    notice.text=DeckText.t("Move to %s")%other
+    if confirmation.has("yard"):offer_parts(move,action.text)
+   else:
+    offer_parts(move,DeckText.t("Move from %s")%other)
  if parts_button.visible and confirmation.get("yard")==parts_offer:
   action.disabled=parts_button.disabled;action.text="Confirm sale" if parts_offer.has("sale") else "Confirm fitting"
   parts_button.hide();notice.size.x=800
   notice.text=("Sell %d × %s for %d cr?"%[parts_offer.units,row.name,parts_offer.cr]) if parts_offer.has("sale") else "Use the parts shown to fit "+row.name+"?   ·   0 cr"
+  if parts_offer.has("move"):
+   action.show();action.text=DeckText.t("Confirm transfer")
+   notice.text=DeckText.t("Move this module from %s to %s?")%[Ships.Fleet.MODELS[parts_offer.donor].title,Ships.Fleet.MODELS[parts_offer.target].title]
  elif confirmation.has("yard"):
   confirmation.clear();notice.text="Yard offer changed · Review again"
  elif confirmation.is_empty() and not workshop.notice.is_empty():notice.text=workshop.notice
@@ -1836,6 +1930,7 @@ func survey_order(id:int) -> void:
  var at_port:=freight_port()
  if survey.active==id and not (survey.ready() and at_port==issuer):
   ship.menu.desk_journal("chart/"+str(id));return
+ var deed = Deeds.watch(ship,"survey",id)
  var old:Dictionary=survey.save()
  var submitting:bool=survey.active==id
  var changed:bool=survey.file(at_port) if submitting else survey.take(id,at_port)
@@ -1843,7 +1938,7 @@ func survey_order(id:int) -> void:
  var paid:int=a.world.pay_local(issuer,a.world.CHART_FEE) if submitting else 0
  if submitting and paid==0:
   survey.restore(old);notice.text="Office short of credits · Chart kept for later";return
- if not save_order():
+ if not save_order(-1,deed):
   a.world.undo_local_payment(issuer,paid)
   survey.restore(old);refresh();notice.text=ship.store.error;return
  refresh()
@@ -1988,6 +2083,8 @@ func freight_action(row:Dictionary) -> void:
  var job:Dictionary=world.jobs.get(row.key,{})
  if job.is_empty() or world.Board.freight_id(job)!=row.lot:
   refresh();notice.text="This consignment is no longer available.";return
+ if job.phase=="open" and row.operation in ["load","reserve"] and not Forwarding.available(world,job.source,site):
+  refresh();notice.text=Forwarding.why(world);return
  if row.operation=="carrier-route":
   if job.owner==row.carrier and a.navigate_to(row.carrier):notice.text=a.reply
   else:refresh();notice.text="Carrier no longer available."
@@ -1998,6 +2095,7 @@ func freight_action(row:Dictionary) -> void:
   else:refresh();notice.text="Reservation no longer held."
   return
  var before:Dictionary=world.snapshot()
+ var deed = Deeds.watch(ship,"lot",row.key)
  var consignment:=freight.local(job)
  var changed:=false
  var result:String
@@ -2013,7 +2111,7 @@ func freight_action(row:Dictionary) -> void:
   "deliver":
    changed=world.unload_freight(row.key,site,ship.store.model);result="Delivered · +%d credits"%job.fee
  if not changed and row.operation!="collection":result="Dispatch changed. Check this consignment again."
- if changed and not save_order():
+ if changed and not save_order(-1,deed):
   world.restore(before);changed=false;result=ship.store.error
  if changed and row.operation=="deliver":freight.complete(consignment)
  if changed and row.operation in ["reserve","load","deliver","release"]:
@@ -2055,9 +2153,44 @@ func complete_parts() -> void:
  confirmation.clear()
  var result:="Yard offer changed · Review again"
  if offer==parts_offer and freight_port()==offer.site:
-  if offer.has("sale"):result=YardParts.sell(self,offer.sale,offer.site,offer.cr,offer.units)
+  if offer.has("move"):result=Ships.Fleet.refit(self,offer)
+  elif offer.has("sale"):result=YardParts.sell(self,offer.sale,offer.site,offer.cr,offer.units)
   else:result=YardParts.fit(self,offer.module)
  refresh();notice.text=result
+
+# Pointer, touch and menu actions meet here. Existing quote owners still
+# construct their own review and revalidate it inside activate().
+func request_action() -> void:
+ if papers.visible or not visible or not sheet.visible:return
+ if desk.themed and index>=0 and index<items.size() and papers.needs_review(items[index]):
+  papers.begin();return
+ activate()
+ if visible and desk.themed and not confirmation.is_empty():papers.begin()
+
+func request_parts() -> void:
+ if papers.visible or not visible or not sheet.visible:return
+ review_parts()
+ if desk.themed and not confirmation.is_empty():papers.begin()
+
+# MenuPad must retire held axes and pending clicks on a change of owner,
+# including subpages that share the computer's page number.
+func input_surface() -> String:
+ var layer:=str(page)
+ if engineering.visible:return layer+"/engineering/"+str(engineering.station)+"/"+str(engineering.armed)
+ if splitter.visible:return layer+"/splitter"
+ if page in [TAILOR,3]:
+  return layer+"/"+str(boutique.call("input_surface")) if boutique.has_method("input_surface") else layer
+ if papers.visible:return layer+"/review/"+str(papers.epoch)+"/"+str(papers.outdated)
+ if page==SIGNALS and receiver.scanning():
+  var dial=receiver.tuner
+  return "%s/tuner/%s/%s/%s"%[layer,dial.decoding,dial.showing_complete,dial.filters.retry]
+ if page==BOARD:return layer+"/office/"+str(desk.selected)
+ if page==WORKS:return layer+"/works/"+str(interchange.stage)
+ if page==COMPANY:return layer+"/section/"+str(business.group)+"/"+business.return_hull
+ if page==REPLY:return layer+"/"+letter_key
+ if page==PASSAGE:return layer+"/"+str(field_only)+"/"+waybill.review
+ if page==TROPHIES:return layer+"/"+str(ship.trophies.pages.size())+"/"+str(ship.trophies.pending)
+ return layer+"/"+str(not confirmation.is_empty())
 
 func activate() -> void:
  if engineering.visible or splitter.visible:return
@@ -2079,6 +2212,8 @@ func activate() -> void:
  if needs_local_ship(items[index]):return
  var row:Dictionary=items[index]
  if page==YARD_SALES:exchange.sell(row);return
+ if row.get("mark_only",false):
+  Forwarding.route(self,row.shipment);return
  if row.has("shipment") and freight.journal_action(row):
   freight.open_journal(row.shipment);return
  if page==BOARD and row.id=="native-freight" and row.has("shipment"):
@@ -2107,6 +2242,7 @@ func activate() -> void:
  if page==FLEET:Ships.activate(self,row.id);return
  if row.id=="foundry":FoundryDesk.activate(self);return
  if confirmation.has("yard"):complete_parts();return
+ if row.id==BreadDesk.ID:BreadDesk.activate(self,row);return
  if row.id=="basket":
   var w=ship.flight.avionics.world
   var site:=local_port()
@@ -2169,6 +2305,7 @@ func activate() -> void:
   return
  if row.id in ["industry-board","native-freight"] or (row.id=="freight-pallet" and use_shared_freight()):
   if page in [BOARD,LOGBOOK]:return_page=page;memory[page]=index
+  elif page==LOCAL:remember_service(SHARED_FREIGHT)
   open_shared_freight(false,row.id=="industry-board",page in [DECK,LOGBOOK])
   if row.has("shipment"):
    var wanted:=items.find_custom(func(item):return item.get("lot","")==row.shipment.id)
@@ -2224,6 +2361,7 @@ func activate() -> void:
   return
  if row.id=="willow":
   if not ship.outside:notice.text="Visit the passenger hall or Pier 02 on foot.";return
+  remember_service(PASSAGE)
   ship.ferry_menu();return
  if page==PASSAGE:
   if row.op=="buy" and (waybill.changed(row) or waybill.review==row.id):
@@ -2270,7 +2408,9 @@ func activate() -> void:
    refresh();notice.text="Supply order changed."
  elif row.id=="fuel-supply":
   ship.flight.avionics.navigate_to(row.fuel_target);notice.text=ship.flight.avionics.reply
- elif row.id=="warehouse":open_warehouse(false)
+ elif row.id=="warehouse":
+  if page==LOCAL:remember_service(SHARED_FREIGHT if use_shared_freight() else WAREHOUSE)
+  open_warehouse(false)
  elif row.id=="dispatch":refresh()
  elif row.has("operation"):freight_action(row)
  elif row.id=="delivery-log":receipts_expanded=not receipts_expanded;refresh()
@@ -2294,7 +2434,11 @@ func activate() -> void:
    ship.fabricator.select_page(1 if plant>=0 else 0)
    ship.fabricator.select_entry(plant if plant>=0 else ship.fabricator.Mine.ORES.find(row.id))
  elif page==2:
-  if workshop.units("upgrade",row.id)>0:
+  if row.id in ship.flight.avionics.installed:
+   var move:=Ships.Fleet.refit_offer(self,row.id)
+   if not move.is_empty():confirmation={"yard":move}
+   draw_selection();return
+  if has_free_kit(row.id):
    var quote={"module":row.id,"player_id":workshop.inventory.player_id,"revision":workshop.inventory.revision}
    if confirmation!=quote:confirmation=quote;draw_selection();return
    confirmation.clear();workshop.commit("install",{"module":row.id,"player_id":workshop.inventory.player_id})
@@ -2326,11 +2470,10 @@ func action_hints() -> Array:
  if ship.clan_course>0:return [["cancel_ship","Cancel autopilot"]]
  if page in [SERVICES,BOARD]:return []
  if engineering.visible:return engineering.hints()
- if page in [LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument in [exchange,album,public_yard,wayfinder,interchange]:return []
+ if desk.themed:return []
  var hints:Array=[]
  if not access.local_only() and page in TAB_PAGES and terminal<0 and ship.flight.avionics.world.devices.online("computer"):hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
- if page==TROPHIES and gallery.arrows[0].visible:hints.append(["tab_pair","Shelves"])
  if page==SIGNALS and receiver.scanning() and receiver.tuner.scan_button.visible and not receiver.tuner.scan_button.disabled:
   hints.append(["interact","Scan 360°"])
  if page==SIGNALS and receiver.scanning() and receiver.tuner.decoding!="":
@@ -2351,7 +2494,7 @@ func action_hints() -> Array:
   else:hints.append([axis,"Select"])
  if collection.visible and collection.groups.size()>1:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
- if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Take one" if parts_offer.has("locker") else "Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Sell scrap" if parts_offer.has("kind") else "Use parts"])
+ if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship",DeckText.t("Transfer module") if parts_offer.has("move") else "Take one" if parts_offer.has("locker") else "Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Sell scrap" if parts_offer.has("kind") else "Use parts"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
  hints.append(["cancel_ship","Back"])
  if access.device=="cargo" or (page==THROUGH and ship.desktop_input):
@@ -2365,7 +2508,12 @@ func _input(event:InputEvent) -> void:
   if not (event is InputEventMouse or event is InputEventScreenTouch):get_viewport().set_input_as_handled()
   return
  if not is_visible_in_tree() or event.is_action_pressed("pause_ship"):return
- if access.device!="" and not access.valid(ship):close();return
+ if access.device!="" and not access.valid(ship):
+  get_viewport().set_input_as_handled();close();return
+ if papers.visible:
+  if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:return
+  get_viewport().set_input_as_handled()
+  papers.handle(event);return
  if splitter.visible:
   if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:return
   splitter.handle(event);get_viewport().set_input_as_handled();return
@@ -2388,12 +2536,21 @@ func _input(event:InputEvent) -> void:
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:leave_page()
- elif parts_button.visible and event.is_action_pressed("quick_ship"):review_parts()
- elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
+ elif parts_button.visible and event.is_action_pressed("quick_ship"):request_parts()
+ elif services_button.visible and event.is_action_pressed("quick_ship"):browse_services()
  elif page==SIGNALS and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   if items.size()>1:select(posmod(index+(1 if event.is_action_pressed("next_item") else -1),items.size()))
  elif page==TROPHIES and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   gallery.turn(1 if event.is_action_pressed("next_item") else -1)
+ elif page==PORT_MAP and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
+  wayfinder.turn(1 if event.is_action_pressed("next_item") else -1)
+ elif page==WORKS and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
+  interchange.cycle(1 if event.is_action_pressed("next_item") else -1)
+ elif page==WORKS and event.is_action_pressed("pick_item"):
+  if interchange.cancel.visible:interchange.review_release()
+  elif interchange.overview.visible:interchange.open_overview()
+ elif page in [LOGBOOK,RECORD] and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
+  instrument.turn(1 if event.is_action_pressed("next_item") else -1)
  elif page==BOARD and desk.has_shipment and (event.is_action_pressed("pick_item") or (event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB)):
   desk.open_journal()
  elif page==BOARD and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
@@ -2418,7 +2575,7 @@ func _input(event:InputEvent) -> void:
  elif event.is_action_pressed("ui_up",true):step(-entries.columns)
  elif (entries.columns>1 or page==3) and event.is_action_pressed("ui_left",true):step(-1)
  elif (entries.columns>1 or page==3) and event.is_action_pressed("ui_right",true):step(1)
- elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):activate()
+ elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):request_action()
  get_viewport().set_input_as_handled()
 
 
@@ -2432,6 +2589,9 @@ func handle_strip(event:InputEvent) -> bool:
  if page==SIGNALS and dir.y and receiver.can_choose():receiver.choose_target(dir.y>0);return true
  if page==0:bridge.move_selection(dir);return true
  if page==COMPANY:business.move_selection(dir);return true
+ if page==PORT_MAP:wayfinder.move_selection(dir);return true
+ if page==WORKS:interchange.move_selection(dir);return true
+ if page==RECORD:service_album.move_selection(dir);return true
  if instrument==album and dir.x and album.arrows[0].visible:album.turn(dir.x);return true
  if instrument==public_yard:return public_yard.move_cursor(dir)
  if page!=FLEET or not yard.select_module(dir):step(dir.x+dir.y)

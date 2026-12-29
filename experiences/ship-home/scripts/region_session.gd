@@ -32,10 +32,23 @@ func setup(home) -> void:
  link.valid_visual=_valid_visual
  people.h=ship;people.net=link;add_child(people);people.bind_client()
  link.records.received.connect(people.receive_detail)
+ link.generation_ended.connect(_remove_all)
  link.capture_world=_snapshot
  link.restore_world=_restore
+ link.can_encounter=_can_encounter
  add_child(link)
  shore.setup(ship);sky.bind(self)
+
+# Move only during ordinary, uninterrupted public flight. Never discard a
+# running island encounter, a guest's boarding request or a crew's escort.
+func _can_encounter() -> bool:
+ if not ship or ship.closing or ship.paused or ship.outside or mode!="Public":return false
+ if flight.mode!=flight.Mode.FLYING or flight.remote_helm or flight.expedition.away():return false
+ if ship.crew.group or ship.crew.bridge.guest or ship.eva.active or ship.fighter.active:return false
+ if ship.comms.invitations.queued or ship.comms.invitations.directory.roster:return false
+ var a=flight.avionics
+ if a.transit>0 or a.charge>0 or a.incoming>0 or a.shield_delay>0:return false
+ return a.hostile_id<0 or a.range_to(a.hostile_id)>850
 
 func _process(dt:float) -> void:
  if not ship or ship.closing:return
@@ -61,6 +74,7 @@ func _process(dt:float) -> void:
  sky.update(dt)
  _garden_step(dt)
  shore.update()
+ shore.campus.step(shore)
  if not enabled or ship.crew.bridge.guest:return
  if link.linked and Time.get_ticks_msec()>=send_at:
   send_at=Time.get_ticks_msec()+550
@@ -135,11 +149,16 @@ func _visual():
  if not ship.outside or ship.visit_berth()<0:return null
  var w=ship.walker
  var yaw=w.visual.rotation.y if is_instance_valid(w.visual) else w.yaw
- return [int(not w.is_on_floor()),clampi(roundi(w.motor.surface_speed*10),0,240),ship.crew.bridge.activity.capture(ship,yaw)]
+ var frame=[int(not w.is_on_floor()),clampi(roundi(w.motor.surface_speed*10),0,240),ship.crew.bridge.activity.capture(ship,yaw)]
+ var arms:Array=people.weapon_sample()
+ if arms:frame.append(arms)
+ return frame
 
 func _valid_visual(frame)->bool:
  if sky.valid_call(frame,sector) or sky.valid_event(frame):return true
- return frame is Array and frame.size()==3 and Bloom.integers(frame.slice(0,2),2) and frame[0]>=0 and frame[0]<=1 and frame[1]>=0 and frame[1]<=240 and people.Activity.valid(frame[2])
+ if not frame is Array or frame.size() not in [3,4] or not Bloom.integers(frame.slice(0,2),2):return false
+ if frame[0]<0 or frame[0]>1 or frame[1]<0 or frame[1]>240 or not people.Activity.valid(frame[2]):return false
+ return frame.size()==3 or people.Stance.valid(frame[3])
 
 func _valid(value:Variant) -> bool:
  if not value is Array or value.is_empty():return false
@@ -193,6 +212,11 @@ func _visitor(peer:String,sample:Array,dt:float) -> void:
  if inside:
   pose=ship.fold_space.visitor_transform(flight,sample[7][0],p)
   p=pose*p
+ var pupil:Dictionary=shore.campus.view(link,peer) if sample[1]==shore.Campus.Channel.BERTH else {}
+ if pupil:
+  var local:Basis=flight.global_basis.inverse()
+  p+=local*pupil.shift
+  pose.basis=local*pupil.tilt
  if p.distance_squared_to(flight.to_local(ship.walker.global_position))>90*90:
   _remove(peer)
   return
@@ -206,8 +230,10 @@ func _visitor(peer:String,sample:Array,dt:float) -> void:
  node.basis=facing if snap else node.basis.slerp(facing,minf(1.,dt*12.)).orthonormalized()
  actor.fresh=false
  var a=link.visuals.get(peer,[0,16 if sample[6] else 0,people.Activity.EMPTY])
- if a.size()!=3:a=[0,0,people.Activity.EMPTY]
- people._animate(actor,0,a[1]*.1,dt,bool(a[0]),a[2])
+ if a.size() not in [3,4]:a=[0,0,people.Activity.EMPTY]
+ actor.school=pupil.get("place","")
+ actor.weapon_pose=people.weapon_view(peer,a[3]) if a.size()==4 and not inside else []
+ people._animate(actor,int(pupil.get("sit",0)),a[1]*.1,dt,bool(a[0]),a[2])
 
 func _remove(peer:String) -> void:
  if visitors.has(peer):people._drop(peer)
@@ -216,5 +242,6 @@ func _remove_all() -> void:
  people.clear();people.details.clear()
 
 func close() -> void:
+ shore.campus.reset()
  _remove_all()
  await link.shutdown()

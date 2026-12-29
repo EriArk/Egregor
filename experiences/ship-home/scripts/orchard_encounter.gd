@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Lazy, local shore fixtures. Reuse the same actor, palette and physical scale as the saloon.
+const Page=preload("conversations/page.gd")
+const PostChat=preload("conversations/post.gd")
 const Pier=preload("pier03/plan.gd")
 const T=preload("orchard_passage.gd")
 const Desk=preload("orchard_desk.gd")
@@ -56,6 +58,7 @@ func harvest(art,node:Node3D):
 
 func actor(root:Node3D,yaw:float,engineer:=false,hands_free:=false) -> Node3D:
  var node:=Node3D.new();root.add_child(node);node.rotation.y=yaw
+ root.set_meta("host",node)
  Resident.dress(node,"OldClassy_Male" if engineer else T.MODEL,Color("bf8552") if engineer else T.COAT,Resident.PASSENGER_HEIGHT,
   "meridian/engineer" if engineer else T.PARTY+"/0","fitter" if engineer else "attendant",hands_free)
  return node
@@ -235,22 +238,66 @@ func nearby(h) -> String:
 func focus(key:String) -> Vector3:
  return objects[key].global_position+U*(.45 if key=="recorder" else 1.)
 
+# The physical meeting still records its existing witness. Route selection,
+# booking and letters remain inside the original desks and their save guards.
 func interact(h,key:String) -> void:
- if nearby(h)!="orchard/"+key:return
- h.walker.walking=false;h.walker.velocity=Vector3.ZERO
+ if h.speech.visible or nearby(h)!="orchard/"+key:return
+ h.walker.velocity=Vector3.ZERO
  h.walker.acknowledge(focus(key))
  var w=h.flight.avionics.world
+ var speaker:Node3D=objects[key]
  if key=="letters":
-  var desk=h.computer
-  desk.portable=true;desk.open(desk.LETTERS,0)
-  desk.mail_back=-1
-  var choice:int=desk.items.find_custom(func(row):return row.get("key")==visitor_key)
-  if choice>=0:desk.select(choice);desk.activate()
-  h.get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  var who:="correspondent/"+visitor_key
+  var state:Dictionary=w.record.post.get(visitor_key,{})
+  var lines:=PostChat.pages(visitor_key,state,h.speech.visits(who))
+  var opts:={"choices":[{"id":"open","title":Page.t("Read the letter")}],"done":_letter.bind(h,speaker,visitor_key)}
+  if h.speech.begin(who,PostChat.title(visitor_key),lines,speaker,opts):
+   Resident.speak(speaker.get_child(0))
   return
  var m:Dictionary=T.journey(w) if key=="met" else w.record.memories
  var msg:="" if m.has(key) else Desk.submit(h,key)
+ # A rejected write restores a different dictionary. Never read the stale
+ # pre-rollback handle to decide whether a meeting actually took place.
+ m=T.journey(w) if key=="met" else w.record.memories
  if not m.has(key):h.notify(msg);return
+ if key not in ["met","thanks","mechanic"]:
+  _story("open",h,key,speaker,msg)
+  return
+ var worker:=key=="mechanic"
+ var identity:="meridian/engineer" if worker else T.PARTY+"/0"
+ var title:=Page.t("Pier mechanic" if worker else "Sella")
+ var words:String
+ if worker:
+  words=T.t(h,T.CLUES.mechanic[2])
+  if h.speech.visits(identity)>0:words=Page.t("I keep thinking about that open door.")+" "+words
+ elif key=="thanks":
+  if m.has("invited"):
+   words=Page.t("If you have a moment, take a look at the apples.")+" "+Page.t("Nila keeps the golden ones for the bakers. I keep sneaking a slice.")
+  else:
+   words=T.t(h,"“Thank you! Now Nila has a little piece of our orchard.”" if h.speech.visits(identity)==0 else T.NOTE)
+ else:
+  words=T.t(h,"“You came back! We still have our two little trees. Have you found a way across?”" if m.has("later") or h.speech.visits(identity)>0 else Desk.request(w))
+ var portrait:Node3D=speaker.get_meta("host")
+ var action:=Page.t("Plan the crossing" if key=="met" else "See the log")
+ var replies:=[{"id":"open","title":action}]
+ if h.speech.begin(identity,title,Page.sections(words),portrait,{"choices":replies,"mood":"pleased" if key=="thanks" else "curious","done":_story.bind(h,key,speaker,msg)}):
+  Resident.speak(portrait)
+
+func _letter(reply:String,h,speaker:Node3D,key:String)->void:
+ if reply!="open" or not is_instance_valid(speaker) or visitor_key!=key:return
+ if speaker!=objects.get("letters") or nearby(h)!="orchard/letters":return
+ var desk=h.computer
+ h.walker.walking=false
+ desk.portable=true;desk.open(desk.LETTERS,0)
+ desk.mail_back=-1
+ var choice:int=desk.items.find_custom(func(row):return row.get("key")==visitor_key)
+ if choice>=0:desk.select(choice);desk.activate()
+ h.get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
+func _story(reply:String,h,key:String,speaker:Node3D,msg:String)->void:
+ if reply!="open" or not is_instance_valid(speaker) or speaker!=objects.get(key):return
+ if nearby(h)!="orchard/"+key or h.crew.bridge.guest:return
+ h.walker.walking=false
  var pc=h.computer
  pc.portable=true;pc.open(pc.THROUGH,0)
  if key in T.CLUES:Desk.focus(pc,key)

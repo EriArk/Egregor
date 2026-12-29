@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends "captain_strip.gd"
+extends "station_counter.gd"
 ## Only the live account collection feeds the display. The controls below
 ## inspect the page, while the ship's usual action revalidates a pin.
 const H=preload("instrument_hardware.gd")
-const METAL={"cup":S.GOLD,"medal":ICE,"plaque":S.AQUA}
+const METAL={"cup":P.SUN,"medal":P.BLUE,"plaque":P.SEA}
+const DYE={"cup":HONEY,"medal":OCEAN,"plaque":P.HEAD}
 const REASONS={"confirmed_win":"Confirmed win","verified_event":"Verified milestone","retroachievements":"RetroAchievements"}
 
 func populate():
@@ -27,23 +28,24 @@ func present():
  var empty:bool=row.id=="empty"
  var pinned:bool=row.id==pc.ship.store.trophy_key
  pc.action.visible=not cabinet.pending
- pc.action.text="Refresh collection" if empty else ("Clear shelf" if pinned else "Display on shelf")
+ pc.action.text=Services.t("Refresh collection" if empty else ("Clear shelf" if pinned else "Display on shelf"))
  pc.action.disabled=false
  if pinned:pc.notice.text="On display in the cabin"
  elif cabinet.pending and not empty:pc.notice.text="Checking award…"
+ prepare_archive()
  var wide:bool=cabinet.pages.size()>1 or cabinet.more!=""
  for i in 2:
   var b:=arrows[i]
   b.visible=wide and not cabinet.pending
   b.disabled=cabinet.pages.size()<=1 if i==0 else cabinet.more==""
-  b.position=Vector2(43 if i==0 else 1192,215);b.size=Vector2(44,127)
- var pitch:float=(1090. if wide else 1170.)/pc.items.size()
+  b.position=Vector2(43 if i==0 else 1192,248);b.size=Vector2(44,62)
+ var pitch:=1074./mini(buttons.size(),pc.items.size())
  for i in buttons.size():
   var b:=buttons[i]
   b.visible=not empty and i<pc.items.size()
   if not b.visible:continue
   b.accessibility_name=pc.items[i].name
-  b.position=Vector2((97 if wide else 57)+i*pitch+6,135)
+  b.position=Vector2(109+i*pitch,132)
   b.size=Vector2(pitch-12,307)
  queue_redraw()
 
@@ -76,14 +78,14 @@ func exhibit(p:Vector2,shape:String,colour:Color):
    for side in [-1,1]:
     var top:=Vector2(40*side,-58)
     draw_line(top,Vector2(0,6),Color("305478"),28,true)
-    draw_line(top,Vector2(0,6),S.ROSE,12,true)
+    draw_line(top,Vector2(0,6),P.ROSE,12,true)
    draw_circle(Vector2(0,19),48,shade)
    draw_circle(Vector2(0,16),46,colour)
    draw_circle(Vector2(0,16),38,shine,false,2.,true)
    S.Icons.draw(self,"assigned",Vector2(0,16),42,shade)
   "plaque":
    H.plate(self,Rect2(-56,-54,112,112),12,shine,shade)
-   box(Rect2(-49,-47,98,98),FACE,colour,9)
+   box(Rect2(-49,-47,98,98),P.CREAM,colour,9)
    S.Icons.draw(self,"cup",Vector2(0,-9),46,colour)
    for y in [25,33]:draw_line(Vector2(-24,y),Vector2(24,y),colour,2.)
  H.plate(self,Rect2(-73,65,146,22),6,Color("ad744d"),Color("4e3027"))
@@ -92,29 +94,28 @@ func exhibit(p:Vector2,shape:String,colour:Color):
 
 func _draw():
  if not visible or pc.page!=pc.TROPHIES or pc.items.is_empty():return
- chrome()
- H.bezel(self,Rect2(43,99,1192,394),28,H.COPPER)
- for y in [120,473]:
-  for x in [65,1214]:H.screw(self,Vector2(x,y),x+y)
- H.plate(self,Rect2(85,450,1108,11),4,Color("b17850"),Color("543129"))
+ archive(Services.t("Trophy cabinet"),"cup",Services.t("Shelf %02d")%pc.ship.trophies.pages.size())
+ P.card(self,Rect2(92,102,1096,376),P.CREAM,32)
+ P.pill(self,Rect2(107,448,1066,12),Color("c18b5e"))
  var row:Dictionary=pc.items[pc.index]
  if row.id=="empty":
-  S.Icons.draw(self,"cup",Vector2(642,222),92,S.MUTED)
-  center(Vector2(642,320),row.name,980,29,S.INK)
-  center(Vector2(642,373),"Earn awards in supported games to display them here.",923,21,S.MUTED)
+  archive_stamp(Vector2(640,222),"cup",HONEY,62)
+  centered(640,338,Services.t(row.name),980,29)
+  centered(640,387,Services.t("Earn awards in supported games to display them here."),923,21,P.MUTED)
   return
- for i in pc.items.size():
+ for i in buttons.size():
+  if not buttons[i].visible:continue
   var item:Dictionary=pc.items[i]
   var tone:Color=METAL[item.shape]
   var r:=buttons[i].get_rect()
   var c:=r.get_center()
-  var chosen:bool=i==pc.index
-  box(r,WELL.lerp(tone,.12 if chosen else .025),tone if chosen else S.LINE,14,2 if chosen else 1)
-  exhibit(c-Vector2(0,22),item.shape,tone)
-  center(c+Vector2(0,113),item.name,r.size.x-16,20,S.INK)
+  P.row(self,r,i==pc.index,false,false,24)
+  exhibit(c-Vector2(0,26),item.shape,tone)
+  P.lines(self,Rect2(r.position.x+14,r.end.y-65,r.size.x-28,57),item.name,21,P.DARK,950,HORIZONTAL_ALIGNMENT_CENTER)
   if item.id==pc.ship.store.trophy_key:
-   badge(r.position+Vector2(26,27),"pin",tone,16)
-  H.lamp(self,Vector2(c.x,150),tone,chosen)
- strong(Vector2(54,545),row.name,895,29,S.INK)
- text(Vector2(54,581),row.measure+"   /   "+row.body,871,20,S.MUTED)
- text(Vector2(950,554),row.shape.to_upper(),267,23,METAL[row.shape],HORIZONTAL_ALIGNMENT_RIGHT)
+   archive_stamp(r.position+Vector2(27,27),"pin",DYE[item.shape],18)
+ P.card(self,Rect2(67,497,1146,94),P.CREAM,23,false)
+ P.print_at(self,Vector2(96,537),row.name,829,28,P.DARK,0,1000)
+ P.print_at(self,Vector2(96,570),row.measure+"   ·   "+Services.t(row.body),829,20,P.MUTED)
+ P.pill(self,Rect2(961,519,221,49),P.PAPER)
+ centered(1071,552,Services.t(str(row.shape).capitalize()),201,22,DYE[row.shape])

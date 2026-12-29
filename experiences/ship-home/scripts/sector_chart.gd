@@ -5,31 +5,44 @@ const Symbols:=preload("res://scripts/bridge_symbols.gd")
 const R:=preload("res://scripts/egregore_regions.gd")
 const Field:=preload("res://scripts/atlas_field.gd")
 const Card:=preload("atlas_card.gd")
-const BASE:=Vector2(1152,648)
+const Paper:=preload("res://scripts/world_paper.gd")
+const Pointer:=preload("res://scripts/menu_pointer.gd")
+# Keep the projection and all touch targets in the same 16:9 chart units.
+const BASE:=Paper.CANVAS*.9
 const MAP_SCALE:=R.MAP_SCALE
-const INK:=Color("edece2")
-const GOLD:=Color("ffc778")
-const SEA:=Color("7ce3d0")
-const DIM:=Color("acbfc9")
-const PANEL:=Color("0b1927f4")
-const BORDER:=Color("38505e")
-const PREV:=Rect2(870,199,110,43)
-const NEXT:=Rect2(991,199,115,43)
-const PLUS:=Rect2(39,520,49,42)
-const MINUS:=Rect2(94,520,49,42)
+const INK:=Paper.DARK
+const GOLD:=Paper.GOLD
+const SEA:=Paper.HEAD
+const DIM:=Paper.MUTED
+const PANEL:=Paper.CREAM
+const BORDER:=Paper.RULE
+const LIGHT:=Paper.CREAM
+const BEAM:=Color("80efcf")
+const STAR:=Paper.SUN
+const HEADER:=Rect2(14,6,1124,61)
+const FOOTER:=Rect2(14,590,1124,50)
+const INFO:=Rect2(823,80,315,496)
+const BACK:=Rect2(998,13,126,47)
+const PREV:=Rect2(840,164,136,44)
+const NEXT:=Rect2(984,164,137,44)
+const PLUS:=Rect2(27,518,54,50)
+const MINUS:=Rect2(89,518,54,50)
+const LEGEND:=Rect2(26,88,217,100)
+const BAR:=Rect2(568,517,237,51)
 const OVERVIEW:=1700.
 const VICINITY:=156.
-const PLOT:=Rect2(14,78,816,495)
-const MAP_TAB:=Rect2(312,14,119,41)
-const PLACES_TAB:=Rect2(439,14,146,41)
+const PLOT:=Rect2(14,78,795,498)
+const MAP_TAB:=Rect2(303,13,133,47)
+const PLACES_TAB:=Rect2(445,13,145,47)
 var directory:=preload("res://scripts/atlas_places.gd").new()
 var places:=false
+var typing:Card.Composer
 var ticket:=preload("passage_card.gd").new()
 var archive:=preload("beacon_desk.gd").new()
 const Sounding:=preload("atlas_sounding.gd")
 var sounding:Sounding
-const ALL:=Rect2(653,14,152,41)
-const HOME:=Rect2(817,14,154,41)
+const ALL:=Rect2(611,13,172,47)
+const HOME:=Rect2(791,13,183,47)
 # Cartographic inspection never changes the jump target or the active chart
 # contact. Only regions bound to the flight network can enter the Local page.
 var remote:=-1
@@ -39,6 +52,7 @@ var region:=0
 var focus:=0
 var pins:Dictionary[int,Vector2]={}
 var region_pins:Dictionary[int,Vector2]={}
+var tags:Dictionary[int,Rect2]={}
 var helm
 var scene:=Field.new()
 var camera:=Camera3D.new()
@@ -49,12 +63,16 @@ var goal:=OVERVIEW
 var pivot:=Vector3.ZERO
 var down:Dictionary[int,Vector2]={}
 var dragged:=false
+var hover:=Vector2.INF
+var pressing:=""
+var device:=-1
+var pointer_from_pad:=false
 # Edits belong to the chart until confirmed. Orbit and zoom never move a committed mark.
 var editing:=false
 var draft:=Vector3.ZERO
 var survey_fix:=false
-const LOWER:=Rect2(870,312,48,43)
-const RAISE:=Rect2(1058,312,48,43)
+const LOWER:=Rect2(840,272,53,45)
+const RAISE:=Rect2(1068,272,53,45)
 var islands:Dictionary[int,MeshInstance3D]={}
 
 func setup(owner_helm) -> void:
@@ -66,33 +84,90 @@ func setup(owner_helm) -> void:
  var env:=Environment.new();env.background_mode=Environment.BG_SKY;env.sky=Sky.new()
  var sky_ink:=ShaderMaterial.new();sky_ink.shader=preload("res://shaders/atlas_sky.gdshader")
  env.sky.sky_material=sky_ink;camera.environment=env
+ preload("atlas_sky_frame.gd").keep(env.sky)
 
 func is_detail() -> bool:return helm.page=="Local"
 
-func start_sounding() -> void:
+func start_sounding(slot:=-1) -> void:
  if remote<0 or sounding or scene.catalog.ports.has(remote):return
+ release_pointer()
  reset_pointer()
  sounding=Sounding.new()
- sounding.open(self)
+ sounding.open(self,slot)
  queue_redraw()
 
 func end_sounding() -> void:
  if not sounding:return
+ release_pointer()
  sounding.close(self)
  sounding=null
  update_view(0.)
 
+func _notification(what:int)->void:
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT:release_pointer()
+
+# MenuPad supplies direction pulses for lists and the route editor. The
+# continuous field pointer and waypoint themselves still use analog input.
+func field_controls()->bool:
+ return not (places or ticket.active or archive.active)
+
+func pointer_enabled()->bool:
+ var ship=helm.f.get_parent()
+ return ship==null or "menu_nav" not in ship or not ship.menu_nav or ship.menu_nav.pointer.mode!="Focus"
+
+func digital_navigation()->bool:
+ var ship=helm.f.get_parent()
+ return ship!=null and "menu_nav" in ship and ship.menu_nav!=null and ship.menu_nav.context in ["Chart","Local"]
+
+func composing()->bool:
+ return typing!=null and typing.visible
+
+func compose(entry:LineEdit)->void:
+ release_pointer()
+ if not typing:
+  typing=Card.Composer.new()
+  add_child(typing)
+ move_child(typing,-1)
+ typing.start(self,entry)
+
+# Called by the helm before tab, scope and directory shortcuts. Pointer
+# events stay with the single chart.pointer() path, including MenuPointer.
+func composer_input(e:InputEvent)->bool:
+ if not composing() or not (e is InputEventKey or e is InputEventJoypadButton):return false
+ if not e.is_pressed() or e.is_echo():return true
+ if e.is_action_pressed("ui_cancel") or e.is_action_pressed("cancel_ship"):finish_typing()
+ elif e.is_action_pressed("pause_ship"):return false
+ elif e.is_action_pressed("interact") or e.is_action_pressed("ui_accept"):typing.press(typing.cursor)
+ elif e.is_action_pressed("previous_item"):typing.press(33)
+ else:typing.handle(e)
+ return true
+
+func finish_typing()->void:
+ if not composing():return
+ typing.hide();typing.held=-1
+ release_pointer()
+
+func release_pointer()->void:
+ down.clear();dragged=false;pressing="";device=-1;hover=Vector2.INF;pointer_from_pad=false
+ directory.down=-1
+ ticket.pressed.clear()
+ if typing:typing.held=-1
+
 func show_places(value:bool) -> void:
+ if value==places:return
  places=value
  reset_pointer()
- down.clear();dragged=false
+ release_pointer()
  scene.visible=not places
  if places:directory.enter(self)
- else:directory.search.close(self)
+ else:directory.search.close(self,true)
  queue_redraw()
 
 func show_page(fresh:bool) -> void:
- directory.search.close(self)
+ ticket.leave_name(self)
+ finish_typing()
+ release_pointer()
+ directory.search.close(self,true)
  ticket.active=false
  archive.active=false
  end_sounding()
@@ -120,16 +195,28 @@ func show_page(fresh:bool) -> void:
   if helm.f.expedition.region>=0:remote=helm.f.expedition.region
   yaw=.04;elevation=.57;distance=OVERVIEW;pivot=Vector3.ZERO
  goal=sector_distance() if is_detail() else (OVERVIEW if fresh else VICINITY)
+ if fresh and not is_detail():
+  var book=helm.f.get_parent().store.frontier
+  if book.focus>=0:
+   inspect(floori(book.focus/6.))
+   var trip=helm.f.expedition
+   if trip.region==remote and trip.plan and not trip.moving():
+    trip.choose(helm.f,book.bearing(remote,trip.plan.echoes,trip.selected))
+  elif book.focus==-2:inspect(Field.Catalog.chart_id(helm.a.sector))
+  book.focus=-1
  update_view(0.0);queue_redraw()
 
 func stow() -> void:
- directory.search.close(self)
+ ticket.leave_name(self)
+ finish_typing()
+ directory.search.close(self,true)
  ticket.active=false
  archive.active=false
  end_sounding()
  places=false
  if visible and camera.current and is_instance_valid(helm.pilot) and helm.pilot.seated:helm.pilot.pilot_camera.make_current()
- scene.hide();hide();down.clear();dragged=false;pins.clear();region_pins.clear()
+ release_pointer()
+ scene.hide();hide();pins.clear();region_pins.clear();tags.clear()
 
 func reset_pointer() -> void:
  pointer_pos=Vector2.INF;candidate=-1
@@ -190,11 +277,11 @@ func pick_position(p:Vector2) -> void:
  var direction:=camera.project_ray_normal(at)
  var hit=Plane(Vector3.UP,R.CENTRES[region].y+height*MAP_SCALE).intersects_ray(origin,direction)
  if hit==null or absf(direction.y)<.015:
-  helm.a.say("Tilt the atlas to place a waypoint");return
+  helm.a.say(Card.paper("Tilt the atlas to place a waypoint"));return
  var local:Vector3=(hit-R.CENTRES[region])/MAP_SCALE
  local.y=height
  if local.length()>R.FLIGHT_RADIUS:
-  helm.a.say("Outside flight space");return
+  helm.a.say(Card.paper("Outside flight space"));return
  edit(local)
 
 func point(world:Vector3) -> Vector3:
@@ -277,6 +364,8 @@ func rotate_by(delta:Vector2) -> void:
  elevation=clampf(elevation+delta.y,-1.43,1.43)
 
 func update_view(dt:float) -> void:
+ if pointer_from_pad and not Pointer.steering():release_pointer()
+ if composing():typing.place(self)
  if ticket.active:ticket.update(self,dt);return
  if archive.active:queue_redraw();return
  if places:
@@ -288,7 +377,7 @@ func update_view(dt:float) -> void:
   return
  var a=helm.a
  if not focus in a.chart_contacts(region):browse(a,region)
- var stick:Vector2=helm.pilot.sticks.look_stick()
+ var stick:Vector2=Vector2.ZERO if Pointer.steering() else helm.pilot.sticks.look_stick()
  var keys:Vector2=helm.pilot.sticks.move_stick()
  if not is_detail():
   # Preserve keyboard orbit with or without a physical pad attached. The
@@ -353,14 +442,67 @@ func to_ui(p:Vector2) -> Vector2:return (p-ui_offset())/ui_scale()
 func project(p:Vector3) -> Vector2:return to_ui(camera.unproject_position(p))
 
 func label(at:Vector2,value:String,color:Color,px:int) -> void:
- draw_string(ThemeDB.fallback_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
+ draw_string(Card.font(),at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
 
 # Leave the same inset on either side of the contact card, including the
 # longest generated place names and the current survey objective.
 func contact_label(y:int,value:String,ink:Color,px:int)->void:
- var font:=ThemeDB.fallback_font
- while px>13 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>235.:px-=1
- draw_string(font,Vector2(870,y),value,HORIZONTAL_ALIGNMENT_LEFT,235.,px,ink)
+ Card.label(self,Vector2(PREV.position.x,y),value,ink,px,NEXT.end.x-PREV.position.x)
+
+func side_sheet(tone:Color)->void:
+ Paper.card(self,INFO)
+ Paper.pill(self,Rect2(845,88,65,7),tone)
+
+func confirm_key()->String:
+ if helm.prompts and helm.prompts.gamepad:return helm.prompts.menu_key(true)
+ return helm.shortcut("land") if helm.prompts and helm.prompts.bindings else "Enter"
+
+func reply_box()->Rect2:
+ return Rect2(154,517,648 if is_detail() else 404,51)
+
+func switch_hint()->Array:
+ var key:String=helm.prompts.button_name(JOY_BUTTON_RIGHT_STICK)
+ return [key,Card.paper("Orbit" if Pointer.steering() else "Pointer")]
+
+# One or two lines, measured with the same face as the keycaps. Avoid
+# shrinking the whole legend into one tiny line for longer translations.
+func legend(pairs:Array)->void:
+ Paper.card(self,FOOTER,Paper.CREAM,21,false)
+ var font:=Card.font()
+ var span:=FOOTER.size.x-24.
+ var widths:=PackedFloat32Array()
+ var total:=0.
+ for pair in pairs:
+  var width:=maxf(32.,font.get_string_size(pair[0],0,-1,17).x+16)+font.get_string_size(pair[1],0,-1,17).x+23.
+  widths.append(width)
+  total+=width
+ var split:=pairs.size()
+ if total>span:
+  split=1
+  var before:=widths[0]
+  while split<pairs.size() and before+widths[split]*.5<total*.5:
+   before+=widths[split];split+=1
+ for line in (1 if split==pairs.size() else 2):
+  var first:=0 if line==0 else split
+  var last:=split if line==0 else pairs.size()
+  var used:=0.
+  for i in range(first,last):used+=widths[i]
+  var scale:=minf(1.,span/maxf(1.,used))
+  var x:=FOOTER.get_center().x-used*scale*.5+7
+  var y:=FOOTER.get_center().y if split==pairs.size() else FOOTER.position.y+13.+24.*line
+  var height:=28. if split==pairs.size() else 21.
+  for i in range(first,last):
+   var key:String=pairs[i][0]
+   var width:=maxf(32.,font.get_string_size(key,0,-1,17).x+16)*scale
+   var chip:=Rect2(x,y-height*.5,width,height)
+   if key in ["×","○","□","△","A","B","X","Y","↓","→","←","↑"] and pairs[i][1]!=Card.paper("Keyboard") and helm.prompts and helm.prompts.gamepad:
+    Paper.Icons.pad_button(self,key,chip.get_center(),Paper.HEAD,Paper.CREAM)
+   else:
+    Paper.pill(self,chip,Paper.SOFT)
+    Card.caption(self,chip,key,SEA,16)
+   var cell:=widths[i]*scale
+   Card.caption(self,Rect2(chip.end.x+5,y-11,cell-width-15,22),pairs[i][1],INK,17,HORIZONTAL_ALIGNMENT_LEFT)
+   x+=cell
 
 const ACTION_SYMBOLS:={
  "Flight plan":"course","Resume trip":"course","Fuel stop":"fuel",
@@ -379,20 +521,16 @@ const ACTION_SYMBOLS:={
  "Cancel charge":"clear","Back to contacts":"list"
 }
 
-func button(rect:Rect2,what:String,active:bool=false) -> void:
- draw_rect(rect,Color("263c47") if active else PANEL)
- draw_rect(rect,GOLD if active else BORDER,false,1.4)
- var centre:=rect.get_center()
- var font:=Card.font()
+func button(rect:Rect2,what:String,active:bool=false,accepts:=true) -> void:
  var caption:=Card.L.t(what,"passage") if what in ["Flight plan","Resume trip","Fuel stop"] else Card.t(what)
+ if caption==what:caption=Card.paper(what)
  var symbol:String=ACTION_SYMBOLS.get(what,"")
- if symbol.is_empty():
-  Card.label(self,Vector2(rect.position.x+4,centre.y+8),caption,INK,24,rect.size.x-8,HORIZONTAL_ALIGNMENT_CENTER)
+ var clear:=what in ["Clear waypoint","Clear course","Cancel charge"]
+ var hot:=rect.has_point(hover) and (not composing() or rect==BACK)
+ if rect==MAP_TAB or rect==PLACES_TAB:
+  Card.tab(self,rect,caption,symbol,active,hot)
   return
- Symbols.draw(self,symbol,Vector2(rect.position.x+22,centre.y),23,GOLD if active else SEA)
- var width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
- var px:=mini(19,floori(19*(rect.size.x-49)/maxf(1,width)))
- Card.label(self,Vector2(rect.position.x+42,centre.y+px*.36),caption,INK,px,rect.size.x-49)
+ Card.command(self,rect,caption,symbol,active,hot,what=="Inspect" and candidate<0,clear,accepts)
 
 func line3(path:PackedVector3Array,ink:Color,width:float=1.3) -> void:
  var pts:=PackedVector2Array()
@@ -405,9 +543,10 @@ func line3(path:PackedVector3Array,ink:Color,width:float=1.3) -> void:
 
 # Offset overlapping pictograms only. Flight coordinates and trajectories stay at their anchors.
 func pin_clear(p:Vector2,ship:Vector2) -> bool:
- if not Rect2(14,85,816,484).has_point(p) or p.distance_squared_to(ship)<26*26:return false
+ if not PLOT.grow(-15).has_point(p) or p.distance_squared_to(ship)<29*29:return false
+ if PLUS.grow(16).has_point(p) or MINUS.grow(16).has_point(p):return false
  for existing:Vector2 in pins.values():
-  if p.distance_squared_to(existing)<27*27:return false
+  if p.distance_squared_to(existing)<33*33:return false
  return true
 
 func pin_location(anchor:Vector2,ship:Vector2) -> Vector2:
@@ -435,7 +574,7 @@ func orbit_plot(freight:Dictionary={}) -> void:
  pins.clear()
  if not editing and R.clusters.links.has(focus):
   var parent:int=R.clusters.links[focus][0]
-  if parent!=focus:line3([marker(parent),marker(focus)],Color(SEA,.47),1.5)
+  if parent!=focus:line3([marker(parent),marker(focus)],Color(BEAM,.47),1.5)
  for id in a.chart_contacts(region):
   var item:Dictionary=a.CATALOG[id]
   var pos:=marker(id)
@@ -445,64 +584,63 @@ func orbit_plot(freight:Dictionary={}) -> void:
    line3(orbit,Color("637b8c"))
   if camera.is_position_behind(pos):continue
   var p:=project(pos)
-  if not Rect2(0,72,850,512).has_point(p):continue
+  if not PLOT.has_point(p):continue
   var icon_pos:=pin_location(p,player)
   pins[id]=icon_pos
-  if id==focus and not editing:line3([pos,Vector3(pos.x,R.CENTRES[region].y,pos.z)],DIM)
-  var color:Color=GOLD if id==focus and not editing else R.TINTS[region]
+  if id==focus and not editing:line3([pos,Vector3(pos.x,R.CENTRES[region].y,pos.z)],LIGHT)
+  var color:Color=STAR if id==focus and not editing else R.TINTS[region]
   if item.kind=="fauna":color=Color("bca2eb")
   if item.kind=="hostile":color=Color("ff9e91")
   if icon_pos!=p:draw_line(p,icon_pos,Color(color,.5),1.1,true)
   var key:String=Symbols.contact(item.kind)
-  draw_circle(icon_pos,11,PANEL)
-  Symbols.draw(self,key,icon_pos,21,color)
+  var lit:bool=id==focus and not editing
+  draw_circle(icon_pos,14 if lit else 12,Paper.SUN if lit else Paper.CREAM,true,-1,true)
+  Symbols.draw(self,key,icon_pos,22,Paper.HEAD if lit else Card.dye(color))
   if id==a.world.orbital.destination() or id==freight.get("id",-1):
-   draw_arc(icon_pos,15,0,TAU,32,GOLD,1.6,true)
-   draw_circle(icon_pos+Vector2(11,-11),4,GOLD)
+   draw_arc(icon_pos,15,0,TAU,32,STAR,1.6,true)
+   draw_circle(icon_pos+Vector2(11,-11),4,STAR)
  if player.is_finite():
   var p:=player
-  draw_arc(p,7,0,TAU,20,SEA,2,true)
+  draw_arc(p,7,0,TAU,20,BEAM,2,true)
   if region==a.sector:
    var tip:=project(ship-helm.f.attitude.z*MAP_SCALE)
-   draw_line(p,p+p.direction_to(tip)*13,SEA,2,true)
+   draw_line(p,p+p.direction_to(tip)*13,BEAM,2,true)
   if not editing and pins.has(focus):draw_dashed_line(p,pins[focus],Color("c89f6f"),1.5,6,true)
  if editing:
   var fix:=point(R.ORIGINS[region]+draft)
   var ground:=Vector3(fix.x,R.CENTRES[region].y,fix.z)
-  var ink:=SEA if helm.f.autopilot.problem(helm.f,region,draft)=="" else Color("ff9a92")
+  var ink:=BEAM if helm.f.autopilot.problem(helm.f,region,draft)=="" else Color("ff9a92")
   line3([ship,fix],ink,1.8)
-  line3([ground,fix],DIM,1.2)
+  line3([ground,fix],LIGHT,1.2)
   if not camera.is_position_behind(fix):
    var centre:=project(fix)
    draw_arc(centre,11,0,TAU,32,ink,2,true)
    for axis in [Vector2.RIGHT,Vector2.UP,Vector2.LEFT,Vector2.DOWN]:
     draw_line(centre+axis*6,centre+axis*17,ink,1.7,true)
-   label(centre+Vector2(18,-13),"Survey entry" if survey_fix else "Waypoint",ink,17)
+   tags[-1]=field_caption(centre,Sounding.t("Survey entry" if survey_fix else "Waypoint"),ink,17,-22 if centre.y>128 else 38)
  elif pins.has(focus):
   var p:Vector2=pins[focus]
-  draw_arc(p,14,0,TAU,30,GOLD,2,true)
+  draw_arc(p,16,0,TAU,30,STAR,2,true)
   var name_text:String=a.CATALOG[focus].name
-  var wide:=ThemeDB.fallback_font.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
-  var left:=clampf(p.x-wide*.5,10,830-wide)
-  var y:=p.y-22 if p.y>113 else p.y+36
-  draw_rect(Rect2(left-4,y-18,wide+8,23),PANEL)
-  label(Vector2(left,y),name_text,INK,18)
+  tags[focus]=field_caption(p,name_text,STAR,18,-24 if p.y>129 else 40)
+
+func field_box(at:Vector2,width:float,px:int,offset:float)->Rect2:
+ var w:=minf(width+18,PLOT.size.x-8)
+ var left:=clampf(at.x-w*.5,PLOT.position.x+4,PLOT.end.x-w-4)
+ return Rect2(left,at.y+offset-px-4,w,px+12)
 
 func field_caption(at:Vector2,caption:String,ink:Color,px:int,offset:float) -> Rect2:
- var font:=ThemeDB.fallback_font
- var width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
- var pos:=Vector2(clampf(at.x-width*.5,10,830-width),at.y+offset)
- # Outline the glyphs only so the nearby field stays visible.
- draw_string_outline(font,pos,caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px,5,Color("071220ed"))
- label(pos,caption,ink,px)
- return Rect2(pos.x-4,pos.y-px,width+8,px+6)
+ var box:=field_box(at,Card.font().get_string_size(caption,0,-1,px).x,px,offset)
+ Paper.pill(self,box,Paper.CREAM,ink,2)
+ Card.caption(self,box.grow_individual(-7,0,-7,0),caption,Paper.DARK,px)
+ return box
 
 func marker_ring(pos:Vector2,r:float,ink:Color) -> void:
  draw_arc(pos,r,0,TAU,36,Color("09101ac8"),4,true)
  draw_arc(pos,r,0,TAU,36,ink,1.7,true)
 
 func caption_fits(box:Rect2,taken:Array[Rect2],legs:Array[Vector2]) -> bool:
- if box.position.y<75. or box.end.y>580.:return false
+ if not PLOT.encloses(box):return false
  for other in taken:
   if other.intersects(box):return false
  var corners:=[box.position,Vector2(box.end.x,box.position.y),box.end,Vector2(box.position.x,box.end.y)]
@@ -523,10 +661,10 @@ func regional_plot() -> void:
  if pointer_pos.is_finite():
   if candidate>=0:
    var at:=project(scene.catalog.positions[candidate])
-   marker_ring(at,8.,GOLD)
-   field_caption(at,catalogue_title(candidate),GOLD,16,-19. if at.y>112 else 32.)
+   marker_ring(at,8.,STAR)
+   tags[candidate]=field_caption(at,catalogue_title(candidate),STAR,16,-19. if at.y>112 else 32.)
   for dir in [Vector2.UP,Vector2.DOWN,Vector2.RIGHT,Vector2.LEFT]:
-   draw_line(pointer_pos+dir*4.,pointer_pos+dir*12.,INK,1.5,true)
+   draw_line(pointer_pos+dir*4.,pointer_pos+dir*12.,LIGHT,1.5,true)
   if candidate>=0:return
  var far:=distance>410.
  var legs:Array[Vector2]=[]
@@ -538,13 +676,13 @@ func regional_plot() -> void:
   if trip.moving():goal_pos=trip.destination(helm.f)
   if not camera.is_position_behind(start):
    var p:=project(start)
-   if PLOT.has_point(p):marker_ring(p,5.,SEA)
+   if PLOT.has_point(p):marker_ring(p,5.,BEAM)
    if not camera.is_position_behind(goal_pos):
     var end:=project(goal_pos)
     if PLOT.has_point(p) and PLOT.has_point(end) and p.distance_to(end)>22:
-     draw_line(p,end,Color(SEA,.48),1.5,true)
+     draw_line(p,end,Color(BEAM,.48),1.5,true)
      var steps:int=trip.legs(start,goal_pos)
-     for i in range(1,steps):draw_circle(p.lerp(end,float(i)/steps),2.,SEA)
+     for i in range(1,steps):draw_circle(p.lerp(end,float(i)/steps),2.,BEAM)
  elif remote<0 and not far:
   var path:=R.passage(a.sector,preview_destination())
   if not path.is_empty():
@@ -552,10 +690,10 @@ func regional_plot() -> void:
    for leg in path:
     if camera.is_position_behind(R.CENTRES[leg]):legs.clear();break
     legs.append(project(R.CENTRES[leg]))
-   if legs.size()>1:draw_polyline(legs,GOLD if reviewing_course() else Color(SEA,.6),1.9,true)
- var taken:Array[Rect2]=[PLUS,MINUS,Rect2(644,520,180,50)]
- if distance>395.:taken.append(Rect2(25,86,218,97))
- var main:=remote if remote>=0 else region
+   if legs.size()>1:draw_polyline(legs,STAR if reviewing_course() else Color(BEAM,.6),1.9,true)
+ var taken:Array[Rect2]=[PLUS,MINUS,BAR]
+ if distance>395.:taken.append(LEGEND)
+ var main:=remote if remote>=0 else Field.Catalog.chart_id(region)
  var ids:Array[int]=[main]
  if a.world.lumi and main!=R.Optical.FRAGMENT:ids.append(R.Optical.FRAGMENT)
  for relay in archive.Lore.FILES:
@@ -572,7 +710,7 @@ func regional_plot() -> void:
   var ink:Color=scene.catalog.colour(id)
   var relay:=archive.Lore.lookup(a,id)
   if not relay.is_empty():ink=archive.Lore.tint(archive.Lore.stage(a,relay))
-  if is_fragment(id):ink=GOLD
+  if is_fragment(id):ink=STAR
   if scene.catalog.ports.has(id) or is_fragment(id):region_pins[id]=p
   var radius:float=(10. if far else 13.) if id==main else 7.
   marker_ring(p,radius,ink)
@@ -589,14 +727,15 @@ func regional_plot() -> void:
  # where neither side of the marker leaves enough space at this angle.
  for id:int in anchors:
   var p:=anchors[id]
-  var title:="Cradle of Worlds" if id<0 else catalogue_title(id)
+  var title:=Card.paper("Cradle of Worlds") if id<0 else catalogue_title(id)
   var px:=18 if id==main else 16
-  var color:=GOLD if id<0 else (INK if id==main else DIM)
-  var width:=ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
-  for y in ([-34.,47.] if id<0 else [37.,-23.]):
-   var tag:=Rect2(clampf(p.x-width*.5,10.,830.-width),p.y+y-px,width,px+6.)
+  var color:Color=STAR if id<0 or id==main else LIGHT
+  var width:=Card.font().get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+  for y in ([-34.,53.] if id<0 else [42.,-26.]):
+   var tag:=field_box(p,width,px,y)
    if not caption_fits(tag.grow(2.),taken,legs):continue
-   taken.append(field_caption(p,title,color,px,y).grow(3.))
+   tags[id]=field_caption(p,title,color,px,y)
+   taken.append(tags[id].grow(3.))
    break
 
 func draw_scale() -> void:
@@ -609,21 +748,22 @@ func draw_scale() -> void:
    step=factor
    break
  var length:=unit*step
- var start:=Vector2(810.-length,556.)
- draw_polyline([start+Vector2.UP*5,start,start+Vector2.RIGHT*length,start+Vector2(length,-5)],DIM,1.3,true)
- var text:="1 jump range" if step==1. else "%s× jump range"%String.num(step,2)
- var w:=ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
- draw_string_outline(ThemeDB.fallback_font,Vector2(810.-w,544),text,HORIZONTAL_ALIGNMENT_LEFT,-1,15,4,PANEL)
- label(Vector2(810.-w,544),text,DIM,15)
+ var start:=Vector2(BAR.get_center().x-length*.5,553.)
+ Paper.card(self,BAR,Paper.CREAM,17,false)
+ draw_polyline([start+Vector2.UP*5,start,start+Vector2.RIGHT*length,start+Vector2(length,-5)],SEA,2.,true)
+ var text:=Sounding.t("1 jump range") if step==1. else Sounding.t("%s× jump range")%String.num(step,2)
+ Card.caption(self,Rect2(BAR.position.x+6,521,BAR.size.x-12,22),text,INK,16)
 
 func fuel_line(y:int,need:int,port:=-1) -> void:
  var a=helm.a
  var reserve:bool=need>a.fuel and helm.f.autopilot.service_port(helm.f,port)
  var warning:bool=need>a.fuel and not reserve
- var message:="Fuel stop" if need>a.TANK else ("Refuel" if warning else "Autopilot")
- var shade:=Color("ffaaa2") if warning else SEA
- Symbols.draw(self,"fuel",Vector2(879,y-5),16,shade)
- draw_string(ThemeDB.fallback_font,Vector2(895,y),"Thrusters only · 0 fuel" if reserve else "%s · %d / %d fuel"%[message,floori(a.fuel),need],HORIZONTAL_ALIGNMENT_LEFT,213,14,shade)
+ var message:=Card.L.t("Fuel stop","passage") if need>a.TANK else Sounding.t("Refuel" if warning else "Autopilot")
+ var shade:=Paper.ROSE if warning else SEA
+ var text:=Sounding.t("Thrusters only · 0 fuel") if reserve else Sounding.t("%s · %d / %d fuel")%[message,floori(a.fuel),need]
+ Paper.pill(self,Rect2(840,y-21,281,29),Paper.PEACH if warning else Paper.SOFT)
+ Symbols.draw(self,"fuel",Vector2(858,y-6),18,shade)
+ Card.label(self,Vector2(875,y),text,shade,16,237.)
 
 func preview_destination() -> int:
  var a=helm.a
@@ -664,7 +804,7 @@ func controls() -> Array[String]:
  if pointer_pos.is_finite():return ["Inspect"]
  var trip=helm.f.expedition
  if trip.moving():
-  if trip.target!=a.sector:return ["Return to network","Overview"]
+  if trip.target!=Field.Catalog.chart_id(a.sector):return ["Return to network","Overview"]
   return ["Overview"]
  if trip.away():
   var away_actions:Array[String]=["Return to network"]
@@ -727,7 +867,7 @@ func act(index:int) -> void:
  if index<0 or index>=options.size():return
  match options[index]:
   "Fly to region","Launch & fly","Return to network":
-   var dest:int=a.sector if options[index]=="Return to network" else remote
+   var dest:int=Field.Catalog.chart_id(a.sector) if options[index]=="Return to network" else remote
    if helm.f.expedition.request(helm.f,scene.catalog,dest):helm.open("");return
    queue_redraw()
   "Ride lightstream":
@@ -759,11 +899,11 @@ func act(index:int) -> void:
  helm.cursor=clampi(helm.cursor,0,controls().size()-1)
 
 func row(i:int,count:int=4) -> Rect2:
- # Reviewing a jump adds charge and autopilot. Keep the archive reachable
- # without covering the fuel warning above or the input legend below.
- if count>5:return Rect2(870,383+i*33,236,31)
- if count>4:return Rect2(870,383+i*40,236,36)
- return Rect2(870,383+i*50,236,45)
+ # Five actions fit below a remote quote. The six-action route also
+ # includes charging and the saved itinerary, with a shorter summary.
+ var top:=331 if count>=6 else (344 if count==5 else 362)
+ var pitch:=40 if count>=6 else (45 if count==5 else 51)
+ return Rect2(PREV.position.x,top+i*pitch,NEXT.end.x-PREV.position.x,pitch-4)
 
 func _draw() -> void:
  if not visible or helm==null:return
@@ -772,194 +912,209 @@ func _draw() -> void:
  if ticket.active:ticket.face.draw(self,ticket);return
  if archive.active:archive.draw(self,pad);return
  var tab:String=helm.prompts.button_name(JOY_BUTTON_X) if pad else "Tab"
+ tags.clear()
  var shipment:=freight_goal() if is_detail() and not places and not sounding else {}
  if not places and not sounding:
   if is_detail():orbit_plot(shipment)
   else:regional_plot()
- draw_rect(Rect2(0,0,BASE.x,69),PANEL)
- Symbols.draw(self,"chart",Vector2(38,35),30,SEA)
- Card.label(self,Vector2(66,45),Card.t("Egregore atlas"),INK,29,233)
+ Paper.card(self,HEADER)
+ draw_circle(Vector2(47,36),21,Paper.SUN,true,-1,true)
+ Symbols.draw(self,"chart",Vector2(47,36),28,INK)
+ Paper.print_at(self,Vector2(79,45),Card.t("Egregore atlas"),212,26,SEA)
  button(MAP_TAB,"Map",not places)
  button(PLACES_TAB,"Places",places)
- button(Rect2(1004,14,114,41),"Back")
+ button(BACK,"Back")
  if places:
   directory.draw(self)
-  draw_rect(Rect2(0,589,1152,59),PANEL)
-  var show:String=helm.prompts.button_name(JOY_BUTTON_Y) if pad else "M"
-  var use:String=helm.prompts.button_name(JOY_BUTTON_B) if pad else "Enter"
-  var browse:=Card.t("↑ ↓  Browse     ← →  Fold / expand     %s  Select     %s  Show on map     %s  Map")%[use,show,tab]
-  if directory.search.active:
-   browse=Card.t("↑ ↓  Results     ← →  Filter     %s  Show on map     %s  Map")%[use,tab]
-   if directory.search.field.has_focus():browse=Card.t("Enter  Show on map     ↓  Results     Esc  Back")
-  var plan:=directory.plan_action(self)
-  if directory.has_ferry(self) and not (directory.search.active and directory.search.field.has_focus()):
-   browse+="     "+(helm.prompts.button_name(JOY_BUTTON_LEFT_STICK) if pad else "T")+"  "+Card.t("Shuttles")
-  if plan!="":browse+="     "+(helm.prompts.glyph("next_item") if pad else "Ctrl+Enter")+"  "+Card.L.t(plan,"passage")
-  if directory.card.limit>0:browse+="     "+Card.t("%s  Details")%("RS" if pad else "PgUp / PgDn")
-  Card.label(self,Vector2(32,626),browse,DIM,18,1088)
+  directory.draw_hints(self,pad,tab)
   return
  if sounding:
   sounding.draw(self,pad,tab)
   return
- if is_detail():label(Vector2(655,43),R.NAMES[region],SEA,20)
+ if is_detail():Card.caption(self,Rect2(610,14,365,45),R.NAMES[region],SEA,22)
  else:
   if remote<0 and not pointer_pos.is_finite():
    button(ALL,"Overview")
    button(HOME,"My ship")
   draw_scale()
   if distance>395.:
-   draw_rect(Rect2(25,86,218,97),Color("081723b8"))
+   Paper.card(self,LEGEND,Paper.CREAM,21)
    for i in Field.Catalog.COLOURS.size():
     var dye:Color=Field.Catalog.COLOURS[i]
-    var y:=106+i*28
-    draw_rect(Rect2(39,y-5,10,10),dye)
-    label(Vector2(61,y+6),Field.Catalog.COALITIONS[i],dye,16)
- draw_rect(Rect2(846,91,283,493 if controls().size()>3 else 469),PANEL)
+    var y:=109+i*29
+    draw_circle(Vector2(47,y),8,dye,true,-1,true)
+    draw_arc(Vector2(47,y),8,0,TAU,24,Card.dye(dye),1.4,true)
+    Card.label(self,Vector2(65,y+6),Field.Catalog.COALITIONS[i],INK,17,166)
  var selected:=candidate if candidate>=0 else remote
  if selected>=0:
   var settled:=scene.catalog.zones[selected]>=0
   var color:=scene.catalog.colour(selected)
-  draw_rect(Rect2(846,91,283,3),color)
-  contact_label(131,catalogue_title(selected),INK,28)
-  var description:String=Field.Catalog.SIGNATURES[scene.catalog.signatures[selected]]
-  if is_fragment(selected):description="Lumi  ·  Lightstream"
+  side_sheet(color)
+  contact_label(124,catalogue_title(selected),INK,28)
+  var description:=Sounding.t(Field.Catalog.SIGNATURES[scene.catalog.signatures[selected]])
+  if is_fragment(selected):description=Sounding.t("Lumi  ·  Lightstream")
   elif settled:description=Field.Catalog.COALITIONS[Field.Catalog.ALLEGIANCE[scene.catalog.zones[selected]]]
-  contact_label(164,description.to_upper(),color,16)
+  contact_label(149,description,Card.dye(color),18)
  else:
-  draw_rect(Rect2(846,91,283,3),scene.catalog.colour(region))
-  contact_label(131,R.NAMES[region],INK,28)
-  var sector_name:String=Field.Catalog.SECTORS[scene.catalog.zones[region]]
-  contact_label(164,("HERE   ·   " if region==helm.a.sector else "")+sector_name.to_upper()+" SECTOR",scene.catalog.colour(region),16)
+  side_sheet(scene.catalog.colour(Field.Catalog.chart_id(region)))
+  contact_label(124,R.NAMES[region],INK,28)
+  var sector_name:String=Field.Catalog.SECTORS[scene.catalog.zones[Field.Catalog.chart_id(region)]]
+  contact_label(149,(Sounding.t("HERE")+"   ·   " if region==helm.a.sector else "")+(Card.t("%s sector")%sector_name),SEA,17)
  if is_detail() and editing:
-  label(Vector2(870,206),"SECTOR COORDINATES",DIM,15)
-  label(Vector2(870,230),"X %+.0f   Z %+.0f"%[draft.x,draft.z],INK,17)
+  contact_label(177,Sounding.t("SECTOR COORDINATES"),DIM,16)
+  contact_label(201,"X %+.0f   Z %+.0f"%[draft.x,draft.z],INK,19)
  elif remote<0 and not pointer_pos.is_finite():button(PREV,"Prev");button(NEXT,"Next")
  var a=helm.a
  if selected>=0:
   var pos:=scene.catalog.positions[selected]
   var trip=helm.f.expedition
   var units:=pos.distance_to(trip.eye(helm.f))
-  contact_label(212,"DISTANCE FROM SHIP",DIM,15)
-  contact_label(243,"%.1f × jump range"%(units/R.JUMP_RANGE),INK,21)
-  contact_label(283,"X %+.0f   Y %+.0f   Z %+.0f"%[pos.x,pos.y,pos.z],DIM,16)
+  contact_label(185,Sounding.t("DISTANCE FROM SHIP"),DIM,15)
+  contact_label(214,Sounding.t("%.1f × jump range")%(units/R.JUMP_RANGE),INK,21)
+  contact_label(241,"X %+.0f   Y %+.0f   Z %+.0f"%[pos.x,pos.y,pos.z],DIM,16)
   var zone:=scene.catalog.zones[selected]
-  contact_label(310,Field.Catalog.SECTORS[zone]+" sector" if zone>=0 else "Wild   ·   Distortion %d%%"%roundi(scene.catalog.distortion[selected]*100.),DIM,16)
-  if trip.moving():contact_label(343,trip.line(helm.f),SEA,15)
+  contact_label(266,Card.t("%s sector")%Field.Catalog.SECTORS[zone] if zone>=0 else Sounding.t("Wild   ·   Distortion %d%%")%roundi(scene.catalog.distortion[selected]*100.),DIM,16)
+  if trip.moving():
+   var leg:String=trip.line(helm.f)
+   leg=leg.replace(" ·   Jump "," ·   "+Card.paper("Jump")+" ")
+   if leg.ends_with(" s"):leg=leg.left(-1)+Card.paper("s")
+   contact_label(296,leg,SEA,16)
   elif trip.region==selected:
-   contact_label(343,"Your ship  ·  Return free",SEA,17)
-   contact_label(368,"Anchor  ·  "+R.NAMES[a.sector],DIM,15)
-  elif scene.catalog.ports.has(selected):contact_label(343,"On jump network",SEA,17)
+   contact_label(296,Sounding.t("Your ship  ·  Return free"),SEA,17)
+   contact_label(322,Sounding.t("Anchor")+"  ·  "+R.NAMES[a.sector],DIM,15)
+  elif scene.catalog.ports.has(selected):contact_label(296,Sounding.t("On jump network"),SEA,17)
   else:
    var legs:int=trip.legs(trip.eye(helm.f),pos)
-   contact_label(343,"%d jumps  ·  %d s  ·  %d fuel"%[legs,legs*trip.HOP,a.JUMP_COST],SEA if a.fuel>=a.JUMP_COST else GOLD,17)
-   contact_label(368,"Via Prism Shoal beacon" if is_fragment(selected) else "Fly-by  ·  Free return",DIM,15)
+   var cost:float=trip.cost(helm.f,selected)
+   contact_label(296,Sounding.t("%d jumps  ·  %d s  ·  %d fuel")%[legs,legs*trip.HOP,cost],SEA if a.fuel>=cost else GOLD,17)
+   var book=helm.f.get_parent().store.frontier
+   var route:String=book.t("Expedition passage") if cost==0. else book.t("Landing  ·  Free return")
+   contact_label(322,Sounding.t("Via Prism Shoal beacon") if is_fragment(selected) and cost>0. else route,DIM,15)
  elif pointer_pos.is_finite():
-  contact_label(240,"Point at a region",DIM,18)
+  contact_label(240,Sounding.t("Point at a region"),DIM,18)
  elif helm.f.expedition.away():
-  contact_label(230,"Atlas flight",INK,22)
-  contact_label(268,"Anchor · "+R.NAMES[a.sector],SEA,18)
-  contact_label(302,"Return needs no fuel",DIM,17)
+  contact_label(230,Sounding.t("Atlas flight"),INK,22)
+  contact_label(268,Sounding.t("Anchor")+" · "+R.NAMES[a.sector],SEA,18)
+  contact_label(302,Sounding.t("Return needs no fuel"),DIM,17)
  elif is_detail() and editing:
   var issue:String=helm.f.autopilot.problem(helm.f,region,draft)
-  Symbols.draw(self,"scan" if survey_fix else "pin",Vector2(881,267),25,SEA)
-  label(Vector2(905,276),"Survey entry" if survey_fix else "Waypoint",INK,23)
+  Symbols.draw(self,"scan" if survey_fix else "pin",Vector2(853,222),25,SEA)
+  Card.label(self,Vector2(877,230),Sounding.t("Survey entry" if survey_fix else "Waypoint"),INK,22,240.)
   var metres:=reference().distance_to(R.ORIGINS[region]+draft)
-  Symbols.draw(self,"clock",Vector2(880,294),19,SEA)
-  label(Vector2(898,300),R.range_text(metres)+"   ·   "+R.cruise_time(metres)+" cruise",SEA,16)
+  Symbols.draw(self,"clock",Vector2(853,251),19,SEA)
+  Card.label(self,Vector2(877,257),range_caption(metres),SEA,17,240.)
   button(LOWER,"−");button(RAISE,"+")
-  label(Vector2(927,340),"Alt %+.0f m"%draft.y,INK,16)
-  if issue!="":contact_label(373,issue,Color("ffaaa2"),15)
-  else:fuel_line(371,helm.f.autopilot.fuel_needed(helm.f,region,R.ORIGINS[region]+draft))
+  Card.caption(self,Rect2(896,272,169,45),Sounding.t("Alt %+.0f m")%draft.y,INK,18)
+  if issue!="":contact_label(343,Card.paper(issue),Paper.ROSE,17)
+  else:fuel_line(345,helm.f.autopilot.fuel_needed(helm.f,region,R.ORIGINS[region]+draft))
  elif is_detail():
   var item:Dictionary=a.CATALOG[focus]
   if item.has("site") or item.has("stand_off") or item.has("drift"):
    var ap=helm.f.autopilot
-   fuel_line(258,ap.fuel_needed(helm.f,region,ap.contact_goal(helm.f,focus)),focus)
-  contact_label(282,item.name,INK,22)
-  var kind:String=str(item.get("role",item.kind)).to_upper()
-  if item.kind=="belt":kind="BELT   /   %d ASTEROIDS"%item.plan.rocks.size()
-  if item.kind=="wreck":kind="WRECK   /   %d DECKS   /   %d ROOMS"%[item.plan.decks,item.plan.rooms.size()]
-  if item.kind=="island":kind="ISLAND  /  "+("OPEN PAD" if item.has("site") else "FLYBY")
-  if item.kind=="relic":kind="RELIC  /  %d DECKS  /  OPEN PAD"%item.decks
-  if R.Relics.is_ark(item):kind="RUINS  /  %d TIERS  /  OPEN PAD"%item.decks
-  if item.has("cluster"):kind=str(R.CONTACTS[item.cluster[0]].name)+"  ·  Open pad"
+   fuel_line(237,ap.fuel_needed(helm.f,region,ap.contact_goal(helm.f,focus)),focus)
+  contact_label(269,item.name,INK,23)
+  var kind:=Card.paper(str(item.get("role",str(item.kind).capitalize())))
+  if item.kind=="station" or item.kind=="signal":kind=Card.t(str(item.kind).capitalize())
+  if item.kind=="belt":kind=Card.paper("Belt · %d asteroids")%item.plan.rocks.size()
+  if item.kind=="wreck":kind=Card.paper("Wreck · %d decks · %d rooms")%[item.plan.decks,item.plan.rooms.size()]
+  if item.kind=="island":kind=Card.t("Island")+"  ·  "+(Card.paper("Open pad") if item.has("site") else Card.t("Flyby"))
+  if item.kind=="relic":kind=Card.paper("Relic · %d decks · Open pad")%item.decks
+  if R.Relics.is_ark(item):kind=Card.paper("Ruins · %d tiers · Open pad")%item.decks
+  if item.has("cluster"):kind=str(R.CONTACTS[item.cluster[0]].name)+"  ·  "+Card.paper("Open pad")
   if helm.f.climates.has(focus):
    kind=helm.f.climates[focus].title(a.orbit_time)
    if item.get("site",-1)==12:kind="PvE  ·  "+kind
-  contact_label(305,kind,SEA,16)
+  contact_label(292,kind,SEA,17)
   var m:=reference().distance_to(a.position_of(focus))
-  label(Vector2(870,337),R.range_text(m)+"   ·   "+R.cruise_time(m)+" cruise",INK,19)
+  contact_label(318,range_caption(m),INK,19)
   var survey=a.world.survey
   if survey.active==focus or survey.reports.has(str(focus)):
-   var y:=389+50*controls().size()
-   survey.draw_grid(self,Rect2(870,y,64,64),focus,helm.f.location,-helm.f.attitude.z)
-   label(Vector2(949,y+26),"N ↑",INK,16)
-   label(Vector2(949,y+52),"Survey chart",SEA,17)
+   var y:=mini(516,370+51*controls().size())
+   survey.draw_grid(self,Rect2(844,y,52,52),focus,helm.f.location,-helm.f.attitude.z)
+   label(Vector2(915,y+21),"N ↑",INK,16)
+   Card.label(self,Vector2(915,y+45),Sounding.t("Survey chart"),SEA,18,202.)
   if focus==shipment.get("id",-1):
-   contact_label(362,shipment.verb+"   ·   "+shipment.cargo,GOLD,16)
+   contact_label(345,Card.paper(shipment.verb)+"   ·   "+shipment.cargo,GOLD,16)
   elif a.world.districts.has(focus) and focus!=a.world.orbital.destination():
    var d:Dictionary=a.world.districts[focus]
    var report:String=helm.f.traffic.port_summary(focus) if region==a.sector else ""
-   contact_label(362,report if report!="" else d.tier+"   ·   "+d.title,GOLD,16)
-  elif region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
+   contact_label(345,report if report!="" else d.tier+"   ·   "+d.title,GOLD,16)
+  elif region!=a.sector:contact_label(345,Sounding.t("From jump entry"),DIM,16)
   elif focus==a.world.orbital.destination():
-   contact_label(362,("Deliver" if a.world.orbital.ready() else "Spacewalk")+"   ·   "+a.world.orbital.job.title,GOLD,16)
-  elif item.has("drift"):contact_label(362,"Spacewalk   ·   "+item.plan.seams,DIM,16)
-  elif R.Relics.is_ark(item) or item.has("cluster"):contact_label(362,helm.f.trails[item.site].title,DIM,16)
-  elif item.kind=="relic":label(Vector2(870,362),"Circuit  %d / %d    ·    Open pad" % [helm.f.trails[item.site].power,helm.f.trails[item.site].circuit.size()],DIM,16)
+   contact_label(345,(Card.L.t("Deliver","passage") if a.world.orbital.ready() else Card.t("Spacewalk"))+"   ·   "+a.world.orbital.job.title,GOLD,16)
+  elif item.has("drift"):contact_label(345,Card.t("Spacewalk")+"   ·   "+item.plan.seams,DIM,16)
+  elif R.Relics.is_ark(item) or item.has("cluster"):contact_label(345,helm.f.trails[item.site].title,DIM,16)
+  elif item.kind=="relic":contact_label(345,Card.paper("Circuit %d / %d · Open pad") % [helm.f.trails[item.site].power,helm.f.trails[item.site].circuit.size()],DIM,16)
   elif item.has("site"):
    var status:String=helm.f.traffic.port_summary(focus)
-   if status!="":label(Vector2(870,362),status,DIM,16)
+   if status!="":contact_label(345,status,DIM,16)
  else:
   var dest:=preview_destination()
   var path:=R.passage(a.sector,dest)
-  var summary:="Tank  %d / 100"%floori(a.fuel)
+  var summary:=Sounding.t("Tank  %d / 100")%floori(a.fuel)
   if not path.is_empty():
-   summary="%d jumps  ·  %d fuel"%[path.size(),path.size()*int(a.JUMP_COST)]
-   if path.size()==1:summary="1 jump  ·  %d fuel"%int(a.JUMP_COST)
-  label(Vector2(870,282),summary,INK,22)
+   summary=Card.paper("%d jumps · %d fuel")%[path.size(),path.size()*int(a.JUMP_COST)]
+   if path.size()==1:summary=Card.paper("1 jump · %d fuel")%int(a.JUMP_COST)
+  contact_label(239,summary,INK,22)
   if path.size()>0:
-   label(Vector2(870,315),"Next   "+R.NAMES[path[0]],GOLD,17)
+   contact_label(264,Sounding.t("Next   %s")%R.NAMES[path[0]],GOLD,17)
    var port:int=a.arrival_target if reviewing_course() else R.GATE_CONTACT[dest]
    var entry:Dictionary=a.CATALOG[port]
    var ap=helm.f.autopilot
    if ap.mark_sector==dest or entry.has("site") or entry.has("drift") or entry.has("stand_off"):
-    fuel_line(342,ap.route_fuel(helm.f,dest,port))
-   else:contact_label(342,"Tank  %d / 100"%floori(a.fuel),DIM,17)
-  else:label(Vector2(870,315),"Choose a local destination",DIM,17)
+    fuel_line(292,ap.route_fuel(helm.f,dest,port))
+   else:contact_label(292,Sounding.t("Tank  %d / 100")%floori(a.fuel),DIM,17)
+  else:contact_label(264,Sounding.t("Choose a local destination"),DIM,17)
  if selected<0 and not pointer_pos.is_finite() and not is_detail() and a.route>=0:
   var issues:PackedStringArray=a.drive_blockers("jump")
-  var message:String="Shift ready" if issues.is_empty() else issues[0]
-  if a.charge>0:message="Charging %d%%"%roundi(a.charge/3*100)
-  if a.transit>0:message="In transit"
-  label(Vector2(870,370),message,GOLD,16)
+  var message:String=Sounding.t("Shift ready") if issues.is_empty() else issues[0]
+  if a.charge>0:message=Sounding.t("Charging %d%%")%roundi(a.charge/3*100)
+  if a.transit>0:message=Sounding.t("In transit")
+  contact_label(319,Card.paper(message),GOLD,17)
  var actions:=controls()
  for i in actions.size():button(row(i,actions.size()),actions[i],helm.cursor==i)
  button(PLUS,"+");button(MINUS,"−")
- draw_rect(Rect2(0,589,1152,59),PANEL)
- var hints:="LS  Point    RS  Orbit    LT / RT  Zoom    LB / RB  Ports    L3  Recenter" if pad else "Click  Focus    Drag  Orbit    Scroll  Zoom    [ / ]  Ports    Home  Recenter"
+ var hints:=orbit_hints(pad)
+ var pair:String=helm.prompts.glyph("tab_pair") if pad else "[ ]"
+ hints.push_front(["LS" if pad else Sounding.t("Click"),Sounding.t("Mark" if is_detail() else ("Point" if pad else "Focus"))])
  if is_detail():
-  hints=("LS  Mark    RS  Orbit    LT / RT  Zoom" if pad else "Click  Mark    Drag  Orbit    Scroll  Zoom")
-  hints+=("    ← →  Height" if editing else "    ← →  Contact")
-  hints+=("    LB / RB  Region" if pad else "    [ / ]  Region")
- if pad:
-  hints=hints.replace("LT / RT",helm.prompts.glyph("category_pair")).replace("LB / RB",helm.prompts.glyph("tab_pair"))
- hints+="     ↑ ↓  Action" if controls().size()>1 else ""
- var confirm:String="East" if pad and helm.prompts.family=="generic" else helm.shortcut("land")
- hints+="    "+confirm+"  Confirm    "+tab+"  Places"
- var font_width:=ThemeDB.fallback_font.get_string_size(hints,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
- label(Vector2(32,626),hints,DIM,mini(19,floori(19*1080/maxf(1,font_width))))
+  hints.append(["← →",Sounding.t("Height" if editing else "Contact")])
+  hints.append([pair,Sounding.t("Region")])
+ else:
+  hints.append([pair,Sounding.t("Ports")])
+  hints.append([helm.prompts.button_name(JOY_BUTTON_LEFT_STICK) if pad else "Home",Sounding.t("Recenter")])
+ if actions.size()>1:hints.append(["↑ ↓",Sounding.t("Action")])
+ hints.append([confirm_key(),Sounding.t("Confirm")])
+ hints.append([tab,Card.t("Places")])
+ legend(hints)
  if a.reply_time>0 and a.reply!="":
-  draw_string(ThemeDB.fallback_font,Vector2(162,547),a.reply,HORIZONTAL_ALIGNMENT_LEFT,667. if is_detail() else 467.,17,GOLD)
+  var note:=reply_box()
+  Paper.card(self,note,Paper.CREAM,18,false)
+  var reply:String=Card.paper(a.reply)
+  if a.reply in ["Already here","Return to the jump network first"]:reply=Card.t(a.reply)
+  if a.reply=="Need %d fuel · Return passage is free"%int(a.JUMP_COST):
+   reply=Card.paper("Need %d fuel · Return passage is free")%int(a.JUMP_COST)
+  Paper.lines(self,note.grow_individual(-10,-3,-10,-3),reply,17,SEA,800,HORIZONTAL_ALIGNMENT_CENTER)
+
+func range_caption(metres:float)->String:
+ var range_text:=Card.t("%.1f km")%(metres/1000.) if metres>=1000. else Card.t("%d m")%roundi(metres)
+ return range_text+"   ·   "+R.cruise_time(metres)+" "+Sounding.t("cruise")
+
+func orbit_hints(pad:bool)->Array:
+ var hints:Array=[]
+ if not pad or not Pointer.steering():hints.append(["RS" if pad else Sounding.t("Drag"),Sounding.t("Orbit")])
+ if pad and pointer_enabled():hints.append(switch_hint())
+ hints.append([helm.prompts.glyph("category_pair") if pad else Sounding.t("Scroll"),Sounding.t("Zoom")])
+ return hints
 
 func tap(p:Vector2) -> void:
  if archive.active:archive.tap(self,p);return
  if PLACES_TAB.has_point(p):show_places(true);return
  if MAP_TAB.has_point(p):show_places(false);return
  if places:
-  if Rect2(1004,14,114,41).has_point(p):helm.back()
+  if BACK.has_point(p):helm.back()
   return
- if Rect2(1004,14,114,41).has_point(p):
+ if BACK.has_point(p):
   if sounding:end_sounding()
   elif pointer_pos.is_finite():reset_pointer()
   elif remote>=0:overview()
@@ -983,10 +1138,18 @@ func tap(p:Vector2) -> void:
  var count:=controls().size()
  for i in count:
   if row(i,count).has_point(p):helm.cursor=i;act(i);return
- if p.x>844 or p.y<71 or p.y>584:return
+ if not PLOT.has_point(p):return
+ if not is_detail() and ((distance>395. and LEGEND.has_point(p)) or (distance>=22. and BAR.has_point(p))):return
+ if helm.a.reply_time>0 and helm.a.reply!="" and reply_box().has_point(p):return
+ var label_id:=-1
+ for key:int in tags:
+  if tags[key].has_point(p):
+   if key<0 or is_detail():return
+   label_id=key
+   break
  if not is_detail():
   reset_pointer()
-  var id:=nearest(p,19.)
+  var id:=label_id if label_id>=0 else nearest(p,19.)
   if id>=0:
    if distance<350. and scene.catalog.ports.has(id) and region_pins.has(id):
     browse(helm.a,scene.catalog.ports[id]);helm.open("Local")
@@ -1002,35 +1165,79 @@ func tap(p:Vector2) -> void:
   discard();focus=closest
  else:pick_position(p)
 
-func pointer(e:InputEvent) -> bool:
- if ticket.active:return ticket.pointer(self,e)
+# A press belongs to a layer, device and action. Never turn a drag from
+# the sky into a command, or a second touch into a second activation.
+func press_target(p:Vector2)->String:
  if archive.active:
-  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT):
-   if e.pressed:down[e.index if e is InputEventScreenTouch else -1]=to_ui(e.position)
+  return "archive/"+str(archive.index)+"/"+archive.hit(self,p)
+ if BACK.has_point(p):return "back/%d/%s/%s"%[remote,pointer_pos.is_finite(),editing]
+ if PLACES_TAB.has_point(p):return "places"
+ if MAP_TAB.has_point(p):return "map"
+ if PLUS.has_point(p):return "zoom+"
+ if MINUS.has_point(p):return "zoom-"
+ if sounding:
+  if PREV.has_point(p):return "signal-"
+  if NEXT.has_point(p):return "signal+"
+  var options:Array=sounding.actions(self)
+  for i in options.size():
+   if row(i).has_point(p):return "signal/%d/"%sounding.selected+str(options[i])
+ else:
+  if remote<0 and not pointer_pos.is_finite():
+   if not is_detail():
+    if ALL.has_point(p):return "overview"
+    if HOME.has_point(p):return "ship"
+   if is_detail() and editing:
+    if LOWER.has_point(p):return "lower"
+    if RAISE.has_point(p):return "raise"
    else:
-    var finger:int=e.index if e is InputEventScreenTouch else -1
-    var at:=to_ui(e.position)
-    if down.has(finger) and at.distance_to(down[finger])<18.:tap(at)
-    down.erase(finger)
-  return e is InputEventMouse or e is InputEventScreenTouch or e is InputEventScreenDrag
+    if PREV.has_point(p):return "prev"
+    if NEXT.has_point(p):return "next"
+  if PLOT.has_point(p) and helm.a.reply_time>0 and helm.a.reply!="" and reply_box().has_point(p):return ""
+  var names:=controls()
+  for i in names.size():
+   if row(i,names.size()).has_point(p):return "%d/%d/%d/"%[region,focus,remote]+names[i]
+ return "plot" if PLOT.has_point(p) else ""
+
+func pointer(e:InputEvent) -> bool:
+ if e.device==InputEvent.DEVICE_ID_EMULATION:return false
+ if not (e is InputEventMouse or e is InputEventScreenTouch or e is InputEventScreenDrag):return false
+ var p:=to_ui(e.position)
+ if pointer_from_pad and e.device!=Pointer.DEVICE:release_pointer()
+ pointer_from_pad=e.device==Pointer.DEVICE
+ hover=p if e is InputEventMouse else Vector2.INF
+ if composing():
+  var back:bool=e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT
+  if back:finish_typing()
+  else:
+   var close_area:Rect2=ticket.face.hits.get("back",Rect2()) if ticket.active else BACK
+   typing.pointer(self,e,close_area)
+  return true
+ if ticket.active:return ticket.pointer(self,e)
  if places:return directory.pointer(self,e)
- if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-  reset_pointer()
-  zoom(-.22 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .22);return true
- var index:=-1
- if e is InputEventScreenTouch or e is InputEventScreenDrag:index=e.index
+ if e is InputEventMouseButton and e.pressed:
+  if e.button_index==MOUSE_BUTTON_RIGHT:
+   release_pointer();helm.back();return true
+  if not archive.active and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+   reset_pointer()
+   zoom(-.22 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .22);return true
+ var index:int=e.index if e is InputEventScreenTouch or e is InputEventScreenDrag else -1
+ if not down.is_empty() and device!=e.device:return true
  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT):
-  var p:=to_ui(e.position)
   if e.pressed:
-   if down.is_empty():dragged=false
+   if down.is_empty():
+    dragged=false;device=e.device;pressing=press_target(p)
    else:dragged=true
    down[index]=p
   elif down.has(index):
+   var start:Vector2=down[index]
    down.erase(index)
-   if not dragged:tap(p)
+   if not dragged and not e.canceled and start.distance_to(p)<18. and pressing!="" and pressing==press_target(p):tap(p)
   return true
  if (e is InputEventScreenDrag or e is InputEventMouseMotion) and down.has(index):
-  var p:=to_ui(e.position);var prior:Vector2=down[index]
+  var prior:Vector2=down[index]
+  if pressing!="plot":
+   if p.distance_to(prior)>12.:dragged=true
+   return true
   if down.size()>=2:
    for other in down:
     if other!=index:

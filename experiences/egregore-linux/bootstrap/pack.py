@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Validate and sign a compiled Egregore desktop payload. No upload or repository access."""
+"""Validate and sign a compiled Egregore payload. No upload or repository access."""
 import argparse
 import base64
 import hashlib
@@ -21,6 +21,11 @@ MAX_FILES = 16384
 MIN_BUILD = 62
 APP = "art.abysstail.Egregore"
 FORMAT = "egregore-desktop-v1"
+LINUX = "linux-x86_64"
+ARMADA = "armada-aarch64"
+WINDOWS = "windows-x86_64"
+ELF_MACHINES = {LINUX: 62, ARMADA: 183}
+TARGETS = (*ELF_MACHINES, WINDOWS)
 RESERVED = {"con", "prn", "aux", "nul", *(f"{s}{n}" for s in ("com", "lpt") for n in range(10))}
 COMPONENT = re.compile(r"[A-Za-z0-9._+()\[\]@',= \-]{1,128}")
 SOURCE_EXTENSIONS = {
@@ -82,17 +87,18 @@ def checked_files(folder):
     return files
 
 
-def check_executable(path, windows):
+def check_executable(path, target):
     with path.open("rb") as stream:
         header = stream.read(64)
         require(len(header) == 64, f"Invalid executable: {path.name}")
-        if windows:
+        if target == WINDOWS:
             require(header[:2] == b"MZ", f"Expected a Windows executable: {path.name}")
             stream.seek(struct.unpack_from("<I", header, 60)[0])
             require(stream.read(6) == b"PE\0\0\x64\x86", f"Expected PE x86-64: {path.name}")
         else:
-            require(header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\0",
-                    f"Expected Linux x86-64: {path.name}")
+            require(header[:6] == b"\x7fELF\x02\x01" and
+                    struct.unpack_from("<H", header, 18)[0] == ELF_MACHINES.get(target),
+                    f"Expected {target} ELF64: {path.name}")
 
 
 def role_for(name, entry, engine, head, mode):
@@ -105,20 +111,35 @@ def role_for(name, entry, engine, head, mode):
     return "data"
 
 
-def package(folder, objects, build):
+def package(folder, objects, build, target=None):
     require(MIN_BUILD <= build <= 2**31 - 1, "Invalid build number")
     files = checked_files(folder)
     paths = {name for _, name, _ in files}
-    windows = "egregore.exe" in paths
+    # The two Linux clients share filenames. Keep existing PC invocations
+    # working, but never infer an Armada release from the build machine.
+    if target is None:
+        target = WINDOWS if "egregore.exe" in paths else LINUX
+    require(target in TARGETS, f"Unsupported target: {target}")
+    windows = target == WINDOWS
     entry = "egregore.exe" if windows else "egregore"
     engine = "godot.exe" if windows else "godot"
-    target = "windows-x86_64" if windows else "linux-x86_64"
-    require({entry, engine, "godot.pck"} <= paths and ("egregore" in paths) != windows,
-            "Expected standalone executable, Godot player and godot.pck")
+    binaries = {"egregore", "egregore.exe", "godot", "godot.exe"}
+    require("godot.pck" in paths and {p for p in paths if p.lower() in binaries} == {entry, engine},
+            f"Expected only the {target} standalone executable, Godot player and godot.pck")
+    require(not any(p.lower().startswith("voice/") for p in paths), "Unexpected external voice directory")
+    if build >= 65 or any(p.lower().startswith("records/") for p in paths):
+        python = "records/python.exe" if windows else "records/python3"
+        modules = "records/packages" if windows else "records/lib/python3.13/site-packages"
+        workers = {"records/secure-channel.pyc", "records/field_voice.pyc",
+                   modules + "/voice_audio.pyc", modules + "/voice_presence.pyc"}
+        require({python, *workers} <= paths and all((folder/p).stat().st_size for p in workers),
+                "Incomplete multiplayer runtime")
+        check_executable(folder / python, target)
+        require(windows or (folder / python).stat().st_mode & 0o111, "Multiplayer runtime must be executable")
     require("LICENSE" in paths or any(name.startswith("licenses/") for name in paths),
             "Runtime license texts are required")
     for name in (entry, engine):
-        check_executable(folder / name, windows)
+        check_executable(folder / name, target)
     with (folder / "godot.pck").open("rb") as stream:
         require(stream.read(4) == b"GDPC", "Expected a compiled Godot export")
     manifest = dict(format=FORMAT, app=APP, target=target, build=build, files=[], groups={})
@@ -154,6 +175,9 @@ def package(folder, objects, build):
         with node.open("rb") as stream:
             prefix = stream.read(128)
             require(b"PRIVATE KEY-----" not in prefix, f"Signing material in payload: {name}")
+            # Shared libraries and helper binaries can lack an executable bit.
+            if name not in (entry, engine) and prefix.startswith((b"\x7fELF", b"MZ")):
+                check_executable(node, target)
             stream.seek(0)
             for data in iter(lambda: stream.read(CHUNK), b""):
                 full.update(data)
@@ -196,7 +220,7 @@ def sign(data, key, scratch):
     return signature
 
 
-def build(source, output, version, key):
+def build(source, output, version, key, target=None):
     require(source.is_dir() and not source.is_symlink(), "Expected compiled client directory")
     source = source.resolve()
     if output is not None:
@@ -211,7 +235,7 @@ def build(source, output, version, key):
         objects = stage / "objects" if output else None
         if objects:
             objects.mkdir(parents=True)
-        doc, download, count = package(source, objects, version)
+        doc, download, count = package(source, objects, version, target)
         raw = encode(doc)
         signature = sign(raw, key, Path(tmp)) if output else bytes(64)
         index = encode(dict(payload=base64.b64encode(raw).decode("ascii"),
@@ -231,6 +255,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--build", type=int)
     parser.add_argument("--signing-key", type=Path)
+    parser.add_argument("--target", choices=TARGETS, help="Required for Armada. Defaults to PC by entry filename.")
     parser.add_argument("--check", action="store_true", help="Validate a staging tree without signing")
     args = parser.parse_args()
     if args.check:
@@ -238,4 +263,5 @@ if __name__ == "__main__":
             parser.error("--check does not accept an output path or signing key")
     elif not args.output or not args.signing_key or not args.build:
         parser.error("Provide output, --build and --signing-key for signing")
-    build(args.source, args.output, args.build if args.build is not None else MIN_BUILD, args.signing_key)
+    build(args.source, args.output, args.build if args.build is not None else MIN_BUILD, args.signing_key,
+          args.target)

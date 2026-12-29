@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 const Activity=preload("res://scripts/activity_controls.gd")
 signal recovered
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Paper=preload("res://scripts/world_paper.gd")
+const Guide=preload("res://scripts/conversations/field_guide.gd")
+const Shore=preload("res://scripts/shore_text.gd")
 
 const Regions=preload("res://scripts/egregore_regions.gd")
 const SITES = {3:0, 5:1, 10:0, 11:1, 14:0}
@@ -35,7 +38,8 @@ var deposits:Array[Node3D] = []
 var cursor := Node3D.new()
 var target := MeshInstance3D.new()
 var view := Camera3D.new()
-var help := Label.new()
+var guide:=Guide.new()
+var help:=guide.detail
 
 # Prefer a local deposit when the same ore occurs in several atlas regions.
 static func source_hint(metal:String,current_region:int) -> String:
@@ -73,15 +77,8 @@ func configure(ship:Node, layer:CanvasLayer) -> void:
  target.mesh=circle;target.rotation.x=PI/2
  target.material_override=home.art.material(Color("#ffe3a1"),true)
  view.near=0.04;view.fov=42
- var box:=Deck.frame(Deck.BG,Deck.LINE,14,10)
- box.content_margin_left=54
- help.add_theme_stylebox_override("normal",box)
- Deck.mark(help,"ore",Deck.AQUA,27,14)
- help.add_theme_font_size_override("font_size",21)
- help.mouse_filter=Control.MOUSE_FILTER_IGNORE;layer.add_child(help)
- help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
- help.grow_vertical=Control.GROW_DIRECTION_BEGIN;help.position.x=24;help.offset_bottom=-22
- cursor.hide();target.hide();help.hide();hide()
+ guide.mount(layer,"ore",Paper.SUN)
+ cursor.hide();target.hide();hide()
 
 # The planar front face is also the cutting surface. The trailing facets sink into the bank.
 func rock(parent:Node3D, at:Vector3, dimensions:Vector3, tint:Color) -> void:
@@ -174,19 +171,32 @@ func open(authorized:=false) -> void:
   work.request(work.ORE);return
  sync_deposit()
  if depleted(mining_day):
-  home.notify("Vein exhausted · survey again tomorrow (UTC)");return
+  home.notify(Shore.t(home,"Vein exhausted · survey again tomorrow (UTC)","field-day"));return
  if not authorized and not work.request(work.ORE):return
  active=true;cut=0;phase=0
+ target.scale=Vector3.ONE*Traits.inverse(Traits.current(home),"industry","seam_threshold",1.)
+ target.material_override=home.art.material(Color("#ffe3a1"),true)
  home.walker.stationary=true;home.walker.hide()
  home.Exterior.configure_camera(view,false)
  view.position=Vector3(0,1.27,2.65)
  view.look_at(to_global(Vector3(0,0.52,0.3)));view.make_current()
- cursor.show();target.show();help.show()
+ cursor.show();target.show();guide.show()
  aim();hint("Pulse when the cutter crosses the ring")
 
+func ore_name()->String:
+ return Shore.t(home,ORES[index].capitalize(),"goods")
+
+func prompt()->String:
+ return Shore.t(home,"Mine %s  ·  %s","field-day")%[ore_name(),Shore.t(home,METALS[index])]
+
+func hints()->Array:
+ return [["activity_use",Shore.t(home,"Pulse","field-day")],["cancel_ship",Shore.t(home,"Leave","payday")]]
+
 func hint(message:String) -> void:
- help.text="%s   ·   %d / %d\n%s"%[ORES[index].capitalize(),cut,CUTS.size(),message]
- help.reset_size();help.position=Vector2(24,help.get_viewport_rect().size.y-help.size.y-65)
+ var note:=Shore.t(home,message,"field-day")
+ if note==message:note=Shore.t(home,message)
+ guide.present(ore_name(),note,"%d / %d"%[cut,CUTS.size()],
+  message not in ["Pulse when the cutter crosses the ring","Fracture opened · follow the next ring"])
 
 func aim() -> void:
  var x:=lerpf(SEAM[0].x,SEAM[-1].x,pingpong(phase,1.0))
@@ -196,6 +206,13 @@ func aim() -> void:
    cursor.position=face_point(SEAM[i-1].lerp(SEAM[i],t))+Vector3.BACK*0.09
    break
  target.position=face_point(SEAM[CUTS[cut]])+Vector3.BACK*0.08
+ var book:=Traits.current(home)
+ if book and book.has("industry","tremor_threshold"):
+  var gap:=Vector2(cursor.position.x,cursor.position.y).distance_to(SEAM[CUTS[cut]])
+  var tolerance:float=TOLERANCE*target.scale.x
+  if gap<=tolerance:target.material_override=home.art.material(Color("#8afada"),true)
+  elif gap<=Traits.inverse(book,"industry","tremor_threshold",tolerance):target.material_override=home.art.material(Color("#ffad6a"),true)
+  else:target.material_override=home.art.material(Color("#ffe3a1"),true)
 
 func tick(delta:float) -> void:
  if not visible:return
@@ -204,13 +221,23 @@ func tick(delta:float) -> void:
    next_day_check=Time.get_ticks_msec()+1000
    if mining_day!=home.garden.today():sync_deposit()
   return
- phase+=delta*(0.45+0.045*cut)
+ var book:=Traits.current(home)
+ var base_rate:=0.45
+ if home.visit_berth()==home.flight.kiln_berth:
+  base_rate=Traits.inverse(book,"industry","heat_tolerance",base_rate)
+ var extra:=Traits.value(book,"industry","tool_fatigue",0.045*cut)
+ phase+=delta*(base_rate+extra)
  aim()
 
 func control(event:InputEvent) -> void:
+ if not active:return
  if event.is_action_pressed("cancel_ship"):close();return
- if not Activity.primary(event):return
- if Vector2(cursor.position.x,cursor.position.y).distance_to(SEAM[CUTS[cut]])>TOLERANCE:
+ if event is InputEventMouse and event.device==InputEvent.DEVICE_ID_EMULATION:return
+ if event is InputEventScreenTouch:
+  if event.device==InputEvent.DEVICE_ID_EMULATION:return
+  if not event.pressed or event.canceled or event.index!=0:return
+ elif not Activity.primary(event):return
+ if Vector2(cursor.position.x,cursor.position.y).distance_to(SEAM[CUTS[cut]])>TOLERANCE*target.scale.x:
   hint("Missed the seam · wait for the next sweep");return
  if cut==CUTS.size()-1:
   var work=home.region_session.shore.work
@@ -224,12 +251,12 @@ func control(event:InputEvent) -> void:
   rock(sample,Vector3.UP*.018,Vector3(.105,.12,.11),Color("944e38") if ORES[index]=="bauxite" else Color("3f5061"))
   home.walker.gesture_at(global_position,sample)
   home.sound.cue("clear")
-  home.notify(ORES[index].capitalize()+" ore recovered");return
+  home.notify(Shore.t(home,"%s ore recovered","field-day")%ore_name());return
  home.sound.cue("hit",-8.,1.+.12*cut)
  deposits[cut].hide();cut+=1;aim();hint("Fracture opened · follow the next ring")
 
 func close() -> void:
  if not active:return
- active=false;cursor.hide();target.hide();help.hide()
+ active=false;cursor.hide();target.hide();guide.hide()
  home.walker.show();home.walker.stationary=false;home.walker.camera.make_current()
  sync_deposit()

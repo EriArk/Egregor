@@ -116,7 +116,7 @@ func compile(ship):
   var state:Dictionary=world.record.post[key]
   var body:String=tale[3]
   if state.get("step",0)==4:body+="\n"+str(tale[6+int(state.path)][5])
-  add(5,"letter/"+key,tale[1],Post.place(tale[2])+"   /   "+tale[0],body,"chat")
+  add(5,"letter/"+key,tale[1],Post.place(tale[2])+"   /   "+tale[0],body,"chat").subject=tale[0]
  if world.lumi:
   add(5,"people/lumi","Lumi",R.Optical.TITLE,"The pilots of %s answer with patterns of light. Their currents carry small creatures far beyond the harbour."%", ".join(R.Optical.VESSELS),"listen")
  for section:String in Academy.BOOK:
@@ -133,13 +133,15 @@ func compile(ship):
   if i==3:item.text="Aim the Pulse at a target and press fire. Each shot uses a cell. Reload away from interactive objects.\n"+guide.text.get_slice("\n",0)
   if i==4:item.text="Aim the Prism along your line of sight and fire at a nearby target. Use the tool wheel to return to Hands for interactions."
 
-func find_entries(query:String)->Array:
+func find_entries(query:String,local_title:=Callable(),local_details:=Callable())->Array:
  var matches:=[]
  var secondary:=[]
  var q:=query.to_lower().strip_edges()
  if q=="":return []
  for shelf:Array in shelves:
   for row in shelf:
-   if (row.title+" "+row.get("alias","")).to_lower().contains(q):matches.append(row)
-   elif (VOLUMES[row.volume]+" "+ALIASES[row.volume]+" "+row.source+" "+row.text).to_lower().contains(q):secondary.append(row)
+   if (row.title+" "+row.get("alias","")).to_lower().contains(q) or (local_title.is_valid() and local_title.call(row).to_lower().contains(q)):
+    matches.append(row)
+   elif (VOLUMES[row.volume]+" "+ALIASES[row.volume]+" "+row.source+" "+row.text).to_lower().contains(q) or (local_details.is_valid() and local_details.call(row,q)):
+    secondary.append(row)
  return matches+secondary

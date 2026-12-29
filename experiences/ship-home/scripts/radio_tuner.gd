@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "instrument_panel.gd"
 const Band=preload("radio_band.gd")
+const Pointer=preload("menu_pointer.gd")
+const PAD_MOUSE:=Vector2i(Pointer.DEVICE,-1)
 const H=preload("instrument_hardware.gd")
 const Type=preload("station_paper.gd")
 const DIAL=Vector2(964,205)
@@ -269,23 +271,26 @@ func _process(delta:float):
  refresh_in-=delta
  repaint-=delta
  var pad=pc.ship.prompts
+ var pointing:=Pointer.steering()
+ if not pointing:_release_pad_mouse()
  if not pad.gamepad or pad.active_pad<0:search.triggers=Vector2.ZERO
  if refresh_in<=0 or (not a.enabled[2] or a.transit>0) and not band.channels.is_empty():
   resample();update_display()
+ # Consuming a motion in MenuPad does not change the axes polled here.
+ var sticks:=Vector2.ZERO
+ if pad.gamepad and pad.active_pad>=0:
+  sticks.x=Input.get_joy_axis(pad.active_pad,JOY_AXIS_LEFT_X)
+  if not pointing:
+   if decoding!="":sticks.y=Input.get_joy_axis(pad.active_pad,JOY_AXIS_RIGHT_X)
+   else:sticks.y=-Input.get_joy_axis(pad.active_pad,JOY_AXIS_RIGHT_Y)
  if decoding!="":
-  var sticks:=Vector2.ZERO
-  if pad.gamepad and pad.active_pad>=0:
-   sticks=Vector2(Input.get_joy_axis(pad.active_pad,JOY_AXIS_LEFT_X),Input.get_joy_axis(pad.active_pad,JOY_AXIS_RIGHT_X))
   if not filters.retry:filters.steer(sticks,delta)
   if repaint<=0 or last_pad!=pad.gamepad:
    last_pad=pad.gamepad;repaint=.05;update_display()
   advance_decode(delta)
   return
  if can_search():
-  var axes:=Vector2.ZERO
-  if pad.gamepad and pad.active_pad>=0:
-   axes=Vector2(Input.get_joy_axis(pad.active_pad,JOY_AXIS_LEFT_X),-Input.get_joy_axis(pad.active_pad,JOY_AXIS_RIGHT_Y))
-  search.steer(axes,delta,picked)
+  search.steer(sticks,delta,picked)
   picked=search.nearest(band)
   if search.advance(delta,picked):acquire()
  if repaint<=0. or last_pad!=pad.gamepad:
@@ -307,8 +312,19 @@ func input(event:InputEvent)->bool:
  if not event is InputEventJoypadMotion:update_display()
  return true
 
+func release_pointer()->void:
+ search.grips.clear()
+ filters.grips.clear()
+
+# MenuPointer can cancel a drag without sending mouse-up. A change of
+# input source must not release other fingers or interrupt reception.
+func _release_pad_mouse()->void:
+ search.grips.erase(PAD_MOUSE)
+ filters.grips.erase(PAD_MOUSE)
+
 func pointer(event:InputEvent)->bool:
- if showing_complete:return false
+ if showing_complete or event.device==InputEvent.DEVICE_ID_EMULATION:return false
+ if event.device!=Pointer.DEVICE:_release_pad_mouse()
  var p:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
  p.y-=(size.y-400.)*.5
  if decoding!="":

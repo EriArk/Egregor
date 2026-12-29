@@ -8,6 +8,7 @@ const Model=preload("companion_model.gd")
 const Cradle=preload("companion_cradle.gd")
 const Travel=preload("companion_flight.gd")
 const Voice=preload("companion_voice.gd")
+const Talk=preload("conversations/helper.gd")
 const Port="fox-cradle"
 var ship
 var memory:=Memory.new()
@@ -183,6 +184,7 @@ func caption()->String:
  return Memory.t("Say hello")
 
 func announce(source:String,voluntary:=false):
+ if ship.speech.visible:return
  if not memory.allowed() or memory.option_for("presence")==3:return
  if not voluntary and (not facts.advisory_safe() or memory.option_for("hush") or memory.option_for("frequency")==0):return
  var msg:String=memory.name_for()+"  ·  "+Memory.t(source)
@@ -198,7 +200,7 @@ func speak(source:String,voluntary:=true,values:=[]):
  var code:String=memory.option_for("spoken")
  var id:String=memory.option_for("voice")
  if id!="" and code!="":
-  var line:=facts.text(source,code)
+  var line:=Talk.words(facts,source,code)
   if voluntary:voice.hush();speaker_in_use=false
   if line!="" and not values.is_empty():line=line%values
   if line!="":speaker_in_use=voice.say(code,id,line,1 if voluntary else 0)
@@ -223,7 +225,7 @@ func align_camera():
  companion_camera.fov=39.
 
 func open():
- if panel.visible or not can_talk() or not nearby():return
+ if panel.visible or ship.speech.visible or not can_talk() or not nearby():return
  if not ship.outside and ship.training.trip.story.preview>0.:ship.training.trip.story.silence()
  quiet()
  ship.prompts.clear_world()
@@ -245,9 +247,9 @@ func open():
    fox.awake=1.;fox.rest=0.;fox.focus=Vector2.ZERO
    fox.animate(.033)
   motor.play_cue("wake")
- panel.open_card()
  align_camera()
  companion_camera.make_current()
+ panel.open_card()
 
 func close(resume:=true):
  if not panel.visible:return
@@ -270,7 +272,7 @@ func close(resume:=true):
  if intro_phase>=0.:intro_phase=-1.
 
 func do_action(action:String):
- if not panel.visible or not memory.allowed():return
+ if not panel.visible or ship.speech.visible or not memory.allowed():return
  var changes:Dictionary={"intro":true,"met":true}
  var line:=""
  match action:
@@ -291,14 +293,14 @@ func do_action(action:String):
  update_effects()
  if action=="hello":
   greeting=.891
-  panel.page("main");panel.message("Hello, Captain. Can you hear me?" if memory.headset() else facts.personal(Facts.BACK))
+  panel.page("main");panel.reply("Hello, Captain. Can you hear me?" if memory.headset() else facts.personal(Facts.BACK))
   if fox and memory.visible():motor.play_cue("chirp")
   return
  if action=="hush":
   if changes.hush:quiet()
   panel.message(line);return
  if action=="pat":
-  purr=1.826;panel.message(line)
+  purr=1.826;panel.reply(line)
   if fox:motor.play_cue("purr")
   return
  # Calling from the lower deck must never send her through the ceiling.
@@ -308,21 +310,25 @@ func do_action(action:String):
   guide=action.get_slice("/",1);asked=facts.actual(guide);remaining=110.
   goal_state=facts.goal(guide)
   line=facts.guidance(guide)
+  if panel.reply(line,true):return
  close()
- if line!="":announce(line,true)
  if fox and action!="wait":motor.play_cue("takeoff")
 
 func _process(delta:float):
  if not started or not ship.cabin_ready:return
+ if ship.speech.visible and not panel.visible and speaker_in_use:quiet()
+ if panel.visible and (ship.paused or ship.suspended_for_focus):
+  panel.cancel_contact();quiet();return
  var aboard:=facts.private_deck()
- # Following on foot does not require opening the card first. Only an
- # explicit greeting changes the pilot's memories and onboard dialogue.
+ # The helper is aboard the yard's hull until the pilot meets it there.
+ # Returning owners still retain their own Follow/Wait preference.
  var site:=shore.NONE
- if not aboard and memory.visible():
+ var waiting_on_deck:bool=ship.day.in_school() and not memory.option_for("met")
+ if not aboard and not waiting_on_deck and memory.visible():
   var order:String=memory.option_for("order")
   var here:=shore.location(ship)
   if order=="follow" or (order=="wait" and shore.assigned and shore.site==here):site=here
- if panel.visible and (ship.transit_locked or shore.site!=site or (not aboard and site==shore.NONE)):close(false)
+ if panel.visible and (not memory.allowed() or ship.transit_locked or shore.site!=site or (not aboard and site==shore.NONE)):close(false)
  if shore.site!=shore.NONE and shore.site!=site:shore.leave(self)
  if not aboard:
   if not offstage:
@@ -413,6 +419,7 @@ func _pet(dt:float):
  fox.animate(dt)
 
 func _listen(dt:float):
+ if ship.speech.visible:return
  update_in-=dt
  if update_in<=0.:
   var hint:=facts.poll(.241);update_in=.241

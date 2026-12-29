@@ -9,6 +9,7 @@ const Orbit=preload("drift_orders.gd")
 const Field=preload("field_expedition.gd")
 const Rescue=preload("derelict_rescue.gd")
 const Office=preload("transit_office.gd")
+const Case=preload("search_party/case.gd")
 const HISTORY:=12
 const TRACKS:={
  "freight":["Freight","cargo","units delivered"],
@@ -27,14 +28,17 @@ var calls:Dictionary={}
 var recent:Array=[]
 # Important encounters survive the rolling log. The story owns their vocabulary.
 var memories:Dictionary={}
+var search_party:Dictionary={}
 const Post=preload("personal_post.gd")
 var post:Dictionary={}
 var importing:=false
 var maintenance:Array=[]
 
 func snapshot() -> Dictionary:
- return {"version":1,"scope":"campaign","totals":totals,"marks":marks,"calls":calls,
-  "maintenance":maintenance,"recent":recent,"memories":memories,"post":post}.duplicate(true)
+ var saved:Dictionary={"version":1,"scope":"campaign","totals":totals,"marks":marks,"calls":calls,
+  "maintenance":maintenance,"recent":recent,"memories":memories,"post":post}
+ if not search_party.is_empty():saved["search_party"]=search_party
+ return saved.duplicate(true)
 
 func worked_at(site:int) -> bool:
  return calls.has(str(site))
@@ -81,6 +85,7 @@ func lark(at:int) -> void:
  record("lark",0,"rescue","rescuer","lark",Rescue.POD,Rescue.INFIRMARY,2,0,at,"Lark crew ashore")
 
 func restore(w,v:Dictionary) -> void:
+ search_party={}
  post={}
  maintenance=[]
  if not v.has("record"):
@@ -100,6 +105,7 @@ func restore(w,v:Dictionary) -> void:
  maintenance=saved.get("maintenance",[])
  for receipt:Dictionary in maintenance:
   for key in ["site","cost","at"]:receipt[key]=int(receipt[key])
+ search_party=Case.restore(saved.get("search_party",{}))
  post=Post.restore(saved.get("post",{}))
  totals=saved.totals;marks=saved.marks;calls=saved.calls;recent=saved.recent;memories=saved.memories
  for key in marks:marks[key]=int(marks[key])
@@ -132,6 +138,7 @@ static func valid(data:Variant,now:int) -> bool:
   if not entry is Dictionary or entry.get("kind") not in ["service","repair","fuel","rearm"]:return false
   if not number(entry.get("at"),0,now) or not number(entry.get("cost"),0,9007199254740991):return false
   if not number(entry.get("site"),0,R.CONTACTS.size()-1) or not entry.get("ship") is String or entry.ship.length()>64:return false
+ if not Case.valid(data.get("search_party",{}),now):return false
  if not Post.valid(data.get("post",{}),now,data.memories):return false
  for key in data.marks:
   if not key is String or not valid_stream(key) or not number(data.marks[key],0,now):return false

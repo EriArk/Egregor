@@ -1,0 +1,707 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## The academy is a port in the existing game. Home retains input ownership,
+## the walker's locomotion, station lookup, talk pages, pause and save signals.
+const Pilot = preload("profile.gd")
+const Deck = preload("../school_deck/inspection.gd")
+const Trial = preload("../school_flight/trial.gd")
+const Grounds = preload("grounds.gd")
+const Recess = preload("../campus_break/recess.gd")
+const Channel = Pilot.Channel
+const Site = Grounds.Site
+const Link = preload("../nearshore_net/link.gd")
+const Desk = preload("desk.gd")
+const Opening = preload("opening.gd")
+const Traits = preload("../pilot_traits/effects.gd")
+const PREFIX := "academy/"
+
+var h
+var pilot: Pilot
+var desk := Desk.new()
+var deck := Deck.new()
+var trial := Trial.new()
+var _restore_watch := false
+var fixtures := preload("fixtures.gd").new()
+var chosen := ""
+var _cleared := ""
+var _inside := false
+var suit := preload("../school_suit/practice.gd").new()
+var opening := Opening.new()
+var _sync_in := 0.
+var _ward := 0
+var _page := {}
+var _previous := 0
+var _next_route := ""
+var _welcome := false
+var _cast := {}
+var _revision := 0
+
+func setup(home) -> void:
+	h = home
+	desk.bind(h)
+	deck.setup(h)
+	deck.accepted.connect(_ship_proof)
+	trial.accepted.connect(_ship_proof)
+	deck.save_failed.connect(_ship_retry)
+	trial.save_failed.connect(_ship_retry)
+	h.flight.landing.clamped.connect(trial.clamped)
+	h.flight.yard_interlock = launch_interlock
+	if h.sound.enabled:
+		h.sound.quay.bind(h.sound)
+
+func bind_pilot() -> void:
+	var link := Link.new()
+	link.arm(h.avatar_client)
+	if not h.store.bind_pilot(h.flight.avionics.world,link):
+		link.arm(null)
+		Traits.sync(h.walker.vitals,null)
+		return
+	pilot = h.store.pilot
+	pilot.authorized = owns
+	pilot.commit = _save
+	h.fitting.uniform_save = pilot.change_uniform
+	if pilot.course.completed("register"):
+		h.fitting.equipped_set = pilot.card.uniform
+	_sync_in = .45
+	_restore_watch = true
+	suit.bind(self)
+	h.walker.school_suit = suit
+	_refresh()
+
+func ready() -> bool:
+	return pilot != null and pilot.active()
+
+func in_school() -> bool:
+	return pilot != null and not pilot.course.graduated and not h.crew.bridge.guest
+
+func owns(profile: String, actor: String) -> bool:
+	if not pilot or not is_instance_valid(h) or h.profile != profile or pilot != h.store.pilot \
+			or not h.store.writable or pilot.world != h.flight.avionics.world \
+			or h.flight.remote_helm or h.crew.bridge.guest:
+		return false
+	return Pilot.identity(h.avatar_client,profile) == actor
+
+func _save() -> bool:
+	if not owns(pilot.profile,pilot.actor):
+		return false
+	if not h.store.save(h.rows):
+		h.notify(h.store.error)
+		return false
+	_revision += 1
+	return true
+
+func detach() -> void:
+	_restore_watch = false
+	trial.leave()
+	deck.detach()
+	if not pilot:
+		return
+	var isle := grounds()
+	if isle:
+		isle.tram.cancel()
+	suit.detach()
+	h.walker.school_suit = null
+	h.fitting.uniform_save = Callable()
+	desk.clear()
+	chosen = ""
+	_cleared = ""
+	_inside = false
+	opening.leave(h,grounds())
+	if pilot.gear.in_range():
+		pilot.gear.end_range()
+	if pilot.link:
+		pilot.link.arm(null)
+	pilot.authorized = Callable()
+	pilot.commit = Callable()
+	pilot = null
+	_welcome = false
+	_previous = 0
+	_ward = 0
+	_revision = 0
+	_cast.clear()
+	_page.clear()
+	_next_route = ""
+
+func grounds() -> Grounds:
+	var isle: Grounds = h.flight.nearshore
+	if isle and isle.ready and is_instance_valid(isle.origin) and not isle.origin.is_queued_for_deletion():
+		return isle
+	return null
+
+func ashore() -> bool:
+	return h.outside and h.flight.mode == h.flight.Mode.BERTH and h.visit_berth() == Channel.BERTH
+
+func parked() -> bool:
+	return h.flight.mode == h.flight.Mode.BERTH and h.flight.berth == Channel.BERTH
+
+func enter() -> void:
+	if not in_school() or not ready() or not parked() or h.outside or h.store.shore_berth >= 0 \
+			or not h.store.recall.is_empty() or pilot.anchor in ["deck","flight"]:
+		return
+	h._outside(true)
+	var isle := grounds()
+	if not isle:
+		h._outside(false)
+		return
+	h.studio.set_exit_height(h.flight.GROUND_Y)
+	_setup_island(isle)
+	opening.arrive(h,isle,pilot)
+	_welcome = not pilot.course.completed("rise")
+
+func _setup_island(isle: Grounds) -> void:
+	_ward = isle.get_instance_id()
+	fixtures.bind(isle)
+	h.sound.quay.locate(isle.portal,isle.yard.points)
+	_refresh()
+	_present(isle)
+
+func refresh_guide() -> void:
+	if not ready():
+		return
+	if chosen == pilot.anchor:
+		chosen = ""
+	_refresh()
+	var isle := grounds()
+	if isle:
+		_present(isle)
+
+func _refresh() -> void:
+	if pilot.active():
+		Traits.sync(h.walker.vitals,Traits.current(h))
+	_previous = pilot.course.get_instance_id()
+	_page = pilot.course.current()
+	_next_route = _page.get("place","")
+
+func _present(isle: Grounds) -> void:
+	isle.update_order(pilot.world,pilot.world.keel.display(pilot.actor),parked())
+	isle.lab.sync(pilot.course,h.study.carried(),pilot.career)
+	if ashore() and in_school() and not opening.busy() and pilot.course.completed("rise"):
+		if not chosen.is_empty() or _page.get("id","") != _cleared:
+			guide(isle,_next_route if chosen.is_empty() else chosen)
+
+func set_destination(place: String) -> void:
+	if not ready():
+		return
+	var goal := "deck" if place == "flight" else place
+	if goal not in Site.BUILDINGS and goal not in Site.OUTDOORS and goal not in Site.District.ENTRIES:
+		return
+	_cleared = ""
+	h.region_session.shore.campus.resume()
+	chosen = goal
+	if ashore() and grounds():
+		guide(grounds(),goal)
+		return
+	if not parked():
+		h.flight.avionics.focus_contact(Channel.HOME)
+	h.notify(Pilot.Course.Guide.text("Threshold Isle"))
+
+func guide(isle: Grounds, place: String) -> void:
+	if place == "lamp":
+		place = "lab"
+	var trail := isle.trail
+	if not trail.stops.has(place):
+		return
+	var where: int = trail.stops[place]
+	if trail.destination != where:
+		trail.track(where,isle.origin.to_local(h.walker.global_position))
+
+# Only pressing the command on a real chart changes a manual mark. The
+# lesson guide has no path to this callback, even for the same destination.
+func _place(isle: Grounds) -> String:
+	var foot: Vector3 = isle.origin.to_local(h.walker.global_position)
+	var nearest := ""
+	var best := INF
+	for id: String in Pilot.Plan.ON_FOOT:
+		var at := Site.at(id)
+		var d := at.distance_squared_to(foot)
+		if d < best:
+			best = d
+			nearest = id
+	return nearest
+
+func _in(isle: Grounds, id: String) -> bool:
+	var point: Vector3 = Site.frame(id).affine_inverse() * isle.origin.to_local(h.walker.global_position)
+	return absf(point.y) < 1. and maxf(absf(point.x),absf(point.z)) < 4.87
+
+func pin(command: String, id: String, point: Vector3) -> bool:
+	var isle := grounds()
+	if not ready() or not ashore() or not isle or command not in ["pin","clear","repin"]:
+		return false
+	var clear := command == "clear"
+	if id.is_empty() or not point.is_finite() or clear != (chosen == id):
+		return false
+	if id == "lamp":
+		if not clear:
+			var receipt := isle.lab.pin(point)
+			if not receipt.ok:
+				return false
+			if not receipt.event.is_empty():
+				if receipt.event != "mark" or receipt.detail.actor != pilot.actor or not h.study.at_bench():
+					return false
+				if not note("mark",receipt.detail.place,receipt.detail.proof):
+					return false
+				h.study.cue("glass",point)
+			elif not receipt.get("repeat",false):
+				return false
+	elif not isle.trail.stops.has(id) or not point.is_equal_approx(Site.stop(id)):
+		return false
+	# A shortcut from the passport can guide someone to class before they
+	# have ever pinned the Academy themselves. Clearing that suggestion is
+	# always possible, but it cannot count as removing their own pin.
+	var shortcut := clear and not pilot.course.completed("pin")
+	if id == "academy" and not shortcut and not pilot.course.completed(command):
+		var here := _place(isle)
+		if not note(command,here,Pilot.Plan.STEPS[command].proof):
+			return false
+	if clear:
+		chosen = ""
+		_cleared = _page.get("id","")
+		isle.trail.destination = -1
+		isle.trail.next_step = Vector3.INF
+	else:
+		chosen = id
+		_cleared = ""
+		guide(isle,id)
+	h.region_session.shore.campus.resume()
+	return true
+
+func inspected(section: String, packet: Dictionary) -> void:
+	var isle := grounds()
+	if not ready() or not ashore() or not isle or packet.is_empty():
+		return
+	# SchoolMap emits only after presenting an entry and re-reading the
+	# corresponding live order, port or ferry schedule.
+	match section:
+		"port":
+			if packet.get("sector",-1) < 0 or packet.sector == Channel.SECTOR:
+				return
+			for place: String in ["council","academy","quay"]:
+				if _in(isle,place):
+					note("atlas",place,"neighbor_located")
+					return
+		"offer":
+			if _in(isle,"council") and not str(packet.get("id","")).is_empty() and packet.has("source"):
+				note("contracts","council","job_inspected")
+		"ferry":
+			if _in(isle,"quay") and packet.get("source") == Channel.HOME and packet.get("leave",-1) >= pilot.world.now:
+				note("harbor","quay","passenger_line")
+
+func _threshold(isle: Grounds) -> void:
+	var at: Vector3 = Site.frame("academy").affine_inverse() * isle.origin.to_local(h.walker.global_position)
+	var within := maxf(absf(at.z),absf(at.x)) < 4.2 and absf(at.y) < 1.
+	if within and not _inside and pilot.course.completed("pin") and not pilot.course.completed("reach") \
+			and h.walker.walking and ((at.z > 3.3 and absf(at.x)<2.14) or (at.x > 3.3 and absf(at.z)<1.84)):
+		note("reach","academy","door_reached")
+	_inside = within
+
+# All proofs have a physical caller. No generic "finish current lesson" action.
+func note(event: String, at: String, proof: String, plate := "") -> bool:
+	if not pilot or not pilot.witness(event,at,proof,plate):
+		return false
+	if at == chosen: chosen = ""
+	_refresh()
+	var isle := grounds()
+	if isle:
+		_present(isle)
+	return true
+
+func _ship_proof(_step: String) -> void:
+	if ready():
+		_refresh()
+
+func _ship_retry(step: String) -> void:
+	if ready() and h.store.error.is_empty():
+		h.notify(pilot.course.lesson(step).hint)
+
+func can_board() -> bool:
+	if not in_school():
+		return true
+	if not ready() or not pilot.course.completed("match_hull"):
+		if ready():
+			var lesson := pilot.course.lesson("match_hull" if pilot.course.completed("hull") else "hull")
+			h.notify(lesson.hint)
+		return false
+	return true
+
+func launch_interlock() -> String:
+	if not in_school() or (ready() and trial.active()):
+		return ""
+	return pilot.course.lesson("helm" if pilot.course.completed("match_hull") else "match_hull").hint
+
+func take_watch() -> void:
+	if not ready() or not in_school() or not h.walker.seated:
+		return
+	_restore_watch = false
+	deck.refresh()
+	var serial := deck.helm_ready()
+	if not serial.is_empty():
+		trial.enter(h,serial)
+
+func tick(dt: float) -> void:
+	if not pilot or not h.cabin_ready or h.transit_locked or h.suspended_for_focus or h.closing:
+		return
+	var isle := grounds()
+	desk.step(dt)
+	deck.tick(dt)
+	if h.flight.remote_helm or h.crew.bridge.guest:
+		trial.leave()
+		_restore_watch = true
+	elif _restore_watch and ready() and not h.walker.helm_transfer.active:
+		_restore_watch = false
+		if h.walker.seated:
+			take_watch()
+	suit.tick(dt)
+	var here := ashore() and isle != null
+	if not here and opening.busy():
+		opening.leave(h,isle)
+		desk.cancel_report()
+	if not h.crew.bridge.guest and not h.flight.remote_helm and not opening.busy():
+		_sync_in -= dt
+		if _sync_in <= 0.:
+			_sync_in = 1.
+			if pilot.sync():
+				_refresh()
+				if isle: _present(isle)
+	if not isle:
+		return
+	if _ward != isle.get_instance_id():
+		_setup_island(isle)
+	if pilot.course.get_instance_id() != _previous:
+		_refresh()
+		_present(isle)
+	var gain := clampf(float(h.preferences.values.get("Effect intensity",100.))*.01,0.,1.)
+	isle.med.set_intensity(gain)
+	var point: Vector3 = h.walker.global_position if here else Vector3.INF
+	if here and isle.tram.riding() and not h.paused and not h.suspended_for_focus:
+		isle.tram.look(Input.get_vector("look_left","look_right","look_up","look_down",.2)*dt*1.92)
+	var blow := isle.step(h.art,pilot.world,pilot.actor,dt,point,gain <= .35,parked(),
+			here and _welcome,pilot.course.graduated,h.walker if here else null,h.sound if here else null)
+	if not blow.is_empty():
+		h.weapons.receive(blow)
+	if not here:
+		_cast.clear()
+		return
+	if ready() and not opening.busy() and not pilot.course.completed("reach"):
+		_threshold(isle)
+	_cast.clear()
+	for member: Dictionary in isle.company.points():
+		if member.post:
+			_cast[member.id] = member.actor
+	if opening.busy():
+		var result := opening.step(h,isle,dt)
+		match result:
+			"landed":
+				if not pilot.course.completed("fall"):
+					_welcome = note("fall","portal","mat_contact")
+			"stable":
+				note("stabilize","clinic","stable_reading")
+			"treated":
+				desk.report()
+			"stood":
+				_welcome = false
+				if not note("rise","portal","stood_up") and ready() and not pilot.course.completed("rise"):
+					opening.arrive(h,isle,pilot)
+	if _welcome and opening.waiting() and not h.speech.visible and _cast.has("portal"):
+		_welcome = not _talk("portal",true)
+
+func hint(ribbon) -> bool:
+	if not ready() or h.speech.visible or h.menu.visible:
+		return false
+	if trial.active():
+		var row := trial.card()
+		if row.is_empty():
+			return false
+		var why: String = row.mistake if not row.mistake.is_empty() else row.explanation
+		ribbon._hint(row.key,row.hint,why,true,row.hint)
+		return true
+	if not h.outside:
+		var aboard := deck.card()
+		if aboard.is_empty():
+			return false
+		ribbon._hint(aboard.key,aboard.hint,aboard.explanation,true,aboard.landmark)
+		return true
+	if suit.hint(ribbon):
+		return true
+	if suit.quiet() and _page.get("chapter", "") == "suit":
+		return false
+	if _page.is_empty() or h.speech.visible or h.menu.visible:
+		return false
+	if opening.waiting():
+		var rise := pilot.course.lesson("rise")
+		ribbon._hint(h.prompts.action_symbol(),rise.hint,rise.explanation)
+		return true
+	if opening.busy():
+		return false
+	ribbon._hint(ribbon._pause_key(),_page.hint,_page.explanation,true,_page.landmark)
+	return true
+
+func _rise() -> void:
+	if pilot.course.completed("fall") or note("fall","portal","mat_contact"):
+		opening.stand(h)
+
+func in_tram() -> bool:
+	if not pilot or not h.outside:
+		return false
+	var isle := grounds()
+	return isle != null and isle.tram.riding()
+
+func _ride_event(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		grounds().tram.look(event.relative*.004)
+		return true
+	# Touch and pointer presses go to the single existing world prompt.
+	# Neither them nor the release can be a second call to the dispatcher.
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		return false
+	if event.is_action_pressed("field_interact") or event.is_action_pressed("interact"):
+		h._use_nearby()
+	return true
+
+func handle(event: InputEvent) -> bool:
+	if not pilot or event.is_action("pause_ship"):
+		return false
+	if in_tram():
+		return _ride_event(event)
+	if not opening.busy():
+		return suit.handle(event)
+	if opening.waiting() and (event is InputEventMouseMotion or event is InputEventScreenDrag):
+		opening.look(event.relative * .004)
+		return true
+	var confirm := event.is_action_pressed("field_interact") or event.is_action_pressed("interact")
+	if event is InputEventJoypadButton:
+		var south: bool = h.get_node("/root/GameDisplay").south_accept(event.device)
+		confirm = confirm or event.pressed and event.button_index == (JOY_BUTTON_A if south else JOY_BUTTON_B)
+	elif event is InputEventScreenTouch:
+		confirm = event.pressed
+	else:
+		confirm = confirm or event.is_action_pressed("ui_accept") or event.is_action_pressed("confirm_place")
+	if confirm and opening.waiting():
+		_rise()
+	elif not opening.waiting() and (confirm or event.is_action_pressed("cancel_ship")):
+		opening.skip()
+	return true
+
+# The master and gangway both read the actual dies on the loaded order.
+# Looking at a number does not change ownership or any store value.
+func _plaque(isle: Grounds) -> String:
+	if not parked() or not pilot.course.completed("register") or not h.walker.is_on_floor():
+		return ""
+	var feet: Vector3 = isle.origin.to_local(h.walker.global_position)
+	var forward: Vector3 = isle.origin.global_basis.inverse() * -h.walker.camera.global_basis.z
+	if isle.slip.legible("frame",feet,forward) and not pilot.course.completed("hull"):
+		return "frame"
+	if isle.slip.legible("plate",feet,forward) and pilot.course.completed("hull") and not pilot.course.completed("match_hull"):
+		return "plate"
+	return ""
+
+func _read_plate(key: String) -> void:
+	var isle := grounds()
+	if not isle or key != _plaque(isle):
+		return
+	var feet: Vector3 = isle.origin.to_local(h.walker.global_position)
+	var forward: Vector3 = isle.origin.global_basis.inverse() * -h.walker.camera.global_basis.z
+	var serial := isle.slip.identify(key,feet,forward)
+	if serial.is_empty():
+		return
+	if key == "frame":
+		if not note("hull","yard","frame_number",serial):
+			return
+	elif key == "plate":
+		if not pilot.course.completed("badge"):
+			set_destination("reception")
+			return
+		if not deck.match_plate(serial):
+			return
+		refresh_guide()
+	else:
+		return
+	h.notify("Wayfarer · "+serial)
+
+func _sign(serial: String) -> void:
+	if not ready() or not parked() or not ashore() or not pilot.course.ready_to_graduate() \
+			or not grounds() or not _in(grounds(),"yard") or pilot.course.serial() != serial:
+		return
+	var order: Dictionary = pilot.world.keel.display(pilot.actor)
+	if order.get("stage") != "trial" or order.get("owner") != "yard" or order.get("serial") != serial \
+			or h.store.model != h.flight.Fleet.HOME or h.flight.hull_type != h.store.model:
+		return
+	if not pilot.handover(serial):
+		return
+	h.training.trip.story.on_handover()
+	trial.leave()
+	deck.refresh()
+	chosen = ""
+	_cleared = ""
+	var trail := grounds().trail
+	trail.destination = -1
+	trail.next_step = Vector3.INF
+	refresh_guide()
+	desk.open("card")
+
+func nearby() -> String:
+	if pilot and not h.outside:
+		var compartment := deck.station()
+		if not compartment.is_empty():
+			return PREFIX + compartment
+	if not pilot or not ashore() or opening.busy() or h.walker.seated \
+			or h.speech.visible or h.riding or not ready():
+		return ""
+	var isle := grounds()
+	if isle:
+		var gate := isle.tram.nearby(h.walker)
+		if not gate.is_empty() or isle.tram.riding():
+			return PREFIX + gate if not gate.is_empty() else ""
+	var feet: Vector3 = h.walker.global_position
+	var best := 2.22 * 2.22
+	var name := ""
+	for id: String in _cast:
+		var who: Node3D = _cast[id]
+		if not is_instance_valid(who) or not who.is_visible_in_tree():
+			continue
+		var distance := feet.distance_squared_to(who.global_position)
+		if distance < best and absf(feet.y - who.global_position.y) < 1.:
+			best = distance
+			name = PREFIX + id
+	if isle and _ward == isle.get_instance_id():
+		var tablet := _plaque(isle)
+		if not tablet.is_empty():
+			return PREFIX + tablet
+		var contact := fixtures.nearest(isle.origin.to_local(feet),pilot.course,best)
+		contact = Recess.nearest(self,isle,best,contact)
+		if not contact.is_empty():
+			return PREFIX + contact
+		if name.is_empty():
+			var cargo := isle.freight.nearby(h.walker)
+			if not cargo.is_empty():
+				return PREFIX + cargo
+	return name
+
+func target(station: String) -> Variant:
+	var id := station.trim_prefix(PREFIX)
+	if id.begins_with(Deck.PREFIX):
+		return deck.target(id)
+	if Recess.owns(id) and grounds():
+		return grounds().origin.to_global(Recess.focus(id))
+	if id.begins_with("tram/") and grounds():
+		return grounds().tram.target(id)
+	if id.begins_with("freight/") and grounds():
+		return grounds().freight.target(id)
+	if id in ["frame","plate"] and grounds():
+		return grounds().origin.to_global(grounds().yard.points[id])
+	if fixtures.objects.has(id) and grounds():
+		return grounds().origin.to_global(fixtures.focus(id))
+	var who: Node3D = _cast.get(id)
+	return who.global_position + Vector3.UP*.86 if is_instance_valid(who) else null
+
+func caption(station: String) -> String:
+	var id := station.trim_prefix(PREFIX)
+	if id.begins_with(Deck.PREFIX):
+		return deck.caption(id)
+	if Recess.owns(id):
+		return Recess.caption(id)
+	if id.begins_with("tram/") and grounds():
+		return grounds().tram.caption(id)
+	if id.begins_with("freight/") and grounds():
+		return grounds().freight.caption(id)
+	if id in ["frame","plate"]:
+		return fixtures.text("Read the frame number" if id == "frame" else "Check the gangway plate")
+	if fixtures.objects.has(id):
+		return fixtures.caption(id)
+	var person: Dictionary = Pilot.Course.Voices.PEOPLE.get(id,{})
+	return Pilot.Course.Voices._text(person.name) if not person.is_empty() else id
+
+func use(id: String) -> void:
+	if id.is_empty() or id != nearby():
+		return
+	var key := id.trim_prefix(PREFIX)
+	if Recess.use(self,key):
+		return
+	if key.begins_with(Deck.PREFIX):
+		deck.interact(key)
+		return
+	if key.begins_with("tram/"):
+		grounds().tram.use(key,h.walker,pilot.actor)
+		return
+	if key.begins_with("freight/"):
+		grounds().freight.use(key,h.walker)
+		return
+	match key:
+		"frame","plate": _read_plate(key)
+		"mirror": desk.open("mirror")
+		"reader":
+			if pilot.course.completed("stabilize"):
+				desk.open("clinic")
+			else:
+				opening.examine(h,grounds(),"stabilize")
+		"chamber": desk.open("capsules")
+		"board": desk.open("council")
+		"timetable": desk.open_map("work","alder")
+		"load_meter": desk.open_map("tour","utility")
+		"press","fastener": desk.open_map("tour","forge")
+		"collar":
+			if not pilot.course.completed("casting") and not note("casting","yard","early_joint"):
+				return
+			desk.open_map("tour","forge")
+		"offers": desk.open_map("work")
+		_: _talk(key,false)
+
+func _talk(id: String, greeting: bool) -> bool:
+	if not ready() or not _cast.has(id):
+		return false
+	var chat := pilot.course.conversation(id)
+	if chat.is_empty():
+		return false
+	if id == "court":
+		chat.options.choices = suit.choices()
+	var serial := ""
+	if id == "yard" and pilot.course.ready_to_graduate() and parked():
+		serial = pilot.course.serial()
+		chat.pages.append("Wayfarer · "+serial)
+		chat.options.choices = [
+			{"id":"later","title":fixtures.text("Come back later")},
+			{"id":"sign","title":fixtures.text("Sign for Wayfarer")},
+		]
+	chat.options["done"] = _answer.bind(id,pilot.actor,_ward,greeting,serial)
+	chat.options["height"] = _cast[id].portrait_height()
+	h.study.dialogue(id,chat,_cast[id])
+	if greeting:
+		chat.options["camera"] = false
+	return h.speech.begin(chat.identity,chat.name_tag,chat.pages,_cast[id],chat.options)
+
+func _answer(answer: String, id: String, owner: String, ward: int, greeting: bool, serial: String) -> void:
+	if not ready() or owner != pilot.actor or not ashore() or _ward != ward:
+		return
+	if greeting:
+		if not answer.is_empty():
+			_rise()
+		return
+	if answer.is_empty():
+		return
+	if not pilot.course.met(id):
+		pilot.visit(id)
+	match id:
+		"yard":
+			if answer == "sign" and not serial.is_empty():
+				_sign(serial)
+		"court":
+			suit.answer(answer)
+		"council":
+			desk.open_map("work")
+		"quay":
+			desk.open_map("work","alder")
+		"academy":
+			if answer != "water_route":
+				desk.open_map("atlas")
+		"smith":
+			desk.open("smith")
+		"clinic":
+			if not pilot.course.completed("register"):
+				set_destination("reception")
+			elif not pilot.course.completed("stabilize"):
+				h.notify(fixtures.caption("reader"))
+		"reception":
+			if not pilot.course.completed("register"):
+				desk.open("intake")
+			elif pilot.course.completed("stabilize"):
+				if pilot.course.completed("badge") or note("badge","reception","kit_issued"):
+					desk.open("card")

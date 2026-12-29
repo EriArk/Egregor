@@ -5,6 +5,7 @@ render_mode use_debanding;
 #include "res://shaders/pier03/clouds.gdshaderinc"
 uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
 #include "res://shaders/coast_volume.gdshaderinc"
+#include "res://shaders/sea_bank.gdshaderinc"
 #include "res://shaders/cloud_sky.gdshaderinc"
 uniform float local_air = 0.0;
 uniform vec3 source_bearing=vec3(0.7,0.0,-0.7);
@@ -16,6 +17,7 @@ uniform bool simple_field=false;
 uniform float field_intensity=1.0;
 uniform float field_time=0.0;
 #include "res://shaders/field_sky.gdshaderinc"
+#include "res://shaders/threshold_sky.gdshaderinc"
 vec3 space_color(vec3 d) {
  vec3 source=normalize(source_bearing);
  float size=clamp(33.*CRADLE_SCALE/max(length(atlas_eye),1.),.69,1.18);
@@ -29,16 +31,7 @@ vec3 space_color(vec3 d) {
 }
 vec3 daylight(vec3 d) {
   vec3 day=over_orchard ? orchard_bank(d,field_time,vault_light) : coastal_clouds(d);
-  day=mix(day,vec3(0.17,0.36,0.48),smoothstep(-0.035,0.075,-d.y));
-  day=mix(day,vec3(0.055,0.14,0.26),smoothstep(0.28,0.97,-d.y));
-  // Below the islands, broken sunlit banks give the falling water a distant cloud deck.
-  if (d.y < -0.025) {
-   vec2 p=d.xz/max(-d.y,0.035)*1.75+vec2(3.2,-1.4);
-   float field=texture(eddies,p*.16).r;
-   float bank=smoothstep(0.40,0.64,field)*smoothstep(0.025,0.19,-d.y);
-   vec3 cloud_light=mix(vec3(0.21,0.37,0.47),vec3(0.65,0.67,0.60),smoothstep(0.41,0.72,field));
-   day=mix(day,cloud_light,bank*0.74);
-  }
+  day=sea_bank(day,d);
   float sun=max(0.,dot(d,vault_light));
   float low=1.-smoothstep(.0,.54,abs(d.y));
   float luma=dot(day,vec3(.26,.6,.14));
@@ -78,11 +71,22 @@ vec3 daylight(vec3 d) {
   // From above the shelf, depth-test the downward rays at the cloud
   // base so the same bank covers both the sky and the terrain.
   if(d.y>=0. || island_eye.y<=weather_front.w){
-   vec4 bank=cloud_layer(d,sun,field_time);
-   float show=over_orchard ? mix(.19,1.,max(shower,smoothstep(.17,.55,d.y))) : 1.;
-   dome=mix(dome,bank.rgb,bank.a*show);
+   float ground=threshold_ground_view();
+   vec3 background=dome;
+   if(ground>0.){
+    vec4 column=threshold_column(d,sun,luma,ground);
+    dome=mix(background,column.rgb,column.a);
+   }
+   // Basic already converges to cloud_mask within its two taps.
+   // Blend composited colours so a clear ray contributes no stray light.
+   if(ground==0. || (ground<1. && cloud_steps>0)){
+    vec4 bank=cloud_layer(d,sun,field_time);
+    float show=over_orchard ? mix(.19,1.,max(shower,smoothstep(.17,.55,d.y))) : 1.;
+    vec3 volume=mix(background,bank.rgb,bank.a*show);
+    dome=mix(volume,dome,ground);
+   }
   }
-  return mix(dome,mist_tint.rgb,low*low*(.27+.41*shower));
+  return sea_veil(dome,low);
 }
 void sky() {
  vec3 d=normalize(EYEDIR);

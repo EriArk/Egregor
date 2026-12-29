@@ -115,6 +115,8 @@ static func freight(h,lot:Dictionary)->Dictionary:
  var key:="carrier/%s/%d"%[lot.id,lot.attempt] if lot.shared else "cargo/"+str(lot.id)
  var item:=entry(key,"%d × %s"%[lot.units,lot.cargo],"yard",goal,lot.fee,
   action+" freight at "+place(goal),steps,"cargo" if lock=="" else "",lock)
+ if not onboard and h.training.trip._missing_board():
+  item.locked=h.training.trip._reservation_hint(lot)
  item.lot=lot.id;item.origin=place(lot.source);item.endpoint=place(lot.dest)
  return item
 
@@ -131,25 +133,26 @@ static func letters(h,archive:bool,rows:Array,deferred:=false)->void:
   elif archive and step!=4 or not archive and not Post.active(state):continue
   var story:=Post.story(book.post,key)
   var goal:=-1 if archive else Post.destination(story,state)
-  var steps:=[["Accept "+str(story[1])+"’s letter",true],["Reply at "+place(story[4]),step>=2]]
-  var tip:="Choose a reply at "+place(story[4])
+  var sender:=Post.display_writer(story[1])
+  var steps:=[[Post.caption("Accept %s’s letter")%sender,true],[Post.caption("Reply at %s")%place(story[4]),step>=2]]
+  var tip:=Post.caption("Choose a reply at %s")%place(story[4])
   var origin:int=story[2]
   # The invitation must not reveal a branch, keepsake or epilogue.
   if step>=2:
    var branch:Array=story[6+int(state.path)]
-   steps.append([branch[0] if step>=3 else "Collect the postcard at "+place(branch[2]),step>=3])
-   tip="Collect a postcard at "+place(branch[2])
+   tip=Post.caption("Collect the postcard at %s")%place(branch[2])
+   steps.append([preload("game_language.gd").t(branch[0],"insets-paper") if step>=3 else tip,step>=3])
    origin=story[4]
    if step>=3:
-    steps.append(["Read the last letter at "+place(story[2]),archive])
-    tip=str(branch[4])+"  ·  Postcard kept" if archive else "Return to "+place(story[2])+" for the last letter"
+    steps.append([Post.caption("Read the last letter at %s")%place(story[2]),archive])
+    tip=Post.caption(branch[4])+"  ·  "+Post.caption("Postcard kept") if archive else Post.caption("Return to %s for a last letter.")%place(story[2])
     origin=branch[2]
-  var row:=entry(Post.job_key(key),story[0],"letter",goal,0,tip,steps,"" if archive else "letter")
-  row.letter=key;row.step=step;row.sender=story[1];row.at=state.at;row.path=state.get("path",-1)
-  if archive and state.get("both",false):row.tip="Both postcards collected"
+  var row:=entry(Post.job_key(key),Post.display_title(story[0]),"letter",goal,0,tip,steps,"" if archive else "letter")
+  row.letter=key;row.step=step;row.sender=sender;row.at=state.at;row.path=state.get("path",-1)
+  if archive and state.get("both",false):row.tip=Post.caption("Both postcards collected")
   row.origin=place(origin);row.endpoint=place(story[2] if archive else goal)
   if not archive and h.passage_site()==goal:
-   row.tip=["","Choose a reply","Collect your postcard","Read the last letter"][step]+"  ·  "+str(story[1])
+   row.tip=["",preload("game_language.gd").t("Choose your reply","insets-paper"),Post.caption("Collect your postcard"),Post.caption("Read the last letter")][step]+"  ·  "+sender
   if deferred:row.resume="letter";row.drop=""
   rows.append(row)
 
@@ -163,7 +166,7 @@ static func orchard(h,w,m:Dictionary)->Dictionary:
   steps.append([Through.t(h,"Visit the canal by the bakery"),m.has("thanks")])
  return entry(Through.CASE,Through.t(h,"Two apple trees"),"orchard",Through.ATOLL if aboard else Through.ORCHARD,0,Through.progress(h,w,m),steps)
 
-static func active(h)->Array:
+static func active(h,with_field:=true,compact:=false)->Array:
  var w=h.flight.avionics.world
  var list:=[]
  if not w.orbital.job.is_empty():list.append(orbital(h,w.orbital))
@@ -226,6 +229,7 @@ static func active(h)->Array:
    var task:Array=Council.JOBS[claim]
    list.append(entry("linden/"+claim,task[0],"yard",task[3],0,task[4],
     [["Reserve a shift at Linden",true],[task[0]+"  ·  "+place(task[3]),false]],"","Manage this reservation at Linden."))
+ if with_field:list.append_array(h.store.frontier.assignments(h,false,-1,compact))
  letters(h,false,list)
  for row in list:
   if not w.replays.has(row.key):continue
@@ -236,12 +240,13 @@ static func active(h)->Array:
  return list
 
 static func find(h,key:String)->Dictionary:
+ if key.begins_with("frontier/"):return h.store.frontier.lookup(h,key)
  if key!="":
-  for row in active(h):
+  for row in active(h,false):
    if row.key==key:return row
  return {}
 
-static func history(h)->Array:
+static func history(h,compact:=false)->Array:
  var w=h.flight.avionics.world
  var pages:=[]
  for r in w.orbital.receipts.values():
@@ -257,6 +262,7 @@ static func history(h)->Array:
   page.at=r.at;pages.append(page)
  letters(h,true,pages)
  pages.sort_custom(func(l,r):return l.at>r.at)
+ pages.append_array(h.store.frontier.assignments(h,true,-1,compact))
  for id in w.survey.reports:
   var info:Array=w.survey.BRIEFS[int(id)]
   pages.append(entry("chart/"+id,info[1],"atoll",-1,0,info[3],[["Chart filed at "+place(info[0]),true]]))
@@ -266,7 +272,9 @@ static func history(h)->Array:
   if h.survey.complete(key):
    var task:Dictionary=h.survey.request(key)
    pages.append(entry(key,task.name,task.art,-1,0,task.result,task.steps))
- if w.record.memories.has("arrived"):
+ # Meeting Sella on the canal is still part of the original journey.
+ # Keep already saved replays accessible on older profiles.
+ if w.record.memories.has("thanks") or w.replays.has(Through.CASE):
   var note:=Through.t(h,"Nila invites you for apples by the canal.") if w.record.memories.has("invited") else "Glass Atoll"
   pages.append(entry(Through.CASE,Through.t(h,"A through ticket"),"orchard",-1,0,note,[[Through.t(h,"Nila received the saplings"),true]]))
  if w.rescue_story=="delivered":

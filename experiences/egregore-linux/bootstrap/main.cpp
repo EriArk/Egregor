@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
 
 namespace {
 using Engine = Egregore::Engine;
@@ -83,10 +84,18 @@ public:
 };
 
 class Launcher final : public QWidget {
-    const bool setup, uninstall;
-    const QString root;
+    bool setup;
+    bool removedHere = false;
+    const bool uninstall;
+    QString root;
+#ifdef EGREGORE_ARMADA_SETUP
+    QSettings prefs{QSettings::IniFormat, QSettings::UserScope, "AbyssTail", "EgregoreArmadaLauncher"};
+    bool integrationPending = false;
+    Delivery::LauncherRemoval pendingRemoval;
+#else
     QSettings prefs{QSettings::IniFormat, QSettings::UserScope, "AbyssTail", "EgregoreLauncher"};
-    QLockFile lock;
+#endif
+    std::unique_ptr<QLockFile> lock;
     std::unique_ptr<Engine> engine;
     Engine::Status s;
     QProcess game;
@@ -167,8 +176,10 @@ class Launcher final : public QWidget {
         msg.setFont(type(14));
         msg.exec();
     }
-    bool confirmRemoval() {
+    bool confirmRemoval(const QString &target) {
         QMessageBox box(QMessageBox::Question,t("remove"),t("confirm"),QMessageBox::NoButton,this);
+        box.setTextFormat(Qt::PlainText);
+        box.setInformativeText(QDir::toNativeSeparators(target));
         box.setFont(type(15));
         auto *yes = box.addButton(t("remove"),QMessageBox::DestructiveRole);
         auto *no = box.addButton(t("cancel"),QMessageBox::RejectRole);
@@ -212,29 +223,61 @@ class Launcher final : public QWidget {
     void install() {
         if (transferring || !action->isEnabled()) return;
         transferring = true;
+        removedHere = false;
         error.clear();
         render();
         QApplication::setOverrideCursor(Qt::WaitCursor);
         QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
         const auto path = chosen();
+#ifdef EGREGORE_OFFLINE_INSTALLER
+        error = Delivery::install(path, desktop->isChecked(), [this](int percent) {
+            text(status,t("verifying") + "   " + QString::number(percent) + "%",18,"#fff2d4",true);
+            QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        });
+#else
         error = Delivery::install(path, desktop->isChecked());
+#endif
         QApplication::restoreOverrideCursor();
         transferring = false;
         if (error == "linkError") { alert(error); error.clear(); }
         if (error.isEmpty()) {
             prefs.setValue("folder", path);
             prefs.setValue("desktop",desktop->isChecked());
+#ifdef EGREGORE_ARMADA_SETUP
+            prefs.setValue("shortcutPending", path);
+#endif
             prefs.sync();
+#ifdef EGREGORE_ARMADA_SETUP
+            // Continue in this window. The verified blocks are now in the
+            // installed tree, so even a removable installer can go away.
+            root = path;
+            setup = false;
+            translate();
+            begin(true);
+            return;
+#else
             if (QProcess::startDetached(Delivery::installedEntry(path), {"--first-run"}, path + "/launcher")) {
                 close();
                 return;
             }
             error = "startError";
+#endif
         }
         render();
     }
     void launch(bool compatible) {
         if (!s.playable || s.busy || game.state() != QProcess::NotRunning) return;
+#ifdef EGREGORE_ARMADA_SETUP
+        // Setup can still be running from Downloads. Use only the installed
+        // runtime for the game, including older game builds and offline play.
+        auto libs = Delivery::libraryDirectory(root);
+        if (libs.isEmpty()) { alert("folder"); return; }
+        auto env = QProcessEnvironment::systemEnvironment();
+        const auto inherited = env.value("LD_LIBRARY_PATH");
+        if (!inherited.isEmpty()) libs += ":" + inherited;
+        env.insert("LD_LIBRARY_PATH", libs);
+        game.setProcessEnvironment(env);
+#endif
         compat = compatible;
         startFailure = false;
         playing = true;
@@ -253,23 +296,56 @@ class Launcher final : public QWidget {
         raise();
         render();
     }
+    void finishSetupRemoval(const QString &problem) {
+        // An engine callback may still be on the stack. Release its locks
+        // before making setup available for another install.
+        transferring = true;
+        QTimer::singleShot(0, this, [this,problem] {
+            engine.reset();
+            lock.reset();
+            s = {};
+            transferring = false;
+            removedHere = problem.isEmpty();
+            error = problem;
+            render();
+            action->setFocus();
+        });
+    }
     void removeAll() {
-        if (playing || s.busy || removing) return;
+        if (playing || s.busy || removing || transferring) return;
 #ifdef Q_OS_WIN
-        if (!uninstall) {
+        if (!uninstall && !setup) {
             // This calls back with --uninstall from the detached NSIS helper.
             // Keep the install lock until the previous window is ready to exit.
-            lock.unlock();
+            lock->unlock();
             if (QProcess::startDetached(bundle("Uninstall.exe"), {}, QDir::homePath())) {
                 close();
                 return;
             }
-            lock.tryLock(0);
+            lock->tryLock(0);
             alert("io");
             return;
         }
 #endif
-        if (!confirmRemoval()) { if (uninstall) qApp->exit(1); return; }
+        const auto target = setup ? chosen() : root;
+        if (setup && !Delivery::isInstalled(target)) { error = "folder"; render(); return; }
+        if (!confirmRemoval(target)) { if (uninstall) qApp->exit(1); return; }
+        if (setup) {
+            // The previous launcher may not even start. Use this installer's
+            // engine and keys, without replacing files or checking the network.
+            root = target;
+            error = openEngine();
+            if (!error.isEmpty()) { finishSetupRemoval(error); return; }
+        }
+#ifdef EGREGORE_ARMADA_SETUP
+        pendingRemoval = Delivery::prepareRemoval(root);
+        if (!pendingRemoval.finish) {
+            if (setup) { finishSetupRemoval(pendingRemoval.error); return; }
+            alert(pendingRemoval.error);
+            if (uninstall) qApp->exit(2);
+            return;
+        }
+#endif
         settings = false;
         removing = true;
         engine->uninstall();
@@ -285,16 +361,46 @@ class Launcher final : public QWidget {
             sample = next.doneBytes;
         }
         s = next;
+#ifdef EGREGORE_ARMADA_SETUP
+        // Do not strand a Daily player on an empty installation. A pause,
+        // cancellation or failed download leaves the old shortcut in place.
+        if (integrationPending && !removing && !s.busy && s.playable &&
+            (s.state == State::Ready || s.state == State::Current ||
+             s.state == State::Offline || s.state == State::Available)) {
+            if (Delivery::shortcuts(root, desktop->isChecked())) {
+                integrationPending = false;
+                if (prefs.value("shortcutPending").toString() == root) prefs.remove("shortcutPending");
+                prefs.sync();
+            } else if (!exiting) alert("linkError");
+        }
+#endif
         if (exiting && !s.busy) { QTimer::singleShot(0, this, &QWidget::close); return; }
         if (removing && !s.busy) {
             removing = false;
+#ifdef EGREGORE_ARMADA_SETUP
+            auto removal = std::exchange(pendingRemoval, {});
+#endif
             if (s.state == State::Idle) {
-                lock.unlock();
-                if (!Delivery::removeLauncher(root)) { alert("io"); qApp->exit(2); return; }
+#ifdef EGREGORE_ARMADA_SETUP
+                lock->unlock();
+                const bool done = removal.finish();
+#else
+                const bool done = Delivery::removeLauncher(root, setup);
+                lock->unlock();
+                if (done) QDir().rmdir(root);
+#endif
+                if (!done) {
+                    if (setup) { finishSetupRemoval("io"); return; }
+                    alert("io"); qApp->exit(2); return;
+                }
                 if (prefs.value("folder").toString() == root) prefs.remove("folder");
+                if (prefs.value("shortcutPending").toString() == root) prefs.remove("shortcutPending");
+                prefs.sync();
+                if (setup) { finishSetupRemoval({}); return; }
                 qApp->exit(0);
                 return;
             }
+            if (setup) { finishSetupRemoval(problem()); return; }
             if (uninstall) { alert(problem()); qApp->exit(2); return; }
         }
         render();
@@ -318,7 +424,11 @@ class Launcher final : public QWidget {
         if (s.busy || playing || setup) return;
         if (s.playable && (s.state == State::Available || s.state == State::Paused))
             launch(opengl->isChecked());
-        else { startFailure = false; engine->check(); }
+        else {
+            startFailure = false;
+            if (automatic->isChecked() && s.state == State::Offline) engine->repair();
+            else engine->check();
+        }
     }
     void layoutControls() {
         place(lang, 36, 26, 137, 35);
@@ -422,6 +532,7 @@ class Launcher final : public QWidget {
 
     void render() {
         const bool idle = !s.busy && !playing && !removing;
+        lang->setEnabled(!transferring && !removing);
         folder->setVisible(setup);
         desktop->setVisible(setup);
         browse->setVisible(setup);
@@ -439,8 +550,17 @@ class Launcher final : public QWidget {
         for (auto *w : {repair,refresh,remove}) w->setEnabled(idle);
         other->hide();
         if (setup) {
+            const auto target = chosen();
+            const bool managed = removing || Delivery::isInstalled(target);
+            const bool active = !transferring && !removing;
+            for (QWidget *w : QList<QWidget*>{folder,desktop,browse}) w->setEnabled(active);
+            place(action, 703, managed ? 444 : 464, 230, managed ? 56 : 62);
+            place(remove, 703, 508, 230, 46);
+            remove->setVisible(managed);
+            remove->setEnabled(managed && active);
+            caption(remove,t("removeGame"),15);
             QStorageInfo disk;
-            auto where = chosen();
+            auto where = target;
             if (where.startsWith("//") || QDir::isRelativePath(where)) where.clear();
             while (!where.isEmpty() && QDir::isAbsolutePath(where) && !QFileInfo::exists(where)) {
                 auto parent = QFileInfo(where).absolutePath();
@@ -449,20 +569,37 @@ class Launcher final : public QWidget {
             }
             if (QFileInfo::exists(where)) disk.setPath(where);
             const auto free = disk.isValid() && disk.isReady() ? disk.bytesAvailable() : -1;
+#ifdef EGREGORE_OFFLINE_INSTALLER
+            const auto need = offlineBytes;
+            const auto hint = "localSetup";
+#elif defined(EGREGORE_ARMADA_SETUP)
+            // Allow space for a fresh ARM download plus the assembled game.
+            // A retry reuses verified blocks. The engine checks the actual
+            // missing bytes and the signed game size before any transfer.
+            const auto need = qint64(managed ? 16 : 1280) * 1024 * 1024;
+            const auto hint = "setup";
+#else
             // Include staging, the launcher itself and room for the first update.
-            const auto need = qint64(2300)*1024*1024;
+            const auto need = qint64(managed ? 192 : 2300)*1024*1024;
+            const auto hint = "setup";
+#endif
             const bool enough = free < 0 || free >= need;
             place(status, 49, 433, 635, 33);
-            place(info, 420, 528, 512, 36);
+            place(info, 420, 528, managed ? 260 : 512, 36);
             info->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            text(tip,error.isEmpty() ? t("setup") : t(error),15,error.isEmpty() ? "#bad0df" : "#ffa88d");
+            const auto prompt = removing ? "removing" : managed ? "detected" : removedHere ? "removed" : hint;
+            text(tip,error.isEmpty() ? t(prompt) : t(error),15,error.isEmpty() ? "#bad0df" : "#ffa88d");
             text(status,t("location"),18,"#fff2d4",true);
             QStringList parts{t("need").arg(size(need))};
             if (free >= 0) parts << t("space").arg(size(free));
             text(info, parts.join("     ·     "),13,enough ? "#bdd3de" : "#ffab91");
-            action->setEnabled(!transferring && enough && !chosen().isEmpty());
-            caption(action,t(transferring?"wait":"install"),20);
+            action->setEnabled(active && enough && !target.isEmpty());
+            const auto verb = !active ? "wait" : !managed ? "install" :
+                              Delivery::sameLauncher(target) ? "reinstall" : "replace";
+            caption(action,t(verb),managed ? 18 : 20);
         } else if (!settings) {
+            place(action, 713, 464, 220, 62);
+            info->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
             QString title, details, primaryText = "play";
             QStringList parts;
             if (s.installedBuild) parts << t("version").arg(s.installedBuild);
@@ -480,7 +617,12 @@ class Launcher final : public QWidget {
                 title = t("ready");
                 if (s.totalBytes) parts << size(s.totalBytes);
                 break;
-            case State::Offline: title = t("offline"); break;
+            case State::Offline:
+                title = t("offline");
+#ifdef EGREGORE_ARMADA_SETUP
+                parts << t("updatesOffline");
+#endif
+                break;
             case State::Available:
                 if (s.playable) { title = t("available"); primaryText = "update"; }
                 else if (s.installedBuild) { title = t("restore"); primaryText = "fix"; }
@@ -519,6 +661,9 @@ class Launcher final : public QWidget {
             if (alt) caption(other,t(old ? "play" : "retry"));
             action->setEnabled((idle || (s.busy && s.canCancel && !removing)) && !exiting);
             caption(action,t(primaryText),20);
+        } else {
+            place(remove, 49, 514, 265, 42);
+            caption(remove,t("remove"));
         }
         update();
     }
@@ -610,7 +755,13 @@ class Launcher final : public QWidget {
         p.setPen(QColor("#7896a9"));
         auto brand = type(12,true); brand.setPixelSize(12); brand.setLetterSpacing(QFont::AbsoluteSpacing,2);
         p.setFont(brand);
+#ifdef EGREGORE_OFFLINE_INSTALLER
         p.drawText(QRect(330,591,320,37),Qt::AlignCenter,"ABYSSTAIL   /   1.0");
+#elif defined(EGREGORE_ARMADA_SETUP)
+        p.drawText(QRect(330,591,320,37),Qt::AlignCenter,"ABYSSTAIL   /   2.2");
+#else
+        p.drawText(QRect(330,591,320,37),Qt::AlignCenter,"ABYSSTAIL   /   2.3");
+#endif
         p.setPen(QPen(QColor("#b5d7d9"),1.4));
         p.drawPolyline(QPolygonF{QPointF(151,42), QPointF(156,47), QPointF(161,42)});
     }
@@ -629,13 +780,15 @@ class Launcher final : public QWidget {
 
     void keyPressEvent(QKeyEvent *ev) override {
         if (ev->key() == Qt::Key_Escape && settings) { settings = false; render(); return; }
+        if (setup && remove->hasFocus() &&
+            (ev->key() == Qt::Key_Return || ev->key() == Qt::Key_Enter)) { remove->click(); return; }
         if ((ev->key() == Qt::Key_Return || ev->key() == Qt::Key_Enter) &&
             !settings && action->isEnabled() && !s.busy) { primary(); return; }
         QWidget::keyPressEvent(ev);
     }
 public:
     Launcher(bool installer, bool uninstaller, const QString &path)
-        : setup(installer), uninstall(uninstaller),root(path),lock(root + "/.launcher.lock") {
+        : setup(installer), uninstall(uninstaller),root(path) {
         setWindowFlags(Qt::Window | Qt::WindowTitleHint | Qt::WindowSystemMenuHint |
                        Qt::WindowMinimizeButtonHint | Qt::WindowCloseButtonHint);
         setWindowIcon(QIcon(bundle("art/icon.png")));
@@ -650,10 +803,18 @@ public:
         ja = addFont("CJK-JP.otf");
         readLabels();
         website->setProperty("align","end");
-        folder->setText(QDir::toNativeSeparators(prefs.value("folder", Delivery::defaultFolder()).toString()));
+        auto location = prefs.value("folder", Delivery::defaultFolder()).toString();
+        location = QDir::fromNativeSeparators(location);
+        if (setup && !Delivery::isInstalled(location) && Delivery::isInstalled(Delivery::defaultFolder()))
+            location = Delivery::defaultFolder();
+        folder->setText(QDir::toNativeSeparators(location));
         desktop->setChecked(prefs.value("desktop",true).toBool());
         opengl->setChecked(prefs.value("compatibility",false).toBool());
-        automatic->setChecked(prefs.value("automatic",false).toBool());
+#ifdef EGREGORE_ARMADA_SETUP
+        if (QCoreApplication::arguments().contains("--compatibility")) opengl->setChecked(true);
+#endif
+        automatic->setObjectName("automatic");
+        automatic->setChecked(prefs.value("automatic",true).toBool());
         layoutControls();
         skin();
         translate();
@@ -662,7 +823,7 @@ public:
             prefs.setValue("language",messages.value("lang").value(column));
             translate();
         });
-        connect(folder,&QLineEdit::textChanged,this,[this]{error.clear(); render();});
+        connect(folder,&QLineEdit::textChanged,this,[this]{error.clear(); removedHere=false; render();});
         connect(folder,&QLineEdit::returnPressed,this,[this]{if(setup) install();});
         connect(browse,&QPushButton::clicked,this,&Launcher::chooseFolder);
         connect(action,&QPushButton::clicked,this,&Launcher::primary);
@@ -691,22 +852,46 @@ public:
         });
     }
 
+    QString openEngine() {
+        if (!Delivery::isInstalled(root)) return "folder";
+        lock = std::make_unique<QLockFile>(root + "/.launcher.lock");
+        lock->setStaleLockTime(0);
+        if (!lock->tryLock(uninstall ? 3000 : 0)) return "busy";
+        if (!Delivery::isInstalled(root)) return "folder";
+        Engine::OfflineGame embedded;
+#ifdef EGREGORE_OFFLINE_INSTALLER
+        embedded = {offlineKey, offlineSha};
+#endif
+        QByteArray previous;
+#ifndef EGREGORE_ARMADA_SETUP
+        previous = legacyDesktopKey;
+#endif
+        engine = std::make_unique<Engine>(root,QByteArray(deliveryKey),nullptr,embedded,previous);
+        engine->changed = [this](const auto &next){setStatus(next);};
+        return {};
+    }
     void begin(bool first) {
         show();
         if (setup) { action->setFocus(); return; }
-        if (!Delivery::isInstalled(root)) { alert("folder"); qApp->exit(2); return; }
-        lock.setStaleLockTime(0);
-        if (!lock.tryLock(uninstall ? 3000 : 0)) {alert("busy"); qApp->exit(2); return;}
-        engine = std::make_unique<Engine>(root,QByteArray(deliveryKey));
-        engine->changed = [this](const auto &next){setStatus(next);};
+        const auto issue = openEngine();
+        if (!issue.isEmpty()) { alert(issue); qApp->exit(2); return; }
+#ifdef EGREGORE_ARMADA_SETUP
+        integrationPending = first || prefs.value("shortcutPending").toString() == root;
+#endif
         if (uninstall) {removeAll(); return;}
-        if (first || automatic->isChecked()) engine->repair();
+        // Setup also passes --first-run when replacing a launcher over an
+        // existing game. Respect that player's opt-out on this launch too.
+        if (automatic->isChecked() || (first && !QFileInfo::exists(root + "/runtime/current"))) engine->repair();
         else engine->check();
     }
 };
 } // namespace
 
 int main(int argc, char **argv) {
+#ifdef EGREGORE_ARMADA_SETUP
+    if (!qEnvironmentVariableIsEmpty("GAMESCOPE_WAYLAND_DISPLAY") && !qEnvironmentVariableIsEmpty("DISPLAY"))
+        qputenv("QT_QPA_PLATFORM", "xcb");
+#endif
     QApplication app(argc,argv);
     QApplication::setApplicationName("egregore-launcher");
     QApplication::setOrganizationName("AbyssTail");
@@ -715,7 +900,7 @@ int main(int argc, char **argv) {
     const auto args = app.arguments();
     const auto here = QApplication::applicationDirPath();
     const bool setup = args.contains("--setup") || QFileInfo(QApplication::applicationFilePath()).fileName() == "Install Egregore";
-    Launcher screen(setup,args.contains("--uninstall"),QFileInfo(here).absolutePath());
+    Launcher screen(setup,!setup && args.contains("--uninstall"),QFileInfo(here).absolutePath());
     QTimer::singleShot(0,&screen,[&]{screen.begin(args.contains("--first-run"));});
     return app.exec();
 }

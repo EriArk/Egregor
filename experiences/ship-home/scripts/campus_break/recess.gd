@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## One short visit. The port, pilot and actor still belong to Day even when
+## a book is open. Don't retain a room, a pilot, or a character across visits.
+const Site = preload("../nearshore/site.gd")
+const Roster = preload("../threshold_life/roster.gd")
+const Lang = preload("../game_language.gd")
+
+# Local feet are in the aisle. The prompt sits on the object, not the feet.
+# Keep the south end of the canteen table clear of Folio and Kite. Chalk
+# works on the left of the archive table, the loose scroll is on the right.
+const TABLE := "break_table"
+const BED := "break_bunk"
+const RAIL := "break_rail"
+const CHART := "break_chart"
+const STUDENTS := ["dorm","cafe"]
+const SPOTS := {
+	TABLE: {"place":"cafe", "feet":Vector3(-1.64,0,1.98), "reach":1.28,
+		"aim":Vector3(-2.57,.85,1.54), "title":"Take a seat"},
+	BED: {"place":"dorm", "feet":Vector3(-2.01,0,1.43), "reach":1.21,
+		"aim":Vector3(-2.96,.78,1.36), "title":"Rest on your bunk"},
+	RAIL: {"place":"dorm", "feet":Vector3(.91,0,-2.37), "reach":1.14,
+		"aim":Vector3(.68,1.42,-3.26), "title":"Try on clothes"},
+	CHART: {"place":"archive", "feet":Vector3(.33,0,-2.12), "reach":1.31,
+		"aim":Vector3(.46,.91,-3.26), "title":"Study the first survey"},
+}
+
+var key := ""
+var _day: WeakRef
+var _pilot := 0
+var _owner := ""
+var _profile := ""
+var _island := 0
+var _speaker := 0
+var _locale := ""
+var _answered := false
+
+
+static func t(source: String) -> String:
+	return Lang.t(source,"campus-break")
+
+
+static func owns(id: String) -> bool:
+	return SPOTS.has(id)
+
+
+static func caption(id: String) -> String:
+	return t(SPOTS[id].title)
+
+
+static func focus(id: String) -> Vector3:
+	var spot: Dictionary = SPOTS[id]
+	return Site.frame(spot.place) * spot.aim
+
+
+static func _open(id: String, course) -> bool:
+	if not course.completed("rise"):
+		return false
+	if id == BED:
+		return course.completed("badge") and not course.graduated
+	return id != RAIL or course.completed("badge")
+
+
+static func distance(id: String, feet: Vector3) -> float:
+	var spot: Dictionary = SPOTS[id]
+	if feet.distance_squared_to(Site.at(spot.place)) > 25.:
+		return INF
+	var local := Site.frame(spot.place).affine_inverse() * feet
+	if not local.is_finite() or absf(local.y) >= .76 or maxf(absf(local.x),absf(local.z)) >= 3.86:
+		return INF
+	var d := local.distance_squared_to(spot.feet)
+	return d if d < spot.reach * spot.reach else INF
+
+
+static func nearest(day, isle, best: float, contact: String) -> String:
+	if not day.pilot.course.completed("rise"):
+		return contact
+	var feet: Vector3 = isle.origin.to_local(day.h.walker.global_position)
+	if not contact.is_empty():
+		best = minf(best,feet.distance_squared_to(day.fixtures.objects[contact].at))
+	# Day already compared all visible staff. Preserve ties and real fixtures.
+	for id: String in SPOTS:
+		var d := distance(id,feet)
+		if d < best and _open(id,day.pilot.course):
+			best = d
+			contact = id
+	return contact
+
+
+# Day.use has just checked the station against the single live prompt.
+static func use(day, id: String) -> bool:
+	if id in STUDENTS:
+		var visit := new()
+		if visit.bind(day,id):
+			visit._introduce()
+		return true
+	if not owns(id):
+		return false
+	if id == RAIL:
+		day.desk.open("mirror")
+	else:
+		day.desk.open("recess",id)
+	return true
+
+
+func bind(day, id: String) -> bool:
+	if not key.is_empty() or not (owns(id) or id in STUDENTS) or not day.ready():
+		return false
+	var isle = day.grounds()
+	if not isle:
+		return false
+	key = id
+	_day = weakref(day)
+	_island = isle.get_instance_id()
+	_pilot = day.pilot.get_instance_id()
+	_profile = day.pilot.profile
+	_owner = day.pilot.actor
+	_locale = Lang.current()
+	if id in STUDENTS:
+		var who: Node3D = day._cast.get(id)
+		if not is_instance_valid(who) or who.get_meta("wanderer",false) != true \
+				or who.get_meta("traveller","") != Roster.local(id).identity:
+			return false
+		_speaker = who.get_instance_id()
+	return current()
+
+
+func current() -> bool:
+	var day = _day.get_ref() if _day != null else null
+	if not day or not day.ready() or day.pilot.get_instance_id() != _pilot \
+			or day.pilot.actor != _owner or day.pilot.profile != _profile or not day.ashore() \
+			or day.opening.busy() or not _open(key,day.pilot.course) or _locale != Lang.current():
+		return false
+	var h = day.h
+	var isle = day.grounds()
+	if not isle or isle.get_instance_id() != _island or day._ward != _island \
+			or h.transit_locked or h.suspended_for_focus or h.closing or h.riding or isle.tram.riding() \
+			or not is_instance_valid(h.walker) or h.walker.seated:
+		return false
+	var feet: Vector3 = isle.origin.to_local(h.walker.global_position)
+	if key not in STUDENTS:
+		return distance(key,feet) < INF
+	var who: Node3D = day._cast.get(key)
+	if not is_instance_valid(who) or who.get_instance_id() != _speaker or who.is_queued_for_deletion() \
+			or not who.is_visible_in_tree():
+		return false
+	var there: Vector3 = isle.origin.to_local(who.global_position)
+	return absf(there.y-feet.y) < 1. and there.distance_squared_to(feet) < 2.22 * 2.22 \
+			and there.distance_squared_to(isle.trail.staff(key)) < .8 * .8
+
+
+# The kettle is the communal meal already on the table. A well-supplied
+# kitchen is generous with fresh garnish. Read only uncommitted provisions.
+# No galley portion, export, currency, energy or professional credit is minted.
+static func fresh(world) -> bool:
+	var home := Site.Channel.HOME
+	var food: int = world.Food.FOOD
+	var stock: Array = world.ports[str(home)].stock
+	return stock[food] > world.reserved_exports(home,food)
+
+
+func lunch() -> bool:
+	return fresh(_day.get_ref().pilot.world)
+
+
+func name_on_card() -> String:
+	return _day.get_ref().pilot.card.name
+
+
+func rested() -> bool:
+	if key != TABLE or not current():
+		return false
+	var day = _day.get_ref()
+	return day.pilot.course.completed("rest") or day.note("rest","cafe","break_taken")
+
+
+func compared() -> bool:
+	if key != CHART or not current():
+		return false
+	var day = _day.get_ref()
+	# The local observation and the portable lesson have distinct lifetimes.
+	# If a write fails, a second comparison resumes at the missing record.
+	if not day.pilot.course.examined("shore_sketch") and not day.pilot.visit("archive","shore_sketch"):
+		return false
+	return day.pilot.course.completed("sketch") or day.note("sketch","archive","coast_sketch")
+
+
+# Bind the visit itself as an argument so Talk owns it through its last line.
+static func _present(visit) -> bool:
+	return visit.current()
+
+
+func _say(chat: Dictionary, callback: Callable) -> bool:
+	var day = _day.get_ref()
+	var who: Node3D = day._cast[key]
+	chat.options["height"] = who.portrait_height()
+	chat.options["alive"] = _present.bind(self)
+	chat.options["done"] = callback
+	return day.h.speech.begin(chat.identity,chat.name_tag,chat.pages,who,chat.options)
+
+
+func _introduce() -> void:
+	var course = _day.get_ref().pilot.course
+	var chat: Dictionary = course.conversation(key)
+	if chat.is_empty() or chat.identity != Roster.local(key).identity:
+		return
+	if key == "cafe":
+		chat.options["choices"] = [
+			{"id":"hum", "title":t("What’s that humming?")},
+			{"id":"quiet", "title":t("I’d like a quiet minute.")},
+		]
+		_say(chat,_reply.bind(self,false))
+		return
+	var boots: bool = course.completed("neighbour")
+	chat.options["choices"] = [
+		{"id":"tap", "title":t("Tap twice in reply") if boots else t("Hi! Two knocks for hello?")},
+		{"id":"wave", "title":t("Give a quiet wave")},
+	]
+	_say(chat,_reply.bind(self,boots))
+
+
+static func _reply(answer: String, visit, boots: bool) -> void:
+	var allowed := ["tap","wave"] if visit.key == "dorm" else ["hum","quiet"]
+	if answer not in allowed or visit._answered or not visit.current():
+		return
+	visit._answered = true
+	var day = visit._day.get_ref()
+	var chat: Dictionary = day.pilot.course.conversation(visit.key)
+	if chat.is_empty() or chat.identity != Roster.local(visit.key).identity:
+		return
+	var line := "A wave works too. The walls here are as thin as the pages of my notebook."
+	if answer == "hum":
+		line = "Listen to the spoon at the long table. One low note for a freighter, two high ones for the ferry."
+	elif answer == "quiet":
+		line = "Of course. The sunny end of the table is all yours."
+	elif answer == "tap":
+		line = "Two for hello. Three means the buns are out of the oven!"
+		if boots:
+			line = "Two back! That was a much softer landing."
+	chat.pages = [t(line)]
+	chat.options["mood"] = "pleased"
+	chat.options.erase("choices")
+	visit._say(chat,_goodbye.bind(visit))
+
+
+static func _goodbye(answer: String, visit) -> void:
+	if answer != "done" or not visit._answered or not visit.current():
+		return
+	visit._answered = false
+	var day = visit._day.get_ref()
+	if not day.pilot.course.met(visit.key) and not day.pilot.visit(visit.key):
+		day.h.notify(t("Couldn’t save the greeting. Say hello again."))
+		return
+	if visit.key == "dorm" and not day.pilot.course.completed("neighbour") \
+			and not day.note("neighbour","dorm","greeting_returned"):
+		day.h.notify(t("Couldn’t save the greeting. Say hello again."))

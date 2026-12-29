@@ -126,3 +126,7 @@ __pycache__/
 /services/egregore-sim/
 /tools/build-backend-contracts.py
 /tools/check-backend-contracts.py
+
+/experiences/ship-home/tests/
+/experiences/ship-home/tools/export_nearshore_rules.gd*
+/experiences/ship-home/tools/export_regional_seed.gd*

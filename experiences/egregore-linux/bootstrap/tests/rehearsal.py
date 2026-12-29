@@ -98,7 +98,7 @@ class Rehearsal:
                 "-keyout", tlskey, "-out", self.cert)
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as srv:
             srv.case = self
-            srv.base = "/downloads/egregore/v1/" + self.target + "/"
+            srv.base = "/downloads/egregore/v2/" + self.target + "/"
             self.origin = f"https://127.0.0.1:{srv.server_port}{srv.base}"
             tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             tls.load_cert_chain(self.cert, tlskey)

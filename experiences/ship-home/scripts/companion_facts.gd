@@ -104,7 +104,7 @@ func introduction()->String:
  return personal(BACK if memory.option_for("met") else HELLO)
 
 func private_deck()->bool:
- return memory.allowed() and not ship.outside and not ship.harbour.active and not ship.viewing_exterior and not ship.eva.active and not ship.fighter.active and not ship.rover.driving and not ship.ferry.Line.travelling(ship.flight.avionics.world.passage)
+ return memory.allowed() and not ship.outside and not (ship.harbour.active or ship.frontier.active) and not ship.viewing_exterior and not ship.eva.active and not ship.fighter.active and not ship.rover.driving and not ship.ferry.Line.travelling(ship.flight.avionics.world.passage)
 
 func advisory_safe()->bool:
  if not private_deck() or not ship.training.trip.safe_deck() or ship.paused or not ship.cabin_ready:return false

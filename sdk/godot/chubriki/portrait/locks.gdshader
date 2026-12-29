@@ -29,6 +29,12 @@ void vertex() {
 		p.y -= .71*max(.0,p.y-.144);
 		root_shade *= 1.-.42*smoothstep(.017,.08,h);
 	}
+	// Let the temple locks part around the ear. The crest, eyebrow
+	// strands and ends below the jaw keep their original silhouettes.
+	float tuck = smoothstep(.123,.176,abs(p.x))
+		*(1.-smoothstep(.024,.102,abs(p.y+.031)));
+	p.x -= sign(p.x)*tuck*.44*max(0.,abs(p.x)-.142);
+	p.z -= tuck*.037*smoothstep(-.075,.028,p.z)*(1.-smoothstep(.082,.142,p.z));
 	p.x += feather * .0033*sin(clock*1.76 + p.x*26.+p.z*18.);
 	p.y += feather * .002*cos(clock*2.22+p.x*20.+p.z*37.);
 	VERTEX = p;

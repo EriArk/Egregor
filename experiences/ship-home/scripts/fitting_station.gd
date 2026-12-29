@@ -2,12 +2,15 @@
 extends Node3D
 const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
 var equipped_set:=""
+var uniform_save := Callable()
 func load_set(owner:String) -> void:
  equipped_set=FlightSet.worn(owner.sha256_text()) if owner!="" else ""
 
 func wear_set(id:String) -> bool:
  if not active or not workshop or not workshop.profile_id or workshop.profile_id!=walker.avatar_owner:return false
- if not FlightSet.save(workshop.profile_id.sha256_text(),id):return false
+ if uniform_save.is_valid():
+  if not uniform_save.call(id):return false
+ elif not FlightSet.save(workshop.profile_id.sha256_text(),id):return false
  equipped_set=id
  return true
 
@@ -28,6 +31,7 @@ var render_key:=""
 var preview_error:=""
 var workshop
 var selected_pieces:Dictionary={}
+var visit:=0
 var active := false
 var current := 0
 var requested := 0
@@ -49,6 +53,7 @@ func configure(character: ShipWalker, interior) -> void:
  camera.look_at(ShipInterior.BOOTH+Vector3.UP*0.88)
 
 func enter() -> void:
+ visit+=1
  previous=walker.position;facing=walker.visual.rotation.y
  active=true;walker.stationary=true;walker.velocity=Vector3.ZERO
  walker.position=ShipInterior.BOOTH+Vector3.UP*(0.082*ShipInterior.BOOTH_SCALE)
@@ -220,7 +225,7 @@ func restore_colors() -> void:
 
 func update(delta: float) -> void:
  if not active:return
- if not returning:
+ if not returning and not preload("menu_pointer.gd").steering():
   walker.visual.rotation.y-=walker.sticks.look_stick().x*delta*2.6
  hold=maxf(0,hold-delta)
  var saved:=selected_look(current)

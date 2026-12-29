@@ -1,0 +1,51 @@
+Egregore for Armada Linux / ARM64
+Armada launcher 2.2
+Copyright (C) 2026 EriArk and contributors
+
+English
+
+Close Egregore and the old launcher. Extract the entire archive in a fresh
+folder on Armada, including lib/. Keep your existing installation.
+Run “Install Egregore” from the extracted Egregore folder as your regular
+user. Keep the suggested location. When Play appears, use the Egregore
+entry in Apps for future launches. Keep the previous Daily installation.
+For a missing libcrypto.so.3 choose Update launcher in the existing folder.
+Run setup again to reinstall the launcher or uninstall the game. Your pilot
+and saved games are kept.
+The small launcher downloads the game from AbyssTail. If interrupted,
+run Install Egregore again and choose the same folder to continue.
+On launch from Apps → Egregore, game updates download and install
+automatically by default. Switch to manual updates in Settings if needed.
+Signing in and online services still require a connection.
+
+Русский
+
+Закрой игру и старый лаунчер. На Armada распакуй весь архив в отдельную
+папку вместе с каталогом lib. Оставь прежнюю установку на месте. В папке
+Egregore запусти «Install Egregore» от своего пользователя и оставь
+предложенный путь. Дождись кнопки «Играть». В дальнейшем открывай игру
+через Apps → Egregore. Сохрани предыдущую версию Daily для отката.
+При ошибке libcrypto.so.3 выбери прежнюю папку и «Обновить лаунчер».
+При повторном запуске установщика можно переустановить лаунчер или
+удалить игру. Пилот и сохранения останутся на устройстве.
+Небольшой лаунчер скачает игру с сайта AbyssTail. Чтобы продолжить
+прерванную загрузку, снова запусти Install Egregore и выбери ту же папку.
+При запуске через Apps → Egregore лаунчер по умолчанию сам скачает
+и установит обновления игры. В настройках можно перейти на ручное
+обновление. Для входа и сетевых функций требуется подключение.
+
+Notices
+
+The original software is licensed under the GNU General Public License,
+version 3 or (at your option) any later version. See LICENSE. There is
+NO WARRANTY, including any implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. This build uses the system Qt 6 libraries.
+The launcher includes OpenSSL 3 for ARM64 under the Apache License 2.0.
+See runtime-licenses/ for the copyright notices and full license.
+The corresponding client and launcher source and build instructions are
+available from https://abysstail.art/downloads/egregore/sources/ .
+
+The game includes adaptations of Naev and Pioneer. See licenses/ in the
+installed game, LICENSING.md, THIRD_PARTY_NOTICES.md and individual notices
+for Godot, third-party components, artwork and music. Artwork, fonts and
+other content have their own terms. Launcher font licenses are in art/.

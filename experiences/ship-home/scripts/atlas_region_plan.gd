@@ -23,6 +23,22 @@ var strength:float
 var settled:bool
 var echoes:Array[Dictionary]=[]
 
+# Resolve the same ID for save validation without generating land, towns
+# or puzzle graphs for thousands of already visited regions at login.
+static func echo_count(chart:Atlas,region:int)->int:
+ if region<0 or region>=chart.positions.size() or chart.ports.has(region):return 0
+ return 3+floori(Seed.sample(VERSION+str(region)+"/count")*3.)+int(chart.zones[region]>=0 or snappedf(chart.distortion[region],.001)>.68)
+
+static func kind_at(chart:Atlas,region:int,slot:int)->String:
+ if slot<0 or slot>=echo_count(chart,region):return ""
+ if slot==0:
+  if chart.zones[region]>=0:return "station"
+  if chart.signatures[region]!=Atlas.Signature.QUIET:
+   return "tear" if chart.signatures[region]==Atlas.Signature.RIFT else "knot"
+ var key:String=VERSION+str(region)+"/"+LABELS[slot]
+ var field:=snappedf(chart.distortion[region],.001)
+ return "island" if slot==1 or (slot!=2 and Seed.sample(key+"/nature")>.31+field*.47) else "relic"
+
 func _init(chart:Atlas,region:int) -> void:
  id=region
  if id<0 or id>=chart.positions.size() or chart.ports.has(id):return
@@ -30,18 +46,18 @@ func _init(chart:Atlas,region:int) -> void:
  settled=chart.zones[id]>=0
  strength=snappedf(chart.distortion[id],.001)
  var kind:=chart.signatures[id]
- var count:=3+floori(Seed.sample(base+"/count")*3.)+int(settled or strength>.68)
- for i in count:
+ for i in echo_count(chart,id):
   var key:String=base+"/"+LABELS[i]
   var e:={"key":key,"p":_locate(base,key,i),"turn":Seed.sample(key+"/turn")*TAU,
    "tilt":(Seed.sample(key+"/tilt")-.5)*strength*strength*1.85}
-  if i==0 and settled:
+  var category:=kind_at(chart,id,i)
+  if category=="station":
    e.merge({"kind":"station","label":"Port","tint":chart.colour(id),"tilt":0.},true)
-  elif i==0 and kind!=Atlas.Signature.QUIET:
+  elif category in ["tear","knot"]:
    var tear:=kind==Atlas.Signature.RIFT
    e.merge({"kind":"tear" if tear else "knot","label":Atlas.SIGNATURES[kind],
     "tint":Color("ff87bb" if tear else "89bfff"),"folds":3+roundi(4.*strength)})
-  elif i==1 or (i!=2 and Seed.sample(key+"/nature")>.31+strength*.47):
+  elif category=="island":
    _island(e)
   else:
    _ruin(e)

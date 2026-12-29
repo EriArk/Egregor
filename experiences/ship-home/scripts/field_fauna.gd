@@ -208,10 +208,14 @@ func make(parent:Node3D,origin:Vector3,points:Array[Vector3],key:String,biome:St
  group.present(0.)
  for actor in group.animals:
   markers.append(Target.attach(actor,actor.genes.key,actor.focus_point()))
- var crop:=preload("forage_mesh.gd").plant(Color(COLORS[RANGES[biome][0]][1]),biome=="reef")
+ # One shared mesh per patch. Stems emerge at different bearings,
+ # but a reef bends together with the current, even on revisits.
+ var bearing:float=Genome.unit(key,"rosette")*TAU
+ var crop:=preload("forage_mesh.gd").plant(Color(COLORS[RANGES[biome][0]][1]),biome=="reef",biome)
  for p in points:
   var pod:=MeshInstance3D.new()
   pod.mesh=crop;pod.position=p
+  pod.rotation.y=bearing+(.18*sin(pods.size()*2.4) if biome=="reef" else pods.size()*2.3999632)
   pod.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   group.add_child(pod);pods.append(pod)
 

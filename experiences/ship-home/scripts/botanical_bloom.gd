@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 ## Inspection only. One shared stalk mesh and two head meshes per visited species.
-## The regular field, studio and picked sample retain their small models.
+const Corolla=preload("botanical_corolla.gd")
 const BLOOM_LAYER:=1<<14
-const GREEN:=Color("245931")
+const GREEN:=Corolla.GREEN
 var heads:Array[MeshInstance3D]=[]
 var forms:={}
-var finish:=StandardMaterial3D.new()
 var surface:=SurfaceTool.new()
 var offset:=0
 
 func display(species:int,tint:Color,roots:PackedVector3Array,flowers:Array[Node3D],ripe:Array[int])->void:
  if heads.is_empty():
-  finish.vertex_color_use_as_albedo=true
-  finish.vertex_color_is_srgb=true
-  finish.roughness=.76
-  finish.cull_mode=BaseMaterial3D.CULL_DISABLED
   var lamp:=OmniLight3D.new()
   lamp.light_color=Color("fff1d8");lamp.light_energy=2.65
   lamp.omni_range=2.55;lamp.omni_attenuation=.92
@@ -27,8 +22,8 @@ func display(species:int,tint:Color,roots:PackedVector3Array,flowers:Array[Node3
    heads.append(instance())
   instance().mesh=bake()
  if not forms.has(species):
-  var count:int=[6,5,8][species]
-  forms[species]=[flower(count,tint,false),flower(count,tint,true)]
+  var builder:=Corolla.new()
+  forms[species]=[builder.build(species,tint,false,Corolla.INSPECTION),builder.build(species,tint,true,Corolla.INSPECTION)]
  for i in heads.size():
   var ripe_here:=i in ripe
   var head:=heads[i]
@@ -51,7 +46,7 @@ func instance()->MeshInstance3D:
 func begin()->void:
  offset=0
  surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- surface.set_material(finish)
+ surface.set_material(Corolla.paint())
 
 func bake()->ArrayMesh:
  surface.generate_normals()
@@ -126,56 +121,3 @@ func stalk(index:int,base:Vector3,top:Vector3)->void:
     elif row%2==0:shade=shade.lightened(.085*(1.-absf(s)))
     point(at,shade)
   join(12,6)
-
-func flower(count:int,tint:Color,open:bool)->ArrayMesh:
- begin()
- for j in count:
-  var angle:=TAU*j/count
-  var radial:=Vector3(cos(angle),0,sin(angle))
-  var side:=Vector3(-sin(angle),0,cos(angle))
-  if open:petal(radial,side,tint,count,j)
-  else:bud(radial,side,tint,count)
- if open:
-  oval(Vector3.UP*.052,Vector3(.052,.036,.052),Color("9e3e11"))
-  for n in 10:
-   var theta:=TAU*n/10
-   var site:=Vector3(.041*cos(theta),.084+.009*sin(n*2.4),.041*sin(theta))
-   oval(site,Vector3(.012,.018,.012),Color("ffcf44"))
-  for n in 4:
-   var theta:=TAU*n/4
-   oval(Vector3(.016*cos(theta),.1,.016*sin(theta)),Vector3.ONE*.012,Color("fff0a4"))
- else:
-  oval(Vector3.UP*.086,Vector3(.043,.069,.043),tint.darkened(.22))
- return bake()
-
-func petal(radial:Vector3,side:Vector3,tint:Color,count:int,index:int)->void:
- var throat:=Color.from_hsv(tint.h,minf(1.,tint.s*1.31),tint.v*.55)
- for row in 11:
-  var t:=row*.1
-  var arch:=maxf(0.,sin(PI*t))
-  var width:float=.38/count*pow(arch,.54)*(.68+.58*t)
-  var shade:=throat.lerp(tint,minf(1.,t*1.28)).lightened(.28*t*t)
-  var spine:=radial*(.016+t*(.169+.008*sin(index*3.6)))+side*.012*arch
-  spine.y=.027+.022*t+.017*sin(t*TAU-.4)+.021*t*t+.009*cos(index*2.7)*t
-  for col in 9:
-   var s:=(col-4)*.25
-   var at:=spine+side*width*s
-   at.y+=arch*(.029*s*s+.006*cos(PI*3*s))
-   point(at,shade.lightened(.2*absf(s)).darkened(.18*arch*absf(sin(PI*2*s))))
- join(10,8)
-
-func bud(radial:Vector3,side:Vector3,tint:Color,count:int)->void:
- for calyx in [true,false]:
-  for row in 9:
-   var t:=row*.125
-   var arch:=maxf(0.,sin(PI*t))
-   var width:float=(.175 if calyx else .27)/count*pow(arch,.66)
-   var spine:=radial*((.013 if calyx else .004)+(.06 if calyx else .058)*pow(arch,.7))
-   spine.y=-.034+.119*t if calyx else -.022+.18*t
-   if calyx:spine+=radial*.059*t*t
-   var shade:=GREEN.lightened(t*.26) if calyx else tint.darkened(.52*(1.-t)).lightened(.23*t*t)
-   for col in 5:
-    var s:=(col-2)*.5
-    var at:=spine-side*width*(s-.23)+radial*arch*(.008-.022*s*s)
-    point(at,shade.darkened(.17*absf(s)))
-  join(8,4)

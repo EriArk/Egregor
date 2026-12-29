@@ -455,14 +455,24 @@ func target(action:String) -> Vector3:
  return neighbours[i].global_position+U*1.23
 
 func caption(action:String) -> String:
- if action=="bread_exchange":return "Bakery · Local cargo"
+ if action=="bread_exchange":return preload("game_language.gd").t("Bakery · Bread and freight","bread")
  if action.begins_with("atoll_seat/"):return "Sit at the cafe" if action.ends_with("/0") else "Rest by the canal"
  var person=neighbours[action.get_slice("/",1).to_int()]
  if person.title=="Nila":return preload("game_language.gd").t("Talk to Nila","orchard")
  return "Talk to "+person.title
 
+func _letter(home,speaker,line:String)->void:
+ var words:String=home.orchard.T.t(home,line)
+ # Some translations retain the source's name prefix.
+ var mark:=words.find("·")
+ if mark>=0:words=words.substr(mark+1).strip_edges()
+ var page=home.speech.page
+ home.speech.begin(speaker.identity,page.t("Nila"),page.sections(words),speaker,{"mood":"pleased"})
+
 func chat(home,action:String) -> void:
- var speaker:=neighbours[action.get_slice("/",1).to_int()]
+ if home.speech.visible:return
+ var index:=action.get_slice("/",1).to_int()
+ var speaker:=neighbours[index]
  speaker.speak(parent.to_local(home.walker.global_position))
  home.walker.acknowledge(target(action))
  if speaker.title=="Nila" and not home.crew.bridge.guest:
@@ -473,11 +483,12 @@ func chat(home,action:String) -> void:
    var garden:bool=is_instance_valid(plants) and plants.is_visible_in_tree() and speaker.global_position.distance_to(plants.global_position)<2.55
    if garden and not m.has("thanks"):
     var answer:String=orchard.Desk.submit(home,"thanks")
+    m=home.flight.avionics.world.record.memories
     if not m.has("thanks"):home.notify(answer);return
    var line:="Nila · Mum came with two apple trees! We planted them just south of the bakery."
    if garden:line="Nila · Here they are! Mum chose the red one. The golden one is mine. Thank you for bringing us together."
    if m.has("invited"):line="Nila · Try a red apple while it’s cool. The golden ones are for the bakery."
-   home.notify(orchard.T.t(home,line));return
+   _letter(home,speaker,line);return
   if m.has("met"):
-   home.notify(home.orchard.T.t(home,"Nila · Mum lives on Echo Orchard. I keep a spot by the canal for her saplings."));return
- home.notify(speaker.title+" · "+speaker.greeting(not supplied))
+   _letter(home,speaker,"Nila · Mum lives on Echo Orchard. I keep a spot by the canal for her saplings.");return
+ speaker.chat(home,"neighbour",index,not supplied)

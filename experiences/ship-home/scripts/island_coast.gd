@@ -2,6 +2,8 @@
 extends RefCounted
 ## One shoreline drives the rock shelf, beach, lagoon, pouring lips and spray.
 const Cove=preload("res://scripts/pier03/cove.gd")
+const Site=preload("res://scripts/nearshore/site.gd")
+const Headland=preload("res://scripts/nearshore/headland.gd")
 const SEGMENTS := 112
 const MEADOW := 30
 const SEA_RADIUS := 2.85
@@ -121,6 +123,14 @@ func delta_harbour(at:Vector2,base:float) -> float:
  return lerpf(base+shore*knoll,SEA_Y-2.8,channel)
 
 func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, form: String) -> float:
+ # Flight probes on the long outer slopes must meet the same triangles as
+ # feet and roots. At the waterline shore_height stops accepting footfalls.
+ if Site.covers(radius,seed_angle,form) and fraction<.97:
+  var ground:=shore_height(pos,radius,seed_angle,form)
+  if is_finite(ground):return ground
+ return _relief_sample(pos,radius,seed_angle,fraction,form)
+
+func _relief_sample(pos: Vector2, radius: float, seed_angle: float, fraction: float, form: String) -> float:
  var p := (pos/radius).rotated(seed_angle)
  var h:float
  var edge_fade:=1.0-smoothstep(0.70,1.0,fraction)
@@ -167,6 +177,9 @@ func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, for
  if market_district and form=="spurs" and is_equal_approx(seed_angle,6.8) and radius==86.:
   for rect:Rect2 in MARKET_PLOTS:
    h*=smoothstep(5.,11.,pos.distance_to(pos.clamp(rect.position,rect.end)))
+ if Site.covers(radius,seed_angle,form):
+  h=Site.terrace(pos,Headland.sculpt(pos,h,fraction,SEA_Y))
+  h=Headland.soundings(pos,h,fraction,SEA_Y)
  if form=="mesa" and is_equal_approx(seed_angle,1.7) and radius==94.:
   h=preload("res://scripts/table_plan.gd").foundation(pos,h)
  if form=="rift" and is_equal_approx(seed_angle,13.6) and radius==148.:
@@ -239,27 +252,64 @@ var height_form:=""
 var corners:Dictionary[Vector2i,Vector3]={}
 
 # Render mesh, collision and the surface query must use identical tessellation.
-func land_rings(form:String) -> int:
+func land_rings(form:String,radius:=0.,angle:=0.) -> int:
+ if Site.covers(radius,angle,form):return Headland.RINGS
  return 60 if form in ["crown","delta","summit","caldera"] else MEADOW
 
+# The base grid has long, sheared cells at the outer capes. Erode only
+# exposed uplands. Always use original neighbours so the same shore is
+# obtained when the atlas, the player or a tree asks for a point first.
+var _bed:Dictionary[Vector2i,Vector3]={}
+
+func _stratum(j:int,i:int)->Vector3:
+ var k:=Vector2i(posmod(j,SEGMENTS),i)
+ if _bed.has(k):return _bed[k]
+ var a:=TAU*k.x/SEGMENTS
+ var f:=Headland.fraction(i)
+ var p:=polar(a,Site.RADIUS*headland(a,Site.ANGLE)*f)
+ var h:=_relief_sample(p,Site.RADIUS,Site.ANGLE,f,"ridge")
+ var point:=Vector3(p.x,h,p.y)
+ _bed[k]=point
+ return point
+
+func _shoulder(j:int,i:int)->Vector3:
+ var at:=_stratum(j,i)
+ var weight:=Headland.weathering(at,i)
+ if weight<=.001:return at
+ # A symmetric nine-tap filter along and across the ridge. Restrict
+ # erosion near valley floors rather than pouring sediment into inlets.
+ var cross:float=_stratum(j-1,i).y+_stratum(j+1,i).y
+ var run:float=_stratum(j,i-1).y+_stratum(j,i+1).y
+ var outer:float=_stratum(j-1,i-1).y+_stratum(j+1,i-1).y+_stratum(j-1,i+1).y+_stratum(j+1,i+1).y
+ var bank:=.25*at.y+.125*(cross+run)+.0625*outer
+ at.y=lerpf(at.y,bank,weight)
+ return at
+
+func _survey_key(radius:float,angle:float,form:String)->void:
+ var identity:=Vector3(radius,angle,0)
+ if identity!=height_key or form!=height_form:
+  height_key=identity;height_form=form;corners.clear()
+
 func land_corner(sector:int,row:int,radius:float,angle:float,form:String) -> Vector3:
+ _survey_key(radius,angle,form)
  var key:=Vector2i(posmod(sector,SEGMENTS),row)
  if corners.has(key):return corners[key]
+ if Site.covers(radius,angle,form):
+  var crest:=_shoulder(key.x,row)
+  corners[key]=crest
+  return crest
  var a:=TAU*key.x/SEGMENTS
- var rings:=land_rings(form)
- var fraction:=float(row)/rings
+ var fraction:=float(row)/land_rings(form,radius,angle)
  var p:=polar(a,radius*headland(a,angle)*fraction)
  var corner:=Vector3(p.x,relief(p,radius,angle,fraction,form),p.y)
  corners[key]=corner
  return corner
 
 func shore_height(p:Vector2,radius:float,angle:float,form:String) -> float:
- var identity:=Vector3(radius,angle,0)
- if identity!=height_key or form!=height_form:
-  height_key=identity;height_form=form;corners.clear()
+ _survey_key(radius,angle,form)
  var a:=fposmod((p/Vector2(1,.90)).angle(),TAU)
  var sector:=floori(a*SEGMENTS/TAU)
- var rings:=land_rings(form)
+ var rings:=land_rings(form,radius,angle)
  var left:=land_corner(sector,rings,radius,angle,form)
  var right:=land_corner(sector+1,rings,radius,angle,form)
  var l:=Vector2(left.x,left.z);var r:=Vector2(right.x,right.z)
@@ -272,11 +322,16 @@ func shore_height(p:Vector2,radius:float,angle:float,form:String) -> float:
   return flat if flat>SEA_Y else -INF
  if fraction>=.97 and not bay:return -INF
  var row:=maxi(0,floori(fraction*rings))
+ var second:=v*rings>(fraction*rings-row)*(row+1)
+ if Site.covers(radius,angle,form):
+  row=Headland.cell(fraction)
+  # The diagonal runs from (inner,0) to (0,outer) in the spoke basis.
+  var outer:=Headland.fraction(row+1)
+  second=v>outer*inverse_lerp(Headland.fraction(row),outer,fraction)
  var p0:=land_corner(sector,row,radius,angle,form)
  var p1:=land_corner(sector,row+1,radius,angle,form)
  var p2:=land_corner(sector+1,row+1,radius,angle,form)
- var radial:=fraction*rings-row
- if row>0 and v*rings>radial*(row+1):
+ if row>0 and second:
   p1=p2;p2=land_corner(sector+1,row,radius,angle,form)
  var x:=Vector2(p1.x-p0.x,p1.z-p0.z);var y:=Vector2(p2.x-p0.x,p2.z-p0.z)
  var delta:=p-Vector2(p0.x,p0.z)
@@ -322,6 +377,7 @@ func cut_lip(surface:SurfaceTool,tri:PackedVector3Array,cut:Rect2,tint:Color,sea
 func shore_file(radius:float,depth:float,angle:float,form:String,cut:Rect2) -> String:
  var echo:=radius==94. and angle==0. and form=="ridge"
  var inputs:=[radius,depth,angle,form,cut,market_district,"orchard-terraces-v7" if echo else "relief-v2"]
+ if Site.covers(radius,angle,form):inputs.append("nearshore-v6")
  return "res://data/coasts/"+var_to_bytes(inputs).hex_encode().sha256_text()+".res"
 
 func _read_shore(root:Node3D,path:String) -> MeshInstance3D:
@@ -337,8 +393,33 @@ func _read_shore(root:Node3D,path:String) -> MeshInstance3D:
  _attach(root,lagoon,"Water")
  return ground
 
+# Match the wet shore triangles from the survey. Dry stretches are collapsed
+# to one quad, so coarser terrain LODs still have water underneath. U=2
+# indicates a depth-derived surf coordinate instead of a radial fraction.
+func _tidal_fan(pool:SurfaceTool,rows:Array,rings:int,j:int,k:int) -> void:
+ var prev:=0
+ var wet:=false
+ for step in range(1,rings+1):
+  var a:Vector3=rows[step][j]
+  var b:Vector3=rows[step][k]
+  var marsh:=minf(a.y,b.y)<SEA_Y+.13
+  if marsh and step-prev>1:
+   _sheet(pool,rows,prev,step-1,j,k)
+   prev=step-1
+  if wet or marsh or step==rings:
+   _sheet(pool,rows,prev,step,j,k)
+   prev=step
+  wet=marsh
+
+func _sheet(pool:SurfaceTool,rows:Array,lo:int,hi:int,j:int,k:int) -> void:
+ for v in ([0,1,2] if lo==0 else [0,1,2,0,2,3]):
+  var bed:Vector3=rows[hi if v==1 or v==2 else lo][j if v<2 else k]
+  var depth:=clampf((SEA_Y-bed.y)*.045,-.24,.37)
+  vertex(pool,Vector3(bed.x,SEA_Y,bed.z),Vector2(2.,depth),Color.WHITE,Vector3.UP)
+
 func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:String,cut:Rect2) -> MeshInstance3D:
  var echo:=radius==94. and seed_angle==0. and form=="ridge"
+ var threshold:=Site.covers(radius,seed_angle,form)
  var terrain := begin(land)
  var lagoon := begin(water)
  # The same sampled vertices form the visible ridges, beach and walking surface.
@@ -346,7 +427,7 @@ func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:
  var tints: Array[PackedColorArray] = []
  var shores:Array[PackedFloat32Array]=[]
  const SHELF := 19
- var rings:=land_rings(form)
+ var rings:=land_rings(form,radius,seed_angle)
  for row in range(rings+SHELF+6):
   var points := PackedVector3Array()
   var colors := PackedColorArray()
@@ -359,9 +440,10 @@ func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:
    var height: float
    var tint: Color
    if row<=rings:
-    var fraction := float(row)/rings
+    var fraction := Headland.fraction(row) if threshold else float(row)/rings
     distance=shore*fraction
-    height=relief(polar(a,distance),radius,seed_angle,fraction,form)
+    var here:=polar(a,distance)
+    height=land_corner(j,row,radius,seed_angle,form).y if threshold else relief(here,radius,seed_angle,fraction,form)
     tint=Color("7ca06d").lerp(Color("b9c688"),0.5+0.5*sin(a*6+fraction*9)*fraction)
     if form=="crown":
      var upland:=smoothstep(9.,62.,height)
@@ -379,6 +461,7 @@ func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:
     distance=lerpf(shore,edge,fraction)
     var estuary:=relief(polar(a,shore),radius,seed_angle,1.0,form)
     height=lerpf(estuary,seabed(polar(a,distance),radius,seed_angle),smoothstep(0.0,0.095,fraction))
+    if threshold:height=Headland.reef(polar(a,distance),height,SEA_Y)
     height=lerpf(height,SEA_Y-0.25,smoothstep(0.90,1.0,fraction))
     tint=Color("d9c598").lerp(Color("ab9989"),smoothstep(0.02,0.13,fraction))
     tint=tint.lerp(Color("92a477"),smoothstep(0.04,0.13,height/radius))
@@ -404,10 +487,13 @@ func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:
  var normals:Array[PackedVector3Array]=[]
  for row in rings+1:
   var band:=PackedVector3Array()
+  var palette:=tints[row]
   for j in SEGMENTS:
    var tangent:=rows[row][(j+1)%SEGMENTS]-rows[row][j-1]
    var outwards:=rows[mini(row+1,rings)][j]-rows[maxi(0,row-1)][j]
    band.append(tangent.cross(outwards).normalized() if row else Vector3.UP)
+   if threshold:palette[j]=Headland.pigment(rows[row][j],band[j],palette[j])
+  if threshold:tints[row]=palette
   normals.append(band)
  for j in SEGMENTS:
   var k := (j+1)%SEGMENTS
@@ -440,7 +526,9 @@ func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:
      var shading:=normal
      if row<rings:
       var soft:=normals[ring][spoke]
-      shading=normal.lerp(soft,.97*smoothstep(.48,.93,normal.dot(soft))).normalized()
+      # The fractured cap is a separate rock surface. Below it a rolling
+      # hillside should not alternate between sharp and smooth diagonals.
+      shading=soft if threshold else normal.lerp(soft,.97*smoothstep(.48,.93,normal.dot(soft))).normalized()
      vertex(terrain,corners[index],Vector2(offset,1.),pigment,shading)
   # A continuous water level also fills the channels and tarns cut into the land.
   var water_tri:=PackedVector3Array([Vector3.UP*SEA_Y])
@@ -448,6 +536,7 @@ func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:
    var angle:float=TAU*end/SEGMENTS
    water_tri.append(surface_point(angle,radius*headland(angle,seed_angle),SEA_Y))
   if cut.has_area():cut_lip(lagoon,water_tri,cut,Color.WHITE,true)
+  elif threshold:_tidal_fan(lagoon,rows,rings,j,k)
   else:
    for p in water_tri:vertex(lagoon,p,Vector2(-1,0),Color.WHITE,Vector3.UP)
   # Four subdivision rings keep the surf band close to the shore at this scale.
@@ -457,7 +546,12 @@ func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:
     var a := TAU*(j+int(index>=2))/SEGMENTS
     var band: float = bands[n+int(index==1 or index==2)]
     var distance := radius*lerpf(headland(a,seed_angle),rim(a,seed_angle),band)
-    vertex(lagoon,surface_point(a,distance,SEA_Y),Vector2(a/TAU,band),Color.WHITE,Vector3.UP)
+    var surf:=Vector2(a/TAU,band)
+    if threshold:
+     var bank:Vector3=rows[rings][j if index<2 else k]
+     var foot:=clampf((SEA_Y-bank.y)*.045,-.24,.37)
+     surf=Vector2(2.,lerpf(foot,1.,band))
+    vertex(lagoon,surface_point(a,distance,SEA_Y),surf,Color.WHITE,Vector3.UP)
  var ground := finish(root,terrain,"Terrain")
  var levels:Array[ArrayMesh]=[]
  for stride in [2,4]:
@@ -509,6 +603,11 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
  var ground:=_read_shore(root,file)
  if not ground:
   ground=_generate_shore(root,radius,depth,seed_angle,form,cut)
+ add_falls(root,radius,depth,seed_angle)
+ return ground
+
+# The Atlas and the named shores share the same spillways and water clock.
+func add_falls(root:Node3D,radius:float,depth:float,seed_angle:float) -> void:
  var sheets := begin(falls)
  var cloud := MultiMesh.new()
  cloud.transform_format = MultiMesh.TRANSFORM_3D
@@ -544,7 +643,6 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
  mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  mist.extra_cull_margin = 8.0
  root.add_child(mist)
- return ground
 
 
 # Bake root contact and projected crowns into one
@@ -582,6 +680,8 @@ func bake_canopy(ground:MeshInstance3D,trees:Array[Transform3D],radius:float,lay
  for plot:Dictionary in layout.get("plots",[]):
   var at:=center+Vector2(plot.center[0],plot.center[2])*scale
   _shade(img,at,1.45*scale*maxf(plot.width,plot.depth),true)
+ if layout.has("paving_shade"):
+  preload("paving_shade.gd").draw(img,center,scale,layout.paving_shade)
  img.convert(Image.FORMAT_R8);img.generate_mipmaps()
  var material:=ground.mesh.surface_get_material(0) as ShaderMaterial
  if material==land:material=land.duplicate()

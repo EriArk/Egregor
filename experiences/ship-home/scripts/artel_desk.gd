@@ -210,6 +210,7 @@ static func activate(pc,r:Dictionary) -> void:
  if key=="empty":pc.refresh();return
  if not h.store.writable or pc.wallet.pending() or pc.captain_freight.writing:
   pc.notice.text="Waiting for a writable save and an idle account.";return
+ var deed = preload("pilot_deeds/deeds.gd").watch(h,"company")
  var before:Dictionary=w.snapshot()
  var changed:=false
  match key:
@@ -227,7 +228,7 @@ static func activate(pc,r:Dictionary) -> void:
   "flight":changed=shop.recall(w)
  if not changed:
   pc.business.refresh_selection();pc.notice.text="Availability changed · Check the current offer.";return
- if not h.store.save(h.rows):
+ if not deed.save():
   w.restore(before);h.store.region_state=before;pc.business.refresh_selection();pc.notice.text="Save failed · No changes made.";return
  if key in ["hand","pilot","Deposit","Withdraw","cap"]:
   pc.business.refresh_selection()

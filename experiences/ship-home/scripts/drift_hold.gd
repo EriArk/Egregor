@@ -77,6 +77,7 @@ func collect(ship,site:Dictionary) -> String:
  var scraps:int=stock.get(SCRAP,0)
  if plate and scraps>=2147483647:return "Hold full"
  var daily:=daily_sample(ship,site)
+ var deed = preload("pilot_deeds/deeds.gd").watch(ship,"drift",site.key)
  deadlines[site.key]=now+GOODS[sku][1]
  var error:=""
  if daily:
@@ -86,7 +87,7 @@ func collect(ship,site:Dictionary) -> String:
   if before>2147483647-count:deadlines.erase(site.key);return "Hold full"
   stock[sku]=before+count
   if plate:stock[SCRAP]=scraps+1
-  if not ship.store.save(ship.rows):error="Could not save cargo"
+  if not deed.save():error="Could not save cargo"
  if error!="":
   deadlines.erase(site.key)
   if plate:
@@ -124,6 +125,7 @@ func use(ship,sku:String) -> String:
  var a=ship.flight.avionics
  var saved:Dictionary=ship.store.systems.duplicate(true)
  var fuel:float=a.fuel;var fighter:float=a.plant.fighter
+ var deed = preload("pilot_deeds/deeds.gd").watch(ship,"cradle")
  stock[sku]-=1
  var error:=""
  if sku in ["bauxite","magnetite"]:
@@ -131,7 +133,7 @@ func use(ship,sku:String) -> String:
  else:
   a.plant.fighter=minf(100.,fighter+25.)
   ship.store.systems=a.snapshot()
-  if not ship.store.save(ship.rows):error="Could not save cargo"
+  if not deed.save():error="Could not save cargo"
  if error!="":
   stock[sku]+=1;a.fuel=fuel;a.plant.fighter=fighter;ship.store.systems=saved
  return error

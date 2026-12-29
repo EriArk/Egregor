@@ -4,15 +4,17 @@ extends RefCounted
 const Search:=preload("res://scripts/action_planner.gd")
 const IRIS:=2
 const LINK:=3
+const ALDER:=4
+const Channel=preload("nearshore/channel.gd")
 # Seconds in flight, seats (including one held for a player), cargo per crossing.
 const PLANS:={
  "local":{"title":"Public shuttle","time":105,"seats":4,"cargo":1},
  "research":{"title":"Field detour","time":185,"seats":3,"cargo":2},
  "mail":{"title":"Mail packet","time":80,"seats":2,"cargo":3}}
-const PORTS:=[0,15,1,19,14]
-const ROUTES:=[[0,15],[1,15],[19,14],[15,19]]
-const NAMES:=["Willow","Reed","Iris","Linden"]
-const PIERS:=["02","03","04","05"]
+const PORTS:=[0,15,1,19,14,Channel.HOME]
+const ROUTES:=[[0,15],[1,15],[19,14],[15,19],[15,Channel.HOME]]
+const NAMES:=["Willow","Reed","Iris","Linden","Alder"]
+const PIERS:=["02","03","04","05","06"]
 const DWELL:=45
 const CROSSING:=95
 const LEG:=DWELL+CROSSING
@@ -64,6 +66,7 @@ static func legacy_step(ticket:Dictionary) -> int:
  return 1 if ticket.get("phase") in ["return","visiting"] else 0
 
 static func route_at(stops:Array,step:int) -> int:
+ if step<0 or step+1>=stops.size():return -1
  for line in ROUTES.size():
   if stops[step] in ROUTES[line] and stops[step+1] in ROUTES[line]:return line
  return -1

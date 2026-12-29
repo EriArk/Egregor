@@ -166,7 +166,7 @@ func _draw() -> void:
  if not guiding:return
  draw_set_transform(centre,0,Vector2.ONE*units)
  if f.expedition.away():
-  command="" if f.expedition.moving() else ("Manual helm" if f.expedition.following else ("Next signal" if f.expedition.holding(f) else "Approach"))
+  command=f.expedition.command(f)
   if command!="":
    cue(self)
    if not assisted:scales(self)
@@ -501,6 +501,7 @@ func draw_command(c:Control,tint:Color,y:float)->void:
  var word:=command
  if command in ["Auto-land","Touch down","Landing options"]:word=f.landing.t("Landing options")
  elif command in ["Request pad","Cancel landing"]:word=f.landing.t(command)
+ elif f.expedition.away():word=preload("frontier_log.gd").t(command)
  else:word=Orders.t(command)
  var extra:=clampf(Language.font_for(Language.current()).get_string_size(word,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x-110.,0.,154.)
  button=Rect2(544-extra*.5,y-23.,192+extra,46)

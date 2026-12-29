@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "res://scripts/captain_freight.gd"
+const Forwarding = preload("registry/freight_permit.gd")
 ## The shell owns authentication. The native world owns this account's berth and pallet.
 var host
 var ship
@@ -87,6 +88,10 @@ func _send(method:String,args:Dictionary) -> void:
 func submit(row:Dictionary,local_site:int) -> void:
  if row.freight_op in ["reserve","load"] and ship and not ship.flight.avionics.world.devices.online():
   status=ship.flight.avionics.world.devices.HINT;changed.emit();return
+ if row.freight_op=="reserve" and ship and not Forwarding.remote(ship.flight.avionics.world):
+  var idx:=offers.find_custom(func(o):return o.get("id")==row.lot and o.get("source")=="port-%d"%local_site)
+  if idx<0:
+   status=Forwarding.why(ship.flight.avionics.world);changed.emit();return
  if not account_enabled():
   super.submit(row,local_site);return
  if not ready_manifest or writing or berth.is_empty() or berth.departed!=null or local_site<0 or local_site!=int(berth.port):return
@@ -108,6 +113,8 @@ func exchange(lots:int,cursor:int) -> bool:
 func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
  if ticket!=id or not account_enabled() or account_id!=host.dispatch_player:return
  ticket="";writing=false
+ var pilot=ship.store.pilot if ship and "store" in ship and ship.store and "pilot" in ship.store else null
+ if pilot and pilot.actor==account_id and pilot.link and issue=="voyage_changed":pilot.link.retry()
  if method=="corridor":
   office.receive(self,data,issue);return
  if method=="spend":
@@ -134,6 +141,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   if not data.get("berth") is Dictionary or not data.get("offers") is Array:
    status="Dispatch returned an incomplete manifest.";ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+5000
   else:
+   if pilot and pilot.actor==account_id and pilot.link and pilot.active():pilot.link.observe_manifest(data)
    var position:Dictionary=data.berth
    var restore:bool=berth.get("revision",-1)!=position.revision
    if restore:

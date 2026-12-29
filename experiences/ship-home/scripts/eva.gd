@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## Everything here is in the stationary carrier frame. The sector, traffic
 ## and repairs continue to advance. Never serialize a pilot outside the hull.
 const Suit=preload("res://addons/avatar/items/pressure_suit.gd")
@@ -271,13 +272,14 @@ func refresh() -> void:
  var best:=-INF;approach={}
  field.update(at)
  targets=options()
+ var book:=Traits.current(home)
  for entry in targets:
   var offset:Vector3=entry.at-at
   var d:float=offset.length()-entry.radius
   if d>APPROACH:continue
   var alignment:float=-camera.basis.z.dot(offset.normalized())
   if d>REACH and alignment<.85:continue
-  if (entry.has("sku") or entry.has("contract")) and alignment<.18:continue
+  if (entry.has("sku") or entry.has("contract")) and alignment<Traits.alignment(book,entry,.18):continue
   if entry.has("id") and alignment<.22:continue
   if entry.has("id") or entry.has("sku") or entry.has("contract"):
    var end:Vector3=entry.at-offset.normalized()*(entry.radius+.28) if entry.radius>0. else entry.at
@@ -359,7 +361,8 @@ func mend(dt:float) -> void:
  if not ready_tool or not hold:
   if inside:home.walker.sight.level=0.
   progress=0.;beam.hide();contact.hide();return
- progress=minf(1.,progress+dt/2.)
+ var hold_seconds:=Traits.repair_hold(Traits.current(home),2.,inside,speed.length())
+ progress=minf(1.,progress+dt/hold_seconds)
  if inside:home.walker.sight.level=progress
  beam.show()
  contact.global_position=task.at-delta.normalized()*.09
@@ -379,12 +382,13 @@ func mend(dt:float) -> void:
  if inside and calibrating:
   finish();home.notify("Tool calibrated · Integrity unchanged")
   repaired.emit(id,true);return
+ var deed = preload("pilot_deeds/deeds.gd").watch(home,"repair",id)
  var old:=health(id)
  var saved:Dictionary=home.store.systems.duplicate(true)
  var cap:float=home.flight.avionics.plant.FIELD_LIMIT if inside else 100.
  if old>=cap or not gear.use_item():return
  set_health(id,cap)
- var ok:bool=home.store.save(home.rows)
+ var ok:bool=deed.save()
  if not ok:
   set_health(id,old);home.store.systems=saved
  message=("%s   ·   %d%%"%[task.title,int(cap)]) if ok else "Could not save repair"
@@ -418,7 +422,10 @@ func steer(dt:float) -> void:
   for device in Input.get_connected_joypads():
    if Input.is_joy_button_pressed(device,button):boost=true;break
  var top:=17. if boost else 6.
- speed=speed.move_toward(wish.limit_length()*top,dt*(32. if wish.is_zero_approx() else 21.))
+ var decel:=32.
+ if wish.is_zero_approx() and not speed.is_zero_approx() and not task.is_empty():
+  decel=Traits.brake(Traits.current(home),task,decel)
+ speed=speed.move_toward(wish.limit_length()*top,dt*(decel if wish.is_zero_approx() else 21.))
  if speed.length()<.001:return
  var next:=at+speed*dt
  var hit:=ray(at,next+speed.normalized()*.64)

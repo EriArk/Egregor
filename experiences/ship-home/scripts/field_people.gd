@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
-## The right side of Field link. Looking up a person never opens a DM or sends a request.
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+## The right side of Online. Looking up a person never opens a DM or sends a request.
+const Deck=preload("res://scripts/world_paper.gd")
 const People=preload("res://addons/avatar/comms/fluxer_people.gd")
 var desk
 var book
@@ -19,14 +19,12 @@ var confirm:={}
 
 func setup(parent):
  desk=parent;book=desk.link.people
- size=Vector2(569,346);position=Vector2(349,101);hide()
- desk._button(entry,desk.thread,183,101,143,"Find","search",toggle)
+ size=Vector2(569,346);position=Vector2(361,99);hide()
+ desk._button(entry,desk.thread,180,99,143,"Find","search",toggle)
  desk._pos(input,self,0,0,431,41)
- input.placeholder_text="Name, username#1234 or Fluxer ID"
+ input.placeholder_text=desk.t("Name, username#1234 or Fluxer ID")
  input.max_length=64;input.clear_button_enabled=true
  input.add_theme_font_size_override("font_size",17)
- for part in ["normal","focus"]:
-  input.add_theme_stylebox_override(part,Deck.frame(Color("091c25"),Deck.GOLD if part=="focus" else Deck.LINE,11,3,9,2))
  input.text_changed.connect(_edit)
  input.text_submitted.connect(func(_text):search())
  desk._button(go,self,440,0,127,"Search","search",search)
@@ -58,7 +56,7 @@ func dismiss():
  keyboard.hide();hide();input.clear();confirm={};signature=[]
  book.cancel_lookup();desk._empty(column)
  own.text="";identity.text=""
- entry.text="Find";Deck.selection(entry,false)
+ entry.text=desk.t("Find");Deck.selection(entry,false)
 
 func back():
  dismiss();desk._update();entry.grab_focus()
@@ -98,19 +96,20 @@ func choose(row:Dictionary):
  confirm={};book.respond(row)
 
 func sync():
- entry.text="Back" if visible else ("Find  "+str(book.pending) if book.pending else "Find")
+ entry.text=desk.t("Back" if visible else "Find")
+ if not visible and book.pending:entry.text+="  "+str(book.pending)
  Deck.selection(entry,visible)
  if not visible:return
  desk.devices.hide();desk.face.empty_text="";desk.face.queue_redraw()
- own.text="My tag    "+(book.own_tag if book.own_tag else desk.link.handle)
- identity.text="My ID     "+desk.link.account
+ own.text=desk.t("My tag")+"    "+(book.own_tag if book.own_tag else desk.link.handle)
+ identity.text=desk.t("My ID")+"     "+desk.link.account
  var q=People.query(input.text)
  go.disabled=book.busy or not book.looking.is_empty()
  input.editable=not book.busy
  if confirm:
-  desk.info.text=("Accept request from " if confirm.kind==People.INCOMING else "Send friend request to ")+(confirm.tag if confirm.tag else confirm.name)+"?"
- elif book.notice:desk.info.text=book.notice
- elif not desk.link.voice:desk.info.text="Search friends and chats by name. For someone new, use a full tag or ID."
+  desk.info.text=desk.t("Accept request from %s?" if confirm.kind==People.INCOMING else "Send friend request to %s?")%(confirm.tag if confirm.tag else confirm.name)
+ elif book.notice:desk.info.text=desk.t(book.notice)
+ elif not desk.link.voice:desk.info.text=desk.t("Search friends and chats by name. For someone new, use a full tag or ID.")
  if keyboard.visible:return
  results.show()
  var rows=book.matches(q)
@@ -120,6 +119,7 @@ func sync():
  elif q in [book.own_tag.to_lower(),desk.link.account]:empty.text="This is your own account."
  elif book.looking:empty.text="Searching Fluxer…"
  elif desk.link.snowflake(q):empty.text=book.notice if book.notice else "Press Search to look up this ID."
+ empty.text=desk.t(empty.text)
  var next=[rows,confirm,book.busy]
  if signature==next:return
  signature=next.duplicate(true)
@@ -138,18 +138,20 @@ func sync():
   elif row.kind==People.INCOMING:action="Accept"
   elif row.kind==People.OUTGOING:action="Sent"
   if confirm==row:action="Confirm"
+  action=desk.t(action)
   var colour=Deck.GOLD if row.kind==People.INCOMING or confirm==row else Deck.AQUA
   b.disabled=book.busy or row.kind==People.OUTGOING
   Deck.button(b,"chat" if row.kind==People.FRIEND else "user",colour,10)
   var details=row.tag if row.tag else "ID  "+row.id
-  if not row.id:details="Exact tag  ·  Unverified"
+  if not row.id:details=desk.t("Exact tag  ·  Unverified")
   elif q==row.id:details="ID  "+row.id
-  elif row.kind==People.INCOMING:details="Friend request  ·  "+details
-  elif row.kind==People.OUTGOING:details="Request sent  ·  "+details
+  elif row.kind==People.INCOMING:details=desk.t("Friend request")+"  ·  "+details
+  elif row.kind==People.OUTGOING:details=desk.t("Request sent")+"  ·  "+details
+  b.accessibility_name=row.name+"  ·  "+details+"  ·  "+action
   for item in [[row.name,42,2,340,27,18,Deck.INK],[details,42,27,340,23,15,Deck.MUTED],[action,384,3,150,48,17,colour]]:
    var l=Label.new();desk._label(l,b,item[1],item[2],item[3],item[4],item[5],item[6])
    l.text=item[0];l.mouse_filter=Control.MOUSE_FILTER_IGNORE
-   if item[0]==action:l.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+   if item[1]==384:l.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
   b.pressed.connect(choose.bind(row))
   if id==key:restore=b
  if key:
@@ -164,7 +166,7 @@ func handle(e:InputEvent)->bool:
  elif e.is_action_pressed("ui_cancel") or e.is_action_pressed("cancel_ship"):
   if confirm:confirm={};sync()
   else:back()
- elif input.has_focus() and e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_B:show_keys()
+ elif input.has_focus() and e is InputEventJoypadButton and e.is_action_pressed("ui_accept"):show_keys()
  elif e is InputEventJoypadMotion and e.axis==JOY_AXIS_RIGHT_Y:results.scroll_vertical+=int(e.axis_value*29)
  else:return false
  return true

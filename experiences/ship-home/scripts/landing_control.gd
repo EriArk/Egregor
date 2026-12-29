@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
+signal clamped()
 ## One local pad and one independent freight cradle per existing port.
 ## This is the captain's approach controller. The regional service continues
 ## to own traffic; an actual obstructing track overrides a past clearance.
@@ -149,6 +150,7 @@ func begin(f,choice:String)->bool:
  if f.assisted_approach:
   a.cruise=false;a.boost=0.;a.deployed=false;f.throttle=0.
  f.mode=f.Mode.LANDING;f.transition=0.
+ if f is Node and f.get("deeds"):f.deeds.approach(f)
  a.say(t(NAMES[METHODS.find(choice)])+" · "+status(f))
  return true
 
@@ -253,12 +255,14 @@ func _advance(f,dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brak
    f.velocity.y=maxf(0.,f.velocity.y)
   elif next.y<=.055 and next.y>=-.055:
    stage=CAPTURE;f.throttle=0.;lock_time=0.
+   if f is Node and f.get("deeds"):f.deeds.contact(f)
  else:hold=""
  offset=next;f.location=goal+offset
  f.transition=1.-clampf(offset.length()/9.,0.,1.)
  if clamping:
   lock_time+=dt
   if lock_time>=.26 and offset.length()<.012 and f.velocity.length()<.10:
+   clamped.emit()
    f.reset(site)
    f.avionics.itinerary.docked(f.avionics,f.Regions.BERTH_CONTACT[f.berth])
    call_port(f,f.berth,"moor")

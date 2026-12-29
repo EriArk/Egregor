@@ -9,7 +9,26 @@ uniform vec3 features; // eyelid shape, freckles, silver eyebrows
 uniform vec2 glance;
 varying vec3 local;
 
+// Ear length, rise, height and bow. Both tips reach out sideways. The
+// per-resident settings are constant for the lifetime of the portrait.
+uniform vec4 pinna = vec4(.14,0.,1.,0.);
 void vertex() {
+	if (UV2.x > .5) {
+		float side = sign(VERTEX.x);
+		float u = UV.x;
+		float centre = -.042+.030*u;
+		float bow = 4.*pinna.w;
+		float rise = pinna.y+.008*(expression.z-.5)+.002*(expression.x-1.);
+		VERTEX.x = side*(.126+pinna.x*u);
+		VERTEX.y = centre+(VERTEX.y-centre)*pinna.z+u*(rise+bow*(1.-u));
+		// Inverse transpose of the shear and taper. Keep the highlights on
+		// the folded rim when changing a short leaf to a long, narrow ear.
+		float slope = .030*(1.-pinna.z)+rise+bow*(1.-2.*u);
+		vec3 n = NORMAL;
+		n.y /= pinna.z;
+		n.x = (.140*n.x-side*slope*n.y)/pinna.x;
+		NORMAL = normalize(n);
+	}
 	local = VERTEX*1000.;
 }
 
@@ -120,6 +139,17 @@ void fragment() {
 		float inner_shade = smoothstep(0.,4.4,lip-p.y);
 		smile = mix(smile,vec3(.85,.66,.51)*(.54+.46*inner_shade),tooth);
 		paint = mix(paint,smile,mouth);
+	}
+	if (UV2.x > .5) {
+		// Flushed inner folds in the resident's own skin tone. No flat
+		// painted triangle on the back of the ear.
+		float cup = UV2.y;
+		float roll = smoothstep(.58,.94,abs(UV.y));
+		float edge = smoothstep(.54,1.,UV.x);
+		paint = skin.rgb*(.72+.20*roll+.075*edge);
+		paint *= mix(vec3(1.),vec3(1.01,.55,.52),cup);
+		paint += vec3(.022,.006,.007)*cup + vec3(.017,.006,.002)*edge;
+		gloss = .08*roll;
 	}
 	float rim = pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
 	ALBEDO = paint;

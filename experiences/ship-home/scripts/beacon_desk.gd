@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 const Lore:=preload("beacon_lore.gd")
-const BACK:=Rect2(1004,14,114,41)
+const Paper:=preload("res://scripts/world_paper.gd")
+const Card:=preload("atlas_card.gd")
+var prior:=0
 var active:=false
 var guide:=false
 var index:=0
 var notice:=""
 
 func open(c) -> void:
+ c.release_pointer()
+ prior=c.helm.cursor
  active=true
  guide=false
  c.reset_pointer()
@@ -22,8 +26,9 @@ func open(c) -> void:
  c.queue_redraw()
 
 func close(c) -> void:
+ c.release_pointer()
  active=false
- c.helm.cursor=0
+ c.helm.cursor=clampi(prior,0,maxi(0,c.controls().size()-1))
  c.queue_redraw()
 
 func actions(c) -> Array:
@@ -44,12 +49,21 @@ func navigate(c,dir:String,accept:bool) -> void:
  elif dir in ["Chart","Power"]:c.helm.cursor=posmod(c.helm.cursor+(-1 if dir=="Chart" else 1),actions(c).size())
  elif accept:act(c,c.helm.cursor)
 
+func hit(c,p:Vector2)->String:
+ if c.BACK.has_point(p):return "back"
+ if c.PREV.has_point(p):return "prev"
+ if c.NEXT.has_point(p):return "next"
+ var options:=actions(c)
+ for i in options.size():
+  if c.row(i).has_point(p):return options[i]
+ return ""
+
 func tap(c,p:Vector2) -> void:
- if BACK.has_point(p):close(c);return
+ if c.BACK.has_point(p):close(c);return
  if c.PREV.has_point(p):turn(c,-1);return
  if c.NEXT.has_point(p):turn(c,1);return
  for i in actions(c).size():
-  if c.row(i).has_point(p):act(c,i);return
+  if c.row(i).has_point(p):c.helm.cursor=i;act(c,i);return
 
 func act(c,i:int) -> void:
  var f=c.helm.f
@@ -77,48 +91,57 @@ func act(c,i:int) -> void:
    else:notice=f.avionics.reply
  c.queue_redraw()
 
-func body(c,y:int,value:String) -> void:
- c.draw_multiline_string(ThemeDB.fallback_font,Vector2(54,y),value,HORIZONTAL_ALIGNMENT_LEFT,730,22,-1,c.INK)
-
 func draw(c,pad:bool) -> void:
  var s:Dictionary=Lore.FILES[index]
  var a=c.helm.a
  var f=c.helm.f
  var n:=Lore.stage(a,s)
- var tint:=Lore.tint(n)
- c.draw_rect(Rect2(Vector2.ZERO,c.BASE),Color("071522"))
- c.label(Vector2(45,45),"Egregore   /   Information beacons",c.SEA,26)
- c.button(BACK,"Back")
- c.draw_rect(Rect2(31,90,780,480),c.PANEL)
- c.draw_rect(Rect2(846,90,283,494),c.PANEL)
- c.draw_rect(Rect2(31,90,780,3),tint)
- c.label(Vector2(54,142),s.title if n>0 else "Carrier %02d   /   Local relay"%(index+1),tint,31)
- c.contact_label(139,"Beacon  %02d / %02d"%[index+1,Lore.FILES.size()],c.INK,23)
- c.contact_label(172,Lore.R.NAMES[s.sector],c.SEA,20)
+ Paper.card(c,c.HEADER)
+ c.draw_circle(Vector2(47,36),21,Paper.SUN,true,-1,true)
+ Card.Symbols.draw(c,"radio",Vector2(47,36),26,c.INK)
+ Card.label(c,Vector2(80,45),Card.paper("Information beacons"),c.SEA,27,885)
+ c.button(c.BACK,"Back")
+ Paper.card(c,Rect2(16,80,790,496))
+ c.side_sheet(Lore.tint(n))
+ var heading:=Card.paper(s.title) if n>0 else Card.paper("Carrier %02d · Local relay")%(index+1)
+ Card.label(c,Vector2(47,132),heading,c.INK,31,722)
+ c.contact_label(123,Card.paper("Beacon %02d / %02d")%[index+1,Lore.FILES.size()],c.INK,23)
+ c.contact_label(150,Lore.R.NAMES[s.sector],c.SEA,20)
  c.button(c.PREV,"Prev");c.button(c.NEXT,"Next")
- var d:float=f.location.distance_to(Lore.position_of(s))
- c.contact_label(292,"%d m away"%roundi(d) if s.sector==a.sector else "Across the corridor",c.INK,20)
- c.contact_label(327,"Recorded" if n else "Scan range   220 m",tint,19)
+ var distance:float=f.location.distance_to(Lore.position_of(s))
+ c.contact_label(259,Card.paper("%d m away")%roundi(distance) if s.sector==a.sector else Card.paper("Across the corridor"),c.INK,20)
+ var tag:=Rect2(840,280,281,46)
+ Paper.pill(c,tag,Paper.SOFT if n else Paper.BLUE)
+ Card.caption(c,tag.grow(-5),Card.paper("Recorded" if n else "Scan range · 220 m"),Paper.HEAD,19)
  var buttons:=actions(c)
  for i in buttons.size():c.button(c.row(i),buttons[i],c.helm.cursor==i)
+ var caption:String
+ var body:String
+ var detail:String
+ var topic:String
  if n==0 or guide:
-  c.label(Vector2(54,184),"FIELD NOTES    /    "+Lore.R.NAMES[s.sector].to_upper(),c.DIM,18)
-  body(c,228,s.note)
+  caption=Card.t("Field notes")+"   /   "+Lore.R.NAMES[s.sector]
+  body=Card.paper(s.note)
+  topic=Card.t("Recording") if guide else Card.t("Scan beacon")
   if guide:
-   body(c,405,"This relay also carries a recorded message. Select Recording to read it again.")
-   draw_hints(c,pad)
-   return
-  body(c,397,"A second voice cuts in between words. Fly within 220 m with sensors powered and scan here to recover its map.")
-  c.label(Vector2(54,513),Lore.blocked(f,s,true) if Lore.blocked(f,s,true)!="" else "Receiver ready",c.SEA,21)
+   detail=Card.paper("This relay also carries a recorded message. Select Recording to read it again.")
+  else:
+   detail=Card.paper("A second voice cuts in between words. Fly within 220 m with sensors powered and scan here to recover its map.")
+   var reason:=Lore.blocked(f,s,true)
+   if notice.is_empty():Card.label(c,Vector2(53,548),Card.paper(reason if reason!="" else "Receiver ready"),c.SEA,19,714)
  else:
   var atlas=c.scene.catalog
-  c.label(Vector2(54,184),"%s    /    %s    /    Distortion %d%%    /    Beyond jump network"%[atlas.title(s.id),atlas.SIGNATURES[atlas.signatures[s.id]],roundi(atlas.distortion[s.id]*100.)],c.DIM,18)
-  body(c,238,s.log)
-  c.label(Vector2(54,408),"BEARING %d OF 2"%n if n<3 else s.site.to_upper()+("    /    "+s.choices[n-4].to_upper() if n>=4 else ""),tint,18)
-  body(c,447,s.clues[n-1] if n<3 else (s.find if n==3 else s.ends[n-4]))
- if notice!="":c.label(Vector2(54,557),notice,c.GOLD,18)
- draw_hints(c,pad)
-
-func draw_hints(c,pad:bool) -> void:
- var confirm:String=c.helm.prompts.button_name(JOY_BUTTON_B) if pad else "Enter"
- c.label(Vector2(45,624),"← →   Beacon       ↑ ↓   Action       "+confirm+"   Confirm",c.DIM,20)
+  var signature:=Card.L.t(atlas.SIGNATURES[atlas.signatures[s.id]],"atlas-sounding")
+  caption=atlas.title(s.id)+"  /  "+signature+"  /  "+Card.L.t("Distortion   %d%%","atlas-sounding")%roundi(atlas.distortion[s.id]*100.)+"  /  "+Card.t("Outside jump network")
+  body=Card.paper(s.log)
+  topic=Card.paper("Bearing %d of 2")%n if n<3 else Card.paper(s.site)+("    /    "+Card.paper(s.choices[n-4]) if n>=4 else "")
+  detail=Card.paper(s.clues[n-1] if n<3 else (s.find if n==3 else s.ends[n-4]))
+ Card.label(c,Vector2(49,170),caption,c.SEA,18,723)
+ Paper.lines(c,Rect2(49,190,723,152),body,23,Paper.DARK)
+ Paper.card(c,Rect2(34,351,753,157),Paper.FERN,20,false)
+ Card.label(c,Vector2(56,385),topic,c.SEA,21,710)
+ Paper.lines(c,Rect2(56,394,709,104),detail,21,Paper.DARK)
+ if notice!="":Card.label(c,Vector2(53,548),Card.paper(notice),Paper.ROSE,19,714)
+ var back:String=c.helm.prompts.menu_key(false) if pad else "Esc"
+ c.legend([["← →",Card.t("Beacons")],["↑ ↓",Card.L.t("Action","atlas-sounding")],
+  [c.confirm_key(),Card.L.t("Confirm","atlas-sounding")],[back,Card.t("Back")]])

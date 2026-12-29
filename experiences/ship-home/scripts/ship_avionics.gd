@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## Navigation, sensors and cockpit panels all read the same sector catalogue.
 signal show_fragment
 signal contact_options
@@ -41,7 +42,7 @@ const Snare=preload("cruise_snare.gd")
 var raid:=Snare.new()
 var hostile_id:int:
  get:
-  if raid.active(self) and sector!=2:return Regions.RAID_START+sector
+  if raid.active(self) and sector!=2 and sector<Regions.legacy_regions.size():return Regions.RAID_START+sector
   return {1:WARDEN,2:Regions.JACKAL}.get(sector,-1)
 var shield_by_region:Array[float]=[]
 var recovery_by_region:Array[float]=[]
@@ -55,6 +56,7 @@ const SEEK_TIME:=1.4
 const FLIGHT_TIME:=1.25
 const WARNING_TIME:=4.0
 var traffic_plumes:Dictionary={}
+var feeder:=preload("residents/relay_view.gd").new()
 const YardParts=preload("res://scripts/yard_catalog.gd")
 var installed:Array=[]
 var fittings:Array=[]
@@ -203,6 +205,7 @@ func shift_phase() -> String:
 
 func mount_region() -> void:
  if visible_sector==sector:return
+ feeder.clear()
  visible_sector=sector
  for node:Node3D in bodies.values():
   node.hide();node.queue_free()
@@ -250,6 +253,7 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  raid=Snare.new()
  watch.reset();designation=0.;evade_point=Vector3.INF
  if sky:sky.reset()
+ feeder.clear()
  world=Director.new()
  if not regional.is_empty():world.restore(regional)
  assisting=-1;transfer_time=0;line_target=-2
@@ -492,8 +496,8 @@ func local_distress(id:int)->bool:
  return Director.FLEET.has(id) and not (sky and sky.has(id)) and world.phase_of(id)=="distress"
 
 func contact_present(id:int) -> bool:
- if id>=Regions.BEACON:return optical.visible(self,id)
- if id>=Regions.RAID_START:return id==hostile_id
+ if id>=Regions.BEACON and id<Regions.Channel.GATE:return optical.visible(self,id)
+ if id>=Regions.RAID_START and id<Regions.BEACON:return id==hostile_id
  if Director.FLEET.has(id) and f!=null and f.traffic.native_fleet:return false
  match id:
   Rescue.POD:return world.lark_phase() in ["silent","answered"]
@@ -501,15 +505,15 @@ func contact_present(id:int) -> bool:
   Cat.CALLER:return world.cat_phase() in ["aboard","called"]
  return true
 
-func replay_action(key:String,phase:String)->bool:
+func replay_action(key:String,phase:String,deed=null)->bool:
  var before:=world.snapshot()
  if phase in ["delivered","returned","declined","left"]:
   world.Replay.close(world,key,phase in ["delivered","returned"])
  else:world.replays[key].phase=phase
- if not save_campaign.is_valid() or save_campaign.call():return true
+ if (deed.save() if deed else (not save_campaign.is_valid() or save_campaign.call())):return true
  world.restore(before);say("Could not save the replay");return false
 
-func story_action(action:String) -> bool:
+func story_action(action:String,deed=null) -> bool:
  if action in ["board","decline"] and not permitted(action):return false
  if action=="land" and (f.mode!=f.Mode.BERTH or Regions.BERTH_CONTACT[f.berth]!=Rescue.INFIRMARY):return false
  var old:=world.lark_phase()
@@ -517,12 +521,12 @@ func story_action(action:String) -> bool:
  if old==new_state:return false
  var replay:=world.replays.has(world.Replay.LARK)
  if replay:
-  if not replay_action(world.Replay.LARK,new_state):return false
+  if not replay_action(world.Replay.LARK,new_state,deed):return false
  else:
   var history:=world.record.snapshot() if action=="land" else {}
   world.rescue_story=new_state
   if action=="land":world.record.lark(world.now)
-  if save_campaign.is_valid() and not save_campaign.call():
+  if not (deed.save() if deed else (not save_campaign.is_valid() or save_campaign.call())):
    if action=="land":world.record.restore(world,{"record":history})
    world.rescue_story=old;say("Could not save the captain's log");return false
  if not contact_present(Rescue.POD) and target==Rescue.POD:select(Rescue.INFIRMARY)
@@ -587,6 +591,7 @@ func acquire() -> void:
  if lock_id==target:lock_id=-1;seeker=0;return
  if not permitted("lock"):return
  lock_id=target;say("Target locked · "+CATALOG[target].name)
+ reply_time=Traits.value(Traits.helm(f),"space","contact_time",reply_time)
 
 func cycle_group() -> void:
  group=(group+1)%GROUP_NAMES.size()
@@ -627,6 +632,7 @@ func hit_hostile(amount:float,origin:=Vector3.INF) -> void:
 
 func resolve_hostile(amount:float,local:bool) -> void:
  if hostile_id<0 or disabled_time>0.:return
+ var defence_before:float=npc_shield+(raid.hull if raid.active(self) else 0.)
  if raid.active(self):
   # Shield-tuned beams and hull-tuned pulses. A broken shield absorbs its final hit.
   if npc_shield>0.:
@@ -642,6 +648,7 @@ func resolve_hostile(amount:float,local:bool) -> void:
    paid=world.pay_local(Regions.GATE_CONTACT[sector],world.PATROL_FEE)
   designation=0.;disabled_time=30;lock_id=-1;seeker=0;retaliation=0
   say(CATALOG[hostile_id].name+" disabled"+("   ·   +%d cr"%paid if paid else ""))
+  if f is Node and f.get("deeds"):f.deeds.intercept(f,local,amount,defence_before)
   if raid.active(self):raid.dead=true;raid.recover_course(self)
  else:
   if local:watch.challenge(sky.pilot() if sky else "solo",amount)
@@ -1032,12 +1039,17 @@ func update_traffic(dt:float) -> void:
   else:
    transfer_time+=dt
    if transfer_time>=5:
-    if world.rescue(assisting,true):fuel-=2;say("Drive online · transfer complete")
+    var distress_start:int=world.ships.get(str(assisting),{}).get("start",-1)
+    var transfer_fuel:=fuel
+    if world.rescue(assisting,true):
+     fuel-=2;say("Drive online · transfer complete")
+     if f is Node and f.get("deeds"):f.deeds.assisted(f,assisting,transfer_fuel,distress_start)
     assisting=-1
  refresh_bodies(dt)
 
 func refresh_bodies(dt:=0.):
  mount_region()
+ feeder.refresh(self,dt)
  for id:int in bodies:
   var node:Node3D=bodies[id];node.visible=contact_present(id)
   if not node.visible:continue

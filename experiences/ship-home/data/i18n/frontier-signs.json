@@ -1,0 +1,23 @@
+[
+  ["Fishing fleet","Рыбный флот","渔船队","Flota pesquera","Frota pesqueira","漁船団"],
+  ["Plant growers","Питомник","育苗场","Vivero","Viveiro","育苗所"],
+  ["Pastures","Пастбища","牧场","Pastizales","Pastagens","牧草地"],
+  ["Hunting lodge","Дом охотников","猎人营地","Refugio de caza","Cabana de caça","狩り小屋"],
+  ["Mining guild","Гильдия горняков","矿工公会","Gremio minero","Guilda de mineiros","鉱夫ギルド"],
+  ["Civil registry","Регистратура","登记处","Registro civil","Registro civil","登録所"],
+  ["Residential district","Жилой квартал","住宅区","Barrio residencial","Área residencial","住宅街"],
+  ["Trade harbor","Торговая гавань","商港","Puerto comercial","Porto comercial","貿易港"],
+  ["Field research","Полевая станция","野外研究站","Estación de campo","Estação de campo","野外研究所"],
+  ["Chart room","Картография","海图室","Sala de mapas","Sala de mapas","海図室"],
+  ["Wool house","Шерстяной склад","羊毛仓","Almacén de lana","Armazém de lã","羊毛倉庫"],
+  ["Parts shop","Запчасти","零件店","Repuestos","Peças","部品店"],
+  ["Weavers","Ткацкая","织坊","Tejeduría","Tecelagem","機織り工房"],
+  ["Glassworks","Стекольная","玻璃厂","Vidriería","Vidraria","ガラス工房"],
+  ["Cold store","Хладосклад","冷库","Cámara fría","Câmara fria","冷蔵庫"],
+  ["ORE MILL","Рудная мельница","碎矿厂","Molino de mineral","Moagem de minério","鉱石粉砕所"],
+  ["SMOKEHOUSE","Коптильня","熏制坊","Ahumadero","Defumador","燻製小屋"],
+  ["LABORATORY","Лаборатория","实验室","Laboratorio","Laboratório","研究室"],
+  ["SEED BANK","Банк семян","种子库","Banco de semillas","Banco de sementes","種子貯蔵庫"],
+  ["BAKERY","Булочная","面包房","Panadería","Padaria","パン屋"],
+  ["OUTFITTER","Снаряжение","装备店","Equipo de caza","Equipamentos","装備店"]
+]

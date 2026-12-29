@@ -185,7 +185,7 @@ static func live(pc,w)->void:
 
 static func select(pc,r:Dictionary,w) -> void:
  pc.action.visible=r.cta!="";pc.action.disabled=not r.available;pc.action.text=r.cta
- if r.orchard not in ["route","met","open","boarded","arranged"]:return
+ if pc.page==pc.THROUGH or r.orchard not in ["route","met","open","boarded","arranged"]:return
  var art:=new()
  art.host=pc.ship;art.shuttle=T.route(T.journey(w))!=""
  art.custom_minimum_size=Vector2(598,95);art.mouse_filter=Control.MOUSE_FILTER_IGNORE

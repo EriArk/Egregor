@@ -1,143 +1,154 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## The curved cream enamel and the little brass strip follow the new
-## physical dock. Leave the left half free for the real cabin camera.
-const L=preload("game_language.gd")
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+## A small field notebook beside the real fox. Leave the stand and its
+## gyroscope visible. Only Home draws dialogue across the bottom of the view.
+const Paper=preload("res://scripts/world_paper.gd")
 const I=preload("bridge_symbols.gd")
-const H=preload("instrument_hardware.gd")
-const RETURN:=Rect2(1084,74,116,49)
-const PAPER:=Color("ffefcf")
-const GOLD:=Color("e8b76d")
-const BEAD:=Color("d18d51")
-const SLATE:=Color("163a42")
-const DARK:=Color("0d242b")
-const INK:=Color("153e42")
-const MINT:=Color("83edcf")
-const OFF:=Color("a7c9bf")
-var font:Font
-var semibold:=FontVariation.new()
-var card:=Rect2(653,54,577,628)
-
-func choose_font():
- font=L.font_for(L.current())
- semibold.base_font=font
- semibold.variation_embolden=.604
-
-func box(c:Control,r:Rect2,colour:Color,edge:Color,rad:int,w:=1):
- c.draw_style_box(Deck.frame(colour,edge,0,0,rad,w),r)
-
-func text(c:Control,s:String,r:Rect2,px:int,colour:Color,big:=false,align:=HORIZONTAL_ALIGNMENT_LEFT):
- var f:Font=semibold if big else font
- while px>13 and f.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>r.size.x:px-=1
- var top:=r.position+Vector2(0,(r.size.y-f.get_height(px))*.5+f.get_ascent(px))
- c.draw_string(f,top,s,align,r.size.x,px,colour)
-
-func paragraph(c:Control,line:String,area:Rect2):
- var px:=23
- var size:=font.get_multiline_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,area.size.x,px)
- while size.y>area.size.y and px>16:
-  px-=1
-  size=font.get_multiline_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,area.size.x,px)
- c.draw_multiline_string(font,area.position+Vector2(0,font.get_ascent(px)+(area.size.y-size.y)*.5),line,HORIZONTAL_ALIGNMENT_LEFT,area.size.x,px,-1,INK)
+const COUNT:=6
+const PITCH:=66.
+const RETURN:=Rect2(1080,66,132,54)
+const FIELD:=Rect2(654,146,558,62)
+const KEYS:=Vector2(651,304)
+const UP:=Rect2(1080,625,61,49)
+const DOWN:=Rect2(1151,625,61,49)
+const TITLES:={"notes":"Hints & memory","forget":"Forget shared trips","ask":"Ask","find":"Show me","preferences":"Settings","sound":"Voice & sound","name":"Name"}
 
 func button(panel,k:int)->Rect2:
- if panel.screen=="name":
-  return Rect2(707+244*k,257,228,52)
- var h:=minf(66.,442./maxi(1,panel.entries.size())-7.)
- var top:float=159.+(442.-panel.entries.size()*(h+7.))*.39
- return Rect2(686,top+k*(h+7.),510,h)
+ if panel.screen=="name":return Rect2(654+284*k,222,274,61)
+ if k<panel.first or k>=panel.first+COUNT:return Rect2()
+ return Rect2(654,139+(k-panel.first)*PITCH,558,60)
+
+func value_tag(r:Rect2)->Rect2:
+ return Rect2(r.end.x-251,r.position.y+8,241,44)
+
+func step_at(r:Rect2,p:Vector2)->int:
+ # The left chevron belongs to the value, not the midpoint of the row.
+ var tag:=value_tag(r)
+ return -1 if p.x<tag.position.x+41. else 1
+
+func keyboard(keys):
+ # The shared composer refreshes its own selection after every edit.
+ # Override only these buttons, leaving its alphabet and key actions intact.
+ var normal:=Paper.frame(Paper.PAPER,Paper.RULE,1,1,11,1)
+ var chosen:=Paper.frame(Paper.SELECTED,Paper.HONEY,1,1,11,3)
+ for i in keys.get_child_count():
+  var b:=keys.get_child(i) as Button
+  b.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  b.add_theme_font_override("font",Paper.face(900))
+  b.add_theme_color_override("font_color",Paper.HEAD if i==keys.cursor else Paper.DARK)
+  b.add_theme_stylebox_override("normal",chosen if i==keys.cursor else normal)
 
 func emblem(c:Control,p:Vector2):
- # A tiny copper-and-glass version of the silhouette on the nameplate.
- c.draw_circle(p,26,Color("0a1d24"))
- c.draw_arc(p,25,0.,TAU,64,BEAD,2.,true)
+ # Copper ears, two lit horns and a teal visor from the charging stand.
+ c.draw_circle(p,29.,Paper.PEACH,true,-1,true)
  for s in [-1.,1.]:
-  c.draw_colored_polygon(PackedVector2Array([p+Vector2(s*4,-6),p+Vector2(s*16,-15),p+Vector2(s*14,4),p+Vector2(0,14)]),Color("f48a44"))
-  c.draw_line(p+Vector2(s*4,-8),p+Vector2(s*6,-15),MINT,2.6,true)
-  c.draw_line(p+Vector2(s*14,4),p+Vector2(s,12),PAPER,3.,true)
- box(c,Rect2(p-Vector2(14,6),Vector2(28,12)),INK,INK,6)
- for s in [-1.,1.]:c.draw_circle(p+Vector2(s*6,.0),2.8,MINT)
+  c.draw_line(p+Vector2(s*4,-7),p+Vector2(s*7,-18),Paper.HEAD,3.,true)
+  c.draw_circle(p+Vector2(s*7,-18),3.,Paper.CREAM,true,-1,true)
+  c.draw_colored_polygon(PackedVector2Array([p+Vector2(s*4,-6),p+Vector2(s*20,-15),p+Vector2(s*16,5),p+Vector2(0,18)]),Color("df793c"))
+  c.draw_line(p+Vector2(s*15,6),p+Vector2(0,17),Paper.CREAM,4.,true)
+ Paper.pill(c,Rect2(p-Vector2(16,6),Vector2(32,14)),Paper.HEAD)
+ for s in [-1.,1.]:c.draw_circle(p+Vector2(s*7,1),3.,Paper.CREAM,true,-1,true)
 
-func rod(c:Control,panel,reach:int):
- # Match the 4–17 m windup range. A short brass rule, a float at the
- # suggested distance and the number remain visible without colour.
- var r:=Rect2(250,520,327,69)
- box(c,r.grow(2),Color("6f402c"),BEAD,20)
- box(c,r,SLATE,Color("67938d"),18)
- var x:=r.position.x+48.
- var y:=r.position.y+31.
- var end:=x+13*13.
- var at:=x+13*(reach-4)
- I.draw(c,"fish",r.position+Vector2(24.,34.),25,MINT)
- c.draw_line(Vector2(x,y),Vector2(end,y),OFF,2.,true)
+func arrow(c:Control,at:Vector2,dir:Vector2,colour:Color):
+ var side:=dir.orthogonal()*6.
+ c.draw_polyline(PackedVector2Array([at-dir*3.+side,at+dir*3.,at-dir*3.-side]),colour,3.,true)
+
+func rod(c:Control,panel,r:Rect2,reach:int):
+ # The float is at the suggested cast on the same 4–17 m scale as the rod.
+ var x:=r.position.x+65.
+ var y:=r.position.y+34.
+ var pitch:=26.
+ I.draw(c,"fish",r.position+Vector2(31.,39.),31,Paper.HEAD)
+ c.draw_line(Vector2(x,y),Vector2(x+pitch*13,y),Paper.HEAD,2.,true)
  for j in 14:
-  var p:=Vector2(x+13*j,y)
-  c.draw_line(p,p+Vector2(0,11 if j in [0,6,13] else 6),OFF,1.75,true)
+  var p:=Vector2(x+pitch*j,y)
+  c.draw_line(p,p+Vector2(0,10 if j in [0,6,13] else 6),Paper.HEAD,2.,true)
  for v in [4,10,17]:
-  text(c,str(v),Rect2(x+13*(v-4)-16,y+10.,32,23),14,PAPER,false,HORIZONTAL_ALIGNMENT_CENTER)
- c.draw_line(Vector2(at,y-20),Vector2(at,y+13),GOLD,3.,true)
- c.draw_circle(Vector2(at,y-5),8.,INK)
- c.draw_circle(Vector2(at,y-5),6.,GOLD)
- c.draw_arc(Vector2(at,y-5),3.5,0.,PI,10,PAPER,4.,true)
- text(c,panel.t(panel.Questions.Pier.CAST)%reach,Rect2(end+17.,r.position.y+1.,78.,66.),24,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
+  Paper.print_at(c,Vector2(x+pitch*(v-4)-18,y+30.),str(v),36,17,Paper.DARK,HORIZONTAL_ALIGNMENT_CENTER)
+ var at:=Vector2(x+pitch*(reach-4),y)
+ c.draw_line(at-Vector2(0,20),at+Vector2(0,13),Paper.GOLD,3.,true)
+ c.draw_circle(at-Vector2(0,5),9.,Paper.GOLD,true,-1,true)
+ c.draw_circle(at-Vector2(0,5),6.,Paper.SUN,true,-1,true)
+ var tag:=Rect2(r.end.x-125,y-17,108,43)
+ Paper.pill(c,tag,Paper.HEAD)
+ Paper.print_at(c,tag.position+Vector2(6,29),panel.t(panel.Questions.Pier.CAST)%reach,96,22,Paper.CREAM,HORIZONTAL_ALIGNMENT_CENTER)
+
+func entry(c:Control,panel,k:int):
+ var item:Dictionary=panel.entries[k]
+ var r:=button(panel,k)
+ var chosen:bool=k==panel.row and not panel.hover_back and not panel.keys.visible and not panel.input.has_focus()
+ var danger:bool=item.id=="clear"
+ var down:bool=panel.contact==item.id and not panel.scrolled
+ var ink:=Paper.HEAD if chosen else Paper.DARK
+ Paper.row(c,r,chosen,panel.keys.visible,danger,20)
+ var icon:=r.position+Vector2(32,30)
+ var tint:Color=Paper.PEACH if danger else Paper.LIGHTS[k%Paper.LIGHTS.size()]
+ c.draw_circle(icon,21.,Paper.HEAD if down else tint,true,-1,true)
+ I.draw(c,item.icon,icon,24,Paper.CREAM if down else Paper.ROSE if danger else Paper.HEAD)
+ var start:=r.position+Vector2(64,37)
+ var width:=r.size.x-81.
+ if item.value!="":
+  width=235.
+  var tag:=value_tag(r)
+  var adjustable:bool=item.id in panel.ADJUST
+  Paper.pill(c,tag,Paper.CREAM if chosen else Paper.SOFT)
+  if adjustable:
+   arrow(c,tag.position+Vector2(17,22),Vector2.LEFT,Paper.HEAD)
+   arrow(c,tag.end-Vector2(17,22),Vector2.RIGHT,Paper.HEAD)
+  var side:=31 if adjustable else 9
+  Paper.print_at(c,tag.position+Vector2(side,29),item.value,tag.size.x-2*side,20,Paper.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
+ elif panel.screen!="name":
+  width-=30.
+  arrow(c,r.end-Vector2(25,30),Vector2.RIGHT,Paper.HEAD)
+ Paper.print_at(c,start,item.title,width,22,ink,HORIZONTAL_ALIGNMENT_LEFT,950 if chosen else 850)
 
 func paint(panel):
  var c:Control=panel.paper
- if font==null:choose_font()
- var nameplate:String=panel.link.memory.name_for()
- var title:String=panel.t({"notes":"Hints & memory","forget":"Forget shared trips","ask":"Ask","find":"Show me","preferences":"Settings","sound":"Voice & sound","name":"Name"}.get(panel.screen,""))
- var index:int=panel.row
- var show_tip:bool=panel.screen=="find" and index<panel.entries.size()
+ var mem=panel.link.memory
+ var nameplate:String=mem.name_for()
+ var title:String=panel.t(TITLES.get(panel.screen,""))
+ var sub:=nameplate
+ if title=="":
+  title=nameplate
+  sub=panel.t(mem.NATURES[mem.option_for("character")])+"  ·  "+panel.t("Quiet until docking" if mem.option_for("hush") else mem.MODES[mem.option_for("presence")])
  var line:String=panel.t(panel.notice)
- if show_tip:
-  line=panel.t(panel.link.facts.instruction(panel.entries[index].id.get_slice("/",1)))
- var dark:=Color("06131b")
- c.draw_rect(Rect2(-500,-500,2280,1720),Color(dark,.12))
- box(c,Rect2(card.position+Vector2(.0,9.),card.size),Color(dark,.55),Color(dark,.0),46)
- H.plate(c,card,41,Color("fee2ae"),Color("965e40"))
- box(c,card.grow(-3),Color("164147"),Color("583827"),39,2)
- H.plate(c,card.grow(-8),35,Color("25575a"),Color("102e36"))
- emblem(c,Vector2(711,100))
- text(c,nameplate if title=="" else title,Rect2(750,69,324,60),29,PAPER,true)
- box(c,RETURN,Color("14383e"),Color("5a8580"),22)
- I.draw(c,"back",RETURN.position+Vector2(22,24),19,MINT)
- text(c,panel.t("Back"),Rect2(1119,76,73,45),18,PAPER)
- c.draw_line(Vector2(687,142),Vector2(1194,142),Color(GOLD,.47),1.25)
- for k in panel.entries.size():
-  var item:Dictionary=panel.entries[k]
-  var r:=button(panel,k)
-  var picked:bool=k==index and not panel.keys.visible and not panel.input.has_focus()
-  var colour:=INK if picked else PAPER
-  var accent:=Color("0d7066") if picked else MINT
-  if picked:
-   H.plate(c,r,19,Color("fff8df"),Color("efcd95"))
-   box(c,r.grow(2),Color.TRANSPARENT,BEAD,20,2)
-  else:box(c,r,Color("143239"),Color("426363"),17)
-  var cy:=r.get_center().y
-  c.draw_circle(Vector2(r.position.x+33,cy),18,Color("c4e6ce") if picked else Color("214a4e"))
-  I.draw(c,item.icon,Vector2(r.position.x+33,cy),23,accent)
-  var extra:String=item.value
-  var width:=r.size.x-(112 if r.size.x>300 else 81) if extra=="" else 209.
-  text(c,item.title,Rect2(r.position.x+66,r.position.y,width,r.size.y),21,colour,picked)
-  if extra!="":
-   text(c,extra,Rect2(r.position.x+278,r.position.y,188,r.size.y),19,accent,false,HORIZONTAL_ALIGNMENT_RIGHT)
-  if r.size.x>300:I.draw(c,"next",Vector2(r.end.x-24,cy),19,accent)
- if panel.screen=="name" and not panel.keys.visible:
-  I.draw(c,"controller",Vector2(933,433),86,Color(OFF,.44))
- if panel.screen=="sound" and panel.entries.size()<3:I.draw(c,"listen",Vector2(942,473),92,Color(OFF,.43))
- for i in 2:
-  text(c,panel.t("Back" if i else "Choose"),Rect2(751+i*264,618,158,50),18,PAPER)
- for side in [-1,1]:
-  var pin:=Vector2(942+259*side,613)
-  c.draw_circle(pin,4,GOLD);c.draw_line(pin-Vector2(2,1),pin+Vector2(2,1),INK,1.)
+ if panel.screen=="find" and panel.row<panel.entries.size() and panel.notice=="Which station shall I show you?":
+  line=panel.t(panel.link.facts.instruction(panel.entries[panel.row].id.get_slice("/",1)))
+ var count:int=mini(panel.entries.size(),COUNT)
+ var scroll:bool=panel.entries.size()>COUNT
+ var lower:=139.+PITCH*count
+ if panel.screen=="name":lower=499. if panel.keys.visible else 292.
+ var tip:=Rect2(654,lower+3.,558,78)
+ var footer:=649. if scroll else lower+(114. if line!="" else 34.)
+ var card:=Rect2(631,49,604,footer+37.-49.)
+ Paper.card(c,card,Paper.CREAM,34)
+ emblem(c,Vector2(684,93))
+ Paper.print_at(c,Vector2(726,90),title,343,27,Paper.HEAD,HORIZONTAL_ALIGNMENT_LEFT,950)
+ Paper.print_at(c,Vector2(727,116),sub,341,18,Paper.MUTED)
+ Paper.row(c,RETURN,panel.hover_back,false,false,24)
+ I.draw(c,"back",RETURN.position+Vector2(24,27),22,Paper.HEAD)
+ Paper.print_at(c,RETURN.position+Vector2(42,34),panel.t("Back"),78,19,Paper.DARK)
+ c.draw_line(Vector2(654,129),Vector2(1212,129),Paper.RULE,1.5,true)
+ for k in range(panel.first,panel.first+count):entry(c,panel,k)
  if line!="":
-  var distance:bool=panel.screen=="ask" and panel.asked=="pier" and panel.answers.has("pier") and panel.answers.pier.reach>0
-  var balloon:=Rect2(53,509,540,174) if distance else Rect2(53,531,540,133)
-  box(c,balloon.grow(4),Color("593923"),Color(BEAD,.76),34,2)
-  box(c,balloon,PAPER,Color("ffe9b6"),31,2)
-  var y:=balloon.position.y+5.
-  c.draw_colored_polygon(PackedVector2Array([Vector2(185,y),Vector2(221,y-28.),Vector2(225,y)]),PAPER)
-  if distance:rod(c,panel,panel.answers.pier.reach)
-  text(c,nameplate,Rect2(78,538,163,34) if distance else Rect2(80,541,460,34),18,Color("9b4b28"),true)
-  paragraph(c,line,Rect2(80,592 if distance else 571,482,83))
+  Paper.card(c,tip,Paper.PEACH if panel.screen=="forget" or panel.notice=="Could not save. Try again." else Paper.FERN,19,false)
+  if panel.screen=="ask" and panel.asked=="pier" and panel.answers.has("pier") and panel.answers.pier.reach>0 and panel.notice==panel.Questions.answer(panel.link.facts,panel.answers.pier):
+   rod(c,panel,tip,panel.answers.pier.reach)
+  else:
+   Paper.lines(c,tip.grow_individual(-15,-7,-15,-6),line,20,Paper.DARK,800)
+ var prompts=panel.link.ship.prompts
+ var hints:=Rect2(654,footer-24,402 if scroll else 558,48)
+ Paper.pill(c,hints,Paper.HEAD)
+ var center:=hints.get_center()
+ Paper.hint(c,Vector2(hints.position.x+18,center.y),prompts.glyph("ui_accept"),panel.t("Choose"),prompts.gamepad)
+ Paper.hint(c,Vector2(center.x+8,center.y),prompts.glyph("ui_cancel"),panel.t("Back"),prompts.gamepad)
+ if not scroll:return
+ var rail:=Rect2(1219,142,7,PITCH*COUNT-12.)
+ Paper.pill(c,rail,Paper.RULE)
+ var unit:float=rail.size.y/panel.entries.size()
+ Paper.pill(c,Rect2(rail.position+Vector2(0,panel.first*unit),Vector2(7,COUNT*unit)),Paper.SEA)
+ for down in [false,true]:
+  var r:=DOWN if down else UP
+  var edge:bool=panel.first+COUNT>=panel.entries.size() if down else panel.first==0
+  Paper.row(c,r,panel.contact==("down" if down else "up"),edge)
+  arrow(c,r.get_center(),Vector2.DOWN if down else Vector2.UP,Paper.MUTED if edge else Paper.HEAD)

@@ -84,7 +84,7 @@ python3 -B tools/build_portable.py --build "$WORK/native" --jobs 2
   --desktop-templates "$WORK/templates" --avatar-runtime "$AVATAR" --dest "$WORK/client"
 python3 -B tools/bundle_linux.py --out "$WORK/client" --entry egregore \
   --python-build-source "$WORK/python-build-standalone-20261211.tar.gz"
-cp bootstrap/DELIVERY.txt "$WORK/client/"
+cp bootstrap/runtime-notice/DELIVERY.txt "$WORK/client/"
 python3 -B bootstrap/pack.py "$WORK/client" --check
 ~~~
 
@@ -111,7 +111,42 @@ Package names and versions are recorded in `runtime-licenses/sources.tsv`.
 The OS supplies desktop services, display and graphics drivers, the audio
 stack, fonts, trusted root certificates and a Secret Service keyring.
 
+## Keeping update downloads small
+
+For incremental releases the existing launcher reuses matching 4 MiB
+blocks from the installed game. Adding one asset near the front of a
+Godot export can shift every following block. To stabilize their positions,
+use the previous verified pack from the same target family as a layout
+reference. A clean build can skip this step. It produces the same resources.
+
+~~~sh
+python3 -B tools/test_reuse_pack.py
+python3 -B tools/reuse_pack.py "$PREVIOUS/godot.pck" \
+  "$WORK/client/godot.pck" "$WORK/candidate.pck"
+~~~
+
+The tool accepts standalone Godot 4.7.2 desktop or Armada packs. All
+resource content, file names and directory entries come from the fresh
+export. Free space is zeroed. The tool verifies each resource byte for
+byte and keeps the original layout if transfer savings would be zero or
+the extra padding would exceed 1 MiB. It writes to a new path only.
+
+Compare the candidate against the fresh pack, launch it with the intended
+engine and run the field checks below. For a release, place the tested
+candidate at `godot.pck` in the staging directory before generating the
+signed index. Keep the PC and Armada candidates separate. Ship the same
+tested bytes for Linux x86-64 and Windows x86-64.
+
 ## Verification
+
+Run the compiled player on a graphical display to check the command pipe.
+The native host must receive the first frame while the title is active.
+The editor flushes output differently and can hide a stalled Board ship
+request. This check uses a disposable signed-out title and no account.
+
+~~~sh
+python3 -B tests/release_command_pipe.py "$WORK/client"
+~~~
 
 From a fresh test user, launch `"$WORK/client/egregore"` for the standard
 renderer or add `--compatibility` for windowed OpenGL. The editor is not

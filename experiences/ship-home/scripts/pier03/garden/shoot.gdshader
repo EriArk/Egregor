@@ -17,7 +17,13 @@ void vertex(){
  vec3 p=VERTEX*height;
  float gust=sin(p.x*1.62+p.z*.81-TIME*2.12+phase)+.51*sin(p.z*2.84-TIME*1.52+p.y*.43+phase);
  vec2 wind=local_wind(MODEL_MATRIX);
- float flex=grass?min(1.,height):1.;
+ float flex=1.;
+ if(grass){
+  // The bottom of tile 2 is at UV.y == 1. Pin and tuck in the roots.
+  flex=min(1.,height)*(1.-UV.y);
+  VERTEX.xz*=1.-.20*UV.y;
+  VERTEX.y=VERTEX.y*.87-.032*UV.y;
+ }
  VERTEX.xz+=wind*COLOR.a*flex*(.07+gust*.087)/max(.43,length(MODEL_MATRIX[0].xyz));
  float shade=1.;
  if(INSTANCE_CUSTOM.w>.5){
@@ -31,9 +37,14 @@ void vertex(){
  // Store coverage in alpha, veins and varying colour in the other channels.
  mask_uv=type>2.5 ? vec2(.745,.747) : (UV*.982+.009+vec2(mod(type,2.),floor(type*.5)))*.5;
  normal=normalize(MODEL_NORMAL_MATRIX*NORMAL);
- if(grass)normal=normalize(normal*.49+.91*normalize(MODEL_MATRIX[1].xyz));
- pigment=COLOR.rgb*mix(vec3(.34,.43,.39),vec3(1.),shade);
- if(grass)pigment*=mix(vec3(.32,.41,.26),vec3(.98,1.04,.88),1.-UV.y);
+ if(grass){
+  normal=normalize(MODEL_MATRIX[1].xyz+.30*height*normal);
+  // The fan already carries darker roots. Blend in the local turf palette.
+  vec3 leaf=(COLOR.rgb*.68+vec3(.052,.090,.009))*(.53+.47*shade);
+  pigment=OUTPUT_IS_SRGB?sqrt(leaf):leaf;
+ }else{
+  pigment=COLOR.rgb*mix(vec3(.34,.43,.39),vec3(1.),shade);
+ }
  pigment*=mix(vec3(.81,.89,1.04),vec3(1.17,1.06,.81),INSTANCE_CUSTOM.z);
 }
 void fragment(){

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 ## Runs under pause. The course owns the viewport, pilot, collisions and suit.
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Card=preload("res://scripts/conversations/lesson_card.gd")
+const Paper=Card.Paper
 const Foot=preload("foot_controls.gd")
 const Track=preload("holo_track.gd")
 const DRILLS={
@@ -31,10 +32,8 @@ var first_side:=0.
 var score:=0.
 var focus_lost:=false
 var owner_id:=""
-var heading:=Label.new()
-var message:=Label.new()
-var stats:=Label.new()
-var leave:=Label.new()
+var card:=Card.new()
+var _last:Array=[]
 
 func start(host,id:String) -> void:
  menu=host;choice=id
@@ -51,11 +50,7 @@ func start(host,id:String) -> void:
  pilot.look_sensitivity=ship.walker.look_sensitivity;pilot.look_y_sign=ship.walker.look_y_sign
  pilot.update_camera_distance(3.15)
  if not ship.fitting.live_descriptor.is_empty():pilot.install_avatar(ship.fitting.live_descriptor)
- for node in [heading,message,stats,leave]:
-  add_child(node)
-  node.add_theme_stylebox_override("normal",Deck.frame(Color("081924ed"),Deck.LINE,14,8))
-  node.add_theme_color_override("font_color",Deck.INK if node==message else Deck.AQUA)
-  node.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ add_child(card);card.watch_speech(menu.ship.speech);card.draw.connect(_draw_lesson)
  resized.connect(fit);fit()
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
  load_drill()
@@ -63,14 +58,7 @@ func start(host,id:String) -> void:
 func fit() -> void:
  if size.x<=0 or size.y<=0:return
  view.size=Vector2i(size*minf(1.,1600./size.x))
- var k:=minf(size.x/1152.,size.y/630.)
- for node in [heading,message,stats,leave]:
-  node.scale=Vector2.ONE*k
-  node.add_theme_font_size_override("font_size",21 if node==message else 17)
- heading.position=Vector2(22,20)*k;heading.size=Vector2(390,44)
- stats.position=Vector2(size.x-333*k,20*k);stats.size=Vector2(310,44)
- message.position=Vector2((size.x-1000*k)*.5,size.y-123*k);message.size=Vector2(1000,50)
- leave.position=Vector2((size.x-636*k)*.5,size.y-63*k);leave.size=Vector2(636,40)
+ card.fit(size,false)
 
 func load_drill() -> void:
  if track:track.free()
@@ -79,6 +67,7 @@ func load_drill() -> void:
  restart()
 
 func restart() -> void:
+ card.abort_contacts()
  phase=0;first_side=0.;delay=0.
  pilot.walking=false;pilot.load_suit({})
  pilot.velocity=Vector3.ZERO;pilot.position=Vector3(-.9 if drill=="cross" else 0.,.04,0.)
@@ -87,25 +76,36 @@ func restart() -> void:
  pilot.require_neutral=true;pilot.walking=true
  refresh()
 
+func retry()->void:
+ if complete:
+  index=0;time=0.;running=false;complete=false;load_drill()
+ else:restart()
+
 func input(e:InputEvent) -> void:
+ if focus_lost:return
+ if e is InputEventScreenTouch or e is InputEventScreenDrag:
+  var action:=card.tap(e,false)
+  if action=="leave":menu.close_course()
+  elif action=="retry":retry()
+  return
+ if e is InputEventJoypadMotion and absf(e.axis_value)>.4:joy=true
  if e.is_action_pressed("pause_ship") or (e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE):
   menu.close_course();return
  if e is InputEventMouseMotion:
   if e.relative.length()>1:joy=false
   if not complete:pilot.mouse_look(e.relative)
  if e is InputEventKey and e.pressed and not e.echo:joy=false
- if e is InputEventJoypadButton:joy=true
- if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_BACKSPACE or e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_DPAD_UP:
-  if complete:
-   index=0;time=0.;running=false;complete=false;load_drill()
-  else:restart()
-  return
- if e is InputEventJoypadButton and not complete:
+ if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_BACKSPACE:retry();return
+ if e is InputEventJoypadButton:
+  joy=true
   var mapping=menu.ship.desktop_input
-  Foot.movement(pilot,mapping.logical(2,e.button_index) if mapping else e.button_index,e.pressed)
+  var logical:int=mapping.logical(2,e.button_index) if mapping else e.button_index
+  if logical==JOY_BUTTON_DPAD_UP and e.pressed:retry();return
+  if not complete:Foot.movement(pilot,logical,e.pressed)
 
 func _notification(what:int) -> void:
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(pilot):
+  card.abort_contacts()
   focus_lost=true;pilot.process_mode=Node.PROCESS_MODE_DISABLED
   pilot.pad_crouch_time=-1;pilot.field_sprinting=false;pilot.require_neutral=true
  elif what==NOTIFICATION_APPLICATION_FOCUS_IN and is_instance_valid(pilot) and focus_lost:
@@ -162,26 +162,81 @@ func finish() -> void:
  menu.ship.training.certify(choice,score if choice=="trial" else 0.)
 
 func refresh() -> void:
- var ui=menu.ship.prompts
- var bindings=menu.ship.desktop_input
- var jump:String=ui.button_name(bindings.physical(2,JOY_BUTTON_A) if bindings else JOY_BUTTON_A) if joy else ("Space" if not bindings else bindings.caption(0,5))
- var low:String=ui.button_name(JOY_BUTTON_LEFT_SHOULDER) if joy else ("Ctrl" if not bindings else bindings.caption(0,7))
- var run:String=ui.button_name(bindings.physical(2,JOY_BUTTON_LEFT_STICK) if bindings else JOY_BUTTON_LEFT_STICK) if joy else ("Shift" if not bindings else bindings.caption(0,4))
- var forward:String="LS" if joy else ("W" if not bindings else bindings.caption(0,0))
+ var state:=[drill,index,phase,delay>0.,complete,joy,ceili(pilot.vitals.energy),time if choice=="trial" else 0.,menu.ship.prompts.family]
+ if state==_last:return
+ _last=state;card.queue_redraw()
+
+func control(index:int,logical:int,fallback:String)->String:
+ var mapping=menu.ship.desktop_input
+ if joy:return Card.button(menu.ship.prompts,mapping,2,logical)
+ return mapping.caption(0,index) if mapping else fallback
+
+func instruction()->Array:
+ if complete:return [["",Card.t("Course complete   ·   Retry or return to Training")]]
+ if delay>0.:return [["",Card.t("Checkpoint clear")]]
+ var jump:=control(5,JOY_BUTTON_A,"Space")
+ var low:=control(7,JOY_BUTTON_LEFT_SHOULDER,"Ctrl")
+ var run:=control(4,JOY_BUTTON_LEFT_STICK,"Shift")
+ var forward:="LS" if joy else ("W" if not menu.ship.desktop_input else str(menu.ship.desktop_input.caption(0,0)))
  var chord:=low+" + "+jump
- heading.text=("TRIAL   %d / 6    "%[index+1] if choice=="trial" else "SIM    /    ")+DRILLS[drill][0]
- stats.text=("Best  %.2f s   ·   "%menu.ship.training.record if complete and choice=="trial" else "Energy  %d    ·    "%ceili(pilot.vitals.energy))+("%.2f s"%time if choice=="trial" else "Practice suit")
- leave.text=("↑   Retry        Start   Leave" if joy else "Backspace   Retry        Esc   Leave")+"     ·     No real costs"
- if complete or delay>0:
-  message.text="Checkpoint clear" if not complete else "Course complete   ·   Retry or return to Training"
-  message.add_theme_color_override("font_color",Deck.GOLD);return
- message.add_theme_color_override("font_color",Deck.INK)
+ var launch:=forward+" + "+jump
  match drill:
-  "stride":message.text=forward+"  +  "+run+"     Sprint down the lane" if not phase else low+"     Keep moving and hold crouch to slide"
-  "dash":message.text=[forward+"  +  "+chord+"     Launch forward",run+"     Press sprint in midair to dash",low+"     Hold crouch and keep moving as you land"][phase]
-  "rail":message.text=forward+"  +  "+jump+"     Tap jump within one step of the rail"
+  "stride":
+   if phase:return [[low,Card.t("Keep moving and hold crouch to slide")]]
+   return [[forward+" + "+run,Card.t("Sprint down the lane")]]
+  "dash":
+   if phase==0:return [[forward+" + "+chord,Card.t("Launch forward")]]
+   if phase==1:return [[run,Card.t("Press sprint in midair to dash")]]
+   return [[low,Card.t("Hold crouch and keep moving as you land")]]
+  "rail":return [[launch,Card.t("Tap jump within one step of the rail")]]
   "grip","spring":
-   message.text=forward+"  +  "+jump+"     Hold jump as you approach the gold ledge"
-   if phase:message.text=jump+"     Release and press jump again to climb" if drill=="grip" else chord+"     Release jump, then press both to spring back"
-  "cross":message.text=[forward+"  +  "+jump+"     Keep close to the wall and hold jump",jump+"     Release and immediately hold jump again",forward+"  +  "+jump+"     Hold forward and jump to catch the far wall"][phase]
-  "sandbox":message.text=jump+"   Jump     ·     "+low+"   Slide     ·     "+chord+"   Bullet jump     ·     "+run+"   Sprint / air dash"
+   if phase==0:return [[launch,Card.t("Hold jump as you approach the gold ledge")]]
+   if drill=="grip":return [[jump,Card.t("Release and press jump again to climb")]]
+   return [[chord,Card.t("Release jump, then press both to spring back")]]
+  "cross":
+   if phase==0:return [[launch,Card.t("Keep close to the wall and hold jump")]]
+   if phase==1:return [[jump,Card.t("Release and immediately hold jump again")]]
+   return [[launch,Card.t("Hold forward and jump to catch the far wall")]]
+  "sandbox":
+   return [[jump,Card.L.t("Jump","controls")],[low,Card.t("Slide")],
+    [chord,Card.t("Bullet jump")],[run,Card.t("Sprint / air dash")]]
+ return []
+
+func _draw_lesson()->void:
+ if drill=="" or menu.ship.speech.visible:return
+ var trial:=choice=="trial"
+ var success:=complete or delay>0.
+ var head:=Rect2(22,20,390,44)
+ Paper.card(card,head,Paper.CREAM,20)
+ Card.emblem(card,Vector2(46,42),DRILLS[drill][1],Paper.SUN if trial else Paper.SOFT)
+ var tag:=("%d / %d"%[index+1,RUN.size()]) if trial else Card.t("Practice")
+ var span:=minf(110.,Card.width(tag,16)+22.)
+ var tab:=Rect2(69,28,span,28)
+ Paper.pill(card,tab,Paper.SUN if trial else Paper.SELECTED)
+ Card.line(card,tab,tag,16,Paper.HEAD,true)
+ Card.line(card,Rect2(tab.end.x+10,20,head.end.x-tab.end.x-22,44),Card.title(DRILLS[drill][0]),19)
+ var stats:=Rect2(card.size.x-333,20,310,44)
+ Paper.card(card,stats,Paper.CREAM,20)
+ var record:=complete and trial
+ var score_text:=Card.L.t("Best %.2f s","pointer-options")%menu.ship.training.record if record else Card.t("Energy %d")%ceili(pilot.vitals.energy)
+ var clock:=Card.t("%.2f s")%time if trial else Card.t("Practice suit")
+ Card.emblem(card,stats.position+Vector2(23,22),"cup" if record else "charge",Paper.SUN if record else Paper.SOFT,15.)
+ Card.line(card,Rect2(stats.position+Vector2(45,0),Vector2(123,44)),score_text,17,Paper.HEAD)
+ var tag_time:=Rect2(stats.end.x-137,26,130,32)
+ Paper.pill(card,tag_time,Paper.SUN if record else Paper.PAPER)
+ Card.line(card,tag_time,clock,17,Paper.DARK,true)
+ var bar:=Rect2((card.size.x-1000.)*.5,card.size.y-123.,1000,50)
+ Paper.card(card,bar,Paper.SELECTED if success else Paper.CREAM,22)
+ var prompts:=instruction()
+ var x:=bar.position.x+13.
+ if success:
+  Card.emblem(card,Vector2(x+15,bar.get_center().y),"assigned",Paper.SUN)
+  x+=39.
+ var span_per_key:=(bar.end.x-13.-x)/maxi(1,prompts.size())
+ for item in prompts:
+  var start:=Card.keycap(card,Vector2(x,bar.get_center().y),item[0],joy,span_per_key*.46 if prompts.size()>1 else 330.)
+  if item[0]!="":start+=9.
+  Card.line(card,Rect2(start,bar.position.y,x+span_per_key-start-8.,50),item[1],17 if prompts.size()>1 else 22,Paper.HEAD if success else Paper.DARK,true)
+  x+=span_per_key
+ var again:=Card.button(menu.ship.prompts,menu.ship.desktop_input,2,JOY_BUTTON_DPAD_UP) if joy else "Backspace"
+ card.footer(again,Card.pause_key(menu.ship.prompts,true) if joy else "Esc",joy)

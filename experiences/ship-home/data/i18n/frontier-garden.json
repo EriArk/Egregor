@@ -1,0 +1,21 @@
+[
+  ["Departure garden","Сад отправлений","候船花园","Jardín de salidas","Jardim de embarque","出発の庭"],
+  ["Meet %s in the departure garden at %s","Пассажир · %s. Место встречи — сад отправлений на %s","在候船花园与%s会面，地点为%s","Busca a %s en el jardín de salidas de %s","Encontre %s no jardim de embarque em %s","%sと出発の庭で会う  ·  %s"],
+  ["Take %s to the village office at %s","Пассажир · %s. Пункт назначения — управа на %s","把%s送至村公所，地点为%s","Lleva a %s a la oficina del pueblo de %s","Leve %s à administração do povoado em %s","%sを村役場に送る  ·  %s"],
+  ["Call a specialist from %s","Запросить специалиста с острова %s","从%s联系专家","Solicitar un especialista desde %s","Pedir um especialista a partir de %s","%sから専門家を呼ぶ"],
+  ["Board at the garden on %s","Взять пассажира в саду на %s","在%s的花园接客","Recoger en el jardín de %s","Embarcar no jardim em %s","%sの庭で乗せる"],
+  ["Welcome %s at the village office","Встреча в управе · %s","在村公所迎接%s","Recibir a %s en la oficina del pueblo","Receber %s na administração do povoado","村役場で%sを迎える"],
+  ["Call a specialist","Запросить специалиста","邀请专家","Solicitar un especialista","Pedir um especialista","専門家を呼ぶ"],
+  ["Withdraw the request","Отозвать заявку","撤回请求","Retirar la solicitud","Retirar o pedido","依頼を取り消す"],
+  ["Jump and auto-approach covered each way","В обе стороны оплачены прыжок и автоподлёт","往返均包含跃迁和自动接近","Salto y aproximación automática de ida y vuelta","Salto e aproximação automática na ida e na volta","往復のジャンプと自動接近は手配済み"],
+  ["Meet the passenger","Встретить пассажира","迎接乘客","Recibir al pasajero","Encontrar o passageiro","乗客に会う"],
+  ["Take %s aboard","Взять на борт · %s","接%s登船","Embarcar a %s","Embarcar %s","%sを乗せる"],
+  ["Return to the concourse","Вернуться к причалам","返回码头","Volver al vestíbulo","Voltar ao saguão","桟橋に戻る"],
+  ["Lift to the garden","Лифт в сад","乘电梯前往花园","Ascensor al jardín","Elevador para o jardim","庭園へのエレベーター"],
+  ["View the harbour","Посмотреть на гавань","眺望港口","Ver el puerto","Ver o porto","港を眺める"],
+  ["Follow the aisle to the lift","По проходу к лифту","沿通道前往电梯","Sigue el pasillo al ascensor","Siga o corredor até o elevador","通路を進んでエレベーターへ"],
+  ["Explore the station garden and its observation gallery.","Сад под куполом и смотровая галерея.","探索空间站花园和观景廊。","Explora el jardín de la estación y el mirador.","Explore o jardim da estação e a galeria de observação.","駅の庭園と展望回廊を巡る。"],
+  ["The passenger will travel on your ship.","Пассажир полетит на вашем корабле.","乘客将搭乘你的飞船。","El pasajero viajará en tu nave.","O passageiro viajará na sua nave.","この乗客はあなたの船で移動します。"],
+  ["The view from the garden","Вид из сада","花园景观","Vistas desde el jardín","Vista do jardim","庭園からの眺め"],
+  ["A village without a tram can request a specialist here.","Отсюда вылетают специалисты по заявкам посёлков без трамвая.","此处接待无电车村庄邀请的专家。","De aquí salen los especialistas para pueblos sin tranvía.","Daqui partem especialistas para vilas sem bonde.","トラムのない村から依頼を受けた専門家の出発地。"]
+]

@@ -2,6 +2,7 @@
 extends RefCounted
 ## Bison C6. The spine carries the bridge and lift between two removable
 ## panniers. Nose points along -Z, in the same pad frame as the starter.
+const Hull:=preload("c6/envelope.gd")
 const IVORY:=Color("efdfba")
 const TEAL:=Color("226165")
 const INK:=Color("162635")
@@ -26,13 +27,7 @@ func shell(rings:Array,colors:Array,opening:=false) -> void:
  var prev:=PackedVector3Array()
  for i in rings.size():
   var row:Vector4=rings[i]
-  var points:=PackedVector3Array()
-  var r:=minf(.66,minf(row.y,row.z)*.64)
-  for q in 4:
-   var base:Vector2=Vector2(row.y-r,row.z-r)*[Vector2(1,1),Vector2(-1,1),Vector2(-1,-1),Vector2(1,-1)][q]
-   for j in 6:
-    var pt:Vector2=base+Vector2.from_angle(PI*.5*(q+j/5.))*r
-    points.append(Vector3(pt.x,row.x,row.w+pt.y))
+  var points:=Hull.contour(row)
   if i>0:
    var mesh:=SurfaceTool.new();mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
    for j in points.size():
@@ -56,10 +51,10 @@ func shell(rings:Array,colors:Array,opening:=false) -> void:
 # Clip the bottom cap and the bevel against the same lift opening. Retain
 # the outer part of each face with its original winding and panel colour.
 func _keel(mesh:SurfaceTool,face:PackedVector3Array)->void:
- var axis:=Vector3(.56,0,1.14)
- for i in 16:
-  var normal:=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/16.)
-  var edge:=Plane(normal,normal.dot(axis)+.776)
+ var axis:=Vector3(Hull.HATCH.x,0,Hull.HATCH.y)
+ for i in Hull.CUT_SIDES:
+  var normal:=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/Hull.CUT_SIDES)
+  var edge:=Plane(normal,normal.dot(axis)+Hull.APOTHEM)
   var keep:=Geometry3D.clip_polygon(face,-edge)
   for j in range(1,keep.size()-1):
    mesh.add_vertex(keep[0]);mesh.add_vertex(keep[j]);mesh.add_vertex(keep[j+1])
@@ -73,12 +68,8 @@ func drum(x:float,y:float,z:float,r:float,depth:float,tone:Color,lit:=false) -> 
 
 func build(parent:Node3D,builder,local_lift:=false) -> void:
  art=builder;root=parent
- shell([Vector4(-2.43,1.15,3.25,.12),Vector4(-1.42,1.94,5.55,.13),Vector4(-.68,2.49,6.27,-.06),
-  Vector4(-.40,2.5,6.31,-.04),Vector4(.23,2.24,6.03,.08),Vector4(.74,1.79,5.33,.22)],
-  [INK,TEAL,STEEL,IVORY,TEAL],local_lift)
- shell([Vector4(.03,2.28,2.41,-3.64),Vector4(.36,2.34,2.48,-3.68),Vector4(.52,2.26,2.38,-3.67),
-  Vector4(1.41,1.81,1.82,-3.39),Vector4(1.56,1.95,1.98,-3.42),Vector4(1.87,1.53,1.56,-3.38)],
-  [IVORY,INK,GLASS,INK,IVORY])
+ shell(Hull.SPINE,[INK,TEAL,STEEL,IVORY,TEAL],local_lift)
+ shell(Hull.BRIDGE,[IVORY,INK,GLASS,INK,IVORY])
  for i in [-2,-1,0,1,2]:
   art.beam(root,Vector3(i*.78,.45,-6.10),Vector3(i*.6,1.47,-5.24),.052,STEEL)
  block(0,.08,-6.174,2.67,.11,.08,INK)
@@ -106,11 +97,11 @@ func build(parent:Node3D,builder,local_lift:=false) -> void:
   # The owner's boarding car and two leaves close this aperture. Keep the
   # solid, lower-cost collar on traffic, previews and distant ships.
   var lift=preload("lift_assembly.gd")
-  lift.collar(art,root,Vector3(.56,-2.5,1.14),.775,.95,.22,STEEL)
-  lift.collar(art,root,Vector3(.56,-2.62,1.14),.775,.82,.049,INK)
+  lift.collar(art,root,Vector3(Hull.HATCH.x,-2.5,Hull.HATCH.y),.775,.95,.22,STEEL)
+  lift.collar(art,root,Vector3(Hull.HATCH.x,-2.62,Hull.HATCH.y),.775,.82,.049,INK)
  else:
-  art.cylinder(root,Vector3(.56,-2.5,1.14),.95,.22,STEEL)
-  art.cylinder(root,Vector3(.56,-2.62,1.14),.82,.049,INK)
+  art.cylinder(root,Vector3(Hull.HATCH.x,-2.5,Hull.HATCH.y),.95,.22,STEEL)
+  art.cylinder(root,Vector3(Hull.HATCH.x,-2.62,Hull.HATCH.y),.82,.049,INK)
  for i in 14:
   var angle:=TAU*i/14.
   block(.56+.86*sin(angle),-2.632,1.14+.86*cos(angle),.06,.035,.06,AQUA,true)

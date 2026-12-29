@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 ## Only the local mix changes. No remote gain or mute commands.
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Deck=preload("res://scripts/world_paper.gd")
 var desk
 var link
 var entry:=Button.new()
@@ -21,8 +21,8 @@ var save_at:=0
 
 func setup(parent):
  desk=parent;link=desk.link
- size=Vector2(569,346);position=Vector2(349,101);hide()
- desk._button(entry,desk.face,670,46,125,"Audio","tune",toggle)
+ size=Vector2(569,346);position=Vector2(361,99);hide()
+ desk._button(entry,desk.face,667,21,125,"Audio","tune",toggle)
  desk._button(mode,self,0,0,278,"","mic",_mode)
  desk._button(noise,self,288,0,279,"","speaking",_noise)
  add_child(devices);devices.updated.connect(_routes)
@@ -34,7 +34,7 @@ func setup(parent):
  desk._label(title,self,2,141,562,26,17,Deck.AQUA)
  desk._label(empty,self,0,196,564,66,18,Deck.MUTED)
  empty.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- empty.text="Join a call to adjust each voice."
+ empty.text=desk.t("Join a call to adjust each voice.")
  desk._pos(scroll,self,0,171,567,169)
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.follow_focus=true;scroll.add_child(rows)
@@ -69,9 +69,9 @@ func _routes():
   var b=routes[kind]
   var id=link.prefs.routes[kind]
   var items=devices.choices[kind]
-  var name=items.get(id,"Disconnected") if id else "System default"
+  var name=items.get(id,desk.t("Disconnected")) if id else desk.t("System default")
   b.disabled=not link.media.native() or (not id and items.is_empty())
-  b.text=("Mic" if kind=="input" else "Output")+"   ·   "+name+("    ›" if not b.disabled else "")
+  b.text=desk.t("Mic" if kind=="input" else "Output")+"   ·   "+name+("    ›" if not b.disabled else "")
   b.tooltip_text=b.text
   Deck.selection(b,id!="" and not items.has(id),Deck.GOLD)
  _hint()
@@ -84,6 +84,7 @@ func _hint():
  elif link.media.has_mixer():desk.info.text="Choose a name to mute or restore. Select a slider to reset."
  else:desk.info.text="Choose a name to mute or restore." if link.media.native() else "Volume controls require in-game audio."
  if link.detail:desk.info.text=link.detail
+ desk.info.text=desk.t(desk.info.text)
 
 func _mode():
  link.push_mode(not link.prefs.push)
@@ -99,7 +100,7 @@ func _toggle_voice(id:String):
  level.value=0 if level.value else link.prefs.restore_level(id)
 
 func _gain(value:float,id:String,label:Label):
- label.text="Muted" if value==0 else ("%d%%"%int(value) if link.media.has_mixer() else "On")
+ label.text=desk.t("Muted") if value==0 else ("%d%%"%int(value) if link.media.has_mixer() else desk.t("On"))
  label.add_theme_color_override("font_color",Deck.INK if value else Deck.GOLD)
  if int(value)==link.prefs.gain(id):return
  var toggled=(value==0)!=(link.prefs.gain(id)==0)
@@ -130,11 +131,11 @@ func _row(id:String):
  slider.focus_neighbor_left=slider.get_path_to(label)
  slider.min_value=0;slider.max_value=200;slider.step=10
  slider.value=link.prefs.gain(id);slider.tick_count=3;slider.ticks_on_borders=false
- slider.add_theme_stylebox_override("slider",Deck.frame(Color("0b1c25"),Deck.LINE,0,4,4,1))
+ slider.add_theme_stylebox_override("slider",Deck.frame(Deck.PAPER,Deck.LINE,0,4,4,1))
  for style in ["grabber_area","grabber_area_highlight"]:
   slider.add_theme_stylebox_override(style,Deck.frame(Deck.AQUA,Deck.AQUA,0,4,4,0))
- slider.add_theme_stylebox_override("focus",Deck.frame(Color.TRANSPARENT,Deck.GOLD,0,0,10,2))
- slider.focus_mode=FOCUS_ALL;slider.tooltip_text="Choose to reset to 100%"
+ slider.add_theme_stylebox_override("focus",Deck.frame(Color.TRANSPARENT,Deck.HONEY,0,0,10,3))
+ slider.focus_mode=FOCUS_ALL;slider.tooltip_text=desk.t("Choose to reset to 100%")
  var value=Label.new()
  desk._label(value,row,460,0,79,48,17,Deck.INK)
  value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -165,14 +166,14 @@ func audience():
   if focus:(labels if on_name else levels).get(focus,mode).grab_focus()
  empty.visible=not ids;scroll.visible=not empty.visible
  var team=link.radio.teams.get(link.radio.active,{}).get("labels",{})
- title.text=(link.radio.active.capitalize()+"  /  " if team else "")+"Listening volume"
+ title.text=(desk.t(link.radio.active.capitalize())+"  /  " if team else "")+desk.t("Listening volume")
  for id in ids:
   var label=labels[id]
   var silent=link.prefs.gain(id)==0
   var speaking=not silent and id in link.speakers
   label.text=team.get(id,link.people.contacts.get(id,{}).get("name","Pilot"))
   label.disabled=not link.media.native()
-  label.tooltip_text=("Restore " if silent else "Mute ")+label.text+" for me"
+  label.tooltip_text=desk.t("Restore %s for me" if silent else "Mute %s for me")%label.text
   var color=Deck.GOLD if silent or speaking else Deck.AQUA if id in link.present else Deck.MUTED
   Deck.mark(label,"listen_off" if silent else "speaking" if speaking else "listen",color,20,9)
   Deck.selection(label,silent,Deck.GOLD)
@@ -183,12 +184,12 @@ func sync():
  Deck.selection(entry,visible)
  if not visible:return
  desk.devices.hide();desk.face.empty_text="";desk.face.queue_redraw()
- mode.text="Push to talk" if link.prefs.push else "Toggle microphone"
- noise.text="Noise filter   ·   "+("On" if link.prefs.suppress else "Off")
+ mode.text=desk.t("Push to talk" if link.prefs.push else "Toggle microphone")
+ noise.text=desk.t("Noise filter")+"  ·  "+desk.t("On" if link.prefs.suppress else "Off")
  Deck.selection(mode,link.prefs.push,Deck.AQUA);Deck.selection(noise,link.prefs.suppress,Deck.AQUA)
  _routes()
  noise.disabled=not link.media.has_mixer()
- if noise.disabled:noise.text="Filter unavailable"
+ if noise.disabled:noise.text=desk.t("Filter unavailable")
  audience()
  for slider in levels.values():
   slider.editable=not noise.disabled

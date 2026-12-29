@@ -122,6 +122,11 @@ var voyage_capable:=false
 const DISPATCH_METHODS:=["workshop.voyage","workshop.corridor","workshop.manifest","workshop.berth","workshop.freight","workshop.flight","workshop.hail","workshop.service","workshop.exchange","workshop.spend"]
 
 func send_dispatch(method:String,args:Dictionary) -> String:
+ # Keep GET manifest argument-free after owner verification. Voyage
+ # supplies its own versioned POST body, including on a read.
+ if method not in ["manifest","voyage"] and ("workshop."+method) in DISPATCH_METHODS:
+  args=args.duplicate()
+  args["epoch"]=preload("nearshore/channel.gd").EPOCH
  _request("workshop."+method,args)
  return str(serial)
 
@@ -405,11 +410,14 @@ func _packet(packet:Dictionary) -> void:
  if method in DISPATCH_METHODS:
   # A duplicate financial receipt belongs to this completed request, not
   # to the base avatar protocol (which disconnects on unknown replies).
-  if method in ["workshop.corridor","workshop.spend","workshop.exchange"]:
+  if method in ["workshop.corridor","workshop.spend","workshop.exchange","workshop.voyage"]:
    expired[str(packet.id)]=true
    if expired.size()>32:expired.erase(expired.keys()[0])
   pending.erase(str(packet.id))
-  dispatch_reply.emit(str(packet.id),method.get_slice(".",1),packet.get("result",{}),packet.get("error",{}).get("code",""))
+  var valid:bool=packet.has("result")!=packet.has("error") and (packet.get("result",{}) is Dictionary) and (packet.get("error",{}) is Dictionary)
+  if valid and packet.has("error"):valid=packet.error.get("code") is String and not packet.error.code.is_empty()
+  if valid:dispatch_reply.emit(str(packet.id),method.get_slice(".",1),packet.get("result",{}),packet.get("error",{}).get("code",""))
+  else:dispatch_reply.emit(str(packet.id),method.get_slice(".",1),{},"invalid_workshop_reply")
   return
  if method=="ship.photo":
   finish_photo(packet.get("result",{}).get("saved",false)==true);return

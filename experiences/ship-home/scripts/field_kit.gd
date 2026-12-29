@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 const Activity=preload("res://scripts/activity_controls.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Shore=preload("shore_text.gd")
@@ -94,6 +95,7 @@ func cancel_cast() -> void:
  queue_redraw()
 
 func release_cast() -> void:
+ if home.study.release_cast():cancel_cast();return
  var charge:=roundi(windup*100/Spell.MAX_HOLD)
  var kind:=affinity()
  cancel_cast()
@@ -140,19 +142,24 @@ func stow() -> void:
  if home!=null:home.walker.equipment.finish_switch()
  hide()
 
+func has_wand() -> bool:
+ if not home or not home.get(&"store") or not home.store.get(&"pilot"):return true
+ var owner = home.store.pilot
+ return owner.course.has_wand() and owner.gear.has_wand()
+
 func swap() -> void:
- # Every field loadout must reach the wand, including a fresh landing.
- if not available():select_slot(0 if slot==WAND else WAND)
+ if not available():
+  if has_wand():select_slot(0 if slot==WAND else WAND)
  elif slot==3:select_slot(4)
- elif slot==4:select_slot(WAND)
+ elif slot==4:select_slot(WAND if has_wand() else last_device)
  elif slot==WAND:select_slot(last_device)
  else:select_slot(3)
 
 func cycle(direction:int) -> void:
- select_slot(posmod(slot+direction,ITEMS.size()))
+ select_slot(posmod(slot+direction,ITEMS.size() if has_wand() else WAND))
 
 func select_slot(index:int) -> void:
- if index<0 or index>=ITEMS.size():return
+ if index<0 or index>=ITEMS.size() or (index==WAND and not has_wand()):return
  var field:=available()
  if not field and not (index in [0,WAND] and home._on_deck()):return
  cancel_use()
@@ -238,11 +245,13 @@ func _used(_id:String,action:StringName) -> void:
    elif cooldown<=0:fire_pulse()
 
 func reload_pulse() -> void:
+ if home.weapons.managed():return
  if slot!=3 or pulses==CELL_CAPACITY or recharge>0:return
  recharge=.80
  if home.walker.motion:home.walker.motion.action("Pistol_Reload")
 
 func fire_pulse(charged:=false) -> void:
+ if home.weapons.managed():return
  if slot!=3 or not available() or cooldown>0 or recharge>0:return
  var cost:=3 if charged else 1
  if pulses<cost:
@@ -357,6 +366,7 @@ func record(key:String,region:int=-1) -> void:
  if entry.is_empty():return
  var index:int=home.field_camp.Trip.KEYS.find(identity)
  var e:Dictionary=home.flight.avionics.world.expedition
+ var deed = preload("pilot_deeds/deeds.gd").watch(home,"scan",key)
  var previous_samples:=int(e.get("samples",0))
  var previous_region:int=stock.field_scans.get(identity,-1)
  if index>=0:
@@ -376,7 +386,7 @@ func record(key:String,region:int=-1) -> void:
   if valid_site and home.outside and sector==stock.field_scans[identity]:
    stock.scan_ports[identity]=stock.BERTH_KEYS[site]
   else:stock.scan_ports.erase(identity)
- if not stock.save(home.rows):
+ if not deed.save():
   stock.last_scan=previous
   if previous_port.is_empty():stock.scan_ports.erase(identity)
   else:stock.scan_ports[identity]=previous_port
@@ -409,6 +419,7 @@ func scan_name(source:String)->String:
 # Only advertise reload if the same interaction will not activate a station.
 func present_action(station:String) -> bool:
  if home.foot.wheel or home.foot.ability_held:return false
+ if home.study.prompt(station):return true
  if slot==1 and locked!="" and (not known(locked) or home.crew.bridge.field.rescan()):
   var caption:="Hold to read tracks" if home.hare.tracks.has(locked) or locked in Tracks.SIGNS else "Hold to scan"
   if known(locked):caption="Hold to scan for crew"
@@ -535,6 +546,7 @@ func tick(delta:float) -> void:
   readout.hide();reticle=false;queue_redraw();return
  readout.show()
  home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
+ if home.study.scanner(delta):return
  var key:=scan_target() if slot==1 else ""
  current_bearing(key)
  var icon:=""
@@ -582,7 +594,9 @@ func tick(delta:float) -> void:
    if hunt.caption and not hunt.action and not current_warning:readout.text=hunt.caption
   4:readout.text="Low energy" if home.walker.vitals.energy<5 else ""
   WAND:
-   if charging:windup=minf(Spell.MAX_HOLD,windup+delta)
+   if charging:
+    var held_dt:=Traits.inverse(Traits.current(home),"magic","form_drain",delta) if form==Spell.Form.LINK else delta
+    windup=minf(Spell.MAX_HOLD,windup+held_dt)
    if reaction_left>0:
     reaction_left=maxf(0.,reaction_left-delta)
     if reaction_left==0.:queue_redraw()
@@ -640,18 +654,19 @@ func survey_spoor(land)->void:
   if had_signs:queue_redraw()
   return
  var cam:Camera3D=home.walker.camera
+ var track_range:=Traits.inverse(Traits.current(home),"biology","track_threshold",9.)
  for k in 2:
   var line:Array=land.tracks.lines[k]
   for sign in line:
    if not sign.visible:continue
    var pos:Vector3=sign.mark.global_position
    var d:=pos.distance_to(home.walker.global_position)
-   if d>9. or cam.is_position_behind(pos):continue
+   if d>track_range or cam.is_position_behind(pos):continue
    var screen:=cam.unproject_position(pos)
    if screen.distance_to(size*.5)<35. or not Rect2(Vector2.ZERO,size).has_point(screen):continue
    var front:=cam.unproject_position(pos+sign.global_basis.z*.26)-screen
    if front.length_squared()<1. or not obstruction(cam.global_position,pos,true).is_empty():continue
-   var ink:=Color("ffd591" if k else "8afada",.88-.6*smoothstep(4.,9.,d))
+   var ink:=Color("ffd591" if k else "8afada",.88-.6*smoothstep(4.,track_range,d))
    var arrow:=front.normalized()*6.
    var side:=arrow.orthogonal()
    var shape:=PackedVector2Array([screen-side,screen+arrow,screen+side])

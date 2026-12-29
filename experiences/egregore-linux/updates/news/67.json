@@ -1,0 +1,8 @@
+{
+  "title": "Keep Field link connected",
+  "lines": [
+    "Field link restores your Fluxer session while the ship loads.",
+    "Slow frames no longer slow down the connection timer.",
+    "Cancelling a restore keeps your saved sign-in."
+  ]
+}

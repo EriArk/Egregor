@@ -36,13 +36,21 @@ constexpr int blockSize = 4 * 1024 * 1024;
 constexpr int indexLimit = 8 * 1024 * 1024;
 constexpr qint64 packageLimit = 8LL * 1024 * 1024 * 1024;
 constexpr int minimumBuild = 62;
+constexpr int firstDesktopV2 = 64;
 constexpr int inFlight = 4;
 #ifdef Q_OS_WIN
 const QString target = "windows-x86_64", entry = "egregore.exe", player = "godot.exe";
+#elif defined(Q_OS_LINUX) && (defined(Q_PROCESSOR_ARM_64) || (defined(EGREGORE_ENGINE_TEST) && defined(EGREGORE_TEST_ARMADA)))
+const QString target = "armada-aarch64", entry = "egregore", player = "godot";
 #else
 const QString target = "linux-x86_64", entry = "egregore", player = "godot";
 #endif
-const QString channel = "https://abysstail.art/downloads/egregore/v1/" + target + "/";
+const bool armada = target == "armada-aarch64";
+// A cold TLS handshake on Armada can outlast the desktop index deadlines.
+const int indexIdleMs = armada ? 20000 : 8000;
+const int indexWallMs = armada ? 30000 : 12000;
+const QString channel = QStringLiteral("https://abysstail.art/downloads/egregore/") +
+                        (armada ? "v1/" : "v2/") + target + "/";
 const QByteArray marker = "art.abysstail.Egregore runtime v1 " + target.toLatin1() + "\n";
 const QString markerFile = "/.egregore-runtime-v1";
 
@@ -407,7 +415,7 @@ public:
                 request.setRawHeader("Accept-Encoding", "identity");
                 request.setRawHeader("User-Agent", "EgregoreLauncher/1");
                 if (index) request.setRawHeader("Cache-Control", "no-cache");
-                request.setTransferTimeout(index ? 8000 : 20000);
+                request.setTransferTimeout(index ? indexIdleMs : 20000);
                 auto *reply = manager.get(request);
                 reply->setReadBufferSize(object.size + 1);
                 QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
@@ -420,7 +428,7 @@ public:
                 const auto &obj = job.object;
                 const bool index = obj.sha.isEmpty();
                 auto *reply = job.reply;
-                require(job.age.elapsed() < (index ? 12000 : 120000), "timeout");
+                require(job.age.elapsed() < (index ? indexWallMs : 120000), "timeout");
                 require(reply->bytesAvailable() <= obj.size, "corrupt");
                 if (!reply->isFinished()) {
                     pending += reply->bytesAvailable();
@@ -448,7 +456,8 @@ struct Engine::Impl {
     enum class Action { Check, Install, Repair, Uninstall };
     Engine *owner;
     const QString root, runtime, versions, objects;
-    const QByteArray publicKey;
+    const QByteArray publicKey, previousKey;
+    const OfflineGame bundled;
     QString origin = channel;
     QThread thread;
     QObject *worker = new QObject;
@@ -463,10 +472,10 @@ struct Engine::Impl {
     QString activeDirectory;
     QElapsedTimer lastReport;
 
-    Impl(Engine *engine, QString folder, QByteArray key)
+    Impl(Engine *engine, QString folder, QByteArray key, OfflineGame offline, QByteArray previous)
         : owner(engine), root(QDir::cleanPath(QDir::fromNativeSeparators(folder))),
           runtime(root + "/runtime"), versions(runtime + "/versions"), objects(runtime + "/objects"),
-          publicKey(std::move(key)) {
+          publicKey(std::move(key)), previousKey(std::move(previous)), bundled(std::move(offline)) {
         visible.path = root;
         worker->moveToThread(&thread);
         QObject::connect(&thread, &QThread::finished, worker, &QObject::deleteLater);
@@ -528,12 +537,28 @@ struct Engine::Impl {
         makeDirectory(objects);
     }
 
-    Package cached(const QString &path) const {
+    bool pinned(const QByteArray &index) const {
+        return !bundled.indexSha256.isEmpty() && digest(index) == bundled.indexSha256;
+    }
+    Package currentIndex(const QByteArray &raw) const {
+        auto pkg = parse(raw, publicKey);
+        require(armada || pkg.build >= firstDesktopV2, "rollback");
+        return pkg;
+    }
+    Package cached(const QString &path, bool installed = false) const {
         const auto raw = readOptional(path, indexLimit);
         if (raw.isEmpty()) return {};
         try {
-            return parse(raw, publicKey);
-        } catch (const Failure &) {
+            return pinned(raw) ? parse(raw, bundled.publicKey) : currentIndex(raw);
+        } catch (const Failure &e) {
+            // Trust the former key only for installed 62/63 slots. Neither a
+            // network reply nor latest.json may select this verification key.
+            if (installed && !armada && !previousKey.isEmpty() && e.code == "signature") {
+                try {
+                    auto old = parse(raw, previousKey);
+                    if (old.build < firstDesktopV2) return old;
+                } catch (const Failure &) {}
+            }
             // A damaged local catalog has no authority. Only an independently
             // verified index can make files playable or supply network hashes.
             return {};
@@ -541,7 +566,7 @@ struct Engine::Impl {
     }
     Package slotIndex(const QString &slot) const {
         if (!validSlot(slot) || !directoryExists(versions + "/" + slot)) return {};
-        return cached(versions + "/" + slot + "/index.json");
+        return cached(versions + "/" + slot + "/index.json", true);
     }
 
     // Keep matching chunks even if another chunk in a file was damaged. This
@@ -598,17 +623,20 @@ struct Engine::Impl {
         return valid;
     }
 
-    Need plan(const Package &pkg, Sources &sources) {
+    Need plan(const Package &pkg, Sources &sources, bool useBundle) {
         Need need;
+        const auto pool = useBundle ? root + "/launcher/offline/objects" : objects;
+        if (useBundle) require(directoryExists(pool), "corrupt");
         for (const auto &object : pkg.objects) {
             stopIfPaused();
             if (std::all_of(object.members.cbegin(), object.members.cend(),
                             [&](const Hash &hash) { return sources.contains(hash); })) continue;
-            const auto path = objects + "/" + QString::fromLatin1(object.sha);
+            const auto path = pool + "/" + QString::fromLatin1(object.sha);
             const auto bytes = readOptional(path, object.size);
             if (bytes.size() == object.size && digest(bytes) == object.sha) {
                 mapObject(pkg, object, path, sources);
             } else {
+                require(!useBundle, "corrupt");
                 need.missing.append(object);
                 need.bytes += object.size;
             }
@@ -784,10 +812,29 @@ struct Engine::Impl {
         auto latest = cached(runtime + "/latest.json");
         const auto cachedId = latest.id;
         if (latest.build <= active.build) latest = active;
-        Transfer server(origin, paused);
+        // Install or repair the bundled game even with no DNS/TLS service.
+        // Never roll back a newer signed update to the installer version.
+        bool useBundle = false;
+        if (!bundled.indexSha256.isEmpty() && !status.playable) {
+            const auto folder = root + "/launcher/offline";
+            if (directoryExists(root + "/launcher") && directoryExists(folder)) {
+                const auto raw = readOptional(folder + "/index.json", indexLimit);
+                if (pinned(raw)) {
+                    auto local = parse(raw, bundled.publicKey);
+                    if (local.build > latest.build || local.id == latest.id) {
+                        latest = std::move(local);
+                        useBundle = true;
+                    }
+                } else if (!latest.build || pinned(latest.envelope)) {
+                    throw Failure{"corrupt"};
+                }
+            }
+        }
+        std::unique_ptr<Transfer> server;
         QString offline;
-        try {
-            auto remote = parse(server.index(), publicKey);
+        if (!useBundle) try {
+            server = std::make_unique<Transfer>(origin, paused);
+            auto remote = currentIndex(server->index());
             require(remote.build > latest.build ||
                     (remote.build == latest.build && remote.id == latest.id), "rollback");
             if (remote.id != cachedId)
@@ -799,7 +846,7 @@ struct Engine::Impl {
         }
         stopIfPaused();
         if (!active.build && recoverMetadata(slot, latest, sources, action)) return;
-        const auto need = plan(latest, sources);
+        const auto need = plan(latest, sources, useBundle);
         if (status.playable && latest.id == active.id) {
             status.state = offline.isEmpty() ? (action == Action::Check ? State::Current : State::Ready)
                                              : State::Offline;
@@ -817,7 +864,7 @@ struct Engine::Impl {
         require(status.freeBytes < 0 || status.freeBytes >= status.requiredFreeBytes, "space");
         if (!need.missing.isEmpty()) {
             phase(State::Downloading, need.bytes);
-            server.fetch(need.missing, [&](const Object &obj, const QByteArray &bytes) {
+            server->fetch(need.missing, [&](const Object &obj, const QByteArray &bytes) {
                 const auto path = objects + "/" + QString::fromLatin1(obj.sha);
                 atomicWrite(path, bytes);
                 mapObject(latest, obj, path, sources);
@@ -871,8 +918,9 @@ struct Engine::Impl {
     }
 };
 
-Engine::Engine(QString root, QByteArray publicKeyPem, QObject *parent)
-    : QObject(parent), impl(std::make_unique<Impl>(this, std::move(root), std::move(publicKeyPem))) {}
+Engine::Engine(QString root, QByteArray publicKeyPem, QObject *parent, OfflineGame offline, QByteArray legacyDesktopKey)
+    : QObject(parent), impl(std::make_unique<Impl>(this, std::move(root), std::move(publicKeyPem),
+                                                std::move(offline), std::move(legacyDesktopKey))) {}
 Engine::~Engine() = default;
 Engine::Status Engine::status() const { return impl->visible; }
 QString Engine::executable() const {

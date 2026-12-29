@@ -124,7 +124,7 @@ func command(action:String):
      if distance()>850:note("Outside station range · close to 850 m.");return
      step=2;cruise=false
     elif step==2:
-     if distance()>75 or velocity.length()>8:note("Approach within 75 m and brake below 8 m/s.");return
+     if distance()>75 or velocity.length()>8:note("Approach within 75 m and brake to 8 m/s or less.");return
      step=3;transition=2.4
   "rescue_sim":
    if action=="contacts" and step==0:panel="contacts";cursor=0

@@ -1,0 +1,15 @@
+[
+  ["City tram","Городской трамвай","市内电车","Tranvía urbano","Bonde urbano","市内トラム"],
+  ["Free","Бесплатно","免费","Gratis","Grátis","無料"],
+  ["Wait for tram · %d s","Ждать трамвай · %d с","等车 · %d 秒","Esperar · %d s","Esperar · %d s","乗車を待つ · %d 秒"],
+  ["Cancel · %d s","Не ждать · %d с","取消等车 · %d 秒","Cancelar · %d s","Cancelar · %d s","待機をやめる · %d 秒"],
+  ["Board for %s","Сесть → %s","乘车前往%s","Subir hacia %s","Embarcar para %s","%s方面に乗る"],
+  ["Stay on to %s","Ехать дальше → %s","继续乘坐至%s","Seguir hasta %s","Seguir até %s","%sまで乗り続ける"],
+  ["Get off at %s","Выйти → %s","在%s下车","Bajar en %s","Descer em %s","%sで降りる"],
+  ["Lift blocked · Retry","Подъёмник занят · Повторить","升降台受阻 · 重试","Ascensor bloqueado · Reintentar","Elevador bloqueado · Tentar de novo","リフトに障害物あり · 再試行"],
+  ["Next · %s","Следующая · %s","下一站 · %s","Próxima · %s","Próxima · %s","次は %s"],
+  ["Exit · %s","Выход · %s","下车站 · %s","Bajada · %s","Desembarque · %s","降車駅 · %s"],
+  ["Stop closed","Остановка закрыта","车站暂时关闭","Parada cerrada","Parada fechada","通過駅"],
+  ["Boarding","Посадка","上车","Embarque","Embarque","乗車できます"],
+  ["%d s","%d с","%d 秒","%d s","%d s","%d 秒"]
+]

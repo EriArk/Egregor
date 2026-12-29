@@ -54,10 +54,11 @@ static func fit(pc,id:String) -> String:
  if not enough(stock,id):return "Missing parts in Cargo."
  var needs:Dictionary=FITTINGS[id].parts
  var previous:Dictionary=ship.store.systems
+ var deed = preload("pilot_deeds/deeds.gd").watch(ship,"fit",id)
  for sku in needs:stock[sku]-=needs[sku]
  a.fittings.append(id);a.installed.append(id)
  ship.store.systems=a.snapshot()
- if not ship.store.save(ship.rows):
+ if not deed.save():
   for sku in needs:stock[sku]+=needs[sku]
   a.fittings.erase(id);a.installed.erase(id);ship.store.systems=previous
   return "Save failed · Parts returned"
@@ -103,9 +104,10 @@ static func sell(pc,sku:String,site:int,amount:int,units:=1) -> String:
  var stock:Dictionary=ship.store.drift.stock
  var w=ship.flight.avionics.world
  if stock.get(sku,0)<1 or pc.wallet.pending():return "Cargo unavailable."
+ var deed = preload("pilot_deeds/deeds.gd").watch(ship,"sale",sku)
  if w.pay_local(site,amount)!=amount:return "Yard budget unavailable."
  stock[sku]-=units;w.ports[str(site)].stock[2]+=units
- if not ship.store.save(ship.rows):
+ if not deed.save():
   stock[sku]+=units;w.ports[str(site)].stock[2]-=units;w.undo_local_payment(site,amount)
   return "Save failed · Cargo returned"
  return "%d × %s sold · +%d cr"%[units,NAMES[sku],amount]

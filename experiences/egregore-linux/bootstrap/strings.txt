@@ -1,4 +1,6 @@
 lang|en|ru|es|pt_BR|zh_Hans|ja
+localSetup|Game included. Your saves and old installation will stay in place.|Игра уже в комплекте. Сохранения и прежняя версия останутся на месте.|Incluye el juego. Conservas tus partidas y la instalación anterior.|O jogo já está incluído. Seus dados e a versão anterior serão mantidos.|可离线安装游戏。保留存档和原有安装。|オフラインでゲームをインストール。セーブデータと元のバージョンは残ります。
+updatesOffline|Update service unavailable|Сервис обновлений недоступен|Actualizaciones no disponibles|Atualizações indisponíveis|暂时无法检查更新|更新を確認できません
 title|English|Русский|Español|Português|简体中文|日本語
 welcome|Welcome aboard|Добро пожаловать на борт|Te damos la bienvenida a bordo|Boas-vindas a bordo|欢迎登舰|ようこそ、船長
 home|A home that flies|Твой дом умеет летать|Un hogar que vuela|Um lar que voa|会飞的家|空飛ぶわが家
@@ -8,6 +10,11 @@ change|Browse|Обзор|Explorar|Procurar|浏览|参照
 shortcut|Desktop shortcut|Ярлык на рабочем столе|Acceso directo en el escritorio|Atalho na área de trabalho|创建桌面快捷方式|デスクトップにショートカットを作成
 setup|Install the launcher here. It will download the game into the same folder.|В эту папку установится лаунчер и скачает игру.|Aquí se instalará el lanzador y se descargará el juego.|O inicializador e o jogo serão instalados nesta pasta.|启动器安装后会将游戏下载到同一目录。|ランチャーをここにインストールし、同じフォルダーにゲームをダウンロードします。
 install|Install|Установить|Instalar|Instalar|安装|インストール
+detected|Egregore is already here. Updating the launcher keeps your game and saves.|Egregore уже установлен. При обновлении лаунчера игра и сохранения останутся на месте.|Egregore ya está instalado. Actualizar el lanzador conserva el juego y tus partidas.|Egregore já está instalado. Atualizar o inicializador mantém o jogo e seus dados salvos.|已检测到 Egregore。更新启动器会保留游戏和存档。|Egregore はインストール済みです。更新してもゲームとセーブデータは残ります。
+replace|Update launcher|Обновить лаунчер|Actualizar lanzador|Atualizar inicializador|更新启动器|ランチャーを更新
+reinstall|Reinstall launcher|Переустановить лаунчер|Reinstalar lanzador|Reinstalar inicializador|重新安装启动器|ランチャーを再インストール
+removeGame|Uninstall game|Удалить игру|Desinstalar juego|Desinstalar jogo|卸载游戏|ゲームをアンインストール
+removed|Egregore was uninstalled. Your pilot and saves are still here.|Игра удалена. Пилот и сохранения остались на устройстве.|Se desinstaló Egregore. Conservas tu piloto y tus partidas.|Egregore foi desinstalado. Seu piloto e dados salvos foram mantidos.|已卸载 Egregore。飞行员资料和存档已保留。|Egregore を削除しました。パイロットとセーブデータは残っています。
 settings|Settings|Настройки|Ajustes|Configurações|设置|設定
 back|Back|Назад|Volver|Voltar|返回|戻る
 version|Build %1|Сборка %1|Versión %1|Versão %1|版本 %1|ビルド %1
@@ -46,7 +53,7 @@ open|Open folder|Открыть папку|Abrir carpeta|Abrir pasta|打开目�
 compat|Compatibility mode|Режим совместимости|Modo de compatibilidad|Modo de compatibilidade|兼容模式|互換モード
 compatHelp|OpenGL, a smaller window and lower graphics settings.|OpenGL, небольшое окно и пониженные настройки графики.|OpenGL, ventana pequeña y calidad gráfica reducida.|OpenGL, janela menor e qualidade gráfica reduzida.|使用 OpenGL、小窗口和较低的画质。|OpenGL、ウィンドウ表示、低画質設定で起動します。
 auto|Download updates automatically|Скачивать обновления автоматически|Descargar actualizaciones automáticamente|Baixar atualizações automaticamente|自动下载更新|更新を自動的にダウンロード
-autoHelp|The launcher checks for new files each time it opens.|Лаунчер проверяет файлы при каждом запуске.|El lanzador busca nuevos archivos al iniciar.|O inicializador verifica os arquivos ao abrir.|每次启动时都会检查文件。|起動時にファイルを確認します。
+autoHelp|When enabled, updates install when you open the launcher.|Если включено, обновления устанавливаются при запуске лаунчера.|Si se activa, las actualizaciones se instalan al abrir el lanzador.|Se ativado, as atualizações são instaladas ao abrir o inicializador.|启用后，启动器会在打开时自动安装更新。|有効にすると、ランチャー起動時に更新をインストールします。
 sources|Licenses and source code|Лицензии и исходники|Licencias y código fuente|Licenças e código-fonte|许可和源代码|ライセンスとソースコード
 remove|Uninstall Egregore|Удалить Egregore|Desinstalar Egregore|Desinstalar Egregore|卸载 Egregore|Egregore をアンインストール
 confirm|Remove the game, launcher and shortcuts? Your pilot and saved games will stay on this computer.|Удалить игру, лаунчер и ярлыки? Пилот и сохранения останутся на компьютере.|¿Eliminar el juego, el lanzador y sus accesos directos? Tu piloto y las partidas guardadas se conservarán.|Remover o jogo, o inicializador e os atalhos? Seu piloto e jogos salvos serão mantidos.|要删除游戏、启动器和快捷方式吗？本地角色和存档将保留。|ゲーム、ランチャー、ショートカットを削除しますか？パイロットとセーブデータは残ります。

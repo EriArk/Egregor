@@ -4,35 +4,156 @@ extends "station_counter.gd"
 ## same saved correspondence as the captain's log and the quay encounter.
 const POST=preload("personal_post.gd")
 const Photos=preload("resident_portraits.gd")
+const Words=preload("game_language.gd")
 const WAX=Color("b15340")
 const SHADE=[P.SOFT,P.BLUE,P.PEACH,P.PAPER,P.LILAC]
 const DYE=[P.HEAD,OCEAN,RUST,HONEY,PLUM]
-const STAGES=["Invitation","Choose a reply","Collect a postcard","Last letter","Postcard kept"]
+const STAGES=["Invitation","Choose your reply","Collect a postcard","Last letter","Postcard kept"]
+const TAGS=["Here","Under way","New","Visit","Kept"]
+const TRAVEL="Travel as a passenger or return to your ship to set course."
+var cards:Array[Dictionary]=[]
 var sender:=""
 var origin:=""
 var target:=""
+var chosen_stop:=""
 var goal:=-1
 var part:=-1
 var keepsake:=""
 var title:=""
+
+static func sign_text(source:String)->String:
+ match source:
+  "Here","Kept","Choose this path","Open journal","Read letter","Port stories":return Services.t(source)
+  "Previous page","Next page","First letter","Postscript","Course set":return Words.t(source,"insets-paper")
+  "Choose your reply","Keep the postcard","File in album":return Words.t(source,"insets-paper")
+  "Visit the port to reply.","Letter changed. Check your log.","Could not save. Your letter is unchanged.":
+   return Words.t(source,"insets-paper")
+  "Accept","Resume","Your ship":return Words.t(source,"voyage")
+  "Visit","Set course":return Words.t(source,"passage")
+  "Contact marked.":return Words.t(source,"conversation")
+  "Tracking","Course plotted":return Words.t(source,"helm")
+  "Route unavailable":return Words.t(source,"orchard")
+  "Local flight":return Words.t(source,"online")
+  "Cargo transfer":return Words.t(source,"landing")
+  "Fuel":return Words.t(source,"station")
+  "Return to your own ship.":return Words.t(source,"devices")
+ return Words.t(source,"contact-signs")
+
+static func writer(source:String)->String:
+ return POST.display_writer(source)
+
+# Translate only the labels in the actual transmission. Its destination, load
+# and fuel reading come from the same snapshot as the representative's report.
+static func ship_line(raw:String)->String:
+ var fields:=raw.split(" · ")
+ if fields.size() not in [3,4] or not fields[-1].begins_with("Fuel "):return raw
+ fields[0]=sign_text(fields[0])
+ if fields.size()==4 and Words.current()!="en":fields[1]=Words.t(fields[1].capitalize(),"mission")
+ fields[-1]=sign_text("Fuel")+" "+fields[-1].trim_prefix("Fuel ")
+ return " · ".join(fields)
+
+static func notice_text(raw:String)->String:
+ var parts:=raw.split(" · ",true,1)
+ if parts.size()==2 and parts[0] in ["Course set","Course plotted","Tracking"]:
+  return sign_text(parts[0])+" · "+parts[1]
+ return sign_text(raw)
+
+static func instruction_text(raw:String,port:String)->String:
+ return POST.display_route(raw,port)
+
+func letter_body(row:Dictionary)->String:
+ var raw:String=row.body
+ if part<0:return sign_text(raw)
+ if row.letter=="open":
+  if part==2 and row.rank!=0:return instruction_text(raw,row.port)
+  if part==3 and row.rank!=0:return sign_text("A reply is waiting at %s.")%row.port
+  return raw
+ if row.letter=="resume":return sign_text("Resume at %s. You keep your previous replies and any postcard.")%target
+ if row.letter in ["course","journal"]:
+  var suffix:="\n\n"+TRAVEL
+  var lead:=raw.trim_suffix(suffix)
+  match part:
+   1:lead=sign_text("Visit %s and open this letter in your journal to choose a reply.")%target
+   2:lead=instruction_text(lead,target)
+   3:lead=sign_text("Return to %s for a last letter.")%target
+  return lead+("\n\n"+sign_text(TRAVEL) if raw.ends_with(suffix) else "")
+ # Keep the writer's personal text verbatim. Only the separate instruction
+ # after the discovery is a route label, also shown in the choice history.
+ if row.choice>=0 or (row.letter=="" and row.name=="Your choice"):
+  var lines:=raw.rsplit("\n\n",true,1)
+  if lines.size()==2:
+   var port:=target if row.choice>=0 else chosen_stop
+   return lines[0]+"\n\n"+instruction_text(lines[1],port)
+ return raw
+
+# Only project the four visible rows. Leave the desk's operation, key,
+# choice, original subject and private correspondence intact.
+func display_card(source:Dictionary)->Dictionary:
+ var card:=source.duplicate()
+ if source.id=="staff":
+  card.body=source.body.get_slice("\n",0)+"\n"+ship_line(source.body.get_slice("\n",1))
+ elif source.has("rank"):
+  card.name=POST.display_title(source.name)
+  card.sender=writer(source.sender)
+  card.measure=card.sender+"  ·  "+source.port
+  card.tag=sign_text("Set aside" if source.withdrawn else TAGS[source.rank])
+ elif part<0:
+  card.name=sign_text(source.name);card.measure=sign_text(source.measure)
+ elif source.choice>=0:
+  card.name=Words.t(source.name,"insets-paper")
+  card.measure=source.measure.get_slice("  /  ",1)
+  card.tag=sign_text("Reply %d")%(source.choice+1)
+ elif source.letter in ["course","journal"]:
+  card.name=Words.t("Next  ·  %s","ferries")%target
+  card.measure=sender+"  /  "+sign_text("Awaiting you")
+ elif source.letter=="answer" and part==3:
+  card.name=sign_text("Back at %s")%target
+  card.measure=sender+"  ·  "+sign_text("Postscript")
+ elif source.letter=="" and source.name=="Your choice":
+  card.name=sign_text(source.name);card.measure=Words.t(source.measure,"insets-paper")
+ elif source.letter=="" and source.name=="First letter":
+  card.name=sign_text(source.name);card.measure=sender+"  ·  "+origin
+ elif source.letter=="":
+  card.name=sign_text(source.name)
+  if source.measure.ends_with("  ·  Home again"):card.measure=sender+"  ·  "+sign_text("Home again")
+  else:card.measure=chosen_stop+"  ·  "+sign_text("Souvenir")
+ else:
+  card.name=Words.t(source.name,"insets-paper") if part==2 and source.letter=="answer" else title
+  card.measure=sender+"  ·  "+target
+ return card
 
 func present():
  var row:Dictionary=pc.items[pc.index]
  arrange_counter()
  if pc.items.size()==1 and (row.id=="staff" or (pc.page==pc.REPLY and row.get("step")==0)):
   buttons[0].size.y=396
- sender="";origin="";target="";goal=-1;part=-1;keepsake="";title=""
+ sender="";origin="";target="";chosen_stop="";goal=-1;part=-1;keepsake="";title=""
  var key:String=pc.letter_key if pc.page==pc.REPLY else row.get("key","")
  var book=pc.ship.flight.avionics.world.record
- if key=="" or pc.ship.crew.bridge.guest or not POST.ready(book,key):return
- var tale:=POST.story(book.post,key)
- var state:Dictionary=book.post.get(key,{})
- title=tale[0];sender=tale[1];origin=POST.place(tale[2]);goal=POST.destination(tale,state)
- part=state.get("step",0)
- if row.choice>=0:goal=tale[6+int(row.choice)][2]
- elif part==0 and row.letter=="answer":goal=tale[4]
- target=POST.place(goal)
- if part>=3:keepsake=tale[6+int(state.path)][4]
+ if key!="" and not pc.ship.crew.bridge.guest and POST.ready(book,key):
+  var tale:=POST.story(book.post,key)
+  var state:Dictionary=book.post.get(key,{})
+  title=POST.display_title(tale[0]);sender=writer(tale[1]);origin=POST.place(tale[2]);goal=POST.destination(tale,state)
+  part=state.get("step",0)
+  if row.choice>=0:goal=tale[6+int(row.choice)][2]
+  elif part==0 and row.letter=="answer":goal=tale[4]
+  target=POST.place(goal)
+  if part>=2:
+   var branch:Array=tale[6+int(state.path)]
+   chosen_stop=POST.place(branch[2])
+   if part>=3:keepsake=sign_text(branch[4])
+ cards.clear()
+ for i in buttons.size():
+  if not buttons[i].visible:continue
+  var card:=display_card(pc.items[first+i])
+  cards.append(card)
+  buttons[i].accessibility_name=card.name+"  "+card.measure+"  "+card.get("tag","")
+ for i in 2:arrows[i].accessibility_name=sign_text("Previous page" if i==0 else "Next page")
+ var selected:Dictionary=cards[pc.index-first]
+ if row.id!="staff":selected.body=letter_body(row)
+ # The shared review sheet reads these controls before a reply is sent.
+ pc.title.text=selected.name;pc.figures.text=selected.measure;pc.description.text=selected.body
+ if pc.action.visible and row.has("letter"):pc.action.text=sign_text(pc.action.text)
 
 func envelope(c:Vector2,tone:Color,ink:Color):
  draw_set_transform(c,-.13)
@@ -44,12 +165,24 @@ func envelope(c:Vector2,tone:Color,ink:Color):
  draw_circle(Vector2.ZERO,4,Color("f7c58e"),false,1.,true)
  draw_set_transform(Vector2.ZERO)
 
-func portrait(c:Vector2,r:float):
- var port:int=pc.ship.flight.avionics.CATALOG[pc.local_port()].site
- var staff:Dictionary=pc.desk.Rooms.STAFF[port]
- draw_circle(c,r,staff.color.lightened(.42),true,-1,true)
- Photos.draw(self,Rect2(c-Vector2.ONE*r,Vector2.ONE*2.*r),
-  {"id":"station/%d/contact"%port,"model":staff.model,"uniform":staff.color})
+static func badge_icon(contact:int)->String:
+ match contact:
+  POST.R.ENVOY:return "friends"
+  POST.R.PATHFINDER:return "scan"
+  POST.R.HAULER:return "market"
+ return "station"
+
+func portrait(c:Vector2,r:float,item:Dictionary):
+ var person:Dictionary=item.person
+ var tint:Color=person.uniform
+ draw_circle(c,r+5.,P.CREAM,true,-1,true)
+ draw_circle(c,r,tint.lerp(P.CREAM,.53),true,-1,true)
+ # The first draw only requests a print. The shared studio queues the
+ # redraw when the photo is ready. Never leave an icon behind its cutout.
+ if not Photos._prints.has(Photos.key(person)):
+  P.Icons.draw(self,badge_icon(item.contact),c,r*1.1,P.HEAD)
+ Photos.draw(self,Rect2(c-Vector2.ONE*r,Vector2.ONE*2.*r),person)
+ draw_circle(c,r,tint,false,2.,true)
 
 func seal(c:Vector2,initial:String):
  for i in 22:draw_circle(c+Vector2.from_angle(i*TAU/22.)*32,5.5,WAX,true,-1,true)
@@ -61,14 +194,14 @@ func letter_tile(i:int,row:Dictionary):
  var r:=buttons[i].get_rect()
  var c:=Vector2(149,r.get_center().y)
  var rank:int=row.rank
- var tag:String="Set aside" if row.withdrawn else ["Here","Under way","New","Visit","Kept"][rank]
+ var tag:String=row.tag
  var selected:bool=pc.index==first+i
- box(r,P.SOFT if selected else P.PAPER,P.SEA if selected else P.RULE,21,3 if selected else 1)
+ P.row(self,r,selected,false,false,21)
  envelope(c,P.CREAM if selected else SHADE[rank],DYE[rank])
  P.print_at(self,Vector2(201,c.y-3),row.name,323,23,INK,0,1000)
- P.print_at(self,Vector2(201,c.y+24),row.sender+"  ·  "+row.port,452,18,P.MUTED)
+ P.print_at(self,Vector2(201,c.y+24),row.measure,452,19,P.HEAD,0,800)
  P.pill(self,Rect2(535,c.y-28,133,32),P.CREAM if selected or rank==3 else SHADE[rank])
- centered(601,c.y-6,tag,115,17,DYE[rank])
+ centered(601,c.y-6,tag,115,17,P.HEAD if selected else INK)
 
 func story_card(row:Dictionary):
  for i in 14:
@@ -76,24 +209,26 @@ func story_card(row:Dictionary):
   draw_line(Vector2(x,151),Vector2(x+13,144),WAX if i%2 else OCEAN,4.,true)
  seal(Vector2(817,208),sender)
  P.print_at(self,Vector2(871,205),sender,303,27,P.HEAD,0,1000)
- P.print_at(self,Vector2(871,231),origin,303,19,P.MUTED)
+ P.print_at(self,Vector2(871,231),origin,303,19,INK,0,800)
  divider(260)
  P.lines(self,Rect2(780,277,401,179),row.body,21,INK,750)
- var summary:String=STAGES[part] if row.letter=="open" else STAGES[part]+"  ·  "+target
+ var summary:=sign_text(STAGES[part])
+ if row.letter!="open":summary+="  ·  "+target
  if part==4:summary=keepsake
- elif row.choice>=0:summary="Your reply sets the next stop"
- elif part==0 and row.letter=="answer":summary="No deadline"
- elif row.letter=="course":summary="Visit the writer to begin"
- elif row.letter=="resume" or row.get("withdrawn",false):summary="Set aside  ·  "+target
- if message!="":summary=message
+ elif row.choice>=0:summary=sign_text("Your reply sets the next stop")
+ elif part==0 and row.letter=="answer":summary=sign_text("No deadline")
+ elif row.letter=="course":summary=sign_text("Visit the writer to begin")
+ elif row.letter=="resume" or row.get("withdrawn",false):summary=sign_text("Set aside")+"  ·  "+target
+ if message!="":summary=notice_text(message)
  var tint:=P.LILAC if part==4 else P.BLUE
  P.pill(self,Rect2(780,468,401,52),tint)
- S.Icons.draw(self,"assigned" if part==4 else "pin",Vector2(808,494),25,PLUM if part==4 else OCEAN)
+ P.Icons.draw(self,"assigned" if part==4 else "pin",Vector2(808,494),25,PLUM if part==4 else OCEAN)
  if P.face().get_string_size(summary,0,-1,18).x>331:
   P.lines(self,Rect2(832,471,331,47),summary,18,INK,900,HORIZONTAL_ALIGNMENT_CENTER)
  else:centered(997,501,summary,331,18)
  if not pc.action.visible and part>=0:
-  centered(980,571,"Postcard saved" if part==4 else "Read only" if row.letter=="" else "Return to your ship to set course",392,18,P.MUTED)
+  var hint:="Postcard saved" if part==4 else "Read only" if row.letter=="" else "Return to your ship to set course"
+  centered(980,571,sign_text(hint),392,18,P.HEAD)
 
 # The first sheet pairs the request with the actual journey. Compute the
 # regions only when presenting an invitation, never by plotting a route.
@@ -102,9 +237,11 @@ func itinerary():
  var start:int=POST.R.CONTACTS[port].sector if port>=0 else pc.ship.flight.avionics.sector
  var finish:int=POST.R.CONTACTS[goal].sector
  var legs:=POST.R.passage(start,finish)
- var crossing:="Local flight" if start==finish else "1 jump" if legs.size()==1 else "%d jumps"%legs.size() if legs.size()>1 else "No direct route"
+ var crossing:=sign_text("Local flight" if start==finish else "No direct route")
+ if start!=finish and not legs.is_empty():
+  crossing=sign_text("1 jump") if legs.size()==1 else sign_text("Jumps · %d")%legs.size()
  var panel:=Rect2(99,198,587,396)
- box(panel,P.PAPER,P.RULE,25)
+ P.row(self,panel,true,false,false,25)
  P.pill(self,Rect2(298,219,188,40),P.CREAM)
  centered(392,246,crossing,175,20,P.HEAD)
  var path:=PackedVector2Array()
@@ -121,46 +258,58 @@ func itinerary():
   var ink:=P.HEAD if i else OCEAN
   draw_circle(c,54,P.CREAM,true,-1,true)
   draw_circle(c,46,P.SOFT if i else P.BLUE,true,-1,true)
-  S.Icons.draw(self,"pin" if kind=="island" else kind,c,49,ink)
-  centered(c.x,442,POST.place(id) if id>=0 else "Your ship",230,23,INK)
-  centered(c.x,471,POST.R.NAMES[area],225,18,ink)
+  P.Icons.draw(self,"pin" if kind=="island" else kind,c,49,ink)
+  centered(c.x,442,POST.place(id) if id>=0 else sign_text("Your ship"),230,23,INK)
+  centered(c.x,471,POST.R.NAMES[area],225,18,P.HEAD)
  draw_dashed_line(Vector2(122,498),Vector2(661,498),P.RULE,2.,6.)
  var instruction:="Choose how to help at the next port." if pc.items[pc.index].letter=="answer" else "Visit this port to meet the writer."
- P.lines(self,Rect2(129,522,527,60),instruction,20,P.MUTED,800,HORIZONTAL_ALIGNMENT_CENTER)
+ P.lines(self,Rect2(129,522,527,60),sign_text(instruction),20,INK,800,HORIZONTAL_ALIGNMENT_CENTER)
 
 func staff_card(i:int,item:Dictionary):
  var r:=buttons[i].get_rect()
  var selected:bool=pc.index==first+i
- box(r,P.SOFT if selected else P.PAPER,P.SEA if selected else P.RULE,22,3 if selected else 1)
+ P.row(self,r,selected,false,false,22)
  var c:=r.get_center()
  if pc.items.size()==1:
-  portrait(c-Vector2(0,40),114)
+  portrait(c-Vector2(0,40),114,item)
   centered(c.x,c.y+113,item.name,504,30,INK)
-  centered(c.x,c.y+149,"Port representative",500,22,P.HEAD)
+  centered(c.x,c.y+149,sign_text("Port representative"),500,22,P.HEAD)
   return
  var radius:=clampf(r.size.y*.37,28.,62.)
- portrait(Vector2(119+radius,c.y),radius)
+ portrait(Vector2(119+radius,c.y),radius,item)
  var x:=136+2*radius
  P.print_at(self,Vector2(x,c.y-4),item.name,662-x,25,INK)
- P.print_at(self,Vector2(x,c.y+24),"Port representative",662-x,20,P.HEAD)
+ P.print_at(self,Vector2(x,c.y+24),sign_text("Port representative"),662-x,20,P.HEAD)
 
 func report(row:Dictionary):
- heading("Ship report","radio",P.BLUE,OCEAN)
- P.lines(self,Rect2(780,213,401,101),row.body.get_slice("\n",0),23,INK,800)
- divider(321)
- box(Rect2(780,344,401,122),P.BLUE,Color.TRANSPARENT,20,0)
- S.Icons.draw(self,"ship",Vector2(814,381),34,OCEAN)
- P.print_at(self,Vector2(844,388),row.measure,313,24,OCEAN)
- P.lines(self,Rect2(800,407,365,51),row.body.get_slice("\n",1),18,INK)
- note()
+ heading(sign_text("Ship report"),"radio",P.BLUE,OCEAN)
+ P.lines(self,Rect2(780,196,401,98),row.body.get_slice("\n",0),23,INK,800)
+ divider(300)
+ P.card(self,Rect2(780,317,401,149),P.BLUE,21,false)
+ draw_circle(Vector2(816,352),22.,P.CREAM,true,-1,true)
+ P.Icons.draw(self,"ship",Vector2(816,352),31,OCEAN)
+ P.print_at(self,Vector2(851,360),row.measure,310,25,INK,0,1000)
+ var signal_line:String=row.body.get_slice("\n",1)
+ var fields:=signal_line.rsplit(" · ",true,2)
+ if fields.size()==3:
+  P.lines(self,Rect2(800,374,361,48),fields[0],19,INK,850)
+  # Keep the fuel fraction together even with a long cargo or port name.
+  var width:=minf(164.,ceilf(P.face().get_string_size(fields[2],0,-1,18).x)+24.)
+  P.Icons.draw(self,"pin",Vector2(810,440),20,OCEAN)
+  P.print_at(self,Vector2(829,447),fields[1],322.-width,18,INK)
+  P.pill(self,Rect2(1161.-width,423,width,34),P.CREAM)
+  centered(1161.-width*.5,447,fields[2],width-16.,18,P.HEAD)
+ else:P.lines(self,Rect2(800,379,361,78),signal_line,20,INK,850)
+ if message!="":P.lines(self,Rect2(780,474,401,54),notice_text(message),18,P.HEAD)
 
 func _draw():
  if not visible or pc.items.is_empty() or pc.page not in [pc.LETTERS,pc.REPLY,pc.CONTACTS]:return
- var row:Dictionary=pc.items[pc.index]
+ if pc.index<first or pc.index>=first+cards.size():return
+ var row:Dictionary=cards[pc.index-first]
  var contacts:bool=pc.page==pc.CONTACTS
  var reading:bool=pc.page==pc.REPLY
- var caption:String=title if reading else "Local contacts" if contacts else "Letters from residents"
- var place:String=pc.latest_label.text if contacts else "Port stories"
+ var caption:String=(title if part>=0 else row.name) if reading else "Local contacts" if contacts else "Letters from residents"
+ var place:String=pc.latest_label.text if contacts else sign_text("Port stories")
  paper(caption,"friends" if contacts else "chat",place)
  if reading and part>=0:
   for j in 4:
@@ -168,12 +317,12 @@ func _draw():
    P.pill(self,Rect2(x,42,31,9),P.SUN if j<part else P.CREAM)
  for i in buttons.size():
   if not buttons[i].visible:continue
-  var item:Dictionary=pc.items[first+i]
+  var item:Dictionary=cards[i]
   if item.has("rank"):letter_tile(i,item)
   elif item.id=="staff":staff_card(i,item)
   elif reading and part==0 and pc.items.size()==1:itinerary()
   elif item.get("choice",-1)>=0:
-   tile(i,item.name,item.measure.get_slice("  /  ",1),"course",P.BLUE,OCEAN,"Reply "+str(item.choice+1))
+   tile(i,item.name,item.measure,"course",P.BLUE,OCEAN,item.tag)
   else:
    var history:bool=item.get("letter","")==""
    tile(i,item.name,item.measure,"list" if history else item.get("symbol","chat"),P.LILAC if history else P.PEACH,PLUM if history else RUST)

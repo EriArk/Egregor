@@ -21,6 +21,10 @@ var basket:Node3D
 var animator:AnimationPlayer
 var display:Node3D
 var paused_at:=-1.
+var listening:=false
+var _attention:=preload("conversations/portrait.gd").Attention.new()
+var _pause:=3.6
+var _clock:=-1.
 var delay:=0.
 var visitor:=Vector3.ZERO
 var route_time:=0.
@@ -51,21 +55,60 @@ func operating(hour:float) -> bool:
  return hour>=shift.x or hour<shift.y
 
 func speak(at:Vector3) -> void:
- visitor=at;paused_at=route_time
+ visitor=at;paused_at=route_time;_pause=3.6
  if display:Resident.speak(display)
 
+func holding_chat(hold:bool)->void:
+ listening=hold
+ if hold:
+  # The first picture can precede the next district tick.
+  if paused_at<0.:paused_at=route_time
+  _pause=0.
+  _attention.face(self,visitor)
+  _idle()
+ else:_attention.release(self)
+
+func face_captain(point:Vector3)->void:
+ visitor=get_parent_node_3d().to_local(point)
+ _attention.face(self,visitor)
+
+func _idle()->void:
+ if not animator:return
+ var pause:="Idle_Carry" if carrying else "Idle"
+ if animator.current_animation!=pause:animator.play(pause,.14)
+
+func chat(h,kind:String,index:int,shortage:=false)->void:
+ var context:={"index":index,"activity":activity,"hour":_clock,"shortage":shortage}
+ h.speech.chat(identity,title,kind,self,context)
+
+func syllable(_strength:float,seconds:float)->void:
+ if display:Resident.speak(display,seconds+.13)
+
+func rest(_seconds:=.0)->void:
+ if display:
+  var citizen=display.get_node_or_null("Chubrik")
+  if citizen:citizen.talking=.0
+
 func step(clock:float,climate,_art:ShipInterior) -> void:
+ _clock=climate.hour(clock)
  var t:=clock+offset-delay
  var elapsed:=fposmod(t,period)
- if paused_at>=0 and t<paused_at:paused_at=-1.
+ if listening and (paused_at<0 or t<paused_at):paused_at=t
+ elif paused_at>=0 and t<paused_at:paused_at=-1.
  if paused_at>=0:
-  if t-paused_at<3.6:
+  if listening or _attention.returning():
+   # Account for elapsed time now, even if a second greeting starts
+   # before we get one free tick to resume the route.
+   delay+=t-paused_at
+   _pause=0.
+   _idle()
+   return
+  if t-paused_at<_pause:
    var look:=visitor-position
    rotation.y=atan2(look.x,look.z)
-   var pause:="Idle_Carry" if carrying else "Idle"
-   if animator.current_animation!=pause:animator.play(pause,.14)
+   _idle()
    return
-  delay+=3.6;t-=3.6;paused_at=-1.;elapsed=fposmod(t,period)
+  delay+=_pause;t-=_pause;paused_at=-1.;elapsed=fposmod(t,period)
  route_time=t
  # An entire outing belongs to the shift in which it started.
  visible=operating(climate.hour(clock-elapsed))

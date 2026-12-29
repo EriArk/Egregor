@@ -55,6 +55,8 @@ var _recover_until:=0
 var _check_at:=0
 var _grant_hash:=""
 var _gateway:WebSocketPeer
+var _standalone:=bool(ProjectSettings.get_setting("application/egregore/desktop",false))
+var _game_time:=0.0
 var _sequence=null
 var _heartbeat:=0.0
 var _next_ping:=0.0
@@ -81,11 +83,18 @@ static func label(user:Dictionary)->String:
 func _note(text:String):
  detail=text;changed.emit()
 
+func _new_request()->HTTPRequest:
+ # Compiling the cabin can take seconds per frame. Let HTTP progress even
+ # then. Completion, account checks and UI stay on the main thread.
+ var req:=HTTPRequest.new()
+ req.use_threads=_standalone
+ req.max_redirects=0;req.timeout=14;req.body_size_limit=8388608
+ return req
+
 func _request(method:int,path:String,body:Dictionary={},public:=false)->Array:
  if not public and _token.is_empty():return [401,null]
  if Time.get_ticks_msec()<_rate_until:return [429,null]
- var req:=HTTPRequest.new()
- req.max_redirects=0;req.timeout=14;req.body_size_limit=8388608
+ var req:=_new_request()
  add_child(req)
  var headers:=PackedStringArray(["Accept: application/json","Content-Type: application/json","User-Agent: OctoFox-Egregore/1"])
  if not public:headers.append("Authorization: "+_token)
@@ -141,20 +150,34 @@ func _vault(action:String,fields:Dictionary={})->Dictionary:
   await get_tree().process_frame
  return {}
 
+func _still_restoring(epoch:int,owner:String)->bool:
+ if epoch!=_revision or state!="restoring":return false
+ if owner==expected_owner:return true
+ _token="";state="offline";_note("")
+ return false
+
 func restore():
  if not native_field() or not expected_owner or state!="offline":return
  var epoch:=_revision
+ var owner:=expected_owner
  state="restoring";_note("Restoring Fluxer…")
  var reply=await _vault("read")
- if epoch!=_revision:return
+ if not _still_restoring(epoch,owner):return
  _token=str(reply.get("session",""))
  if not _token:
   state="offline";_note("");return
  var r=await _request(HTTPClient.METHOD_GET,"/users/@me")
- if epoch!=_revision:return
+ if not _still_restoring(epoch,owner):return
+ # Retry only the identity read, once. Never replay a handoff, a message
+ # or a rate-limited request, and never resume a cancelled pilot.
+ if r[0] in [0,408,502,503,504]:
+  await get_tree().create_timer(1.0,true,false,true).timeout
+  if not _still_restoring(epoch,owner):return
+  r=await _request(HTTPClient.METHOD_GET,"/users/@me")
+  if not _still_restoring(epoch,owner):return
  if r[0]!=200 or not r[1] is Dictionary or not accepts(str(r[1].get("id",""))):
-  _token="";state="offline";_note("Could not restore Fluxer. Reconnect to try again.")
   if r[0]==401:_vault("forget")
+  _token="";state="offline";_note("Could not restore Fluxer. Reconnect to try again.")
   return
  account=r[1].id;handle=label(r[1]);people.own_tag=people.tag(r[1]);prefs.bind(account);state="linked";_note("")
  _connect_gateway();refresh()
@@ -212,7 +235,8 @@ func accepts(id:String)->bool:
 func reset():
  access.revoke(self)
  _revision+=1;_selection+=1;people.reset()
- if _token:_request(HTTPClient.METHOD_POST,"/auth/logout")
+ # Cancel during restore leaves the player's existing session intact.
+ if _token and state!="restoring":_request(HTTPClient.METHOD_POST,"/auth/logout")
  if not code.is_empty() and not _poll_secret.is_empty():
   _request(HTTPClient.METHOD_DELETE,"/auth/handoff/"+code,{"poll_secret":_poll_secret},true)
  hang_up();radio.clear();prefs.bind("")
@@ -367,9 +391,14 @@ func send_text(value:String):
  if key==target:_merge(r[1])
  delivered.emit(key,text);_note("")
 
+func _gateway_time()->float:
+ # Godot clamps process delta during slow frames. The remote gateway uses
+ # elapsed time. Keep the embedded SDK's original game clock.
+ return Time.get_ticks_msec()*0.001 if _standalone else _game_time
+
 func _connect_gateway():
  _gateway=WebSocketPeer.new();_gateway.inbound_buffer_size=16777216
- _heartbeat=0;_next_ping=16;_ack=true
+ _heartbeat=0;_next_ping=_gateway_time()+16;_ack=true;_retry=0
  if _gateway.connect_to_url(GATEWAY)!=OK:_lost()
 
 func _lost():
@@ -377,7 +406,7 @@ func _lost():
  if _loading_roster:_refresh_again=true
  if _gateway:_gateway.close()
  radio.cancel()
- _gateway=null;online=false;_retry=_backoff;_backoff=minf(60,_backoff*2)
+ _gateway=null;online=false;_retry=_gateway_time()+_backoff;_backoff=minf(60,_backoff*2)
  # The chat socket and LiveKit are independent. Never redial a contact.
  if voice:
   if _placed and _connection and audio_state in ["Connected","Reconnecting"]:
@@ -403,6 +432,7 @@ func _silence():
  media.mic(true)
 
 func _process(delta):
+ if not _standalone:_game_time+=delta
  if _recover_until:
   var now=Time.get_ticks_msec()
   if now>=_recover_until:hang_up("Could not restore the call. Join again.")
@@ -413,9 +443,8 @@ func _process(delta):
   _timeout-=delta
   if _timeout<=0:hang_up("Call timed out.")
  if not _gateway:
-  if _retry>0:
-   _retry-=delta
-   if _retry<=0 and state=="linked":_connect_gateway()
+  if _retry>0 and _gateway_time()>=_retry and state=="linked":
+   _retry=0;_connect_gateway()
   return
  _gateway.poll()
  if _gateway.get_ready_state()==WebSocketPeer.STATE_CLOSED:
@@ -429,17 +458,16 @@ func _process(delta):
   var packet=JSON.parse_string(_gateway.get_packet().get_string_from_utf8())
   if packet is Dictionary:_event(packet)
   if not _gateway:return
- _next_ping-=delta
- if _next_ping<=0:
+ if _gateway_time()>=_next_ping:
   if not _ack or _heartbeat<=0:_lost();return
-  _write(1,_sequence);_next_ping=_heartbeat;_ack=false
+  _write(1,_sequence);_next_ping=_gateway_time()+_heartbeat;_ack=false
 
 func _event(p:Dictionary):
  var d=p.get("d")
  match int(p.get("op",-1)):
   10:
    _heartbeat=clampf(float(d.get("heartbeat_interval",30000))/1000.0,2,120)
-   _next_ping=_heartbeat*0.7
+   _next_ping=_gateway_time()+_heartbeat*0.7
    if _session_id and _sequence!=null:
     _write(6,{"token":_token,"session_id":_session_id,"seq":int(_sequence)})
    else:_write(2,{"token":_token,"properties":{"e2ee_capable":true,"os":OS.get_name(),"browser":"Egregore","device":"desktop"}})
@@ -450,7 +478,11 @@ func _event(p:Dictionary):
    if d!=true:_session_id="";_sequence=null
    _lost()
   0:
-   _sequence=p.get("s")
+   # Godot decodes a JSON number as a float. Both heartbeat and resume
+   # require an integer sequence, or null before the first dispatch.
+   var serial=p.get("s")
+   if (serial is int or serial is float) and serial>=0 and serial<=9007199254740991 and int(serial)==serial:
+    _sequence=int(serial)
    if d is Dictionary:_dispatch(str(p.get("t")),d)
 
 func _dispatch(kind:String,d:Dictionary):

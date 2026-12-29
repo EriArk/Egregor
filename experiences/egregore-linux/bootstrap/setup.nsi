@@ -10,12 +10,12 @@ SilentUnInstall silent
 Icon "${ICON}"
 UninstallIcon "${ICON}"
 ManifestDPIAware true
-VIProductVersion "1.0.0.0"
+VIProductVersion "2.3.0.0"
 VIAddVersionKey "ProductName" "Egregore"
 VIAddVersionKey "CompanyName" "AbyssTail"
 VIAddVersionKey "FileDescription" "Egregore Launcher Setup"
 VIAddVersionKey "LegalCopyright" "2026 EriArk and contributors"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "2.3.0"
 
 Section
     InitPluginsDir

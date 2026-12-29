@@ -9,7 +9,23 @@
 namespace trainer {
 bool EncryptedCredentials::available() {
 #ifdef Q_OS_LINUX
-    return QFileInfo("/usr/bin/systemd-creds").isExecutable();
+    // Older Linux distributions ship the executable without user-scoped
+    // credentials. Probe the exact options before choosing it over QtKeychain.
+    static const bool supported=[]{
+        const auto tool=QStringLiteral("/usr/bin/systemd-creds");
+        if(!QFileInfo(tool).isExecutable())return false;
+        QProcess probe;
+        probe.setStandardOutputFile(QProcess::nullDevice());
+        probe.setStandardErrorFile(QProcess::nullDevice());
+        probe.start(tool,{"--user","--refuse-null","--help"});
+        if(!probe.waitForFinished(1500)){
+            probe.kill();
+            probe.waitForFinished(250);
+            return false;
+        }
+        return probe.exitStatus()==QProcess::NormalExit && probe.exitCode()==0;
+    }();
+    return supported;
 #else
     return false;
 #endif

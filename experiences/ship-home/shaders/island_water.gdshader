@@ -5,6 +5,7 @@ uniform int light_detail = 1;
 #include "res://shaders/coast_light.gdshaderinc"
 uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
 #include "res://shaders/coast_volume.gdshaderinc"
+#include "res://shaders/sea_bank.gdshaderinc"
 #include "res://shaders/shore_glints.gdshaderinc"
 uniform float local_air = 0.;
 uniform vec3 light_filter=vec3(1.);
@@ -42,6 +43,20 @@ void fragment() {
  float comb=sin(p.y*0.55+sin(p.x*0.32)+flow_time*0.34);
  float whitecap=smoothstep(0.92,0.995,comb)*smoothstep(0.4,0.86,sin(p.x*0.83+p.y*0.22))*current;
  whitecap*=1.0-smoothstep(0.45,1.5,fwidth(p.x)+fwidth(p.y));
+ if(UV.x>1.5) {
+    // Surveyed shoals. Let broken crests reach the actual shoreline at
+    // walking scale, then blend them out instead of beading at a distance.
+    // A crest breaks in runs, not as a continuous luminous ring.
+    lip*=.12+.31*smoothstep(.21,.84,current);
+    float tide=UV.y+.004*wave+.004*comb;
+    float deep=smoothstep(.003,.21,tide);
+    vec3 beach=mix(shallows.rgb*vec3(.94,.91,.87),vec3(.078,.432,.427),.33+.15*shoals);
+    vec3 reach=mix(channel.rgb,vec3(.026,.162,.236),.46+.16*current);
+    water=mix(beach,reach,deep);
+    float swash=1.-smoothstep(.002,.023,abs(tide-.004));
+    strand=swash*(.43+.25*comb+.11*wave)*(1.-smoothstep(.16,1.4,fwidth(phase)));
+    strand+=.27*(1.-smoothstep(.001,.009,abs(tide)));
+ }
  vec3 surface=water*light_filter;
  float foam=(UV.x<0.0?0.0:strand*.53)+glint*.31+lip*.66+whitecap*.18;
  if (light_detail>0 && local_air>.001 && to_eye.y>0.) {
@@ -95,5 +110,19 @@ void fragment() {
     }
     surface+=mirror*(1.-.84*shade)*(1.-.69*shower)*sun*(.28*lobe+2.22*hot+.88*trail)*(.5+.5*day_factor);
  }
- ALBEDO=mix(surface,crest.rgb*light_filter,clamp(foam,0.,1.));
+ vec3 result=mix(surface,crest.rgb*light_filter,clamp(foam,0.,1.));
+ // Far from the headland, let haze and spray replace the sharp reflected
+ // skyline. Fade by distance as well as depth: a pilot beside the falls
+ // can still see the lip, and a pilot underneath still sees solid water.
+ if(UV.x>1.5 && UV.y>.55 && local_air>.001 && to_eye.y>0. && !hollow){
+    vec3 d=-normalize(to_eye);
+    float low=1.-smoothstep(.0,.54,-d.y);
+    vec3 air=coastal_sky(sea_bank(coastal_clouds(d),d),low);
+    if(shower>.001)air=mix(air,cloud_tint(.18,.0),shower*(.42+.24*low));
+    float offshore_haze=smoothstep(.55,.999,UV.y+(.056*current-.028)*(1.-UV.y));
+    float range_haze=smoothstep(90.,355.,length(to_eye.xz));
+    float angle_haze=1.-smoothstep(.43,.93,-d.y);
+    result=mix(result,sea_veil(air,low),.977*range_haze*angle_haze*local_air*offshore_haze);
+ }
+ ALBEDO=result;
 }

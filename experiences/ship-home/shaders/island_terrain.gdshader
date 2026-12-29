@@ -46,11 +46,44 @@ void fragment(){
  vec3 rock_uv3=stone_pos+vec3(warp.x,bed-.5,warp.y)*.53;
  vec2 rock_uv=p+warp*.29;
  float span=rock_uv3.y+.37*grain+.87*bed;
+ // Surveyed windward rock carries a continuous erosion mask in tint.a.
+ // Tilt the bed locally without changing the UV used for the wave edge.
+ float weathered=1.-COLOR.a;
+ span+=weathered*(dot(p,vec2(.19,-.11))+1.8*warp.x);
  float layer=fract(span*.46);
  float ledge=smoothstep(.01,.19,layer)*(1.-smoothstep(.66,1.,layer));
+ ledge=mix(ledge,.60+.27*(grain-bed)+.17*warp.y,weathered);
  vec3 shale=stone_tint.rgb*mix(vec3(.61,.67,.81),vec3(1.14,1.08,.96),.44*ledge+.56*bed);
  vec3 pigment=mix(COLOR.rgb,mix(turf,shale,slope),bog?.92:.88);
  vec3 rock=pigment*light*(.83+.21*bed+.16*grain);
+ // A surveyed meadow has clipped turf in the city, long grass in the
+ // hollows, and exposed windward ribbons. Keep one palette as elevation
+ // changes, with broad, low-contrast changes of species before fine detail.
+ if(weathered>.001){
+  float height=stone_pos.y-sea_level;
+  float meadow=smoothstep(4.,23.,height);
+  float lee=smoothstep(-.65,.68,dot(n,vec3(-.72,0.,.69))+.46*warp.y);
+  float cool=clamp(.41+.24*warp.x+.30*(bed-.5)+meadow*(lee-.20),.0,1.);
+  vec3 lawn=turf_tint.rgb*mix(vec3(.98,.97,.86),vec3(.51,.79,1.08),cool);
+  lawn*=.94+.075*bed+.058*grain;
+  float cliff=1.-smoothstep(.60,.87,n.y+.087*(grain-.5)+.072*warp.x);
+  // Wind-scoured exposures follow the fault rather than a stack of
+  // unbroken horizontal stripes. Fade the ledges into the grass first.
+  float run=dot(p,vec2(.872,.49));
+  float jointed=span*.092+warp.x*.87+warp.y*.64+.21*bed+.097*grain;
+  float band=.43+.16*sin(6.28318*jointed)+.20*(bed-.5);
+  float ribs=sin(.091*run+warp.y*2.6);
+  vec3 stone=stone_tint.rgb*mix(vec3(.70,.735,.86),vec3(1.03,.96,.86),band+.28*(grain-.5));
+  stone*=.87+.21*bed;
+  cliff=mix(cliff,smoothstep(.12,.78,cliff+.19*ribs+.46*(bed-.5)),.58);
+  lawn*=1.+.099*(bed-.53)+.048*ribs*meadow;
+  vec3 proper=mix(lawn,stone,cliff);
+  float foreshore=1.-smoothstep(.16,1.05,height+.18*(grain-.5)+.24*warp.x);
+  vec3 grit=mix(stone_tint.rgb*vec3(.82,.88,.94),vec3(.86,.73,.48),.25+.57*bed+.18*grain);
+  grit*=mix(.65,1.,smoothstep(-.11,.48,height));
+  proper=mix(proper,grit,foreshore*(1.-cliff*.65));
+  rock=mix(rock,mix(COLOR.rgb,proper,.92)*light,weathered);
+ }
  vec3 glint=vec3(0.);
  film=vec3(0.);
  if(proximity>.0){

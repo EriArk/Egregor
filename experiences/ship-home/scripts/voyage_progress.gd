@@ -1,89 +1,58 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## Saved separately from certificates. No port, wallet, cargo or course is replicated here.
-const COURSE:=2
+## The optional guide has one cursor in the captain's existing training file.
+## The Academy owns certification and account sync. This is never a dispatch.
+const Issue=preload("ship_call/issue.gd")
+const FORMAT:=1
+# Stable indices are shared by the lesson card, Training poster and journal.
+# The deck and flight drills are already covered by the trial.
 const STAGES:=["walk","deck","booking","chart","flight","approach","receipt","shore","scanner","sample","hold","finish"]
 const STEPS:=[3,2,4,1,4,3,4,1,4,3,3,1]
 var coach
-var host
-var chapter:="walk"
+var chapter:="booking"
 var step:=0
 var decision:="unset"
 var field_only:=false
-var version:=0
-var dirty:=false
-var welcome:="manual"
-var account:=""
-var ticket:=""
-var sent:Dictionary={}
-var fetched:=false
-var retry:=0
+var owner:=""
+var _retry:=0
 
-func setup(owner,client) -> void:
- coach=owner;host=client
- host.dispatch_reply.connect(_reply)
+func setup(guide) -> void:
+ coach=guide
 
 func snapshot() -> Dictionary:
- return {"course":COURSE,"version":version,"chapter":chapter,"decision":decision,"step":step,"field_only":field_only}
+ return {"format":FORMAT,"owner":owner,"chapter":chapter,"decision":decision,"step":step,"field_only":field_only}
 
-func _apply(data:Dictionary) -> void:
- if int(data.get("course",0))!=COURSE or data.get("chapter") not in STAGES:return
- if data.get("decision") not in ["later","skip","started","complete"]:return
- decision=data.decision;chapter=data.chapter
- step=clampi(int(data.get("step",0)),0,STEPS[STAGES.find(chapter)]-1)
- field_only=data.get("field_only")==true
- version=maxi(0,int(data.get("version",0)))
+func _valid(state:String,id:String,n:int,explore:bool) -> bool:
+ if state not in ["started","complete"] or (state=="complete" and id!="finish"):return false
+ if id not in STAGES or id in ["walk","deck","flight"] or (explore and id in ["booking","receipt"]):return false
+ return n>=0 and n<STEPS[STAGES.find(id)]
 
 func reset(data:Dictionary) -> void:
- ticket="";sent={};account="";welcome="manual";retry=0;fetched=false
- chapter="walk";step=0;version=0;decision="unset";field_only=false
- _apply(data)
- dirty=decision!="unset" and data.get("dirty")==true
+ chapter="booking";step=0;decision="unset";field_only=false;_retry=0
+ var pilot=coach.ship.store.pilot
+ owner=Issue.owner_key(pilot)
+ if not pilot or not pilot.course.graduated or data.get("owner")!=owner or data.get("format")!=FORMAT:return
+ if not data.get("chapter") is String or not data.get("decision") is String:return
+ if not data.get("step") is int or not data.get("field_only") is bool:return
+ if not _valid(data.decision,data.chapter,data.step,data.field_only):return
+ decision=data.decision;chapter=data.chapter;step=data.step;field_only=data.field_only
 
-func mark(state:String,id:="walk",n:=0,explore:=false) -> void:
- if coach.pilot=="" or coach.pilot!=coach.ship.profile:return
+func mark(state:String,id:="booking",n:=0,explore:=false,choice:=false) -> bool:
+ if not coach.trip.story.available() or coach.trip.story.record.get("owner")!=owner:return false
+ if not _valid(state,id,n,explore):return false
+ var previous:=snapshot()
  decision=state;chapter=id;step=n;field_only=explore
- welcome="manual";dirty=true
- coach._save()
+ if coach._save():
+  _retry=0
+  return true
+ # Retry earned progress locally. Never advertise a choice or a completed
+ # report before the atomic write of both the guide and the recording.
+ if choice or state=="complete":
+  decision=previous.decision;chapter=previous.chapter;step=previous.step;field_only=previous.field_only
+ else:_retry=Time.get_ticks_msec()+5000
+ return false
 
 func poll() -> void:
- if not host.voyage_capable or not host.boarding_authorized or host.profile_id!=coach.pilot or host.dispatch_player=="":
-  ticket="";account="";fetched=false;welcome="manual";return
- if account!=host.dispatch_player:
-  account=host.dispatch_player;ticket="";fetched=false;welcome="manual";retry=0
- if not ticket.is_empty() or (fetched and not dirty) or Time.get_ticks_msec()<retry:return
- # Coalesce step changes. A pilot may start playing before the initial read returns.
- sent=snapshot() if fetched else {}
- var args:=sent.duplicate()
- args.expected_player_id=account
- ticket=host.send_dispatch("voyage",args)
-
-func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
- if method!="voyage" or ticket=="" or id!=ticket:return
- ticket=""
- if coach.ship.profile!=coach.pilot or host.profile_id!=coach.pilot or host.dispatch_player!=account:return
- if issue!="" or data.get("player_id")!=account or int(data.get("course",0))!=COURSE:
-  fetched=false
-  retry=Time.get_ticks_msec()+(500 if issue=="voyage_changed" else 60000)
-  return
- var remote:=int(data.get("version",-1))
- if remote<version:
-  retry=Time.get_ticks_msec()+60000;return
- fetched=true
- if not sent.is_empty():
-  dirty=sent!=snapshot()
-  version=remote
- elif remote>version:
-  # Another device advanced. Never replace an active hint or submit an older
-  # checkpoint over it. Re-enter from Training to continue from the new point.
-  var recovered:=snapshot()
-  recovered.version=remote
-  var same:bool=recovered.keys().all(func(key):return recovered[key]==data.get(key))
-  if coach.voyage and not same:
-   coach.stop()
-   coach.ship.notify("Voyage updated on another device. Resume in Training.")
-  if not same:coach.trip.clear_receipts()
-  _apply(data);dirty=false;welcome="manual"
- elif remote==0 and decision=="unset" and data.get("welcome") in ["new","returning"]:
-  welcome=data.welcome
- coach._save()
+ if _retry<=0 or Time.get_ticks_msec()<_retry:return
+ if coach.trip.story.available() and coach.trip.story.record.get("owner")==owner:
+  _retry=0 if coach._save() else Time.get_ticks_msec()+5000

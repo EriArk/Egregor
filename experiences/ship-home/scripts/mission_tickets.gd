@@ -2,7 +2,8 @@
 extends "instrument_panel.gd"
 ## The computer owns the live action, payment and map. Previewing a ticket
 ## changes the selection only. Every visible ticket has exactly one hit area.
-const Paper=preload("station_paper.gd")
+const Paper=preload("res://scripts/world_paper.gd")
+const Services=preload("res://scripts/services_paper.gd")
 const Photos=preload("resident_portraits.gd")
 const L=preload("game_language.gd")
 const COLUMNS:=3
@@ -81,12 +82,18 @@ func style_button(b:Button,r:Rect2,symbol:String,primary:=false):
   var fill:=Paper.SEA if primary else Paper.CREAM
   if state!="normal":fill=Paper.HEAD if primary else Paper.SOFT
   if state=="disabled":fill=Color("e0dfcd")
-  var shape:=S.frame(fill,Paper.HEAD if primary else Paper.CREAM,10,0,26,2)
+  var shape:=Paper.frame(fill,Paper.HEAD if primary else Paper.CREAM,10,0,26,2)
   shape.content_margin_left=39
   b.add_theme_stylebox_override(state,shape)
   b.add_theme_color_override("font_"+state+"_color",Paper.MUTED if state=="disabled" else ink)
  b.add_theme_color_override("font_color",ink)
  S.mark(b,symbol,ink,21,13)
+
+func fit_label(b:Button,px:int):
+ var font:=Paper.face()
+ while px>14 and font.get_string_size(b.text,0,-1,px).x>b.size.x-53:px-=1
+ b.add_theme_font_override("font",font)
+ b.add_theme_font_size_override("font_size",px)
 
 func present():
  if not pc.ship.prompts.device_changed.is_connected(queue_redraw):pc.ship.prompts.device_changed.connect(queue_redraw)
@@ -125,9 +132,6 @@ func present():
   pc.detail.size=Vector2(616,height)
   pc.detail.scale=Vector2.ONE*(Paper.ACTION.size.x/616.)
   pc.detail.position=Vector2(Paper.ACTION.position.x,247.-height*pc.detail.scale.y*.5)
- var px:=22
- while px>15 and Paper.face().get_string_size(pc.action.text,0,-1,px).x>Paper.ACTION.size.x-59:px-=1
- pc.action.add_theme_font_size_override("font_size",px)
  pc.action.position=Paper.ACTION.position;pc.action.size=Paper.ACTION.size
  message=pc.notice.text
  queue_redraw()
@@ -152,7 +156,7 @@ func spoken_label(row:Dictionary)->String:
 
 func _draw():
  if not visible or pc.page!=pc.BOARD or pc.items.is_empty():return
- Paper.backdrop(self);Paper.panels(self)
+ Paper.backdrop(self,not pc.ship.outside);Paper.panels(self)
  var desk=pc.desk
  for i in filters.size():
   var r:=filters[i].get_rect()
@@ -183,7 +187,9 @@ func _draw():
  for i in cards.size():
   if cards[i].visible:ticket(cards[i].get_rect(),pc.items[first+i],first+i==pc.index)
  details(pc.items[pc.index])
- Paper.footer(self,pc.ship.prompts,"Confirm" if pc.action.visible and not pc.action.disabled else "",true,journal.visible,pc.services_button.visible)
+ var hints:=[["tab_pair","Offices"]]
+ if journal.visible:hints.append(["pick_item","Journal"])
+ Services.footer(self,hints)
 
 func ticket(r:Rect2,row:Dictionary,selected:bool):
  var office:int=row.get("office",0)
@@ -205,7 +211,7 @@ func ticket(r:Rect2,row:Dictionary,selected:bool):
   pay=t("%d cr")%pc.ship.flight.avionics.world.CHART_FEE
  if line.ends_with(" km") and line.trim_suffix(" km").is_valid_float():line=t("%.1f km")%line.to_float()
  if row.get("suggested",false):status="First job" if not row.get("shipment",{}).get("shared",false) else "Short haul"
- Paper.cell(self,r,selected,selected)
+ Paper.row(self,r,selected,false,false,21)
  var w:=r.size.x-16
  var cx:=r.get_center().x
  var tall:=r.size.y>200
@@ -239,7 +245,7 @@ func details(row:Dictionary):
  Paper.print_at(self,Vector2(x+58,166),t(pc.title.text),w-58,26,Paper.HEAD,0,1000)
  var y:=192.
  if mapped:
-  draw_style_box(S.frame(S.BG,S.BG,0,0,14,0),Rect2(x,191,w,112))
+  Paper.card(self,Rect2(x,191,w,112),Paper.SOFT,14,false)
   y=317.
  var summary:=t(pc.figures.text)
  var body:=t(pc.description.text)

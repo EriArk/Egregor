@@ -16,8 +16,13 @@ const OPTIONS={
  "Music":[0,10,25,40,50,60,75,90,100],
  "Ambience":[0,10,25,40,50,60,75,90,100],
  "Effects":[0,10,25,40,50,60,75,90,100],
- "On-foot view":["Third person","First person"]}
-const DEFAULTS=["Assisted",true,1.0,false,2.1,60,100,false,100,true,100,"Public",75,90,90,"Third person"]
+ "On-foot view":["Third person","First person"],
+ "Character voices":[0,10,25,40,50,60,75,90,100],
+ "Dialogue speed":["Slow","Normal","Fast","Instant"],
+ "Menu pointer":["Auto","Focus","Pointer"],
+ "Pointer speed":[0.5,0.75,1.0,1.25,1.5,2.0],
+ "Pointer deadzone":[0.10,0.15,0.20,0.25,0.30,0.35]}
+const DEFAULTS=["Assisted",true,1.0,false,2.1,60,100,false,100,true,100,"Public",75,90,90,"Third person",90,"Normal","Auto",1.0,0.20]
 var values:Dictionary={}
 var path:=""
 
@@ -92,9 +97,9 @@ func display(ship,key:String) -> String:
 
 static func describe(key:String,v:Variant) -> String:
  match key:
-  "World","Flight mode","On-foot view":return str(v)
+  "World","Flight mode","On-foot view","Dialogue speed","Menu pointer":return str(v)
   "Landing assist","Invert look Y","Nearby field fibres","Full flight hints":return "On" if v else "Off"
-  "Look sensitivity":return "%d%%"%roundi(v*100)
+  "Look sensitivity","Pointer speed","Pointer deadzone":return "%d%%"%roundi(v*100)
   "Camera distance":return "%.1f m"%v
   "Frame limit":return "%d fps"%v
   _:return "%d%%"%v

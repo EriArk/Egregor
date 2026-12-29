@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+@abstract
+extends Node3D
+## Conversation and route anchor. Only this root faces the visitor. The
+## ground and the chair stay in the shore frame. Neither blocks a doorway.
+const Walk = preload("../walk.gd")
+var rig: Skeleton3D
+var player: AnimationPlayer
+var identity := ""
+var role := ""
+var phase := 0.
+var cadence := 1.
+var listening := false
+var activity := ""
+var neighbour := Vector3.INF
+var _focus := Vector3.INF
+var _observer := Vector3.INF
+var _detail := -1
+var _elapsed := 0.
+var _beat := 0.
+var _speech := 0.
+var _strength := 0.
+var _ack := 0.
+var _seated := false
+var _clip := &""
+
+func identify(person: Dictionary) -> void:
+	identity = person.identity
+	role = person.role
+	set_meta("traveller",identity)
+	set_meta("wanderer",person.wanderer)
+	phase = float(identity.hash() % 2341) * .013
+	hide()
+
+func park() -> void:
+	holding_chat(false)
+	hide()
+	player.active = false
+	_elapsed = 0.
+	_detail = -1
+	_clip = &""
+	_observer = Vector3.INF
+	neighbour = Vector3.INF
+
+func syllable(strength: float, seconds: float) -> void:
+	_strength = clampf(strength,0.,1.)
+	_speech = clampf(seconds+.075,0.,.72)
+
+func rest(_seconds := 0.) -> void:
+	_speech = 0.
+	_strength = 0.
+
+func holding_chat(active: bool) -> void:
+	if active and not listening:
+		player.active = true
+		_ack = .56
+		# Introductory speech deliberately keeps the landing camera.
+		_focus = _observer
+		if _focus.is_finite():
+			_face(_focus)
+	elif not active:
+		_ack = 0.
+		_focus = Vector3.INF
+		rest()
+	listening = active
+
+func face_captain(global_point: Vector3) -> void:
+	focus(get_parent_node_3d().to_local(global_point),true)
+
+func focus(at: Vector3, active: bool) -> void:
+	if active and not at.is_finite():
+		return
+	holding_chat(active)
+	if active:
+		_focus = at
+		_face(at)
+
+func _face(at: Vector3) -> void:
+	var ray := (at-position).slide(Vector3.UP)
+	if not _seated and ray.length_squared() > .0001:
+		rotation.y = atan2(ray.x,ray.z)
+
+func stage(path: Walk, aim: Vector3, what: String, clock: float, dt: float, detail: int,
+		reduced: bool, observer := Vector3.INF) -> void:
+	var fresh := not visible
+	var changed := fresh or activity != what or detail != _detail
+	activity = what
+	_observer = observer
+	_detail = detail
+	_seated = what == "meal" and path.seat > .1
+	position = path.p
+	var target := _focus if listening and _focus.is_finite() else aim
+	var ray := ((path.target if _seated else target)-position).slide(Vector3.UP)
+	if ray.length_squared() > .0001:
+		var yaw := atan2(ray.x,ray.z)
+		rotation.y = yaw if fresh or listening else rotate_toward(rotation.y,yaw,dt*5.8)
+	if activity == "meal":
+		# Aisle to the centre of the actual bench in nearshore_arch/rooms.
+		position += path.seat * .651 * (path.target-path.p).normalized()
+	if fresh:
+		show()
+	_speech = maxf(0.,_speech-dt)
+	_ack = maxf(0.,_ack-dt)
+	_elapsed = minf(_elapsed+dt,.3)
+	var interval := 0. if detail == 2 else (.12 if detail == 1 else .26)
+	if not changed and (_elapsed < interval or (detail == 0 and what not in ["walk","meal","fall","steady"])):
+		return
+	_beat = phase + clock * cadence
+	player.active = true
+	_pose(path,target,_elapsed,fresh,reduced)
+	_elapsed = 0.
+	if fresh:
+		reset_physics_interpolation()
+	if detail < 2:
+		player.active = false
+
+@abstract func _pose(path: Walk, target: Vector3, dt: float, fresh: bool, reduced: bool) -> void

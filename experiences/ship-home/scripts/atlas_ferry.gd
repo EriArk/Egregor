@@ -12,7 +12,7 @@ const INK:=Color("153b36")
 const SEA:=Color("127363")
 const BRASS:=Color("8d4c22")
 const CREAM:=Color("fff6dc")
-const DYES:=[SEA,Color("276285"),Color("704f86"),BRASS]
+const DYES:=[SEA,Color("276285"),Color("704f86"),BRASS,Color("964656")]
 
 static func origin(c)->int:
  var f=c.helm.f

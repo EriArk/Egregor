@@ -2,10 +2,10 @@
 extends Control
 ## Pocket chart. Only berths already visible to the ship's chart can become
 ## destinations. The message contains a name, never an executable command.
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Paper=preload("res://scripts/world_paper.gd")
 const R=preload("egregore_regions.gd")
-const MINT=Deck.AQUA
-const GOLD=Deck.GOLD
+const MINT=Paper.AQUA
+const GOLD=Paper.GOLD
 const FONT_SIZE=17
 var desk
 var entry:=Button.new()
@@ -18,20 +18,23 @@ var shared:Array[int]=[]
 var selected:=-1
 var previous:Control
 var pinned:=-1
+var by_tab:Array[int]=[-1,-1,-1]
 
 func setup(owner_desk):
  desk=owner_desk
- position=Vector2(62,101);size=Vector2(858,346);hide()
- desk._button(entry,desk.face,414,46,125,"Routes","chart",toggle)
+ position=Vector2(62,99);size=Vector2(858,346);hide()
+ desk._button(entry,desk.face,405,21,136,"Routes","chart",toggle)
  for i in 3:
   var b:=Button.new();tabs.append(b)
-  desk._button(b,self,i*130,0,123,["Nearby","Ports","Shared"][i],["pin","station","chat"][i],filter.bind(i))
+  var rect:=Paper.tab_area(Vector2.ZERO,384.,3,i)
+  desk._button(b,self,roundi(rect.position.x),0,roundi(rect.size.x),["Nearby","Ports","Shared"][i],"",filter.bind(i))
+  b.size=rect.size
  desk._pos(scroll,self,0,51,384,293)
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.follow_focus=true;scroll.add_child(list)
  list.size_flags_horizontal=SIZE_EXPAND_FILL;list.add_theme_constant_override("separation",4)
  desk._button(plot,self,417,300,438,"Plot route","course",commit)
- Deck.button(plot,"chart",GOLD)
+ Paper.button(plot,"chart",GOLD)
 
 func toggle():
  if visible:back()
@@ -47,24 +50,24 @@ func open(id:=-1):
  show();desk._update()
  var a=desk.ship.flight.avionics
  var current:int=a.arrival_target if a.arrival_target>=0 else a.target
- selected=id if id>=0 else current
- filter(2 if id in shared else (1 if current in R.BERTH_CONTACT and R.CONTACTS[current].sector!=a.sector else 0),selected)
+ var preview:=id if id>=0 else current
+ filter(2 if id in shared else (1 if current in R.BERTH_CONTACT and R.CONTACTS[current].sector!=a.sector else 0),preview)
 
 func dismiss():
- hide();Deck.selection(entry,false);desk.face.routes=false
- selected=-1;pinned=-1;shared.clear();desk._empty(list)
+ hide();Paper.selection(entry,false);desk.face.routes=false
+ previous=null;selected=-1;pinned=-1;shared.clear();by_tab.fill(-1);desk._empty(list)
  desk.face.queue_redraw()
 
 func back():
  var prior=previous
  dismiss();desk._update()
- if is_instance_valid(prior) and prior.is_visible_in_tree() and prior.focus_mode!=FOCUS_NONE:prior.grab_focus()
+ if desk._available(prior):desk._go(prior)
  else:entry.grab_focus()
 
 func sync():
  if not visible:return
  desk.face.routes=true;desk.face.empty_text="";desk.face.queue_redraw()
- Deck.selection(entry,true)
+ Paper.selection(entry,true)
  desk.thread.hide()
  for item in [desk.station,desk.enter,desk.banner,desk.browser,desk.invitations.entry,desk.radio_button,desk.audio_panel.entry]:item.hide()
  desk.account.visible=true
@@ -79,12 +82,16 @@ func sync():
    var lost:=selected>=0 and selected not in shared
    filter(2,selected)
    if lost:
-    tabs[2].grab_focus()
-    desk.info.text="That stop was removed from the chat. Review a new stop first."
+    selected=-1;by_tab[2]=-1;plot.disabled=true;plot.text=desk.t("No destination")
+    for b in list.get_children():Paper.selection(b,false)
+    tabs[2].grab_focus();queue_redraw()
+    desk.info.text=desk.t("That stop was removed from the chat. Review a new stop first.")
     return
  tentative()
 
 func filter(i:int,wanted:=-1):
+ if selected>=0:by_tab[category]=selected
+ if wanted<0:wanted=by_tab[i]
  category=i
  var a=desk.ship.flight.avionics
  var stops:Array=[]
@@ -95,7 +102,9 @@ func filter(i:int,wanted:=-1):
   if not allowed.has(row.sector):allowed[row.sector]=a.chart_contacts(row.sector)
   if id in allowed[row.sector]:stops.append(id)
  if i==1:stops.sort_custom(func(x,y):return R.CONTACTS[x].name.naturalnocasecmp_to(R.CONTACTS[y].name)<0)
- for j in tabs.size():Deck.selection(tabs[j],i==j,MINT)
+ for j in tabs.size():
+  Paper.tab_button(tabs[j],i==j)
+  desk._fit(tabs[j])
  desk._empty(list);scroll.scroll_vertical=0
  selected=-1
  var initial:Button
@@ -106,7 +115,7 @@ func filter(i:int,wanted:=-1):
   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
   b.text=row.name;b.tooltip_text=row.name+"  ·  "+R.NAMES[row.sector]
   b.add_theme_font_size_override("font_size",FONT_SIZE)
-  Deck.button(b,Deck.Icons.contact(row.kind),R.TINTS[row.sector],10)
+  Paper.button(b,Paper.Icons.contact(row.kind),Paper.HEAD,8)
   for s in ["normal","hover","pressed","hover_pressed","disabled"]:
    b.get_theme_stylebox(s).content_margin_right=99
   b.draw.connect(distance_label.bind(b,id))
@@ -119,17 +128,17 @@ func filter(i:int,wanted:=-1):
   initial.grab_focus()
  else:
   for tab in tabs:tab.focus_neighbor_bottom=NodePath("")
-  tabs[i].grab_focus();plot.disabled=true;plot.text="No destination"
-  desk.info.text="Share a stop in a chat to meet there." if i==2 else "No known ports in this area."
+  tabs[i].grab_focus();plot.disabled=true;plot.text=desk.t("No destination")
+  desk.info.text=desk.t("Share a stop in a chat to meet there." if i==2 else "No known ports in this area.")
  queue_redraw()
 
 func distance_label(b:Button,id:int):
  var a=desk.ship.flight.avionics
  var region:int=R.CONTACTS[id].sector
  var hops:=R.passage(a.sector,region).size()
- var label:=str(hops)+(" jump" if hops==1 else " jumps")
+ var label:String=desk.t("Jumps")+" "+str(hops)
  if region==a.sector:label=R.range_text(desk.ship.flight.location.distance_to(a.position_of(id)))
- b.draw_string(ThemeDB.fallback_font,Vector2(b.size.x-97,32),label,HORIZONTAL_ALIGNMENT_RIGHT,85,15,Deck.MUTED)
+ Paper.print_at(b,Vector2(b.size.x-97,32),label,85,15,Paper.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func review(id:int):
  choose(id)
@@ -139,7 +148,7 @@ func choose(id:int):
  selected=id
  for b in list.get_children():
   var current:bool=b.get_meta("berth")==id
-  Deck.selection(b,current,MINT)
+  Paper.selection(b,current,MINT)
   if current:
    plot.focus_neighbor_left=plot.get_path_to(b)
    for tab in tabs:tab.focus_neighbor_bottom=tab.get_path_to(b)
@@ -151,11 +160,11 @@ func tentative():
  var hops:=R.passage(a.sector,R.CONTACTS[selected].sector).size()
  var locked:bool=desk.ship.crew.bridge.guest or a.charge>0 or a.transit>0 or desk.ship.flight.mode==desk.ship.flight.Mode.LANDING
  plot.disabled=locked or pinned==selected
- plot.text="Course set" if pinned==selected else "Plot route"
- if locked:desk.info.text="Plot a course from your own ship." if desk.ship.crew.bridge.guest else "Wait until the current manoeuvre ends."
- elif pinned==selected:desk.info.text="Course set   ·   "+R.CONTACTS[selected].name+"   /   Engage autopilot at the helm."
- elif a.fuel<hops*a.JUMP_COST:desk.info.text="Route needs a fuel stop. Check fuel before departure."
- else:desk.info.text="Plotting sends the destination to your helm. You stay in control."
+ plot.text=desk.t("Course set" if pinned==selected else "Plot route")
+ if locked:desk.info.text=desk.t("Plot a course from your own ship." if desk.ship.crew.bridge.guest else "Wait until the current manoeuvre ends.")
+ elif pinned==selected:desk.info.text=desk.t("Course set · %s · Engage autopilot at the helm.")%R.CONTACTS[selected].name
+ elif a.fuel<hops*a.JUMP_COST:desk.info.text=desk.t("Route needs a fuel stop. Check fuel before departure.")
+ else:desk.info.text=desk.t("Plotting sends the destination to your helm. You stay in control.")
 
 func commit():
  if selected<0 or plot.disabled or (category==2 and selected not in shared):return
@@ -165,61 +174,52 @@ func commit():
    if b.get_meta("berth")==selected:b.grab_focus();break
   queue_redraw()
 
-func label(at:Vector2,value:String,width:int,px:int,color:Color,align:=HORIZONTAL_ALIGNMENT_LEFT):
- draw_string(ThemeDB.fallback_font,at,value,align,width,px,color)
-
 func _draw():
  if not visible:return
+ var area:=Rect2(405,0,452,289)
+ Paper.card(self,area,Paper.PAPER,21,false)
  if selected<0:
-  Deck.Icons.draw(self,"pin",Vector2(631,135),57,MINT)
-  label(Vector2(416,204),"No shared stops in this chat" if category==2 else "No known stops",439,21,Deck.INK,HORIZONTAL_ALIGNMENT_CENTER)
+  Paper.Icons.draw(self,"pin",Vector2(631,114),57,Paper.SEA)
+  var notice:String=desk.t("No shared stops in this chat" if category==2 else "No known stops")
+  Paper.lines(self,Rect2(424,167,414,100),notice,21,Paper.HEAD,900,HORIZONTAL_ALIGNMENT_CENTER)
   return
  var a=desk.ship.flight.avionics
  var dest:Dictionary=R.CONTACTS[selected]
  var region:int=dest.sector
  var trip:=R.passage(a.sector,region)
- var tint:Color=R.TINTS[region]
  var cost:=int(trip.size()*a.JUMP_COST)
- draw_style_box(Deck.frame(Color("0a1d2a"),Deck.LINE,0,0,17),Rect2(405,0,452,289))
- Deck.Icons.draw(self,Deck.Icons.contact(dest.kind),Vector2(445,35),34,tint)
- label(Vector2(476,30),dest.name,364,23,Deck.INK)
- label(Vector2(476,53),R.NAMES[region]+"    ·    "+dest.kind.capitalize(),363,16,tint)
- for i in 27:
-  for j in 7:draw_circle(Vector2(425+i*16,79+j*16),1,Color("37515b"))
- var route:Array=[a.sector]+trip
- if route.size()==1:route.append(region)
- var points:=PackedVector2Array()
- for i in route.size():
-  var level:float=R.CENTRES[route[i]].z-R.CENTRES[a.sector].z
-  var p:=Vector2(453+349.*i/(route.size()-1),125-clampf(level*.8,-32,32))
-  points.append(p)
+ draw_circle(Vector2(445,35),24,Paper.SUN,true,-1,true)
+ Paper.Icons.draw(self,Paper.Icons.contact(dest.kind),Vector2(445,35),31,Paper.HEAD)
+ Paper.print_at(self,Vector2(479,30),dest.name,349,22,Paper.DARK)
+ Paper.print_at(self,Vector2(479,53),R.NAMES[region]+"  ·  "+desk.t(dest.kind.capitalize()),349,17,Paper.HEAD)
+ Paper.card(self,Rect2(416,68,431,148),Paper.CREAM,16,false)
+ var path:Array=[a.sector]+trip
+ if path.size()==1:path.append(region)
+ var prev:=Vector2.ZERO
+ for i in path.size():
+  var level:float=R.CENTRES[path[i]].z-R.CENTRES[a.sector].z
+  var p:=Vector2(453+349.*i/(path.size()-1),124-clampf(level*.8,-28,28))
   if i:
-   var prev:Vector2=points[i-1]
-   draw_line(prev,p,Color(tint,.17),10,true)
-   draw_line(prev,p,tint,2.2,true)
-   var c:=prev.lerp(p,.5)
    var f:=prev.direction_to(p)
-   draw_colored_polygon(PackedVector2Array([c+f*7,c-f*5+f.orthogonal()*5,c-f*5-f.orthogonal()*5]),GOLD)
- for i in points.size():
-  var p:=points[i]
-  var end:=i==points.size()-1
-  var ink:Color=GOLD if i==0 else R.TINTS[route[i]]
-  var r:=19 if i==0 or end else 8
-  draw_circle(p,r+6,Color(ink,.13),true,-1,true)
-  draw_circle(p,r,Deck.BG,true,-1,true);draw_arc(p,r,0,TAU,36,ink,2,true)
-  if i==0 or end:Deck.Icons.draw(self,"ship" if not i else "pin",p,23,ink)
-  else:
-   draw_circle(p,4,ink)
-   if points.size()<=4:
-    var tag:=Vector2(clampf(p.x-59,416,727),p.y+29 if p.y<=125 else p.y-19)
-    label(tag,R.NAMES[route[i]],118,14,ink,HORIZONTAL_ALIGNMENT_CENTER)
- label(Vector2(423,204),R.NAMES[a.sector],197,16,Deck.MUTED)
- label(Vector2(627,204),R.NAMES[region] if trip else "Local flight",209,16,tint,HORIZONTAL_ALIGNMENT_RIGHT)
- draw_line(Vector2(425,219),Vector2(837,219),Deck.LINE)
+   var c:=prev.lerp(p,.5)
+   draw_line(prev+f*7,p-f*7,Paper.SEA,3,true)
+   draw_colored_polygon(PackedVector2Array([c+f*7,c-f*5+f.orthogonal()*6,c-f*5-f.orthogonal()*6]),Paper.HEAD)
+  prev=p
+  var end:=i==0 or i==path.size()-1
+  var radius:=19 if end else 7
+  draw_circle(p,radius+2,Paper.HEAD,true,-1,true)
+  draw_circle(p,radius,Paper.SUN if not i else R.TINTS[path[i]],true,-1,true)
+  if end:Paper.Icons.draw(self,"ship" if not i else "pin",p,23,Paper.DARK)
+  elif path.size()<=4:
+   var tag:=Vector2(clampf(p.x-59,419,727),p.y+28 if p.y<=124 else p.y-17)
+   Paper.print_at(self,tag,R.NAMES[path[i]],118,15,Paper.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
+ Paper.print_at(self,Vector2(428,204),R.NAMES[a.sector],196,16,Paper.HEAD)
+ Paper.print_at(self,Vector2(630,204),R.NAMES[region] if trip else desk.t("Local flight"),205,16,Paper.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
  var stats:=["Jumps","Jump fuel","In tank"]
  var values:=[str(trip.size()),str(cost),str(int(a.fuel))]
- if not trip:stats[0]="Distance";values[0]=R.range_text(desk.ship.flight.location.distance_to(a.position_of(selected)))
+ if not trip:
+  stats[0]="Distance";values[0]=R.range_text(desk.ship.flight.location.distance_to(a.position_of(selected)))
  for i in 3:
   var x:=425+i*141
-  label(Vector2(x,242),stats[i],130,15,Deck.MUTED)
-  label(Vector2(x,273),values[i],130,22,Deck.ROSE if i==2 and cost>a.fuel else Deck.INK)
+  Paper.print_at(self,Vector2(x,241),desk.t(stats[i]),132,16,Paper.MUTED)
+  Paper.print_at(self,Vector2(x,271),values[i],132,22,Paper.ROSE if i==2 and cost>a.fuel else Paper.DARK)

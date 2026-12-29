@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 const L=preload("res://scripts/game_language.gd")
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Paper=preload("res://scripts/world_paper.gd")
 const Transit=preload("res://assets/transit/transit.gd")
 const Editor=preload("pilot.gd")
 var status_file:=OS.get_environment("EGREGORE_TITLE")
@@ -10,11 +10,20 @@ var flight
 var poster:=TextureRect.new()
 var news:=preload("news.gd").new()
 var canvas:=Control.new()
+var sheet:=Control.new()
 var menu:=VBoxContainer.new()
 var editor:=Editor.new()
 var settings:=preload("res://scripts/game_settings.gd").new()
 var settings_button:Button
 var nick:=LineEdit.new()
+var keys:=preload("res://scripts/link_keys.gd").new()
+var key_layer:=Control.new()
+var key_sheet:=Panel.new()
+var pad:=preload("res://scripts/menu_pad.gd").new()
+var restore_action:=""
+var restore_mode:=""
+var menu_height:=0.
+var hint_key:=""
 var detail:Label
 var division:Label
 var heading:Label
@@ -43,16 +52,35 @@ func _caption(widget:Control,source:String,fields:Dictionary={}) -> void:
 
 func _translate_caption(widget:Control) -> void:
  if not widget.has_meta("title_source"):return
- var text:=L.t(widget.get_meta("title_source"),"title")
+ var text:=L.t(widget.get_meta("title_source"),str(widget.get_meta("title_domain","title")))
  var fields:Dictionary=widget.get_meta("title_fields")
  widget.set("text",text if fields.is_empty() else text.format(fields))
+ if widget==heading or widget==detail or widget==division:_fit_caption(widget as Label)
+ if widget is Button and widget.has_meta("title_px"):
+  var px:int=widget.get_meta("title_px")
+  while px>16 and Paper.face().get_string_size(widget.text,0,-1,px).x>382:px-=1
+  widget.add_theme_font_size_override("font_size",px)
+
+func _fit_caption(label:Label) -> void:
+ var px:=22 if label==heading else 19 if label==detail else 14
+ var font:=Paper.face(800 if label==detail else 950)
+ label.add_theme_font_override("font",font)
+ if label==detail:
+  while px>15 and font.get_multiline_string_size(label.text,0,448,px).y>label.size.y:px-=1
+ else:
+  while px>15 and font.get_string_size(label.text,0,-1,px).x>label.size.x:px-=1
+ label.add_theme_font_size_override("font_size",px)
 
 func refresh_language() -> void:
  if not is_instance_valid(heading):return
+ Paper.stationery(menu,20)
  for label in [division,heading,detail]:_translate_caption(label)
  nick.placeholder_text=L.t("Pilot name","title")
  for button in menu.get_children():
-  if button is Button:_translate_caption(button)
+  if button is Button:
+   button.add_theme_font_override("font",Paper.face())
+   _translate_caption(button)
+ if keys.visible:_key_labels()
  var update:=menu.get_node_or_null("DailyUpdate") as Button
  if update:update.tooltip_text=news.update_title(daily.build,daily.title)
  news.refresh_language()
@@ -91,8 +119,7 @@ func _login_status():
  pair_code.text=access.code if ready else ""
  pair_code.visible=ready
  copy_button.visible=ready
- detail.position.y=346 if ready else 273
- menu.position.y=435 if ready else 373
+ _arrange()
  _caption(detail,"Paste at fluxer.com/login?handoff=1 within five minutes. Approve only your own device." if ready else access.detail)
  if settings.title_picker.panel.visible or settings.title_picker.launch.has_focus():return
  if not menu.get_children().has(get_viewport().gui_get_focus_owner()) or (not ready and copy_button.has_focus()):
@@ -125,34 +152,54 @@ func _ready() -> void:
  resized.connect(_layout);_layout()
  var insignia:=preload("orbit.gd").new()
  insignia.mouse_filter=MOUSE_FILTER_IGNORE;canvas.add_child(insignia)
- division=_label("",145,69,14,Deck.AQUA)
+ # The original orbit, wordmark and transit art remain on the cover.
+ division=_label("",145,69,14,Color("84ebdd"))
+ division.size=Vector2(417,24);division.clip_text=true
  _caption(division,"O C T O F O X      /      F L I G H T   D I V I S I O N")
- var word:=_label("EGREGORE",76,105,78,Deck.INK)
+ var word:=_label("EGREGORE",76,105,78,Paper.CREAM)
  var font:=FontVariation.new();font.base_font=ThemeDB.fallback_font;font.spacing_glyph=5
  word.add_theme_font_override("font",font)
- _label("✦",81,242,18,Deck.GOLD)
- heading=_label("",110,242,17,Deck.GOLD)
- detail=_label("",82,273,17,Deck.INK);detail.size=Vector2(410,82)
+ sheet.size=canvas.size;sheet.mouse_filter=MOUSE_FILTER_IGNORE;canvas.add_child(sheet)
+ sheet.draw.connect(_paper)
+ heading=_label("",124,229,22,Paper.HEAD)
+ heading.size=Vector2(406,36);heading.clip_text=true
+ heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ heading.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ detail=_label("",82,273,19,Paper.DARK);detail.size=Vector2(448,88)
+ detail.clip_text=true
  detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- pair_code=_label("",82,272,39,Deck.INK)
- pair_code.size=Vector2(368,62)
+ pair_code=_label("",82,271,35,Paper.HEAD)
+ pair_code.size=Vector2(448,56)
+ pair_code.add_theme_font_override("font",Paper.face())
  pair_code.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  pair_code.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
- pair_code.add_theme_stylebox_override("normal",Deck.frame(Color("092037"),Deck.AQUA,8,2,10,2))
+ pair_code.add_theme_stylebox_override("normal",Paper.frame(Paper.SELECTED,Paper.SEA,8,2,16,2))
  pair_code.mouse_filter=MOUSE_FILTER_STOP
  pair_code.mouse_default_cursor_shape=CURSOR_POINTING_HAND
  pair_code.gui_input.connect(_code_pressed)
- canvas.add_child(menu);menu.position=Vector2(82,373);menu.size.x=368;menu.add_theme_constant_override("separation",10)
- footer=_label("",82,666,14,Deck.MUTED)
+ canvas.add_child(menu);menu.position=Vector2(82,369);menu.size.x=448
+ Paper.stationery(menu,20)
+ footer=_label("",54,661,17,Paper.CREAM)
+ footer.add_theme_stylebox_override("normal",Paper.frame(Paper.HEAD,Paper.HEAD,21,6,22))
+ footer.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
  canvas.add_child(news)
- nick.max_length=24;nick.placeholder_text=L.t("Pilot name","title");nick.custom_minimum_size.y=48
- nick.add_theme_stylebox_override("normal",Deck.frame(Deck.BG,Deck.LINE))
+ nick.max_length=24;nick.placeholder_text=L.t("Pilot name","title");nick.custom_minimum_size.y=53
+ nick.add_theme_color_override("font_selected_color",Paper.DARK)
  nick.text_submitted.connect(func(_value):_name())
+ key_layer.size=canvas.size;canvas.add_child(key_layer);key_layer.hide()
+ key_layer.gui_input.connect(_outside_keys)
+ key_sheet.position=Vector2(601,318);key_sheet.size=Vector2(613,231)
+ Paper.panel(key_sheet);key_layer.add_child(key_sheet)
+ keys.field=nick;keys.position=Vector2(23,24);key_sheet.add_child(keys)
+ keys.finished.connect(_end_keys.bind(true))
+ for item in keys.get_children():
+  if item is Button:item.pressed.connect(_key_labels)
+ editor.navigation=pad
  add_child(editor);editor.hide();editor.command.connect(_send)
  add_child(settings);settings.closed.connect(_resume)
  settings.bind_profile("")
  settings.connect_title(self)
- add_child(preload("res://scripts/menu_pad.gd").new())
+ add_child(pad)
  _layout()
  _menu("loading")
  _read()
@@ -196,6 +243,7 @@ func _fit_flight() -> void:
 
 func _resume() -> void:
  canvas.show()
+ _footer_hint()
  if is_instance_valid(settings_button):settings_button.grab_focus()
  elif menu.get_child_count():menu.get_child(0).grab_focus()
 
@@ -213,26 +261,36 @@ func _layout() -> void:
 
 func _label(text:String,x:int,y:int,px:int,color:Color) -> Label:
  var label:=Label.new();label.text=text;label.position=Vector2(x,y)
+ label.mouse_filter=MOUSE_FILTER_IGNORE
  label.add_theme_font_size_override("font_size",px);label.add_theme_color_override("font_color",color)
  canvas.add_child(label);return label
 
-func _action(text:String,symbol:String,handler:Callable,primary:=false) -> void:
- var b:=Button.new();_caption(b,text);b.custom_minimum_size.y=55 if primary else 43
- b.add_theme_font_size_override("font_size",19 if primary else 17)
+func _paper() -> void:
+ Paper.card(sheet,Rect2(54,211,504,menu.position.y+menu_height+17-211),Paper.CREAM,32)
+ var warning:=mode in ["error","login_error","retry","retry_avatar","signout","confirm"]
+ Paper.pill(sheet,Rect2(81,230,34,34),Paper.PEACH if warning else Paper.SUN)
+ var mark:="refresh" if mode in ["retry","retry_avatar"] else "back" if mode in ["confirm","signout"] else "user"
+ Paper.Icons.draw(sheet,mark,Vector2(98,247),21,Paper.DARK)
+
+func _action(text:String,symbol:String,handler:Callable,primary:=false,domain:="title") -> void:
+ var b:=Button.new()
+ b.set_meta("title_domain",domain)
+ b.set_meta("title_px",22 if primary else 19)
+ _caption(b,text)
+ b.custom_minimum_size.y=53 if primary else 45
  b.alignment=HORIZONTAL_ALIGNMENT_LEFT;menu.add_child(b)
- for state in ["normal","hover","pressed","focus"]:
-  var fill:=Color("12314275") if not primary else Deck.AQUA
-  if state=="hover":fill=fill.lightened(.14)
-  var style:=Deck.frame(Color.TRANSPARENT if state=="focus" else fill,Deck.GOLD if state=="focus" else Color(Deck.AQUA,.21),58,6,8,2)
-  if not primary and state!="focus":
-   style.set_border_width_all(0);style.border_width_left=2
-   style.corner_radius_top_left=0;style.corner_radius_bottom_left=0
-  if state=="focus" and primary:
-   style.set_expand_margin_all(4);style.set_corner_radius_all(11)
-  b.add_theme_stylebox_override(state,style)
-  b.add_theme_color_override("font_"+state+"_color",Deck.BG if primary else Deck.INK)
- b.add_theme_color_override("font_color",Deck.BG if primary else Deck.INK)
- Deck.mark(b,symbol,Deck.BG if primary else Deck.AQUA,24,18)
+ var danger:=text in ["Sign out","Quit game"]
+ Paper.button(b,symbol,Paper.CREAM if primary else Paper.ROSE if danger else Paper.HEAD,16)
+ b.clip_text=true
+ if primary:
+  for state in ["normal","hover","pressed","hover_pressed"]:
+   var box:=b.get_theme_stylebox(state) as StyleBoxFlat
+   box.bg_color=Paper.HEAD if state in ["normal","pressed"] else Paper.SEA
+   box.border_color=Paper.HEAD
+  for tint in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color"]:
+   b.add_theme_color_override(tint,Paper.CREAM)
+  var focus:=b.get_theme_stylebox("focus") as StyleBoxFlat
+  focus.set_expand_margin_all(3)
  b.pressed.connect(handler)
 
 func _board(training:bool) -> void:
@@ -249,25 +307,108 @@ func _name() -> void:
  if not file:_caption(detail,"Could not save your name. Check available storage.");return
  file.store_string(value);file.close();_send("name")
 
+# Reuse the game's composer with the real LineEdit as its only draft. Give
+# its native buttons a closed focus loop, so Done cannot submit a name.
+func _open_keys() -> void:
+ if mode!="name" or keys.visible:return
+ settings.title_picker.hide()
+ key_layer.show();keys.show_keys()
+ var buttons:=keys.get_children()
+ for i in buttons.size():
+  var b:=buttons[i] as Button
+  b.focus_mode=FOCUS_ALL
+  Paper.button(b,"",Paper.HEAD,2)
+  b.add_theme_font_size_override("font_size",20 if i<33 else 17)
+  var width:=11 if i<33 else 5
+  var start:=i-i%11 if i<33 else 33
+  var up:=22+2*(i-33) if i>=33 else i-11 if i>=11 else 33+mini(4,i/2)
+  var down:=2*(i-33) if i>=33 else i+11 if i<22 else 33+mini(4,(i-22)/2)
+  b.focus_neighbor_top=b.get_path_to(buttons[up])
+  b.focus_neighbor_bottom=b.get_path_to(buttons[down])
+  b.focus_neighbor_left=b.get_path_to(buttons[start+posmod(i-start-1,width)])
+  b.focus_neighbor_right=b.get_path_to(buttons[start+(i-start+1)%width])
+  b.focus_previous=b.get_path_to(buttons[posmod(i-1,buttons.size())])
+  b.focus_next=b.get_path_to(buttons[(i+1)%buttons.size()])
+ _key_labels()
+ buttons[0].grab_focus()
+
+func _key_labels() -> void:
+ for i in 4:keys.get_child(34+i).text=L.t(["Shift","Space","Erase","Done"][i],"companion")
+ Paper.selection(keys.get_child(34) as Button,keys.shift)
+
+func _end_keys(done:=false) -> void:
+ keys.hide();key_layer.hide()
+ settings.title_picker.show()
+ if mode=="name" and nick.is_visible_in_tree():
+  if done and not nick.text.strip_edges().is_empty():menu.get_child(1).grab_focus()
+  else:nick.grab_focus()
+
+func _outside_keys(event:InputEvent) -> void:
+ if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+  key_layer.accept_event();_end_keys()
+
 func _ask_signout() -> void:
  previous=mode
  _menu("signout")
 
+func _return_menu() -> void:
+ _menu(previous)
+
+func _arrange() -> void:
+ var compact:=mode=="profile"
+ var prompt:=mode in ["confirm","signout"]
+ detail.visible=not prompt
+ detail.position.y=335 if pair_code.visible else 265 if compact else 273
+ detail.size=Vector2(448,30 if compact else 88)
+ _fit_caption(detail)
+ menu.position.y=280 if prompt else 432 if pair_code.visible else 300 if compact else 369
+ var order:Array[Control]=[]
+ for item in menu.get_children():
+  if item.visible:order.append(item)
+ var dense:=order.size()>=7
+ var gap:=5 if dense else 7
+ menu.add_theme_constant_override("separation",gap)
+ menu_height=maxi(0,order.size()-1)*gap
+ for b in order:
+  if b is Button and b.custom_minimum_size.y<=45:b.custom_minimum_size.y=42 if dense else 45
+  menu_height+=b.custom_minimum_size.y
+ menu.size=Vector2(448,menu_height)
+ sheet.queue_redraw()
+ # The language picker owns Right. The news card is a normal stop in the
+ # focus loop, including when its optional shortcut is unavailable.
+ if news.tile.visible:order.append(news.tile)
+ for i in order.size():
+  var b:=order[i]
+  b.focus_neighbor_top=b.get_path_to(order[posmod(i-1,order.size())])
+  b.focus_neighbor_bottom=b.get_path_to(order[(i+1)%order.size()])
+  b.focus_previous=b.focus_neighbor_top
+  b.focus_next=b.focus_neighbor_bottom
+ if news.tile.visible:
+  news.tile.focus_neighbor_left=news.tile.get_path_to(order[0])
+  news.tile.focus_neighbor_right=news.tile.get_path_to(settings.title_picker.launch)
+ _footer_hint()
+
 func _menu(next:String) -> void:
  if next==mode:return
+ var restoring:=mode in ["confirm","signout"] and next==restore_mode
+ if next in ["confirm","signout"]:
+  var focus:=get_viewport().gui_get_focus_owner()
+  restore_action=str(focus.get_meta("title_source","")) if focus else ""
+  restore_mode=mode
+ elif mode=="editor" and next in ["profile","new"]:
+  restoring=true
+  restore_action="Appearance" if next=="profile" else "Create character"
  if settings.title_picker.panel.visible:settings.title_picker.toggle()
  if news.overlay.visible:news.toggle()
+ if keys.visible:_end_keys()
  pair_code.hide();pair_code.text="";feedback_until=0
- detail.position.y=273
  mode=next
  news.tile.visible=news.available and mode in SETTINGS_MODES
  if mode=="loading":quiet_time=0.
  for b in menu.get_children():
   menu.remove_child(b)
   if b!=nick:b.queue_free()
- menu.add_theme_constant_override("separation",10)
- menu.size=Vector2(368,0)
- menu.position.y=316 if mode=="profile" else 373
+ settings_button=null
  _caption(heading,"PILOT ACCESS")
  match mode:
   "welcome":
@@ -303,6 +444,7 @@ func _menu(next:String) -> void:
   "name":
    _caption(heading,"CREATE YOUR PILOT")
    menu.add_child(nick);_action("Continue","assigned",_name,true)
+   _action("Keyboard","controller",_open_keys,false,"companion")
    _action("Sign out","back",_ask_signout)
   "profile","new":
    _caption(heading,"WELCOME, {name}",{"name":str(view.name).to_upper().left(24)})
@@ -312,20 +454,27 @@ func _menu(next:String) -> void:
    _action("Sign out","back",_ask_signout)
   "signout":
    _caption(heading,"SIGN OUT ON THIS PC?")
-   _action("Stay signed in","user",_menu.bind(previous),true)
+   _action("Stay signed in","user",_return_menu,true)
    _action("Sign out","back",_send.bind("logout"))
   "confirm":
-   _action("Keep playing","ship",_menu.bind(previous),true)
+   _caption(heading,"Quit game")
+   _action("Keep playing","ship",_return_menu,true)
    _action("Quit game","back",Transit.request_exit)
  if mode in SETTINGS_MODES:
   _action("Settings","tune",_settings)
   settings_button=menu.get_child(-1)
   if mode in ["new","profile"]:menu.move_child(settings_button,menu.get_child_count()-2)
  if mode not in ["confirm","signout","pair"]:_action("Quit game","back",Transit.request_exit)
- _update_offer()
- if mode!="loading" and not settings.visible:menu.get_child(1 if mode=="pair" else 0).grab_focus()
+ _update_offer(false)
+ _arrange()
+ if mode!="loading" and not settings.visible:
+  if restoring and restore_action!="":
+   for item in menu.get_children():
+    if item.get_meta("title_source","")==restore_action and item.visible:
+     item.grab_focus();return
+  menu.get_child(1 if mode=="pair" else 0).grab_focus()
 
-func _update_offer() -> void:
+func _update_offer(arrange:=true) -> void:
  if daily.build<=0 or mode not in ["welcome","profile","offline","new","login_error","retry"]:return
  # Append without rebuilding the menu. Do not steal focus from the current
  # choice, a text field, settings or an open release card.
@@ -336,8 +485,8 @@ func _update_offer() -> void:
   menu.move_child(b,menu.get_child_count()-2)
  _caption(b,"Update and restart   ·   {build}",{"build":daily.build})
  b.tooltip_text=news.update_title(daily.build,daily.title)
- b.add_theme_color_override("font_color",Deck.GOLD)
- if mode=="profile":menu.add_theme_constant_override("separation",5)
+ Paper.selection(b,true)
+ if arrange:_arrange()
 
 func _read() -> void:
  if leaving:return
@@ -424,7 +573,6 @@ func _process(delta:float) -> void:
   if daily.poll(clock):_update_offer()
   clock=0;_read()
   if leaving or not is_inside_tree():return
-  news.pad_hint()
   _footer_hint()
  if flight and flight.visible:
   var t:=Time.get_ticks_msec()*.001
@@ -433,30 +581,67 @@ func _process(delta:float) -> void:
   flight.local_ship.rotation.y=.55+sin(t*.24)*.42
 
 func _footer_hint() -> void:
- if not Input.get_connected_joypads().is_empty():
-  var ps:bool=get_node("/root/GameDisplay").pad_family()=="playstation"
-  footer.text=L.t("LS / D-pad    Navigate       {select}    Select       {back}    Back","title").format({"select":"×" if ps else "A","back":"○" if ps else "B"})
+ if not canvas.is_visible_in_tree():return
+ var id:int=pad.last_pad
+ var family:String=get_node("/root/GameDisplay").pad_family(id) if id>=0 else ""
+ var key:=_news_button()
+ var current:="%s/%s/%s/%d"%[L.current(),mode,family,key]
+ if current==hint_key:return
+ hint_key=current
+ var shortcut:="F2"
+ var back:="Esc"
+ if id>=0:
+  var south:bool=get_node("/root/GameDisplay").south_accept(id)
+  var faces:Array={"nintendo":["B","A","Y","X"],"playstation":["×","○","□","△"]}.get(family,["A","B","X","Y"])
+  back=faces[1 if south else 0]
+  shortcut="" if key<0 else "L3" if key==JOY_BUTTON_LEFT_STICK else faces[key]
+  footer.text=L.t("LS / D-pad    Navigate       {select}    Select       {back}    Back","title").format({"select":faces[0 if south else 1],"back":back})
  elif mode in SETTINGS_MODES:
   footer.text=L.t("↑ ↓    Navigate        Enter    Select        F1    Controls        F11    Fullscreen","title")
  else:
   footer.text=L.t("↑ ↓    Navigate        Enter    Select        F11    Fullscreen","title")
+ news.pad_hint(shortcut,back)
+ var font:=Paper.face(850)
+ footer.add_theme_font_override("font",font)
+ footer.size=Vector2(ceilf(font.get_string_size(footer.text,0,-1,17).x)+46,42)
+
+func _news_button() -> int:
+ # Never turn a remapped shortcut into a second action for Confirm, Back
+ # or the pointer switch. The tile itself always works with ui_accept.
+ if settings.mapping:
+  var code:int=settings.mapping.physical(2,JOY_BUTTON_Y)
+  return code if code in [JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_LEFT_STICK] else -1
+ return JOY_BUTTON_Y
 
 func _toggle_news() -> void:
  news.toggle()
 
 func _input(event:InputEvent) -> void:
+ if editor.visible or settings.visible or settings.title_picker.panel.visible:return
+ if keys.visible:
+  if event.is_action_pressed("ui_cancel"):
+   _end_keys();get_viewport().set_input_as_handled()
+  return
+ if mode=="name" and nick.has_focus():
+  if event is InputEventJoypadButton and event.is_action_pressed("ui_accept"):
+   _open_keys();get_viewport().set_input_as_handled();return
+  if event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up"):
+   menu.get_child(1 if event.is_action_pressed("ui_down") else -1).grab_focus()
+   get_viewport().set_input_as_handled();return
  if mode=="pair" and event is InputEventKey and event.pressed and not event.echo and (event.ctrl_pressed or event.meta_pressed) and (event.keycode==KEY_C or event.physical_keycode==KEY_C):
   _copy_code();get_viewport().set_input_as_handled();return
  if news.tile.is_visible_in_tree():
-  var shortcut:bool=(event is InputEventKey and event.keycode==KEY_F2 and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_Y and event.pressed)
+  var shortcut:bool=(event is InputEventKey and event.keycode==KEY_F2 and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index==_news_button() and event.pressed)
   if shortcut or (news.overlay.visible and event.is_action_pressed("ui_cancel")):
    _toggle_news();get_viewport().set_input_as_handled();return
   if news.overlay.visible:
-   if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):get_viewport().set_input_as_handled()
+   if news.navigate(event):get_viewport().set_input_as_handled()
    return
- if event is InputEventKey and event.keycode==KEY_F1 and event.pressed and not event.echo and not settings.visible and not editor.visible and mode in SETTINGS_MODES:
+  if news.tile.has_focus() and event.is_action_pressed("ui_cancel"):
+   menu.get_child(0).grab_focus();get_viewport().set_input_as_handled();return
+ if event is InputEventKey and event.keycode==KEY_F1 and event.pressed and not event.echo and mode in SETTINGS_MODES:
   _settings();settings.controls(false,false);get_viewport().set_input_as_handled();return
- if event.is_action_pressed("ui_cancel") and not editor.visible and not settings.visible:
+ if event.is_action_pressed("ui_cancel"):
   if mode=="pair":_stop_login()
   elif mode in ["opening","waiting"]:_send("cancel")
   elif mode in ["confirm","signout"]:_menu(previous)

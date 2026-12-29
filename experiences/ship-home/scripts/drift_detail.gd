@@ -167,10 +167,11 @@ func complete(e,action:Dictionary) -> void:
  if offset.length()-action.radius>e.REACH:return
  var before:Dictionary=w.snapshot()
  e.message_time=2.5
+ var deed = preload("pilot_deeds/deeds.gd").watch(home,"orbit")
  if not book.prove(w,action.contract,contact,i):
   e.message="Check free passenger seats";return
  var heading_home:bool=book.ready() and a.target==contact
- if not home.computer.save_order(book.destination() if heading_home else -1):
+ if not home.computer.save_order(book.destination() if heading_home else -1,deed):
   w.restore(before);home.store.region_state=before;e.message="Could not save field work";return
  e.message={"override":"Unlocked","power":"System restored","rescue":"Crew safe aboard","recorder":"Flight log copied","assay":"Crystal secured"}[action.family]
  if book.ready() and action.family=="power":

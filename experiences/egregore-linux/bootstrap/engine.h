@@ -26,7 +26,11 @@ public:
         bool playable = false, busy = false, canCancel = false;
     };
 
-    explicit Engine(QString root, QByteArray publicKeyPem, QObject *parent = nullptr);
+    // Only an installer can supply these compile-time pins. No file or
+    // network response can introduce a new key or change the update origin.
+    struct OfflineGame { QByteArray publicKey, indexSha256; };
+    explicit Engine(QString root, QByteArray publicKeyPem, QObject *parent = nullptr,
+                    OfflineGame offline = {}, QByteArray legacyDesktopKey = {});
     ~Engine() override;
     std::function<void(const Status&)> changed;
     Status status() const;

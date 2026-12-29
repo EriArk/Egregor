@@ -51,7 +51,18 @@ int main(int argc, char *argv[]) {
     tls.setCaCertificates(QSslCertificate::fromData(load(args[3]), QSsl::Pem));
     QSslConfiguration::setDefaultConfiguration(tls);
     const auto publicKey = load(args[2]);
-    Engine launcher(args[1], publicKey), contender(args[1], publicKey);
+    Engine::OfflineGame bundle;
+    QByteArray previous;
+#ifdef EGREGORE_TEST_ARMADA
+    // Simulate an installer's two compile-time pins, confined to this test
+    // executable. The production launcher never reads a pin from disk.
+    if (QFile::exists(args[1] + "/test.pub"))
+        bundle = {load(args[1] + "/test.pub"), load(args[1] + "/test.sha")};
+#else
+    if (QFile::exists(args[1] + "/previous.pub"))
+        previous = load(args[1] + "/previous.pub");
+#endif
+    Engine launcher(args[1], publicKey, nullptr, bundle, previous), contender(args[1], publicKey);
     launcher.setTestOrigin(args[4]);
     contender.setTestOrigin(args[4]);
     auto commands = args.mid(5);

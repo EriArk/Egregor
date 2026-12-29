@@ -6,7 +6,7 @@ const Line=preload("public_line.gd")
 const Office=preload("transit_office.gd")
 const PORTS:=[0,1,15,19,14]
 const STAGES:=["Construction","Services","Network"]
-const CENTRES:=[Vector2(178,292),Vector2(178,455),Vector2(333,373),Vector2(484,373),Vector2(605,457)]
+const CENTRES:=[Vector2(178,292),Vector2(178,455),Vector2(333,373),Vector2(478,373),Vector2(618,457)]
 const COLOURS:=[OCEAN,PLUM,HONEY,P.SEA]
 var nodes:Array[Button]=[]
 var ids:Array[int]=[]
@@ -15,24 +15,92 @@ var overview:Button
 var cancel:Button
 var stage:=0
 var groups:Array[Array]=[]
+var remembered:Dictionary={}
+var pilot:=""
+var account:=""
+var last_stage:=-1
 
 func setup(computer):
  super.setup(computer)
+ pc.dismissed.connect(clear_focus)
  for i in Office.JOBS.size():nodes.append(hit(Rect2(),"",inspect.bind(i)))
- for i in STAGES.size():tabs.append(hit(Rect2(),STAGES[i],open_group.bind(i)))
- overview=hit(Rect2(513,135,173,44),"Overview",pc.select.bind(0))
+ for i in STAGES.size():
+  var b:=hit(Rect2(),STAGES[i],open_group.bind(i))
+  b.mouse_entered.connect(queue_redraw);b.mouse_exited.connect(queue_redraw)
+  for state in ["hover","hover_pressed","pressed"]:b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+  tabs.append(b)
+ overview=hit(Rect2(513,134,173,P.TAB_HEIGHT),"Overview",open_overview)
  cancel=hit(Rect2(780,479,401,44),"Review release",review_release)
+
+func clear_focus():
+ remembered.clear()
+ pilot="";account=""
+ last_stage=-1
 
 func inspect(i:int):
  if i<ids.size() and ids[i]>=0:pc.select(ids[i])
 
+# The office refreshes the list before reselecting its old id. Only record
+# a row on navigation, never the temporary index shown during that refresh.
+func remember_selection():
+ if pc.index in ids:remembered[stage]=pc.items[pc.index].id
+
+func open_overview():
+ remember_selection()
+ last_stage=stage
+ pc.select(0)
+
 func open_group(i:int):
- for idx in groups[i]:
-  if idx>=0:pc.select(idx);return
+ if i<0 or i>=groups.size():return
+ remember_selection()
+ var first_available:=-1
+ for idx:int in groups[i]:
+  if idx<0:continue
+  if pc.items[idx].id==remembered.get(i):pc.select(idx);return
+  if first_available<0:first_available=idx
+ if first_available>=0:pc.select(first_available)
 
 func review_release():
  var idx:int=pc.items.find_custom(func(r):return r.item=="cancel")
- if idx>=0:pc.select(idx)
+ if idx>=0:remember_selection();pc.select(idx)
+
+func cycle(direction:int):
+ for n in range(1,tabs.size()):
+  var target:=posmod(stage+n*direction,tabs.size())
+  if tabs[target].visible:open_group(target);return
+
+func back_from_release()->bool:
+ if pc.items.is_empty() or pc.items[pc.index].item!="cancel":return false
+ var job:String=pc.captain_freight.office.mine()
+ var idx:int=pc.items.find_custom(func(r):return r.item==job)
+ pc.select(maxi(0,idx))
+ return true
+
+func move_selection(dir:Vector2i):
+ if not overview.visible:return
+ if back_from_release():return
+ var slot:=ids.find(pc.index)
+ if slot<0:
+  if tabs[stage].visible:open_group(stage)
+  else:cycle(1)
+  return
+ # Work cards, ballots and ports use different arrangements. Follow their
+ # actual centres, skipping missing jobs and the hidden navigation targets.
+ var origin:=nodes[slot].get_rect().get_center()
+ var best:=-1
+ var distance:=INF
+ for i in ids.size():
+  if ids[i]<0 or i==slot:continue
+  var delta:=nodes[i].get_rect().get_center()-origin
+  var along:=delta.dot(Vector2(dir))
+  if along<=0.:continue
+  var across:=absf(delta.cross(Vector2(dir)))
+  if stage!=2 and across>0.:continue
+  var score:=along+across*2.
+  if score<distance:distance=score;best=i
+ if best>=0:inspect(best)
+ elif dir.y<0:open_overview()
+ elif dir.x>0 and cancel.visible:review_release()
 
 func present():
  arrange_counter()
@@ -40,6 +108,9 @@ func present():
  var row:Dictionary=pc.items[pc.index]
  var office=pc.captain_freight.office
  var opened:bool=pc.ship.flight.avionics.world.corridor!=""
+ if pilot!=pc.ship.profile or account!=pc.captain_freight.account_id or row.item=="refresh":
+  clear_focus()
+  pilot=pc.ship.profile;account=pc.captain_freight.account_id
  var stops:=PORTS.map(func(site):return "port-"+str(site))
  groups.clear()
  for keys in [Office.JOBS.keys(),Line.PLANS.keys(),stops]:
@@ -47,6 +118,7 @@ func present():
   for key in keys:group.append(pc.items.find_custom(func(r):return r.item==key))
   groups.append(group)
  stage=2 if opened else (1 if office.state.get("phase")=="ballot" else 0)
+ if row.item=="overview" and last_stage>=0 and groups[last_stage].any(func(idx):return idx>=0):stage=last_stage
  if row.item=="cancel":stage=0
  for i in groups.size():
   if pc.index in groups[i]:stage=i
@@ -54,23 +126,27 @@ func present():
  var used:=0
  for i in groups.size():
   if groups[i].any(func(idx):return idx>=0):used+=1
- var x:=99.
+  else:remembered.erase(i)
+ var slot:=0
  for i in groups.size():
   if not groups[i].any(func(idx):return idx>=0):continue
-  var pitch:=597./used
-  tabs[i].position=Vector2(x,192);tabs[i].size=Vector2(pitch-10,42);tabs[i].show()
-  x+=pitch
+  var area:=P.tab_area(P.GRID,P.CATALOGUE.size.x,used,slot)
+  tabs[i].accessibility_name=Services.t(STAGES[i])
+  tabs[i].position=area.position;tabs[i].size=area.size;tabs[i].show()
+  slot+=1
  overview.visible=used>0
+ overview.accessibility_name=Services.t("Overview")
+ cancel.accessibility_name=Services.t("Review release")
  cancel.visible=stage==0 and row.item!="cancel" and pc.items.any(func(r):return r.item=="cancel") and row.item==office.mine()
  for i in ids.size():
   var b:=nodes[i]
   if ids[i]<0:continue
-  b.show();b.accessibility_name=pc.items[ids[i]].name
+  b.show();b.accessibility_name=port_sign(pc.items[ids[i]].name.get_slice("   ·   ",0))
   match stage:
    0:
-    b.position=Vector2(99+i%2*300,251+(i/2)*88);b.size=Vector2(287,78)
+    b.position=Vector2(99+i%2*300,256+(i/2)*87);b.size=Vector2(287,77)
    1:
-    b.position=Vector2(99,251+i*118);b.size=Vector2(587,107)
+    b.position=Vector2(99,256+i*116);b.size=Vector2(587,106)
    2:
     b.position=CENTRES[i]-Vector2(66,31);b.size=Vector2(132,90)
  pc.atlas_count.text=pc.wallet.caption()
@@ -78,23 +154,27 @@ func present():
 func _draw():
  if not visible or pc.instrument!=self or pc.items.is_empty():return
  var row:Dictionary=pc.items[pc.index]
- paper("Linden interchange","ticket","Lantern Biostation  ·  Meridian Rift")
+ var hints:Array=[]
+ if overview.visible and row.item!="cancel":hints.append(["vertical" if stage==1 else "grid","Select"])
+ if tabs.filter(func(b):return b.visible).size()>1:hints.append(["tab_pair","Sections"])
+ if overview.visible and pc.index!=0:hints.append(["pick_item","Review release" if cancel.visible else "Overview"])
+ paper("Linden interchange","ticket","Lantern Biostation  ·  Meridian Rift",hints,overview.get_rect() if overview.visible else Rect2())
  if overview.visible:
-  P.pill(self,overview.get_rect(),P.SOFT if pc.index==0 else P.PAPER)
+  P.row(self,overview.get_rect(),pc.index==0)
   S.Icons.draw(self,"list",Vector2(540,157),21,P.HEAD)
-  centered(613,164,"Overview",123,18,P.HEAD)
+  centered(613,164,Services.t("Overview"),123,18,P.HEAD)
   for i in tabs.size():
    var b:=tabs[i]
    if not b.visible:continue
-   P.pill(self,b.get_rect(),P.SEA if stage==i else P.PAPER)
-   centered(b.get_rect().get_center().x,219,STAGES[i],b.size.x-12,19,P.CREAM if stage==i else INK)
+   var ink:=P.tab_pill(self,b.get_rect(),stage==i,b.is_hovered())
+   centered(b.get_rect().get_center().x,b.get_rect().get_center().y+7,Services.t(STAGES[i]),b.size.x-16,19,ink)
   match stage:
    0:construction()
    1:plans()
    2:network()
  else:
   S.Icons.draw(self,"radio",Vector2(392,351),90,P.SEA)
-  centered(392,460,"Council dispatch",521,25,P.HEAD)
+  centered(392,460,port_sign("Council dispatch"),521,25,P.HEAD)
  details(row)
 
 func construction():
@@ -112,12 +192,12 @@ func construction():
   if complete:label="Completed"
   elif busy:label="Your crew" if office.mine()==item.item else "In progress"
   elif not item.has("goal") or item.goal<0:label="Waiting"
-  box(r,P.SOFT if chosen else P.PAPER,P.SEA if chosen else P.RULE,19,3 if chosen else 1)
+  P.row(self,r,chosen,false,false,19)
   var c:=r.position+Vector2(38,39)
   draw_circle(c,25,P.SOFT if complete else (P.SUN if busy else P.BLUE),true,-1,true)
   S.Icons.draw(self,"assigned" if complete else item.symbol,c,28,P.HEAD if complete else (HONEY if busy else OCEAN))
-  P.print_at(self,r.position+Vector2(76,34),item.name.get_slice("   ·   ",0),197,20,INK)
-  P.print_at(self,r.position+Vector2(76,59),label,197,17,P.HEAD if complete else P.MUTED)
+  P.print_at(self,r.position+Vector2(76,34),port_sign(item.name.get_slice("   ·   ",0)),197,20,INK)
+  P.print_at(self,r.position+Vector2(76,59),port_sign(label),197,17,P.HEAD if complete or chosen else P.MUTED)
 
 func plans():
  var office=pc.captain_freight.office
@@ -128,43 +208,48 @@ func plans():
   var plan:Dictionary=Line.PLANS[key]
   var r:=nodes[i].get_rect()
   var chosen:bool=ids[i]==pc.index
-  box(r,P.SOFT if chosen else P.PAPER,P.SEA if chosen else P.RULE,21,3 if chosen else 1)
+  P.row(self,r,chosen,false,false,21)
   P.print_at(self,r.position+Vector2(24,37),plan.title,278,24,INK)
   var votes:int=office.state.get("options",{}).get(key,0)
-  var status:="In service" if w.corridor==key else ("Your vote" if office.state.get("choice")==key else "Proposed" if office.state.get("phase")=="works" else "1 vote" if votes==1 else "%d votes"%votes)
+  var status:=port_sign("1 vote") if votes==1 else port_sign("%d votes")%votes
+  if w.corridor==key:status=port_sign("In service")
+  elif office.state.get("choice")==key:status=port_sign("Your vote")
+  elif office.state.get("phase")=="works":status=port_sign("Proposed")
   P.pill(self,Rect2(r.position+Vector2(387,13),Vector2(178,35)),P.CREAM)
   centered(r.end.x-111,r.position.y+37,status,159,18,P.HEAD)
+  var n:int=plan.cargo
+  var captions:=[port_sign("%d s flight")%plan.time,port_sign("%s seats")%plan.seats,
+   port_sign("1 crate") if n==1 else port_sign("%d crates")%n]
   for j in 3:
    var at:=r.position+Vector2(38+j*190,75)
-   var n:int=plan.cargo
-   var caption:String=["%d s flight"%plan.time,"%d seats"%plan.seats,"%d crate%s"%[n,"s" if n!=1 else ""]][j]
    S.Icons.draw(self,["clock","friends","cargo"][j],at,25,COLOURS[j])
-   P.print_at(self,at+Vector2(25,7),caption,134,19,INK)
+   P.print_at(self,at+Vector2(25,7),captions[j],134,19,INK)
 
 func network():
- box(Rect2(99,251,587,343),Color("e5efdf"),P.RULE,20)
+ box(Rect2(99,256,587,338),P.FERN,P.RULE,20)
  dots(Rect2(112,263,557,315),P.HEAD,16)
  for i in Line.ROUTES.size():
   var edge:Array=Line.ROUTES[i]
   var a:Vector2=CENTRES[PORTS.find(edge[0])]
   var b:Vector2=CENTRES[PORTS.find(edge[1])]
   draw_line(a,b,COLOURS[i],8,true)
-  var at:Vector2=(a+b)*.5+[Vector2(0,-28),Vector2(0,-24),Vector2(14,-20),Vector2(0,-32)][i]
+  var at:Vector2=(a+b)*.5+[Vector2(0,-28),Vector2(0,-24),Vector2(14,-40),Vector2(0,-32)][i]
   P.pill(self,Rect2(at-Vector2(45,15),Vector2(90,30)),COLOURS[i])
   centered(at.x,at.y+6,Line.NAMES[i],78,17,P.CREAM)
  for i in ids.size():
   if ids[i]<0:continue
   var selected:bool=ids[i]==pc.index
   var c:Vector2=CENTRES[i]
+  if selected:draw_circle(c,32,P.HONEY,true,-1,true)
   draw_circle(c,27,P.SEA if selected else P.CREAM,true,-1,true)
   S.Icons.draw(self,pc.items[ids[i]].symbol,c,29,P.CREAM if selected else INK)
   P.pill(self,Rect2(c.x-64,c.y+30,128,31),P.SEA if selected else P.CREAM)
   centered(c.x,c.y+52,pc.TransitDesk.SHORT[PORTS[i]],119,18,P.CREAM if selected else INK)
- centered(392,565,"Pier 05  ·  "+Line.PLANS[pc.ship.flight.avionics.world.corridor].title,518,20,P.HEAD)
+ centered(392,565,port_sign("Pier 05")+"  ·  "+Line.PLANS[pc.ship.flight.avionics.world.corridor].title,518,20,P.HEAD)
 
 func details(row:Dictionary):
  var data:Dictionary=pc.captain_freight.office.state
- heading(row.name.get_slice("   ·   ",0),row.symbol,P.BLUE,OCEAN)
+ heading(port_sign(row.name.get_slice("   ·   ",0)),row.symbol,P.BLUE,OCEAN)
  P.print_at(self,Vector2(780,218),pc.figures.text,401,20,P.HEAD)
  var y:=245
  if row.has("traffic"):
@@ -183,9 +268,12 @@ func details(row:Dictionary):
    P.pill(self,Rect2(780+51*i,236,44,9),P.SEA if i<completed else P.RULE)
   y=264
  else:divider(235)
- var bottom:=469 if cancel.visible or message!="" else 522 if pc.action.visible else 591
+ var bottom:=469 if cancel.visible or row.item=="cancel" or message!="" else 522 if pc.action.visible else 591
  P.lines(self,Rect2(780,y,401,bottom-y),pc.description.text,20,INK)
  if cancel.visible:
-  P.pill(self,cancel.get_rect(),P.PEACH)
-  centered(980,507,"Review cancellation",352,18,RUST)
+  P.row(self,cancel.get_rect(),false,false,true)
+  centered(980,507,Services.t("Review release"),352,18,RUST)
+ elif row.item=="cancel":
+  P.row(self,cancel.get_rect(),true,false,true)
+  centered(980,507,Services.t("Release reservation"),352,18,RUST)
  else:note()

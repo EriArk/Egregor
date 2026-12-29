@@ -44,10 +44,11 @@ static func commit(pc,quote:Dictionary) -> String:
  var stock:Dictionary=h.store.drift.stock
  var message:=""
  if kind=="collect":
+  var deed = preload("pilot_deeds/deeds.gd").watch(h,"foundry")
   var previous:Dictionary=port.melt
   var spares:int=stock.get("spares",0)
   port.erase("melt");stock.spares=spares+1
-  if not h.store.save(h.rows):
+  if not deed.save():
    port.melt=previous
    if spares>0:stock.spares=spares
    else:stock.erase("spares")

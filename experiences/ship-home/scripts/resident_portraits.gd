@@ -4,7 +4,9 @@ extends RefCounted
 ## photograph. Opening a panel never borrows or modifies a live NPC.
 const Citizen=preload("res://addons/avatar/chubriki/citizen.gd")
 const TILE:=256
-const SPAN:=.569
+# Leave room for both ear tips inside the circular crop and keep each
+# resident within one cell of the shared portrait sheet.
+const SPAN:=.675
 const BATCH:=8
 const LIMIT:=32
 static var _circle:=_aperture()

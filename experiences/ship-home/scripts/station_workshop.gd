@@ -38,7 +38,7 @@ func present():
   if pc.yard.focus_slot>=0:
    pc.action.text="View module"
  if repair:pc.service_panel.present()
- if pc.page==2 and pc.confirmation.has("yard"):
+ if pc.page==2 and pc.confirmation.has("yard") and not pc.confirmation.yard.has("move"):
   pc.action.text="Confirm · 0 cr"
   pc.notice.text="Use the listed parts from cargo?"
  elif pc.page==2 and pc.confirmation.has("fit"):
@@ -61,7 +61,7 @@ func present():
  var needs:Array=[]
  if pc.page==2:
   var key:String=pc.items[pc.index].id
-  if key not in pc.ship.flight.avionics.installed and pc.workshop.units("upgrade",key)==0:
+  if key not in pc.ship.flight.avionics.installed and not pc.has_free_kit(key):
    needs=Parts.FITTINGS[key].parts.keys()
  for i in samples.size():
   var art=samples[i]
@@ -70,7 +70,7 @@ func present():
    art.sku=needs[i];art.queue_redraw()
  if pc.parts_button.visible:
   pc.exchange.auxiliary=pc.parts_button
-  pc.parts_button.text="Use parts · 0 cr"
+  if not pc.parts_offer.has("move"):pc.parts_button.text="Use parts · 0 cr"
   if pc.action.disabled and not pc.parts_button.disabled:
    pc.action.hide()
    pc.desk.style_button(pc.parts_button,P.ACTION,"work",true)
@@ -114,7 +114,7 @@ func emblem(at:Vector2,icon:String,i:int,rad:float):
  S.Icons.draw(self,icon,at,rad*1.18,INKS[i])
 
 func card(rect:Rect2,active:bool):
- box(rect,P.SOFT if active else P.PAPER,P.SEA if active else P.RULE,20,3 if active else 1)
+ P.row(self,rect,active,false,false,20)
 
 func draw_service():
  var service=pc.service_panel
@@ -248,15 +248,19 @@ func draw_slot(r:Rect2,item:Dictionary,focus:bool,i:int,compact:=false):
 
 func outfitting_status(item:Dictionary):
  var installed:bool=item.id in pc.ship.flight.avionics.installed
- var kit:bool=pc.workshop.units("upgrade",item.id)>0
+ var kit:bool=pc.has_free_kit(item.id)
  var model:String=pc.Ships.Fleet.MODELS[pc.ship.store.model].title
  box(Rect2(780,292,401,145),P.SOFT if installed else P.PAPER,P.RULE,24)
  hull(pc.ship.store.model,Vector2(980,348),205)
  centered(980,419,"Installed on "+model if installed else "Kit in inventory" if kit else "Fit for %s"%item.measure,377,20,P.HEAD)
- if pc.page==2:note("Use one kit from inventory." if kit and not installed else "")
+ if pc.page==2 and (not pc.parts_button.visible or not pc.action.visible):note(Services.t("Use one kit from inventory.") if kit and not installed else "")
 
 func draw_outfitting():
- paper("Outfitting","modules",pc.latest_label.text)
+ var hints:Array=[]
+ if pc.parts_button.visible and not pc.parts_button.disabled:
+  var verb:="Transfer module" if pc.parts_offer.has("move") else "Use parts"
+  hints.append(["quick_ship" if pc.action.visible else "ui_accept",verb])
+ paper("Outfitting","modules",pc.latest_label.text,hints)
  var item:Dictionary=pc.items[pc.index]
  for i in pc.items.size():draw_slot(buttons[i].get_rect(),pc.items[i],i==pc.index,i)
  var hue:int=pc.index%4
@@ -277,13 +281,6 @@ func draw_outfitting():
   P.print_at(self,Vector2(845,y+22),Parts.source(sku),215,16,P.MUTED,0,800)
   P.pill(self,Rect2(1079,y-12,102,36),P.SOFT if have>=need else P.PEACH)
   centered(1130,y+13,"%d / %d"%[have,need],90,18,P.HEAD if have>=need else RUST)
- if pc.parts_button.visible:
-  var keys=pc.ship.prompts
-  if not pc.action.visible:
-   P.hint(self,Vector2(P.FOOTER.position.x,P.FOOTER.get_center().y),keys.menu_key(true) if keys.gamepad else "Enter","Use parts",keys.gamepad)
-   P.lines(self,Rect2(780,474,401,54),message,18,P.HEAD)
-  elif not pc.parts_button.disabled:
-   P.hint(self,Vector2(269,P.FOOTER.get_center().y),keys.glyph("quick_ship"),"Use parts",keys.gamepad)
-  else:
-   P.print_at(self,Vector2(780,464),message,401,17,P.MUTED)
+ if pc.parts_button.visible and pc.action.visible:
+  if pc.parts_button.disabled:P.print_at(self,Vector2(780,464),message,401,17,P.MUTED)
  else:note()

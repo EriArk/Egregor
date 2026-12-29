@@ -5,6 +5,10 @@ extends "crown_bloom.gd"
 var r
 var open_id:=0
 var invitations:={}
+# Shore commands and walking poses arrive on separate streams. Give the
+# matching position a brief chance to arrive without replaying the command.
+const OPEN_GRACE_MS:=1400
+var pending_opens:={}
 var aims:={}
 var ghosts:={}
 var source:=""
@@ -34,26 +38,42 @@ func record_hit(id:String,dead:bool):
  if id==r.link().me:
   prior_hits=results[id][0];prior_kills=results[id][1]
 
+func _open_ready(id:String,request:int,now:int,eligible:bool,near_gate:bool)->bool:
+ if request>invitations.get(id,0):
+  invitations[id]=request
+  pending_opens[id]=now+OPEN_GRACE_MS
+ if not pending_opens.has(id):return false
+ if not eligible or now>=pending_opens[id]:
+  pending_opens.erase(id)
+  return false
+ if not near_gate or request!=invitations[id]:return false
+ pending_opens.erase(id)
+ return true
+
 func players():
  var s=r.link()
+ var now=Time.get_ticks_msec()
  pilots.clear();aims.clear()
  for id in s.actors:
   var a=s.actors[id]
   var flags=int(a.p[0])
   var world=s.point(id)
-  if not world.is_finite() or not (flags&1) or flags&8:continue
+  var eligible=not r.started and r.rest<=0 and (flags&1)!=0 and not (flags&8)
+  if not world.is_finite() or not (flags&1) or flags&8:
+   _open_ready(id,int(a.p[2]),now,eligible,false)
+   continue
   var relative=r.to_local(world)
   pilots[id]=relative
   if relative.length()<=r.RADIUS and world.distance_to(r.dock_point())>=9.:
    aims[id]=bool(flags&2)
-   if not r.started and r.rest<=0 and relative.length()<3.7 and int(a.p[2])>invitations.get(id,0):
-    r.begin_wave()
-  invitations[id]=int(a.p[2])
+  if _open_ready(id,int(a.p[2]),now,eligible,aims.has(id) and relative.length()<3.7):
+   r.begin_wave()
  for id in actions.keys():
   if not s.actors.has(id):
    actions.erase(id);wand_ready.erase(id);spells.erase(id);results.erase(id)
  for id in invitations.keys():
-  if not s.actors.has(id):invitations.erase(id)
+  if not s.actors.has(id):
+   invitations.erase(id);pending_opens.erase(id)
 
 func closest(at:Vector3)->String:
  var best=""
@@ -120,9 +140,11 @@ func follow(data:Dictionary)->bool:
  if not restore(state):return false
  results=data.u
  var confirmed=results.get(r.link().me,[0,0])
+ if v[0]!=r.wave and r.get("deeds"):r.deeds.follow(r,v,confirmed)
  if confirmed[0]>prior_hits:r.hit_flash=.17
  if confirmed[1]>prior_kills:r.pilot.vitals.restore(&"mana",4*mini(3,int(confirmed[1])-prior_kills))
  prior_hits=int(confirmed[0]);prior_kills=int(confirmed[1])
+ pending_opens.clear()
  invitations=data.j;acknowledge(r.link().me)
  var was=r.started
  if was and not v[0]:

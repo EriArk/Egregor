@@ -47,7 +47,7 @@ func display(row:Dictionary,ship)->bool:
  elif key in Field.Fish.SPECIES:
   Reef.mount(model,key,Color(Field.Fish.SPECIES[key][5]))
  elif key in Field.Garden.PLANTS:
-  Field.Garden.flower_head(model,Field.Garden.PLANTS.find(key),true,oval)
+  Field.Garden.flower_head(model,Field.Garden.PLANTS.find(key),true)
   oval(model,Vector3(0,-.122,0),Vector3(.022,.266,.022),Color("5caa73"))
   for i in [-1,1]:
    oval(model,Vector3(.06*i,-.14,0),Vector3(.17,.04,.076),Color("79d48c")).rotation.z=i*.5

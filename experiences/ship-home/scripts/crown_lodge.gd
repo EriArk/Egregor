@@ -222,7 +222,7 @@ func interact(home,action:String) -> void:
   var member:=crew[action.get_slice("/",1).to_int()]
   member.speak(parent.to_local(home.walker.global_position))
   home.walker.acknowledge(parent.to_global(counters[action]))
-  home.notify(member.title+" · "+(member.activity if member.activity!="Walking" else "All three bridges lead back to the lodge."))
+  member.chat(home,"ranger",action.get_slice("/",1).to_int())
   return
  home.walker.walking=false;home.walker.velocity=Vector3.ZERO;home.walker.attend(null)
  var pc=home.computer

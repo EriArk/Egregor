@@ -1,4 +1,9 @@
 [
+ ["Port map","Карта порта","港口地图","Mapa del puerto","Mapa do porto","港の地図"],
+ ["Deck map","Схема палубы","甲板地图","Plano de cubierta","Mapa do convés","デッキの地図"],
+ ["Axis map","Карта Оси","轴心地图","Mapa del Eje","Mapa do Eixo","軸の地図"],
+ ["Island map","Карта острова","岛屿地图","Mapa de la isla","Mapa da ilha","島の地図"],
+ ["Call ship","Вызвать корабль","呼叫飞船","Llamar a la nave","Chamar a nave","船を呼ぶ"],
  ["Back","Назад","返回","Volver","Voltar","戻る"],
  ["Cancel","Отмена","取消","Cancelar","Cancelar","キャンセル"],
  ["Select","Выбрать","选择","Elegir","Escolher","選択"],
@@ -256,5 +261,11 @@
  ["Daily sample sent","Сегодня уже отправлен","今天已送样","Muestra ya enviada","Amostra já enviada","本日は送信済み"],
  ["Use the refinery upstairs.","Переработка на верхней палубе.","精炼台在上层甲板。","Refinería en la cubierta superior.","Refinaria no convés superior.","精錬機は上層デッキ。"],
  ["Use the wardrobe upstairs.","Гардероб на верхней палубе.","衣柜在上层甲板。","Armario en la cubierta superior.","Guarda-roupa no convés superior.","着替えは上層デッキ。"],
- ["Use the fabricator upstairs.","Фабрикатор на верхней палубе.","制造机在上层甲板。","Fabricador en la cubierta superior.","Fabricador no convés superior.","製造機は上層デッキ。"]
+ ["Use the fabricator upstairs.","Фабрикатор на верхней палубе.","制造机在上层甲板。","Fabricador en la cubierta superior.","Fabricador no convés superior.","製造機は上層デッキ。"],
+ ["Module transferred","Модуль перенесён","模块已移装","Módulo transferido","Módulo transferido","モジュールを移設しました"],
+ ["Transfer module","Перенести модуль","移装模块","Trasladar módulo","Transferir módulo","移設する"],
+ ["Confirm transfer","Подтвердить перенос","确认移装","Confirmar traslado","Confirmar mudança","移設を確定"],
+ ["Move to %s","Перенести на %s","移至 %s","Pasar a %s","Mover para %s","%s に移設"],
+ ["Move from %s","Забрать с %s","从 %s 移入","Traer de %s","Trazer de %s","%s から移設"],
+ ["Move this module from %s to %s?","Снять модуль с %s и поставить на %s?","将此模块从 %s 移至 %s？","¿Mover este módulo de %s a %s?","Transferir este módulo de %s para %s?","このモジュールを %s から %s に移設しますか？"]
 ]

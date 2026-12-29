@@ -162,8 +162,7 @@ func interact(home,action:String) -> void:
   var person:=visitors[action.get_slice("/",1).to_int()]
   person.speak(parent.to_local(home.walker.global_position))
   home.walker.acknowledge(parent.to_global(counters[action]))
-  var message:=person.activity if person.activity!="Walking" else "The Iris departs for Glass Atoll from Pier 04."
-  home.notify(person.title+" · "+message)
+  person.chat(home,"citizen",action.get_slice("/",1).to_int())
   return
  home.walker.walking=false;home.walker.velocity=Vector3.ZERO;home.walker.attend(null)
  var pc=home.computer

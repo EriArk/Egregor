@@ -8,12 +8,48 @@ var keys:Array[int]=[]
 var anchors:Array[Vector2]=[]
 var stops:=false
 var label_width:=174.
+var page_focus:Dictionary={}
+const COLUMNS:=2
+const STOPS_PER_PAGE:=4
 
 func setup(computer):
  capacity=12
  super.setup(computer)
+ visibility_changed.connect(clear_pages)
  for i in 12:
   var b:=hit(Rect2(),"",pin.bind(i));pins.append(b);b.gui_input.connect(wheel)
+
+func clear_pages():
+ if not is_visible_in_tree():page_focus.clear()
+
+# Keep each column through the page boundary. Only a real, short final
+# row may redirect a downward step into the other column.
+func stop_index(index:int,dir:Vector2i,count:int)->int:
+ var column:=index%COLUMNS+dir.x
+ if column<0 or column>=COLUMNS:return index
+ var start:=index-index%COLUMNS+dir.y*COLUMNS
+ if start<0 or start>=count:return index
+ return mini(start+column,count-1)
+
+func move_selection(dir:Vector2i):
+ if not stops or pc.items.is_empty():return
+ var target:=stop_index(pc.index,dir,pc.items.size())
+ if target!=pc.index:pc.select(target)
+
+func turn(dir:int):
+ if not stops:super.turn(dir);return
+ var start:=first+dir*capacity
+ if start<0 or start>=pc.items.size():return
+ for i in range(start,mini(start+capacity,pc.items.size())):
+  if pc.items[i].id==page_focus.get(start):pc.select(i);return
+ pc.select(start)
+
+func walk_measure(words:String)->String:
+ if words.is_empty():return port_sign("On foot")
+ var distance:=words.get_slice("   ·   ",0)
+ if distance.ends_with(" m on foot"):
+  return (port_sign("%s m on foot")%distance.trim_suffix(" m on foot"))+words.substr(distance.length())
+ return words
 
 func pin(i:int):
  if i<keys.size():pc.select(keys[i])
@@ -21,19 +57,34 @@ func pin(i:int):
 func place_pin(i:int,p:Vector2):
  if keys.size()>=pins.size():return
  var b:=pins[keys.size()]
- b.accessibility_name=pc.items[i].name;b.position=p-Vector2(22,22);b.size=Vector2(44,44)
+ b.accessibility_name=port_sign(pc.items[i].name) if stops else pc.items[i].name
+ b.position=p-Vector2(22,22);b.size=Vector2(44,44)
  if not stops:
   b.position=p-Vector2(label_width*.5,26);b.size=Vector2(label_width,78)
  b.show();keys.append(i);points.append(p)
 
 func present():
  stops=pc.page==pc.PORT_MAP
- capacity=4 if stops else pins.size()
+ capacity=STOPS_PER_PAGE if stops else pins.size()
  arrange_counter()
+ if stops:
+  page_focus[first]=pc.items[pc.index].id
+  pc.action.text=port_sign(pc.action.text)
+  pc.close_button.text=Services.t("Close")
+  pc.services_button.text=Services.t("Local services")
+  pc.desk.fit_label(pc.action,22)
+  pc.desk.fit_label(pc.close_button,18)
+  pc.desk.fit_label(pc.services_button,18)
+  arrows[0].accessibility_name=port_sign("Previous page")
+  arrows[1].accessibility_name=port_sign("Next page")
+ else:page_focus.clear()
  for i in buttons.size():
   var b:=buttons[i]
   if not stops:b.hide();continue
-  b.position=Vector2(99+(i%2)*300,464+(i/2)*70)
+  if not b.visible:continue
+  var entry:Dictionary=pc.items[first+i]
+  b.accessibility_name=port_sign(entry.name)
+  b.position=Vector2(99+(i%COLUMNS)*300,464+(i/COLUMNS)*70)
   b.size=Vector2(287,60)
  pc.title.hide();pc.figures.hide();pc.description.hide()
  keys.clear();points.clear();anchors.clear()
@@ -82,13 +133,16 @@ func icon(row:Dictionary)->String:
 func _draw():
  if not visible or pc.items.is_empty() or pc.instrument!=self:return
  var row:Dictionary=pc.items[pc.index]
- paper("Walking map" if stops else pc.nameplate.text,"chart",pc.latest_label.text)
+ var hints:Array=[]
+ if stops and pc.items.size()>1:hints.append(["grid","Select"])
+ if stops and arrows[0].visible:hints.append(["tab_pair","Pages"])
+ paper(port_sign("Walking map") if stops else pc.nameplate.text,"chart",pc.latest_label.text,hints)
  var chart:=Rect2(99,198,587,251 if stops else 396)
  if stops:
   box(chart,Color("163d43"),P.HEAD,21,2)
   if not pc.port_chart.visible:
    S.Icons.draw(self,icon(row),Vector2(392,307),74,P.SOFT)
-   centered(392,392,row.name,505,22,P.CREAM)
+   centered(392,392,port_sign(row.name),505,22,P.CREAM)
  else:
   box(chart,Color("e1f0e6"),Color("bfd8c9"),21)
   starboard()
@@ -98,15 +152,15 @@ func _draw():
   var entry:Dictionary=pc.items[first+i]
   var active:bool=first+i==pc.index
   var r:=b.get_rect()
-  box(r,P.SOFT if active else P.PAPER,P.SEA if active else P.RULE,18,3 if active else 1)
+  P.row(self,r,active,false,false,18)
   var at:=r.position+Vector2(33,30)
   draw_circle(at,20,P.SEA if active else P.CREAM,true,-1,true)
   S.Icons.draw(self,icon(entry),at,24,P.CREAM if active else P.HEAD)
-  P.print_at(self,at+Vector2(31,7),entry.name,209,20,INK)
- heading(row.name,icon(row),P.BLUE,OCEAN)
+  P.print_at(self,at+Vector2(31,7),port_sign(entry.name),209,20,INK)
+ heading(port_sign(row.name) if stops else row.name,icon(row),P.BLUE,OCEAN)
  var info:String=pc.figures.text
- if info.is_empty():info="On foot"
- var body:String=row.body
+ if stops or info.is_empty():info=walk_measure(info)
+ var body:String=port_sign(row.body) if stops else row.body
  if not stops and pc.desk_key.begins_with("delegation/"):
   info=body.get_slice("\n",0)
   body=body.substr(info.length()).strip_edges()

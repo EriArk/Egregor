@@ -69,12 +69,20 @@ static func arrival(m:Dictionary)->int:
  if plan=="":return due(int(m.arranged))
  return Journey.quote(ORCHARD,ATOLL,int(m.arranged),plan).get("arrival",-1)
 
-# A lead only creates a Journal destination. No greeting or booking is signed.
-static func refer(h)->bool:
+# The journal and the clerk share one lead. Speaking at the counter still
+# requires the local recipient. Reading an earned report works from anywhere.
+static func can_refer(h)->bool:
  var w=h.flight.avionics.world
  var m:=journey(w)
- if w.replays.has(CASE) or m.has("lead") or m.has("met"):return true
- if not h.training.trip.payday.shipment_here(h.passage_site()):return false
+ if w.replays.has(CASE) or m.has("lead") or m.has("met"):return false
+ var logbook=h.training.trip.payday
+ return logbook.owner_here() and (logbook.facts.has("delivery") or logbook.research_done())
+
+# A lead only creates a Journal destination. No greeting or booking is signed.
+static func refer(h)->bool:
+ if not can_refer(h):return false
+ var w=h.flight.avionics.world
+ var m:=journey(w)
  var before:Dictionary=h.store.region_state
  m.lead=w.now
  if h.store.save(h.rows):return true

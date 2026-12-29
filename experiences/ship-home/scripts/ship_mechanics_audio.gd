@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## Listen to ship state only. No gameplay timers, RNG or network events.
 var mixer
 var home
@@ -7,6 +8,9 @@ var rail:Array[AudioStreamPlayer3D]=[]
 var relay:AudioStreamPlayer3D
 var ribs:AudioStreamPlayer3D
 var loose:AudioStreamPlayer3D
+var strike:AudioStreamPlayer3D
+var last_strike:=-1.
+var strike_index:=0
 var profile:=""
 var synced:=false
 var switches:Array[bool]=[]
@@ -33,6 +37,7 @@ func setup(parent:Node,scene) -> void:
  relay=parent.spatial.emitter(parent,parent.samples.relay)
  ribs=parent.spatial.emitter(parent,parent.samples.flex)
  loose=parent.spatial.emitter(parent,parent.samples.loose)
+ strike=parent.spatial.emitter(parent,parent.samples.shield)
 
 func play(voice:AudioStreamPlayer3D,at:Vector3,db:float,pitch:float,ambient:bool) -> void:
  if mixer.values["Game volume"]==0 or mixer.values["Ambience" if ambient else "Effects"]==0:return
@@ -47,15 +52,31 @@ func resync() -> void:
  motion.fill(0)
 
 func impact(direction:Vector3,hull_hit:bool) -> void:
- if not synced or home.outside or home.paused or mixer.silent:return
+ if home.outside or home.paused or mixer.silent:return
  var f=home.flight
  var a=f.avionics
- if a.enabled[1] and a.shield<=0. and not broken_shield:
+ var lost:bool=synced and a.enabled[1] and a.shield<=0. and not broken_shield
+ if lost:
   broken_shield=true
+  last_strike=mixer.time
   mixer.cue("collapse",-5.)
- if hull_hit:
-  if not direction.is_zero_approx():breach=(f.attitude.transposed()*direction).normalized()
+ var side:Vector3=(f.attitude.transposed()*direction).normalized()
+ if hull_hit and synced:
+  if not side.is_zero_approx():breach=side
   if rattle_in<=0.:rattle_in=.57
+ # Continuous damage may arrive on every physics tick. The first shield
+ # failure is independent of this limit and owns the low hit on that frame.
+ if lost or mixer.time-last_strike<.42:return
+ last_strike=mixer.time
+ var key:="armour" if hull_hit else "shield"
+ if not synced or home.viewing_exterior:
+  mixer.cue(key,-6.)
+  return
+ strike.stream=mixer.samples[key]
+ var pitch:float=[.98,1.04,.95,1.01][strike_index]
+ strike_index=(strike_index+1)%4
+ play(strike,mixer.spatial.ears.global_position+side*2.,-5.,pitch,false)
+ mixer.drive.relief=.35
 
 func _power(a,dt:float) -> void:
  relay_wait=maxf(0.,relay_wait-dt)
@@ -112,7 +133,7 @@ func _strain(f,dt:float) -> void:
   # before testing thresholds so the intervening zeroes cannot cancel braking.
   stress=lerpf(stress,clampf(demand,0.,1.9),1.-exp(-dt*7.))
   if stress<.23:loaded=false
-  if stress>.59 and not loaded:
+  if stress>.59 and not loaded and stress>Traits.value(Traits.helm(f),"pilot","load_limit",.59):
    loaded=true
    if flex_wait<=0.:
     flex_wait=2.8
@@ -150,6 +171,7 @@ func tick(dt:float) -> void:
  var a=home.flight.avionics
  if profile!=home.profile:
   profile=home.profile
+  last_strike=-1.;strike_index=0;strike.stop()
   cycle=0.;relay_wait=0.;flex_wait=0.;rattle_in=0.;sequence=0
   breach=Vector3.BACK
   resync()

@@ -7,12 +7,19 @@ const MENU=[
  ["greens","Garden salad","salad",{"mana":20,"energy":25},"Visit a plant nursery"],
  ["milk","Pasture pancakes","pancakes",{"health":20,"energy":25},"Visit a pasture"],
  ["game","Wild steak","steak",{"health":20,"energy":35},"Track a herd · Aim Pulse"]]
+# Prepared food has no pantry ingredient, recipe or cooking reward.
+# Keep the cookable prefix in plate-atlas order.
+const LOAF := ["bread","Atoll sourdough","",{"energy":18}]
+const MEALS := MENU + [LOAF]
 const CAP=8
 var towns:={}
 var pantry:={}
 var meals:={}
 var shipments:=0
 var last_convoy:=-1
+
+static func meal_name(row:Array)->String:
+ return preload("game_language.gd").t(row[1],"bread") if row[0]==LOAF[0] else row[1]
 
 func town(site:int)->Dictionary:
  var key:=str(site)
@@ -31,10 +38,13 @@ static func valid(d,sites:Dictionary,now:int)->bool:
   if not key is String or str(int(key))!=key or not sites.has(int(key)):return false
   var t=d.towns[key]
   if not t is Dictionary or not bounded(t.get("comfort"),0,100) or not bounded(t.get("habitat"),0,100) or not bounded(t.get("herd"),0,12) or not bounded(t.get("basket"),-1,now):return false
- for bag in [d.get("pantry"),d.get("meals")]:
+ for kind in ["pantry","meals"]:
+  var bag=d.get(kind)
   if not bag is Dictionary:return false
   for sku in bag:
-   if (sku!="game" and sku not in PRODUCE.values()) or not bounded(bag[sku],0,CAP):return false
+   if not bounded(bag[sku],0,CAP):return false
+   if kind=="meals" and sku==LOAF[0]:continue
+   if sku!="game" and sku not in PRODUCE.values():return false
  return true
 
 func restore(d:Dictionary):
@@ -59,7 +69,9 @@ func shift(w,site:int,info:Dictionary,stock:Array,held:int):
  var supplied:bool=stock[info.need]-held>=w.League.shift_cost(info)
  # A near-full warehouse pauses production. The town still needs one
  # uncommitted unit for maintenance every three minutes.
- var idle:=awaiting_collection(info,stock,w.MAX_STOCK)
+ # Keep room for promised output, even when it is still being processed.
+ var capacity:int=stock[info.output]+w.stock_room(site,info.output)
+ var idle:=awaiting_collection(info,stock,capacity)
  var upkeep:bool=idle and w.now%180==0
  if idle:supplied=stock[info.need]>held
  var industrial:bool=info.id in ["mine","exchange"]
@@ -72,7 +84,7 @@ func shift(w,site:int,info:Dictionary,stock:Array,held:int):
  var inputs:int=stock[info.need]
  if idle:
   if upkeep and supplied:stock[info.need]-=1
- else:w.League.shift(info,stock,w.now,held,w.MAX_STOCK)
+ else:w.League.shift(info,stock,w.now,held,capacity)
  var penalty:=int(t.comfort<35)+int(t.habitat<45)+int(info.id=="lodge" and t.herd<5)
  if not idle and penalty>0:stock[info.output]=maxi(prior+1,stock[info.output]-penalty)
  var active:bool=stock[info.output]>prior
@@ -114,7 +126,9 @@ func basket_reason(w,site:int)->String:
  if pantry.get(sku,0)>=CAP:return "Pantry full"
  var wait:int=120-(w.now-town(site).basket)
  if town(site).basket>=0 and wait>0:return "Next basket in %d s"%wait
- if w.exportable(site,0)<=w.districts[site].reserve:return "Reserved for residents"
+ # Labels and anonymous claims are disjoint here. Apply the pantry floor once.
+ var loose:int=w.ports[str(site)].stock[0]-w.reserved_exports(site,0)
+ if loose<=w.districts[site].reserve:return "Reserved for residents"
  return ""
 
 func basket(w,site:int)->bool:

@@ -34,6 +34,18 @@ const HALF_LENSES := preload("portrait/reading_glass.res")
 const WHISKERS := preload("portrait/whiskers.res")
 const BROWS := preload("portrait/brows.res")
 
+## One immutable pinna pair in the head surface. The dimensions come from
+## the resident, independently of a change of job, hat or portrait pose.
+## Length, lift at the tip, height of the cup and curvature in metres.
+const EARS := [
+	Vector4(.116, .007, .85, -.006), # Short, triangular
+	Vector4(.129, -.008, 1.17, .003), # Rounded lobe
+	Vector4(.146, .019, .89, -.011), # Gently upturned
+	Vector4(.153, -.017, .77, .008), # Level lance
+	Vector4(.136, .002, 1.10, -.009), # Leaf
+	Vector4(.161, .015, .91, .004), # Long, swept
+]
+
 static var _tailor: ShaderMaterial
 static var _glass: ShaderMaterial
 var _pieces: Array[MeshInstance3D] = []
@@ -44,6 +56,17 @@ var _whiskers: MeshInstance3D
 var _phase := 0.
 var _period := 3.
 var _arc := false
+
+static func ear_profile(look: Dictionary) -> Vector4:
+	var seed_value: int = look.get("seed",0)
+	var slot := posmod(seed_value / 101, EARS.size())
+	var profile: Vector4 = EARS[slot]
+	profile.x += (posmod(seed_value / 607, 11)-5)*.0012
+	profile.y += (posmod(seed_value / 6679, 7)-3)*.0015
+	# Leave a visible tip beyond the largest rolled tresses.
+	if look.get("hair","wave") in ["wave","silver","quiff"]:
+		profile.x = .137 + maxf(0.,profile.x-.118)*.84
+	return profile
 
 func build(look: Dictionary) -> void:
 	var shape: String = look.get("face","soft")
@@ -64,6 +87,7 @@ func build(look: Dictionary) -> void:
 		_whiskers = null
 	if not _tailor: _tailor = _finish(TRIM)
 	_face = _finish(CHEEKS)
+	_face.set_shader_parameter("pinna",ear_profile(look))
 	_face.set_shader_parameter("skin",look.get("skin", Color("f4b184")))
 	_face.set_shader_parameter("iris",look.get("iris", Color("633237")))
 	_face.set_shader_parameter("brow",tint.darkened(.31))

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Paper=preload("res://scripts/world_paper.gd")
 const L=preload("res://scripts/game_language.gd")
 signal changed
 var head:=Label.new()
@@ -23,40 +23,39 @@ func build(host,title:bool) -> void:
  auto_translate_mode=AUTO_TRANSLATE_MODE_DISABLED
  z_index=30
  launch.auto_translate_mode=AUTO_TRANSLATE_MODE_DISABLED
- launch.position=Vector2(1050,47);launch.size=Vector2(164,46)
+ launch.position.y=47;launch.size=Vector2(164,46)
  launch.add_theme_font_size_override("font_size",18)
- launch.mouse_default_cursor_shape=CURSOR_POINTING_HAND
  launch.alignment=HORIZONTAL_ALIGNMENT_LEFT
  launch.pressed.connect(toggle)
  launch.draw.connect(globe)
  add_child(launch)
- panel.position=Vector2(944,102);panel.size=Vector2(270,352)
- panel.add_theme_stylebox_override("panel",Deck.frame(Color("081c29fa"),Color("41757d"),0,0,16,2))
+ panel.position=Vector2(_right()-312,102);panel.size=Vector2(312,404)
+ panel.add_theme_stylebox_override("panel",Paper.paper(Paper.CREAM,23))
  add_child(panel)
- panel.add_child(error)
- error.position=Vector2(21,345);error.add_theme_color_override("font_color",Deck.GOLD)
- head.position=Vector2(21,13)
- head.add_theme_font_size_override("font_size",17);head.add_theme_color_override("font_color",Deck.AQUA)
- panel.add_child(head)
- var rule=ColorRect.new();rule.position=Vector2(20,44);rule.color=Color("31505b");rule.size=Vector2(230,1);panel.add_child(rule)
+ error.position=Vector2(16,402);error.size=Vector2(280,38)
+ error.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ error.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ error.add_theme_font_size_override("font_size",16)
+ error.add_theme_color_override("font_color",Paper.ROSE);panel.add_child(error)
+ head.position=Vector2(20,11);head.size=Vector2(272,38)
+ head.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ head.add_theme_font_size_override("font_size",22)
+ head.add_theme_color_override("font_color",Paper.HEAD);panel.add_child(head)
  for i in L.LANGS.size():
   var b:=Button.new()
   b.auto_translate_mode=AUTO_TRANSLATE_MODE_DISABLED
   b.language=L.LANGS[i]
-  b.add_theme_font_override("font",L.font_for(L.LANGS[i]))
   b.text=L.NAMES[i]
   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-  b.position=Vector2(12,54+i*48)
-  b.size=Vector2(246,43)
-  b.add_theme_font_size_override("font_size",19)
+  b.position=Vector2(14,57+i*56)
+  b.size=Vector2(284,50)
+  b.add_theme_font_size_override("font_size",20)
   b.pressed.connect(_select.bind(i))
-  b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
   entries.append(b);panel.add_child(b)
   var mark:=Label.new()
-  mark.text="✓";mark.add_theme_color_override("font_color",Deck.AQUA)
-  mark.add_theme_font_size_override("font_size",22)
-  mark.position=Vector2(209,5)
+  mark.position=Vector2(245,12);mark.size=Vector2(26,26)
   mark.mouse_filter=MOUSE_FILTER_IGNORE
+  mark.draw.connect(_check.bind(mark))
   b.add_child(mark);marks.append(mark)
  for i in entries.size():
   var b=entries[i]
@@ -79,8 +78,15 @@ func _visibility() -> void:
   last=null
   launch.queue_redraw()
 
+func _right() -> float:
+ return 1214. if on_title else screen.LEFT+screen.WIDE
+
+func _check(mark:Label) -> void:
+ mark.draw_circle(Vector2(13,13),13,Paper.HEAD,true,-1,true)
+ mark.draw_polyline(PackedVector2Array([Vector2(6,13),Vector2(11,18),Vector2(20,8)]),Paper.CREAM,3.,true)
+
 func globe() -> void:
- var c:=Vector2(25,23);var tone:=Deck.AQUA
+ var c:=Vector2(25,23);var tone:=Paper.HEAD
  launch.draw_arc(c,10.,0,TAU,48,tone,1.6,true)
  launch.draw_line(c+Vector2(-10,0),c+Vector2(10,0),tone,1.45,true)
  launch.draw_set_transform(c,0,Vector2(.44,1.0))
@@ -91,33 +97,30 @@ func globe() -> void:
  launch.draw_polyline(PackedVector2Array([Vector2(x-5,23-2*dir),Vector2(x,23+3*dir),Vector2(x+5,23-2*dir)]),tone,1.8,true)
 
 func refresh() -> void:
- var i:=L.LANGS.find(L.current())
- chosen=i
+ Paper.stationery(self,18)
+ chosen=L.LANGS.find(L.current())
  head.text=L.t("Language","settings")
  launch.tooltip_text=head.text
- launch.add_theme_font_override("font",L.font_for(L.current()))
- launch.language=L.LANGS[i];launch.text=L.NAMES[i]
- var width:=launch.get_theme_font("font").get_string_size(launch.text,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
- for state in ["normal","focus","hover","pressed"]:
-  var fill:=Color("0b2132f5") if state=="normal" else Color("183948")
-  var box=Deck.frame(Color.TRANSPARENT if state=="focus" else fill,Deck.GOLD if state=="focus" else Color("50818b"),12,0,12,2 if state=="focus" else 1)
+ launch.language=L.LANGS[chosen];launch.text=L.NAMES[chosen]
+ launch.accessibility_name=head.text+"   "+launch.text
+ Paper.button(launch)
+ for state in ["normal","hover","pressed","focus","hover_pressed","disabled"]:
+  var box:=launch.get_theme_stylebox(state) as StyleBoxFlat
   box.content_margin_left=46;box.content_margin_right=39
-  launch.add_theme_stylebox_override(state,box)
-  launch.add_theme_color_override("font_"+state+"_color",Deck.INK)
- launch.size.x=maxf(155.,ceilf(width)+90.);launch.position.x=1214.-launch.size.x
+ var width:=Paper.face().get_string_size(launch.text,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+ launch.size.x=maxf(160.,ceilf(width)+90.);launch.position.x=_right()-launch.size.x
  for k in entries.size():
-  marks[k].visible=k==i
-  for state in ["normal","hover","focus","pressed"]:
-   var fill=Color("163942") if k==i else Color.TRANSPARENT
-   if state=="hover" or state=="pressed":fill=Color("1e4852")
-   if state=="focus":fill=Color.TRANSPARENT
-   entries[k].add_theme_stylebox_override(state,Deck.frame(fill,Deck.GOLD if state=="focus" else Color.TRANSPARENT,13,0,9,2))
-   entries[k].add_theme_color_override("font_"+state+"_color",Deck.AQUA if k==i else Deck.INK)
+  marks[k].visible=k==chosen
+  var entry:=entries[k]
+  Paper.button(entry,"",Paper.HEAD,17)
+  # Both CJK names must be legible even before choosing a CJK locale.
+  if L.LANGS[k] in ["zh_Hans","ja"]:entry.add_theme_font_override("font",L.font_for(L.LANGS[k]))
+  Paper.selection(entry,k==chosen)
  launch.queue_redraw()
 
 func _select(i:int) -> void:
  if not L.choose(i):
-  panel.size.y=390
+  panel.size.y=450
   error.text=L.t("Could not save language","settings")
   return
  changed.emit()
@@ -131,16 +134,22 @@ func toggle() -> void:
  else:
   var focus:=get_viewport().gui_get_focus_owner()
   if focus!=launch:last=focus
-  error.text="";panel.size.y=352
+  error.text="";panel.size.y=404
   panel.show()
   entries[chosen].grab_focus()
  launch.queue_redraw()
 
 func _input(e:InputEvent) -> void:
- if not is_visible_in_tree() or not e.is_pressed() or e.is_echo():return
+ if not is_visible_in_tree() or not e.is_pressed():return
+ if e.is_echo():
+  if panel.visible:get_viewport().set_input_as_handled()
+  return
  var focus:=get_viewport().gui_get_focus_owner()
+ if not panel.visible and (e is InputEventMouseButton or e is InputEventScreenTouch):
+  if focus!=launch and launch.get_rect().has_point(make_input_local(e).position):last=focus
+  return
  if panel.visible:
-  if e is InputEventMouseButton:
+  if e is InputEventMouseButton or e is InputEventScreenTouch:
    var point:Vector2=make_input_local(e).position
    if panel.get_rect().has_point(point) or launch.get_rect().has_point(point):return
    toggle()

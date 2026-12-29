@@ -633,7 +633,7 @@ func show_specimen(result:Dictionary) -> void:
    blade.rotation.z=-side*0.81
   var face:=Node3D.new();mount.add_child(face);face.position=tip;face.scale=Vector3.ONE*0.34
   face.rotation.x=-1.1
-  Garden.flower_head(face,Garden.PLANTS.find(sku),true,oval)
+  Garden.flower_head(face,Garden.PLANTS.find(sku),true)
  else:
   const Ore=preload("res://scripts/ore_outcrop.gd")
   var stone:=MeshInstance3D.new();mount.add_child(stone)

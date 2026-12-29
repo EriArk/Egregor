@@ -4,13 +4,16 @@ extends "res://market/plaza/scripts/square.gd"
 ## Only the architecture and activities belong to the public square.
 const People=preload("merchants.gd")
 const Counter=preload("counter.gd")
+const Greeting=preload("greeting.gd")
 const PLAZA:=Vector3(30,0,-48)
+const REACH:=2.12
 var counters:Dictionary={}
 var people:Node3D
 var desk
 var ship
 var on_foot:=false
 var selected:Dictionary={}
+var speaking:Dictionary={}
 var riding_wheel:=false
 var seat_anchor:=Node3D.new()
 var before_seat:Vector3
@@ -189,6 +192,7 @@ func visit(present:bool) -> void:
   desk=Counter.new()
   desk.square=self;add_child(desk)
  else:
+  if not speaking.is_empty():ship.speech.interrupt()
   stand_up()
   desk.hide_menu();desk.queue_free();desk=null
   update_counters([])
@@ -199,35 +203,102 @@ func visit(present:bool) -> void:
 func update_counters(places:Array) -> void:
  update_showcases(places)
  people.apply_stall_sellers(places)
+ if not speaking.is_empty() and not _still_here(speaking):ship.speech.interrupt()
+
+func _available(actor:Dictionary) -> bool:
+ return not actor.is_empty() and actor.active and not actor.get("covered_by_seller",false) \
+  and is_instance_valid(actor.node) and not actor.node.is_queued_for_deletion() and actor.node.is_visible_in_tree()
+
+func _keeper(spot:Dictionary) -> Dictionary:
+ if not spot.has("service") and spot.get("festival","")!="arena":return {}
+ var actor:Dictionary=people.speaker_at(spot)
+ return actor if _available(actor) else {}
 
 func nearby(at:Vector3) -> bool:
  selected={}
- if not on_foot or modal:return false
+ if not on_foot or modal or ship.speech.visible:return false
  var foot:=to_local(at)
- var best:=2.12
+ var best:=REACH
  for spot in destinations:
+  # Vendor greeting rows coincide with the service. Resolve the actual
+  # attendant after choosing the closest counter, including hired sellers.
+  if spot.has("greeting"):continue
   var distance:float=foot.distance_to(spot.position)
   if distance>=best or (spot.has("seat") and distance>1.25):continue
-  if spot.has("greeting") and spot.actor.get("covered_by_seller",false):continue
   best=distance;selected=spot
- if selected.is_empty():
-  for actor in people.residents:
-   if actor.route.is_empty() or not actor.active:continue
-   var distance:=foot.distance_to(actor.node.position)
-   if distance>=best:continue
-   best=distance
-   selected={"greeting":true,"title":actor.speaker,"actor":actor,"position":actor.node.position}
+ if not selected.is_empty():
+  var seller:=_keeper(selected)
+  if not seller.is_empty() and Greeting.at_edge(foot,selected.position,seller.node.position):
+   selected={"greeting":true,"actor":seller,"position":selected.position,"counter":selected,
+    "attention":seller.node.position+Vector3.UP*1.12}
+  return true
+ for actor in people.residents:
+  if actor.route.is_empty() or not _available(actor):continue
+  var distance:=foot.distance_to(actor.node.position)
+  if distance>=best:continue
+  best=distance
+  selected={"greeting":true,"actor":actor,"position":actor.node.position}
  return not selected.is_empty()
 
 func focus_point() -> Vector3:
  return to_global(selected.get("attention",selected.position+Vector3.UP))
 
 func caption() -> String:
- if selected.has("greeting"):return "Talk to "+str(selected.actor.speaker)
- if selected.has("service"):
-  if selected.service=="stall":return "Browse · "+counter_names[selected.slot].text
-  return {"office":"Rent a stall","tea":"Buy food","curios":"Browse curios","tailor":"Try on clothes"}[selected.service]
- return selected.title
+ if selected.has("greeting"):
+  var prompt:String=Greeting.t("Talk to %s")%Greeting.name_tag(selected.actor)
+  if selected.has("counter"):prompt+="   ·   "+Greeting.t("Centre → %s")%Greeting.service(selected.counter)
+  return prompt
+ var title:String
+ if selected.get("service","")=="stall":
+  var slot:int=selected.slot
+  var label:String=counter_names[slot].text if display_rows.has(slot) else Greeting.t("Stall %02d")%slot
+  title=Greeting.t("Browse · %s")%label
+ elif selected.has("service"):title=Greeting.service(selected)
+ else:title=Greeting.t(selected.title)
+ if not _keeper(selected).is_empty():title+="   ·   "+Greeting.t("Talk at either end")
+ return title
+
+func _still_here(row:Dictionary) -> bool:
+ if not on_foot or modal or not _available(row.actor):return false
+ if not row.has("counter"):return true
+ var counter:Dictionary=row.counter
+ return _keeper(counter).get("node")==row.actor.node and to_local(ship.walker.global_position).distance_to(counter.position)<REACH
+
+func talk(row:Dictionary) -> void:
+ if not speaking.is_empty() or not _still_here(row):return
+ var actor:Dictionary=row.actor
+ var person:=Greeting.profile(actor,People)
+ var visit:int=ship.speech.visits(person.id)
+ var pages:=Greeting.pages(actor.speaker,visit)
+ # The plaza rigs are 1.4–1.66 m tall before hats. Keep the shared lens
+ # below the awning and the face above the counter and the dialogue card.
+ var options:={"species":person.species,"mood":Greeting.mood(actor.speaker,visit),
+  "height":1.42 if person.species=="Yeti" else 1.33,"alive":_still_here.bind(row),"done":_farewell}
+ if row.has("counter"):
+  # The visitor stands up to REACH metres from the approach; the seller
+  # stands up to another two metres behind it. Recheck both on return.
+  options.range=REACH+2.1
+  options.choices=[{"id":"bye","title":Greeting.t("See you!")},{"id":"service","title":Greeting.service(row.counter)}]
+ if ship.speech.begin(person.id,person.name,pages,actor.node,options):
+  ship.kit.cancel_use()
+  speaking=row
+  if person.species=="Citizen":ship.speech.page.animate(self)
+
+# The vendor's root is a plain Node3D. Forward the shared voice's animation
+# cues to the Citizen underneath it, leaving the animal rigs on native clips.
+func syllable(_strength:float,seconds:float) -> void:
+ if not speaking.is_empty() and is_instance_valid(speaking.actor.visual):
+  speaking.actor.visual.speak(seconds+.10)
+
+func rest(_seconds:=0.) -> void:
+ if not speaking.is_empty() and is_instance_valid(speaking.actor.visual):
+  speaking.actor.visual.talking=0.
+
+func _farewell(answer:String) -> void:
+ var row:=speaking
+ speaking={}
+ if answer=="service" and row.has("counter") and _still_here(row):
+  desk.open(row.counter)
 
 func interact() -> void:
  var w=ship.walker
@@ -242,7 +313,16 @@ func interact() -> void:
   ship.leisure=seat_anchor;w.rest_at(seat_anchor)
  else:desk.open(selected)
 
-func _physics_process(_dt:float) -> void:
+func _physics_process(dt:float) -> void:
+ if not speaking.is_empty() and _still_here(speaking):
+  var actor:Dictionary=speaking.actor
+  # Use the existing idle branch for this local walker only. Never hold up
+  # the rest of the square or overwrite a route driven by a shared session.
+  if not actor.route.is_empty() and not people.follow_routes and people.shared_guests.is_empty():
+   actor.wait=maxf(actor.wait,dt+.01)
+   var toward:Vector3=ship.walker.global_position-actor.node.global_position
+   if toward.x*toward.x+toward.z*toward.z>.01:
+    actor.node.rotation.y=lerp_angle(actor.node.rotation.y,atan2(toward.x,toward.z),minf(1.,dt*6.))
  if riding_wheel and port.riding>=0:
   var shift:Vector3=port.seat()-seat_anchor.global_position
   seat_anchor.global_position+=shift

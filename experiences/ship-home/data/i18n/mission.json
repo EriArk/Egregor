@@ -41,7 +41,7 @@
  ["Checking assignment","Проверяем задание","正在确认任务","Comprobando el encargo","Verificando a missão","依頼を確認中"],
  ["Unload at %s","Разгрузи корабль · %s","在%s卸货","Descarga en %s","Descarregue em %s","%sで荷下ろし"],
  ["Load at %s","Забери груз · %s","在%s装货","Recoge la carga en %s","Pegue a carga em %s","%sで積み込み"],
- ["Choose Route to plot a course to %s.","Выбери Route, чтобы проложить курс. Цель — %s.","选择 Route，规划前往%s的航线。","Elige Route para trazar el rumbo a %s.","Escolha Route para traçar o curso até %s.","Route を選び、%sへの航路を設定しよう。"],
+ ["Choose Route to plot a course to %s.","Выбери «Маршрут», чтобы проложить курс. Цель — %s.","选择 “航线”，规划前往%s的航线。","Elige Ruta para trazar el rumbo a %s.","Escolha Rota para traçar o curso até %s.","「航路」 を選び、%sへの航路を設定しよう。"],
  ["Return to your ship through the boarding lift.","Вернись на корабль на посадочном лифте.","乘登船升降梯返回飞船。","Vuelve a tu nave en el ascensor de embarque.","Volte à nave pelo elevador de embarque.","乗降リフトで船に戻ろう。"],
  ["Use the freight counter","Открой грузовую стойку","使用货运柜台","Usa el mostrador de carga","Use o balcão de carga","貨物窓口を使おう"],
  ["Find the freight counter","Найди грузовую стойку","找到货运柜台","Busca el mostrador de carga","Ache o balcão de carga","貨物窓口を探そう"],

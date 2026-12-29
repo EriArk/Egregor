@@ -83,6 +83,7 @@ func apply_manifest(ship, berth:Dictionary, data:Dictionary, restore:bool) -> vo
  if control == "remote" and was_mine:
   following = true
   ship.notify("Helm transferred to another device")
+ if following and not flight.remote_helm and flight.get("deeds"):flight.deeds.clear()
  flight.remote_helm = following
  var acquired := control == "mine" and not was_mine
  if flight.expedition.away():

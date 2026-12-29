@@ -160,8 +160,8 @@ static func valid(v:Dictionary,sites:Dictionary,districts:Dictionary,fleet:Dicti
      if recipe.is_empty() or Service.departure(run.origin,int(run.slot)*Service.SHIFT).get("dest")!=site:return false
     else:
      if not integer(run.get("home"),0,R.CONTACTS.size()-1) or not integer(run.get("arrival"),0,run.start):return false
-     if int(run.home) not in Line.PORTS or site not in Line.PORTS or int(run.home) not in districts:return false
-     if Line.network(run.home)==Line.network(site) or run.start>=run.arrival+Service.SHIFT:return false
+     if int(run.home) not in Line.PORTS or site not in Line.PORTS:return false
+     if not preload("transit_exchange.gd").work_route(int(run.home),site,v.get("corridor",""),districts) or run.start>=run.arrival+Service.SHIFT:return false
    var shift:=Vector2i(site,int(run.start))
    var result:Dictionary=run.duplicate()
    result.erase("used")

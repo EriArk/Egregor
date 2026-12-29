@@ -4,6 +4,7 @@ extends "formation_mesh.gd"
 ## without adding a physics body, invisible landing pad or simulation tick.
 const Region:=preload("atlas_region_plan.gd")
 const Coast:=preload("island_coast.gd")
+const Apron:=preload("atlas_coast.gd")
 const BRIGHT:=Color("fff4da")
 const DARK:=Color("18384b")
 const SECTIONS:=56
@@ -11,7 +12,7 @@ const SECTIONS:=56
 func build(e:Dictionary,coast:Coast) -> ArrayMesh:
  pen.begin(Mesh.PRIMITIVE_TRIANGLES)
  match e.kind:
-  "island":_island(e,coast)
+  "island":_island(e,coast if coast is Apron else Apron.new(true))
   "relic":_relic(e)
   "station":_port(e.tint)
   "tear","knot":_fold(e)

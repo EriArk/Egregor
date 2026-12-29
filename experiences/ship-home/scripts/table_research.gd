@@ -307,8 +307,7 @@ func interact(home,action:String) -> void:
   var member:=team[action.get_slice("/",1).to_int()]
   member.speak(parent.to_local(home.walker.global_position))
   home.walker.acknowledge(parent.to_global(counters[action]))
-  var hint:=member.activity if member.activity!="Walking" else "There are four specimens and instruments to scan here."
-  home.notify(member.title+" · "+hint)
+  member.chat(home,"botanist",action.get_slice("/",1).to_int())
   return
  home.walker.walking=false;home.walker.velocity=Vector3.ZERO;home.walker.attend(null)
  var pc=home.computer

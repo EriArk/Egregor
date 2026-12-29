@@ -101,10 +101,15 @@ func service_order(action:String,board:Dictionary={},site:int=-1) -> void:
  if not feed.account_enabled():args["fix"]=_fix()
  _begin("service",args)
 
+func booking_rule() -> String:
+ return preload("registry/freight_permit.gd").why(feed.ship.flight.avionics.world)
+
 func reserve() -> void:
  if pending!="" or accepted or not report.get("offer") is Dictionary:return
  if not feed.ship.flight.avionics.world.devices.online():
   notice=feed.ship.flight.avionics.world.devices.HINT;changed.emit();return
+ var rule:=booking_rule()
+ if rule!="":notice=rule;changed.emit();return
  var quote:Dictionary=report.offer
  var order:={"action":"reserve","lot":quote.id,"site":int(quote.site),"fee":int(quote.fee),"attempt":int(quote.attempt),"relay":contact.trim_prefix("npc/")}
  if feed.account_enabled():

@@ -39,7 +39,7 @@ var sweep:=-1
 func active(a)->bool:return region==a.sector
 
 func risk(a)->float:
- if a.sector==1 or a.world.pirate_quiet_until>a.world.now:return 0.
+ if a.sector==1 or a.sector>=R.legacy_regions.size() or a.world.pirate_quiet_until>a.world.now:return 0.
  var lot:String=a.world.manifest()
  var premium:=0. if lot=="" else clampf(a.world.jobs[lot].goods_value/1200.,.03,.14)
  return (.06 if a.sector==0 else (.32 if a.sector==2 else .14))+premium

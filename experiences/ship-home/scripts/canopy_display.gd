@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends MeshInstance3D
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## Transparent flight symbology, projected onto a fixed patch of the bow glazing.
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
 const PIXELS:=Vector2i(900,390)
@@ -174,7 +175,7 @@ func paint() -> void:
   if FIELD.grow(-16).has_point(label_pos):text_at(label_pos+Vector2(0,6),"%+d"%rung,INK,17)
  if not systems.deployed:stroke([nose+Vector2(-13,0),nose+Vector2(-5,0),nose+Vector2(0,5),nose+Vector2(5,0),nose+Vector2(13,0)],INK,2)
  var velocity:Vector3=local_basis*flight.velocity
- if velocity.length()>1.0 and velocity.z<0:
+ if velocity.length()>Traits.value(Traits.helm(flight),"pilot","drift_error",1.0) and velocity.z<0:
   var path:=glass_point(eye,velocity)
   if FIELD.grow(-18).has_point(path):
    drawing.draw_arc(path,9,0,TAU,24,SHADOW,5,true)

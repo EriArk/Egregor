@@ -1,0 +1,9 @@
+[
+ ["Mine %s  ·  %s","Добыча · %s → %s","开采%s · %s","Extraer %s · %s","Extrair %s · %s","%sを採掘 · %s"],
+ ["Pulse","Импульс","脉冲","Pulso","Pulso","パルス"],
+ ["Pulse when the cutter crosses the ring","Дай импульс, когда резак пройдёт через кольцо","切割器经过圆环时发出脉冲","Activa el pulso cuando el cortador pase por el aro","Dispare o pulso quando o cortador passar pelo aro","カッターが輪を通るときにパルスを放とう"],
+ ["Missed the seam · wait for the next sweep","Мимо жилы. Дождись следующего прохода","偏离矿脉了，等下一轮再试","Fallaste la veta. Espera la próxima pasada","Errou o veio. Espere a próxima passagem","鉱脈を外した。次の往復を待とう"],
+ ["Fracture opened · follow the next ring","Трещина открылась. Следи за следующим кольцом","裂缝打开了，留意下一个圆环","Se abrió una grieta. Sigue el siguiente aro","A fenda se abriu. Siga o próximo aro","亀裂が開いた。次の輪を狙おう"],
+ ["Vein exhausted · survey again tomorrow (UTC)","Жила исчерпана. Вернись завтра по UTC","矿脉已采尽，明天（UTC）再来勘探","Veta agotada. Vuelve mañana (UTC)","Veio esgotado. Volte amanhã (UTC)","鉱脈は掘り尽くした。明日（UTC）また調べよう"],
+ ["%s ore recovered","Руда добыта · %s","已采集矿石 · %s","Mineral extraído · %s","Minério extraído · %s","鉱石を採取 · %s"]
+]

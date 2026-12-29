@@ -19,8 +19,11 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pack  # noqa: E402
+import build  # noqa: E402
+from test_pack import elf  # noqa: E402
 
-BASE = "/downloads/egregore/v1/linux-x86_64/"
+BASE = "/downloads/egregore/v2/linux-x86_64/"
+TARGET = pack.LINUX
 
 
 def openssl(*args):
@@ -58,8 +61,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             if path == "index.json":
-                if case.mode == "stall":
-                    time.sleep(14)
+                if case.mode == "slow-index":
+                    time.sleep(14)  # Beyond both desktop deadlines, within Armada's idle limit.
+                elif case.mode == "stall":
+                    time.sleep(34 if TARGET == pack.ARMADA else 14)
                 data = case.envelope
             elif path.startswith("objects/") and len(path) == 72 and path[8:].isalnum():
                 data = (case.release / path).read_bytes()
@@ -98,21 +103,35 @@ class Installer(unittest.TestCase):
         cls.src = src = d / "source"
         src.mkdir()
         for name in ("egregore", "godot"):
-            shutil.copy2("/bin/true", src / name)
+            if TARGET == pack.ARMADA:
+                (src / name).write_bytes(elf(183))
+            else:
+                shutil.copy2("/bin/true", src / name)
         (src / "godot.pck").write_bytes(b"GDPC" + b"A" * (pack.CHUNK - 4) +
                                         b"B" * pack.CHUNK + b"C" * 512_000)
         (src / "LICENSE").write_text("Example test payload\n")
+        records = src / "records"
+        modules = records / "lib/python3.13/site-packages"
+        modules.mkdir(parents=True)
+        shutil.copy2(src / "godot", records / "python3")
+        (records / "python3").chmod(0o755)
+        for helper in (records / "secure-channel", records / "field_voice",
+                       modules / "voice_audio", modules / "voice_presence"):
+            helper.with_suffix(".pyc").write_bytes(b"fixture")
         (src / "licenses").mkdir()
         (src / "licenses/License notes.txt").write_bytes(b"")
         for n in range(40):
             (src / f"licenses/{n}.txt").write_bytes(bytes([n]) * 32768)
         cls.first = d / "first"
         cls.second = d / "second"
-        pack.build(src, cls.first, 62, cls.key)
+        pack.build(src, cls.first, 64, cls.key, TARGET)
+        if TARGET == pack.ARMADA:
+            cls.seed = d / "installer"
+            cls.pin = build.offline_game(src, cls.seed, 64)
         with (src / "godot.pck").open("r+b") as f:
             f.seek(pack.CHUNK + 1024)
             f.write(b"changed")
-        pack.build(src, cls.second, 63, cls.key)
+        pack.build(src, cls.second, 65, cls.key, TARGET)
         cls.server = srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(cls.cert, d / "server.key")
@@ -132,9 +151,9 @@ class Installer(unittest.TestCase):
         self.root = self.folder / self.id().split(".")[-1] / "Выбор игры"
         self.runtime = self.root / "runtime"
 
-    def signed(self, doc):
+    def signed(self, doc, key=None):
         raw = pack.encode(doc)
-        sig = pack.sign(raw, self.key, self.folder)
+        sig = pack.sign(raw, key or self.key, self.folder)
         self.envelope = pack.encode(dict(payload=base64.b64encode(raw).decode("ascii"),
                                          signature=base64.b64encode(sig).decode("ascii")))
 
@@ -160,6 +179,53 @@ class Installer(unittest.TestCase):
         self.release = self.second
         self.envelope = (self.release / "index.json").read_bytes()
 
+    def test_desktop_key_rotation(self):
+        if TARGET == pack.ARMADA:
+            self.skipTest("Desktop migration")
+        original = self.expect()
+        slot = Path(original["directory"]).parent / "index.json"
+        latest = self.runtime / "latest.json"
+        previous = self.folder / "previous.key"
+        openssl("genpkey", "-algorithm", "ED25519", "-out", previous)
+        openssl("pkey", "-in", previous, "-pubout", "-out", self.root / "previous.pub")
+        doc = json.loads(base64.b64decode(json.loads(self.envelope)["payload"]))
+        self.mode = "offline"
+        for build_number in (62, 63):
+            self.signed(dict(doc, build=build_number), previous)
+            latest.write_bytes(self.envelope)
+            slot.write_bytes(self.envelope)
+            local = self.expect("check", "Offline")
+            self.assertTrue(local["playable"])
+            self.assertEqual(local["installed"], build_number)
+
+        old = self.envelope
+        self.signed(doc, previous)
+        slot.write_bytes(self.envelope)
+        # A 64 signed with the retired key must not start, and the old
+        # latest.json alone must not authorize repair.
+        self.assertFalse(self.expect("check", "Error", "network")["playable"])
+        slot.write_bytes(old)
+        self.mode = ""
+        for refused in (self.envelope, old):
+            self.envelope = refused
+            self.assertTrue(self.expect("repair", "Error", "signature")["playable"])
+            self.assertEqual(self.requests, ["index.json"])
+            self.assertEqual(latest.read_bytes(), old)
+        self.signed(dict(doc, build=63))
+        self.expect("check", "Error", "rollback")
+        self.newer()
+        updated = json.loads(base64.b64decode(json.loads(self.envelope)["payload"]))
+        self.signed(dict(updated, build=64))
+        offer = self.expect("check", "Available")
+        self.assertEqual((offer["installed"], offer["offered"], offer["download"]), (63, 64, pack.CHUNK))
+        self.assertEqual(self.expect("repair")["installed"], 64)
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(slot.read_bytes(), old)
+        self.mode = "offline"
+        self.assertEqual(self.expect("check", "Offline")["installed"], 64)
+        self.expect("uninstall", "Idle")
+        self.assertFalse(self.runtime.exists())
+
     def test_install_current_restart_offline(self):
         checked, ok, current, busy = self.launch("check", "double", "check", "contender")
         self.assertEqual(checked["state"], "Available")
@@ -168,12 +234,13 @@ class Installer(unittest.TestCase):
         self.assertEqual(checked["download"], sum(p.stat().st_size for p in (self.first / "objects").iterdir()))
         self.assertEqual(ok["state"], "Ready", ok)
         self.assertEqual(current["state"], "Current")
-        self.assertEqual((current["installed"], current["offered"]), (62, 62))
+        self.assertEqual((current["installed"], current["offered"]), (64, 64))
         self.assertEqual(current["download"], 0)
         self.assertEqual(busy["code"], "busy")
         self.assertLess(len(self.requests), 10)  # No separate request per tiny dependency.
         self.assertEqual(self.requests.count("index.json"), 3)
-        subprocess.run([current["executable"]], cwd=current["directory"], check=True)
+        if TARGET == pack.LINUX:
+            subprocess.run([current["executable"]], cwd=current["directory"], check=True)
         self.assertEqual((Path(current["directory"]) / "licenses/License notes.txt").read_bytes(), b"")
         self.assertTrue(Path(ok["executable"]).stat().st_mode & 0o100)
         self.mode = "offline"
@@ -182,18 +249,84 @@ class Installer(unittest.TestCase):
         self.assertTrue(offline["playable"])
         self.assertEqual(self.requests, ["index.json"])
 
+    def embed(self):
+        if TARGET != pack.ARMADA:
+            self.skipTest("Armada offline installer")
+        shutil.copytree(self.seed, self.root / "launcher")
+        (self.root / "test.pub").write_text(self.pin[0])
+        (self.root / "test.sha").write_text(self.pin[1])
+        return self.root / "launcher/offline"
+
+    def test_embedded_install_resume_repair_then_signed_upgrade(self):
+        self.embed()
+        self.mode = "offline"
+        self.assertEqual(self.expect("check", "Available")["download"], 0)
+        self.assertFalse(self.expect("pause-write", "Paused")["playable"])
+        self.assertFalse((self.runtime / "current").exists())
+        ok = self.expect("repair")
+        self.assertEqual(self.requests, [])
+        self.assertTrue(ok["playable"])
+        self.assertEqual(ok["installed"], 64)
+        self.assertTrue(self.expect("check", "Offline")["playable"])
+        pack_file = Path(ok["directory"]) / "godot.pck"
+        pack_file.write_bytes(b"damaged")
+        self.assertTrue(self.expect("repair")["playable"])
+        self.assertEqual(self.requests, [])
+        self.newer()
+        self.mode = ""
+        self.assertEqual(self.expect("check", "Available")["download"], pack.CHUNK)
+        updated = self.expect("install")
+        self.assertEqual(updated["installed"], 65)
+        self.assertEqual(len(self.requests), 2)
+        self.mode = "offline"
+        self.assertEqual(self.expect("repair", "Offline")["installed"], 65)
+        (Path(updated["directory"]) / "godot.pck").write_bytes(b"damaged")
+        self.assertFalse(self.expect("repair", "Error", "network")["playable"])
+        self.assertEqual(self.expect("uninstall", "Idle")["installed"], 0)
+
+    def test_embedded_catalog_is_never_a_network_key(self):
+        seed = self.embed()
+        ok = self.expect("repair")
+        self.envelope = (seed / "index.json").read_bytes()
+        rejected = self.expect("check", "Error", "signature")
+        self.assertEqual(rejected["directory"], ok["directory"])
+        self.assertTrue(rejected["playable"])
+        doc = json.loads(base64.b64decode(json.loads(self.envelope)["payload"]))
+        self.signed(dict(doc, target=pack.LINUX))
+        self.expect("check", "Error", "manifest")
+
+    def test_replaced_bundle_or_pin_does_not_activate(self):
+        seed = self.embed()
+        block = next((seed / "objects").iterdir())
+        original = block.read_bytes()
+        block.write_bytes(b"!" + original[1:])
+        self.expect("repair", "Error", "corrupt")
+        self.assertEqual(self.requests, [])
+        self.assertFalse((self.runtime / "current").exists())
+        block.write_bytes(original)
+        disk = seed / "index.json"
+        signed = disk.read_bytes()
+        disk.write_bytes(signed + b" ")
+        self.expect("install", "Error", "corrupt")
+        disk.write_bytes(signed)
+        (self.root / "test.pub").write_bytes(self.pub.read_bytes())
+        self.expect("install", "Error", "signature")
+        self.assertFalse((self.runtime / "current").exists())
+        (self.root / "test.pub").write_text(self.pin[0])
+        self.assertTrue(self.expect("install")["playable"])
+
     def test_auto_start_repair_first_install_then_update(self):
         self.mode = "offline"
         self.assertFalse(self.expect("repair", "Error", "network")["playable"])
         self.mode = ""
         first = self.expect("repair")
         self.assertTrue(first["playable"])
-        self.assertEqual(first["installed"], 62)
+        self.assertEqual(first["installed"], 64)
         self.assertEqual(self.expect("repair")["directory"], first["directory"])
         self.assertEqual(self.requests, ["index.json"])
         self.newer()
         upgraded = self.expect("repair")
-        self.assertEqual(upgraded["installed"], 63)
+        self.assertEqual(upgraded["installed"], 65)
         self.assertEqual(len(self.requests), 2)
         self.mode = "offline"
         self.assertTrue(self.expect("repair", "Offline")["playable"])
@@ -205,7 +338,7 @@ class Installer(unittest.TestCase):
         self.assertEqual(check["download"], pack.CHUNK)
         self.assertTrue(check["playable"])
         new = self.expect()
-        self.assertEqual(new["installed"], 63)
+        self.assertEqual(new["installed"], 65)
         self.assertEqual(len(self.requests), 2, self.requests)
         self.assertTrue(Path(previous["executable"]).is_file())
         self.assertNotEqual(new["directory"], previous["directory"])
@@ -217,7 +350,7 @@ class Installer(unittest.TestCase):
         self.assertEqual(refused["directory"], new["directory"])
         self.assertTrue(refused["playable"])
         doc = json.loads(base64.b64decode(json.loads(self.envelope)["payload"]))
-        doc["build"] = 63
+        doc["build"] = 65
         self.signed(doc)
         self.expect("repair", "Error", "rollback")
         self.assertEqual(self.requests, ["index.json"])
@@ -253,7 +386,7 @@ class Installer(unittest.TestCase):
         self.newer()
         paused = self.expect("pause-write", "Paused")
         self.assertEqual(paused["directory"], existing["directory"])
-        self.assertEqual(paused["installed"], 62)
+        self.assertEqual(paused["installed"], 64)
         self.assertTrue(paused["playable"])
         self.expect()
         self.assertEqual(self.requests, ["index.json"])
@@ -385,9 +518,17 @@ class Installer(unittest.TestCase):
         self.mode = ""
         self.expect("install")
 
+    def test_armada_slow_index_without_installation(self):
+        if TARGET != pack.ARMADA:
+            self.skipTest("Armada cold connection")
+        self.mode = "slow-index"
+        self.assertEqual(self.expect("check", "Available")["offered"], 64)
+        self.assertEqual(self.requests, ["index.json"])
+
     def test_timeout_without_installation(self):
         self.mode = "stall"
         self.expect("check", "Error", "timeout")
+        self.assertEqual(self.requests, ["index.json"])
 
     def test_unknown_plugin_disables_play(self):
         installed = self.expect()
@@ -404,6 +545,10 @@ class Installer(unittest.TestCase):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("probe", type=Path)
+    parser.add_argument("--armada", action="store_true")
     args, tests = parser.parse_known_args()
+    if args.armada:
+        TARGET = pack.ARMADA
+        BASE = "/downloads/egregore/v1/armada-aarch64/"
     PROBE = args.probe.resolve(strict=True)
     unittest.main(argv=[sys.argv[0], *tests], verbosity=2)

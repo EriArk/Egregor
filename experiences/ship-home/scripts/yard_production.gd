@@ -26,6 +26,7 @@ const RELIEF_BATCHES:=2
 # what the shift does and how many units it consumes and releases to dispatch.
 const SHIPYARD:={"title":"Shipyard production","activity":"Fabricating","product":"Replacement components","inputs":INPUTS,"good":COMPONENTS,"yield":OUTPUT,"cycle":CYCLE}
 const SERVICES:={
+ "rigging":{"title":"Materials lab","activity":"Testing stay cables","product":"Stress samples","inputs":{1:2,0:1},"good":2,"yield":4,"cycle":90},
  "life_sciences":{"title":"Life sciences lab","activity":"Culturing specimens","product":"Culture samples","inputs":{1:2,0:1},"good":2,"yield":4,"cycle":90},
  "cartography":{"title":"Wayfinders’ chart office","activity":"Processing field surveys","product":"Survey data samples","inputs":{0:2,1:1},"good":2,"yield":3,"cycle":60},
  "mineral_assay":{"title":"Mineral assay office","activity":"Assaying component lots","product":"Graded mineral samples","inputs":{1:2},"good":2,"yield":3,"cycle":60},

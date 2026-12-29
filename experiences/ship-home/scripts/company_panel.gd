@@ -33,7 +33,7 @@ func setup(computer):
  super.setup(computer)
  pc.dismissed.connect(clear_return)
  for i in SECTIONS.size():
-  tabs.append(hit(Rect2(67+i*169,22,158,48),SECTIONS[i],open_section.bind(i)))
+  tabs.append(hit(Rect2(67+i*169,22,158,48),Services.t(SECTIONS[i]),open_section.bind(i)))
  for i in A.LIMITS.size():
   choices.append(hit(Rect2(),"",change_option.bind(i)))
  # Existing pointer shortcuts now live in the team list and the top tabs.
@@ -73,7 +73,9 @@ func open_section(target:int):
  if fallback>=0:pc.select(fallback)
 
 func cycle(direction:int):
- open_section(posmod(group+direction,SECTIONS.size()))
+ for n in range(1,SECTIONS.size()):
+  var target:=posmod(group+n*direction,SECTIONS.size())
+  if tabs[target].visible:open_section(target);return
 
 func refresh_selection():
  var selected:Dictionary=pc.items[pc.index]
@@ -156,7 +158,8 @@ func present():
   arrows[i].disabled=first_slot==0 if i==0 else first_slot+count>=rows.size()
   arrows[i].position=Vector2(515+i*125,134)
   arrows[i].size=Vector2(46,46)
- for tab in tabs:tab.visible=not book.is_empty()
+ for i in tabs.size():
+  tabs[i].visible=not book.is_empty() and pc.items.any(func(r):return section(r.id)==i)
  for i in choices.size():
   var button:=choices[i]
   button.visible=labels.size()>1 and i<labels.size()
@@ -164,7 +167,7 @@ func present():
   var span:=409./labels.size()
   button.size=Vector2(span-8,48)
   button.position=Vector2(780+i*span,332 if group==MONEY else 197)
-  button.accessibility_name=labels[i]+(" credits" if group==MONEY else "")
+  button.accessibility_name=Services.t("%d cr")%labels[i].to_int() if group==MONEY else Services.t(labels[i])
 
 func _draw():
  if not visible or pc.page!=pc.COMPANY or pc.items.is_empty():return
@@ -177,24 +180,25 @@ func _draw():
  if b.is_empty():
   P.pill(self,Rect2(67,22,274,48),P.HEAD,P.CREAM,2)
   S.Icons.draw(self,"market",Vector2(100,46),24,P.CREAM)
-  centered(221,53,"My business",211,22,P.CREAM)
+  centered(221,53,Services.t("My business"),211,22,P.CREAM)
  else:
   for i in tabs.size():
+   if not tabs[i].visible:continue
    var r:=tabs[i].get_rect()
    var ink:=P.CREAM if group==i else INK
    P.pill(self,r,P.HEAD if group==i else P.CREAM,P.CREAM,2)
    S.Icons.draw(self,SYMBOLS[i],r.position+Vector2(28,24),24,ink)
-   P.print_at(self,r.position+Vector2(45,31),SECTIONS[i],102,20,ink,1)
+   P.print_at(self,r.position+Vector2(45,31),Services.t(SECTIONS[i]),102,20,ink,1)
  P.balance(self,pc.atlas_count.text)
- var keys=pc.ship.prompts
- P.footer(self,keys,"Confirm" if pc.action.visible and not pc.action.disabled else "")
- if not b.is_empty():P.hint(self,Vector2(309,P.FOOTER.get_center().y),keys.glyph("tab_pair"),"Sections",false)
+ var hints:Array=[]
+ if not b.is_empty():hints.append(["tab_pair","Sections"])
+ if labels.size()>1:hints.append(["horizontal","Amount" if group==MONEY else "Packing"])
+ Services.footer(self,hints)
  if labels.size()>1:
-  P.hint(self,Vector2(615,P.FOOTER.get_center().y),"← →","Amount" if group==MONEY else "Packing",false)
   for i in labels.size():
    var r:=choices[i].get_rect()
-   P.pill(self,r,P.SEA if i==option else P.PAPER)
-   P.print_at(self,r.position+Vector2(4,31),labels[i],r.size.x-8,19,P.CREAM if i==option else INK,1)
+   P.pill(self,r,P.SEA if i==option else P.PAPER,P.HONEY if i==option else P.RULE,3 if i==option else 1)
+   P.print_at(self,r.position+Vector2(4,31),Services.t(labels[i]),r.size.x-8,19,P.CREAM if i==option else INK,1)
  if group==LOG:ledger(b);return
  shelf(w,b)
  match group:
@@ -251,7 +255,7 @@ func shelf(w,b:Dictionary):
   var row:Dictionary=pc.items[rows[first_slot+i]]
   var r:=buttons[i].get_rect()
   var selected:=first_slot+i==slot
-  box(r,P.SOFT if selected else P.PAPER,P.SEA if selected else P.RULE,23,3 if selected else 1)
+  P.row(self,r,selected,false,false,23)
   var mid:=r.get_center().y
   var x:=r.position.x
   var key:String=row.id.get_slice("/",0)

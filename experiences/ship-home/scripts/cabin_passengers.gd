@@ -2,6 +2,7 @@
 extends Node3D
 ## Passengers exist only while their recorded party is aboard.
 const Resident:=preload("res://scripts/port_resident.gd")
+const Aboard:=preload("conversations/aboard.gd")
 const STOPS:=["aquarium","water","meal"]
 const CELL:=0.28
 
@@ -23,7 +24,6 @@ var reply_at:=-1.0
 var seat_from:=Vector3.ZERO
 var seat_to:=Vector3.ZERO
 var turn_from:=0.0
-var chat_time:=0.0
 var talking_to:=""
 var kitchenware:Node3D
 var cup:Node3D
@@ -52,7 +52,8 @@ func clear_trip() -> void:
 func sync(current,rescue:Dictionary={}) -> void:
  var roster:Array=current.travellers()
  if current!=world:
-  world=current;clear_trip();clock=0;trip=0;exchange=0;reply_at=-1;next_trip=28;chat_time=0;talking_to=""
+  end_chat()
+  world=current;clear_trip();clock=0;trip=0;exchange=0;reply_at=-1;next_trip=28
   for guest in guests.values():guest.node.free()
   guests.clear()
  if not rescue.is_empty():
@@ -64,7 +65,7 @@ func sync(current,rescue:Dictionary={}) -> void:
   present[id]=true
   var seat:Node3D=deck.rescue_seat if id.begins_with("evac-") else deck.seats[deck.BOARDING_ORDER[i]]
   if not guests.has(id):
-   var node:=Node3D.new();add_child(node)
+   var node:=Aboard.Rider.new();add_child(node)
    Resident.dress(node,entry.model,entry.get("uniform",Color.TRANSPARENT),Resident.PASSENGER_HEIGHT,id,"",true)
    var animator:AnimationPlayer=node.find_child("AnimationPlayer",true,false)
    var bubble:=Label3D.new();node.add_child(bubble);bubble.position.y=Resident.PASSENGER_HEIGHT+0.16
@@ -72,10 +73,12 @@ func sync(current,rescue:Dictionary={}) -> void:
    guests[id]={"id":id,"node":node,"anim":animator,"bubble":bubble,"label":entry.label,"seat":null,"state":"","speech":0.0}
   var guest:Dictionary=guests[id]
   if guest.seat!=seat:
+   if talking_to==id:end_chat()
    if traveller==id:clear_trip()
    guest.seat=seat;seat_guest(guest)
  for id in guests.keys():
   if not present.has(id):
+   if talking_to==id:end_chat()
    if traveller==id:clear_trip()
    guests[id].node.free();guests.erase(id)
 
@@ -174,44 +177,62 @@ func speak(g:Dictionary,line:String) -> void:
 # Passenger jobs come from the manifest. Multiplayer stations are for real pilots.
 func role(id:String) -> Array:
  var a=home.flight.avionics
- if id.begins_with("lark/"):return ["Survivor","Take us to Lantern Biostation. The clinic is expecting us."]
- if id.begins_with("evac-"):return ["Survivor","Use Contacts to hand me over at the receiving port."]
+ if id.begins_with("lark/"):
+  return [Aboard.t("Survivor"),Aboard.t("The clinic at %s is expecting us.")%a.CATALOG[world.Rescue.INFIRMARY].name]
+ if id.begins_with("evac-"):
+  return [Aboard.t("Survivor"),Aboard.t("At the receiving port, hand me over through Contacts.")]
  if id.begins_with("drift-rescue/") and world.orbital.ready():
-  return ["Survivor","Dock at "+a.CATALOG[world.orbital.job.port].name+" to get us home."]
+  return [Aboard.t("Survivor"),Aboard.t("Dock at %s to get us home.")%a.CATALOG[world.orbital.job.port].name]
  if id.begins_with("orchard-field-"):
-  return ["Researcher","Bring us back to the lab with the case." if world.expedition.get("phase")=="back" else "We need readings from Echo Orchard. Take us to the camp."]
+  if world.expedition.get("phase")=="back":
+   return [Aboard.t("Researcher"),Aboard.t("Take us and the case back to %s.")%a.CATALOG[world.Trip.LAB].name]
+  return [Aboard.t("Researcher"),Aboard.t("We need readings from the camp at %s.")%a.CATALOG[world.Trip.ISLAND].name]
+ if id==world.Ticket.PARTY+"/0":
+  return [Aboard.t("Passenger"),Aboard.t("I’m taking the saplings to Nila on %s.")%a.CATALOG[world.Ticket.ATOLL].name]
  var party:Dictionary=world.guest_parties.get(id.get_slice("/",0),{})
  var ticket:Dictionary=party.get("ticket",{})
  if ticket.has("dest"):
   var place:String=a.CATALOG[int(ticket.dest)].name
-  return ["Worker" if ticket.get("shift",false) else "Passenger","We start our shift at "+place+"." if ticket.get("shift",false) else "Our fare is paid on arrival at "+place+"."]
- return ["Passenger","I’m travelling with you. Invite other pilots through Field link → Crew to share the controls."]
+  if ticket.get("shift",false):return [Aboard.t("Worker"),Aboard.t("Our shift starts at %s.")%place]
+  return [Aboard.t("Passenger"),Aboard.t("Our fare is paid on arrival at %s.")%place]
+ return [Aboard.t("Passenger"),Aboard.t("To share the controls, invite a pilot through Crew.")]
 
 func caption(id:String) -> String:
- if not guests.has(id):return "Talk"
- return role(id)[0]+"  ·  "+guests[id].label
+ if not guests.has(id):return Aboard.t("Talk")
+ return role(id)[0]+"  ·  "+Aboard.member(guests[id].label)
+
+func _aboard(id:String,profile:String) -> bool:
+ return is_instance_valid(home) and home.passengers==self and home.profile==profile and not home.outside \
+  and not home.crew.bridge.guest and home.flight.avionics.world==world and guests.has(id) \
+  and is_instance_valid(guests[id].node) and guests[id].node.is_visible_in_tree()
+
+func _finish_chat(_choice:String) -> void:
+ var id:=talking_to
+ talking_to=""
+ if id==traveller and guests.has(id) and is_instance_valid(guests[id].anim):
+  var g:Dictionary=guests[id]
+  if g.state=="walking":g.anim.play("Walk",0.16)
+  elif g.state in ["rising","sitting"]:g.anim.play()
+
+func end_chat() -> void:
+ if not talking_to.is_empty() and is_instance_valid(home):home.speech.interrupt()
 
 func chat(g:Dictionary) -> void:
- var line:String
- if not g.get("introduced",false):
-  g.introduced=true
-  var purpose:=role(g.id)
-  speak(g,purpose[1]);talking_to=g.label;chat_time=5
-  home.notify(purpose[0]+"   ·   "+purpose[1])
-  return
- match g.state:
-  "aquarium":line="I could watch them swim all day." if not home.studio.fish.is_empty() else "Is there a plan for this tank?"
-  "water":line="Just filling my cup. Want some?"
-  "meal":line="I brought this from home. It only needs warming up."
-  _:
-   if g.label==preload("orchard_passage.gd").NAME:line="The little one needs shade. Nila loves the red apples."
-   elif g.label=="Lark engineer":line="My arm’s holding up. How far to the clinic?"
-   elif g.label=="Lark crewmate":line="Glad we caught your signal, Captain."
-   elif home.flight.autopilot.active():line="Is that our stop on the chart, Captain?"
-   else:line="Good to see you, Captain."
- speak(g,line);talking_to=g.label;chat_time=5
+ var id:String=g.id
+ if not talking_to.is_empty() or not _aboard(id,home.profile) or not is_same(g,guests[id]):return
+ var context:={"state":g.state,"job":g.label.get_slice(" · ",0)}
+ if g.state=="aquarium":context.fish=not home.studio.fish.is_empty()
+ elif g.state=="seated" and not id.begins_with("lark/") and id!=world.Ticket.PARTY+"/0":
+  context.autopilot=home.flight.autopilot and home.flight.autopilot.active()
+ var purpose:=role(id)
+ var party:Dictionary=world.guest_parties.get(id.get_slice("/",0),{})
+ if party.get("ticket",{}).get("shift",false):context.event="shift"
+ var options:={"note":purpose[1],"alive":_aboard.bind(id,home.profile),"done":_finish_chat}
+ if not Aboard.begin(home,id,Aboard.member(g.label),"passenger",g.node,context,options):return
+ talking_to=id
+ g.speech=0.;g.bubble.hide();g.node.rest()
  if g.state=="walking":g.anim.play("Idle",0.18)
- home.notify(g.label+" · "+line)
+ elif g.state in ["rising","sitting"]:g.anim.pause()
 
 func nearby(position_on_deck:Vector3) -> String:
  var best:="";var distance:=1.55
@@ -228,13 +249,9 @@ func tick(dt:float,flight_time:bool) -> void:
   if g.speech>0:
    g.speech=maxf(0,g.speech-dt)
    if g.speech==0:g.bubble.hide()
- chat_time=maxf(0,chat_time-dt)
  if flight_time:clock+=dt
- if chat_time==0 and talking_to!="":
-  talking_to=""
-  if traveller!="" and guests[traveller].state=="walking":guests[traveller].anim.play("Walk",0.16)
  if traveller=="":
-  if not flight_time or chat_time>0:return
+  if not flight_time or not talking_to.is_empty():return
   var pair:=guests.values()
   if reply_at>=0 and clock>=reply_at:
    if pair.size()>1:speak(pair[1],["From here you can see the whole cloud bank.","Thanks. I packed a lunch, too."][(exchange-1)%2])
@@ -245,7 +262,7 @@ func tick(dt:float,flight_time:bool) -> void:
    exchange+=1;reply_at=clock+3.5
   return
  var g:Dictionary=guests[traveller]
- if chat_time>0 and talking_to==g.label:return
+ if talking_to==traveller:return
  if g.state in ["rising","sitting"]:
   wait=minf(1.0,wait+dt/1.25)
   g.node.position=seat_from.lerp(seat_to,smoothstep(0,1,wait))

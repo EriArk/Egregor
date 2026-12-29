@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 ## Directly addressed game invitations. Never interpret private chat as an invitation.
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Deck=preload("res://scripts/world_paper.gd")
 const Session=preload("res://addons/avatar/world_session.gd")
 const Team=preload("link_team.gd")
 const KINDS=["party","crew","world"]
@@ -34,18 +34,24 @@ var tune:=Button.new()
 var hang:=Button.new()
 var markers:={}
 var confirmed_team:={}
+var leaving_group:=[]
+var party_id:=""
+var party_leader:=""
 var policies:Array[Button]=[]
 
 func setup(parent):
  desk=parent;ship=desk.ship
- size=Vector2(569,346);position=Vector2(349,101);hide()
+ size=Vector2(569,346);position=Vector2(361,99);hide()
  directory.updated.connect(_roster);directory.result.connect(_result)
  ship.region_session.link.invitation_result.connect(_joined)
+ ship.crew.net.unavailable.connect(_crew_lost)
  add_child(directory)
- desk._button(entry,desk.face,264,46,140,"Invites","ticket",toggle)
+ desk._button(entry,desk.face,222,21,175,"Invites","ticket",toggle)
  for i in 3:
   var b=Button.new();tabs.append(b)
-  desk._button(b,self,i*191,0,183,TITLES[i],ICONS[i],page.bind(i))
+  var rect:=Deck.tab_area(Vector2.ZERO,565.,3,i)
+  desk._button(b,self,roundi(rect.position.x),0,roundi(rect.size.x),TITLES[i],ICONS[i],page.bind(i))
+  b.size=rect.size
  desk._button(tune,self,0,52,567,"Voice","radio",_tune)
  desk._button(hang,self,409,52,158,"Leave voice","exit",desk.link.hang_up)
  Deck.button(hang,"exit",Deck.ROSE)
@@ -74,7 +80,17 @@ func sync():
   desk.devices.hide();desk.face.empty_text="";desk.face.queue_redraw()
  _fresh()
 
+func _crew_lost(reason:String):
+ if reason in ["crew_only","captain_away"]:directory.refresh()
+
 func _roster():
+ if confirm=="leave" and leaving_group!=directory.roster.filter(func(row):return row.kind==KINDS[section]):confirm=""
+ var leaders=directory.roster.filter(func(row):return row.kind=="party" and row.captain)
+ var team=str(leaders[0].get("team_id","")) if leaders else ""
+ var leader=str(leaders[0].group_id) if leaders else ""
+ if team and party_id==team and party_leader!=leader:
+  ship.notify(desk.t("You are the new party leader") if leaders[0].me else desk.t("Party leader")+"  ·  "+str(leaders[0].name).left(32))
+ party_id=team;party_leader=leader
  var radio=desk.link.radio
  radio.update(directory.roster,directory.snapshot_at)
  if confirm.begins_with("world:") and not directory.tickets.any(func(item):return "world:"+item.ticket==confirm):
@@ -84,7 +100,7 @@ func _roster():
 
 func _fresh():
  var radio=desk.link.radio
- desk.radio_button.visible=desk.link.state=="linked" and not radio.teams.is_empty() and not desk.routes.visible
+ desk.radio_button.visible=desk.link.state=="linked" and (desk.link.voice or not radio.teams.is_empty()) and not desk.routes.visible
  desk.account.position.x=549;desk.account.size.x=110
  desk.account.visible=not desk.radio_button.visible
  directory.watching=visible or not radio.active.is_empty()
@@ -96,9 +112,11 @@ func _fresh():
    if not first:first=row.kind
  if count>previous_count:
   if not visible and first:section=KINDS.find(first)
-  desk._incoming("Invitation  •  "+str(count),false)
+  desk._incoming(desk.t("Invites")+"  ·  "+str(count),false)
  previous_count=count
- entry.text="Chats" if visible else ("Invites  "+str(count) if count else "Invites")
+ entry.text=desk.t("Chats" if visible else "Invites")
+ if count and not visible:entry.text+="  "+str(count)
+ Deck.selection(entry,visible)
  ship.crew.set_roster(directory.roster)
  if visible:redraw()
 
@@ -117,11 +135,11 @@ func _result(action:String,reason:String):
 func board():
  var bridge=ship.crew.bridge
  if bridge.guest or bridge.waiting:
-  bridge.return_home("Back on your ship")
+  bridge.return_home(desk.t("Back on your ship"))
  else:
   var reason=bridge.request_board()
   if reason:latest=reason;redraw();return
-  ship.notify("Boarding when the captain connects…")
+  ship.notify(desk.t("Boarding when the captain connects…"))
  desk.in_menu=false;desk.close()
 
 func open_for_friend():
@@ -134,10 +152,15 @@ func toggle():
  if visible:
   hide();confirm="";directory.watching=not desk.link.radio.active.is_empty()
   if desk.link.radio.pending:desk.link.radio.cancel()
-  desk._update();desk._focus_contact();return
- desk.audio_panel.dismiss();desk.people.dismiss();desk.message_scroll.show();desk.keys.hide();show();desk.devices.hide()
+  var prior=desk.invite_return
+  desk.invite_return=null
+  desk._update()
+  if desk._available(prior):desk._go(prior)
+  elif desk._available(entry):desk._go(entry)
+  return
+ desk.confirming="";desk.audio_panel.dismiss();desk.people.dismiss();desk.message_scroll.show();desk.keys.hide();show();desk.devices.hide()
  desk.face.empty_text="";desk.face.queue_redraw()
- directory.watching=true;entry.text="Chats";desk._hints()
+ directory.watching=true;entry.text=desk.t("Chats");Deck.selection(entry,true);desk._hints()
  page(section);directory.refresh()
 
 func page(i:int):
@@ -146,13 +169,13 @@ func page(i:int):
  redraw();tabs[i].grab_focus()
 
 func action(text:String,icon:String,callback:Callable,tint:=Deck.AQUA)->Button:
- var b=Button.new();b.text=text;b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+ var b=Button.new();b.text=desk.t(text);b.alignment=HORIZONTAL_ALIGNMENT_LEFT
  b.clip_text=true;b.custom_minimum_size.y=43;b.add_theme_font_size_override("font_size",18)
  Deck.button(b,icon,tint);b.pressed.connect(callback)
  b.set_meta("field_action",text);rows.add_child(b);return b
 
 func note(text:String,tint:=Deck.MUTED):
- var label=Label.new();label.text=text;label.add_theme_font_size_override("font_size",17)
+ var label=Label.new();label.text=desk.t(text);label.add_theme_font_size_override("font_size",17)
  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.add_theme_color_override("font_color",tint)
  rows.add_child(label)
 
@@ -195,14 +218,14 @@ func _choose(value:String):
  redraw()
 
 func _world_note()->String:
- if ship.crew.bridge.guest:return "Return to your ship before joining another world."
- if _policy()=="Solo":return "Solo   ·   Choose Friends or Public to share your region."
+ if ship.crew.bridge.guest:return desk.t("Return to your ship before joining another world.")
+ if _policy()=="Solo":return desk.t("Solo   ·   Choose Friends or Public to share your region.")
  var reason:String=ship.region_session.friends_wait if _policy()=="Friends" else ""
- if reason:return "Friends   ·   "+reason+"   ·   Playing solo for now"
+ if reason:return desk.t("Friends")+"   ·   "+desk.t(reason)+"   ·   "+desk.t("Playing solo for now")
  var session=ship.region_session.link
- if session.releasing or session.visibility!=_policy().to_lower():return "Connecting…"
- if not session.instance:return session.status
- return "%s   ·   %d of 4 pilots"%[ship.flight.Regions.NAMES[ship.region_session.sector],session.members.size()]
+ if session.releasing or session.visibility!=_policy().to_lower():return desk.t("Connecting…")
+ if not session.instance:return desk.t(session.status)
+ return desk.t("%s   ·   %d of 4 pilots")%[ship.flight.Regions.NAMES[ship.region_session.sector],session.members.size()]
 
 func _controls(kind:String):
  var link=desk.link
@@ -215,37 +238,38 @@ func _controls(kind:String):
   var button=policies[i]
   button.visible=world
   if world:
-   button.text="Confirm Public" if i==0 and confirm=="public" else Session.MODES[i]
+   button.text=desk.t("Confirm Public" if i==0 and confirm=="public" else Session.MODES[i])
    Deck.selection(button,_policy()==Session.MODES[i],Deck.AQUA)
  scroll.position.y=103 if team or world else 53
  scroll.size.y=238 if team or world else 288
  if not team:return
- var title=kind.capitalize()+" voice"
+ var title:String=desk.t("Party voice" if kind=="party" else "Crew voice")
  tune.size.x=401 if here else 567
  tune.disabled=not link.online or not radio.fresh() or not radio.pending.is_empty()
  var icon="radio"
  if here:
   icon="mic_off" if link.muted else "mic"
   tune.disabled=not link.can_speak()
-  tune.text=("%s   ·   %s"%[title,desk._voice_state()]) if tune.disabled else "%s   ·   %d in call   ·   %s"%[kind.capitalize(),link.listeners,"Unmute" if link.muted else "Mute"]
+  tune.text=("%s   ·   %s"%[title,desk._voice_state()]) if tune.disabled else desk.t("%s   ·   %d in call   ·   %s")%[desk.t(kind.capitalize()),link.listeners,desk.t("Unmute" if link.muted else "Mute")]
   if link.prefs.push and not tune.disabled:
-   tune.text=title+"   ·   Hold "+desk.talk_hint()+" to talk";tune.disabled=true
- elif radio.pending:tune.text="Checking "+radio.pending+" voice…"
- elif not link.online:tune.text="Reconnecting to Fluxer…"
- elif not radio.fresh():tune.text="Waiting for team roster…"
+   tune.text=title+"   ·   "+desk.t("Hold %s to talk")%desk.talk_hint();tune.disabled=true
+ elif radio.pending:tune.text=desk.t("Checking voice…")
+ elif not link.online:tune.text=desk.t("Reconnecting to Fluxer…")
+ elif not radio.fresh():tune.text=desk.t("Waiting for team roster…")
  elif radio.room_for(kind,radio.rooms):
-  tune.text=("Switch to " if link.voice else "Join ")+title+"   ·   Mic off"
+  tune.text=desk.t("Switch to %s · Mic off" if link.voice else "Join %s · Mic off")%title
  elif team.owner!=link.account:
-  tune.text=title+"   ·   Waiting for "+("captain" if kind=="crew" else "leader")
+  tune.text=title+"   ·   "+desk.t("Waiting for captain" if kind=="crew" else "Waiting for leader")
   tune.disabled=true
- else:tune.text=("Confirm setup   ·   " if confirm=="radio" else "Set up ")+title
+ else:tune.text=desk.t("Confirm setup · %s" if confirm=="radio" else "Set up %s")%title
  Deck.mark(tune,icon,Deck.GOLD if here and link.muted else Deck.AQUA,21,10)
  Deck.selection(tune,here,Deck.AQUA)
  if confirm=="radio":
-  desk.info.text="Create a Fluxer group for this roster and "+("switch calls muted" if link.voice else "join muted")+"?"
+  desk.info.text=desk.t("Create a Fluxer group for this roster and switch calls muted?" if link.voice else "Create a Fluxer group for this roster and join muted?")
+ elif radio.pending:desk.info.text=desk.t("Checking voice…")
  elif radio.notice:desk.info.text=radio.notice
  elif link.detail and (here or not latest):desk.info.text=link.detail
- elif here:desk.info.text="Voice stays on when you close Field link.   ·   "+("Mic off" if link.muted else "Mic live")
+ elif here:desk.info.text=desk.t("Voice stays on when you close Online.")+"  ·  "+desk.t("Mic off" if link.muted else "Mic live")
 
 func mark_speakers():
  if not visible:return
@@ -267,18 +291,25 @@ func redraw():
  var place_status=_world_note() if kind=="world" else ""
  var peers=directory.tickets.map(func(row):return desk.link.address_book.get(row.peer,{}).get("name",""))
  var snapshot=[section,desk.link.target,friend.get("name",""),peers,directory.roster,directory.tickets,confirm,world_ok,place_status,_policy(),active.world,active.members.duplicate(),ship.crew.net.members.duplicate(),ship.crew.roles.duplicate(),ship.crew.bridge.guest,ship.crew.bridge.waiting]
+ var shore=ship.region_session.shore
+ var stops:Array=shore.campus.options(shore,kind)
+ snapshot.append(stops)
  desk.info.text=latest if latest else "Choose a friend on the left to invite them."
  if section==1 and ship.crew.group and not latest:
   var hint="Centre helm" if ship.crew.captain else ("Take a seat or use Stations" if ship.crew.bridge.guest else "Board from your parked ship")
-  desk.info.text=ship.crew.net.status+"    /    "+hint
+  if ship.crew.bridge.waiting:hint="Boarding when the link is ready…"
+  desk.info.text=desk.t(ship.crew.net.status)+"    /    "+desk.t(hint)
  if kind=="world" and not latest:desk.info.text=place_status
  if confirm=="public":desk.info.text="Open your region to everyone? Select Confirm Public."
  elif confirm.begins_with("world:"):desk.info.text=latest
  elif confirm:desk.info.text="Choose the highlighted action again to confirm."
  _controls(kind)
+ desk.info.text=desk.t(desk.info.text)
  if signature==snapshot:return
  signature=snapshot
- for i in tabs.size():Deck.selection(tabs[i],section==i,Deck.AQUA)
+ for i in tabs.size():
+  Deck.tab_button(tabs[i],section==i,ICONS[i])
+  desk._fit(tabs[i])
  var focus=get_viewport().gui_get_focus_owner()
  var restore=focus.get_meta("field_action","") if focus and rows.is_ancestor_of(focus) else ""
  markers.clear();desk._empty(rows)
@@ -289,63 +320,146 @@ func redraw():
    members.append(row)
    if row.me:leader=row.captain
  if kind=="world":
-  Team.instance(self,active,world_ok)
+  _world_card(active,world_ok)
   if _policy()=="Friends":
    note("Everyone in the region must be friends on Fluxer.")
    if OS.has_environment("EGREGORE_TITLE") and desk.link.address_book.size()>desk.link.access.LIMIT:
-    note("Only %d contacts can be synced at once."%desk.link.access.LIMIT,Deck.GOLD)
-  elif _policy()=="Public":note("Any pilot can join. Invite a friend to this instance.")
+    note(desk.t("Only %d contacts can be synced at once.")%desk.link.access.LIMIT,Deck.GOLD)
+  elif _policy()=="Public":note("Meet pilots in your region or invite a friend here.")
  elif not members:
-  if kind=="crew":Team.bridge(self)
-  else:Team.members(self,[],false)
+  if kind=="crew":_crew_card()
+  else:_seats([],false)
   note(["Travel together between regions. Each pilot flies their own ship.","Invite friends to unlock navigation, engineering and the fighter."][section])
  if kind=="crew" and members and not leader:
   var b=ship.crew.bridge
   action("Return to my ship" if b.guest else ("Cancel boarding" if b.waiting else "Board captain’s ship"),"ship",board,Deck.GOLD)
+ shore.campus.buttons(self,kind,stops)
  var has_offer=false
  for row in directory.tickets:
   if row.kind!=kind or not desk.link.address_book.has(row.peer):continue
   var who=desk.link.address_book[row.peer].name
   if row.peer==desk.link.target:has_offer=true
   if row.sent:
-   action("Withdraw   ·   "+who,"clear",send.bind("cancel",row),Deck.ROSE).set_meta("field_action","cancel"+row.ticket)
+   action(desk.t("Withdraw")+"   ·   "+who,"clear",send.bind("cancel",row),Deck.ROSE).set_meta("field_action","cancel"+row.ticket)
   else:
-   var place="   ·   "+ship.flight.Regions.NAMES[int(row.world.get_slice(".",1))] if kind=="world" else ""
+   var place:String="   ·   "+ship.flight.Regions.NAMES[int(row.world.get_slice(".",1))] if kind=="world" else ""
    var caption="Join & board" if kind=="crew" else "Join"
    if kind=="world":
-    place+="   ·   "+row.visibility.capitalize()
+    place+="   ·   "+desk.t(row.visibility.capitalize())
     if confirm=="world:"+row.ticket:caption="Confirm"
    var ticket:=HBoxContainer.new()
    ticket.add_theme_constant_override("separation",7);rows.add_child(ticket)
    var sender:=Label.new();ticket.add_child(sender)
    sender.size_flags_horizontal=SIZE_EXPAND_FILL;sender.clip_text=true;sender.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-   sender.text=who+place;sender.tooltip_text=sender.text;sender.mouse_filter=MOUSE_FILTER_PASS
+   sender.text=who+("\n"+place.trim_prefix("   ·   ") if place else "")
+   sender.tooltip_text=sender.text;sender.mouse_filter=MOUSE_FILTER_PASS
    sender.add_theme_color_override("font_color",Deck.INK);sender.add_theme_font_size_override("font_size",17)
-   Deck.heading(sender,ICONS[section],Deck.LILAC,23)
+   Deck.heading(sender,ICONS[section],Deck.HEAD,23)
    for accept in [true,false]:
     var op:="accept" if accept else "decline"
     var button:=Button.new()
     ticket.add_child(button);button.set_meta("field_action",op+row.ticket)
-    button.text=caption if accept else "Decline"
-    button.custom_minimum_size=Vector2(164 if accept and kind=="crew" else 122,44)
+    button.text=desk.t(caption if accept else "Decline")
+    button.custom_minimum_size=Vector2(184 if accept and kind=="crew" else 135,44)
+    button.clip_text=true;button.add_theme_font_size_override("font_size",16)
     button.accessibility_name=button.text+"  "+who+place
-    Deck.button(button,"next" if accept else "clear",Deck.GOLD if accept else Deck.ROSE)
+    Deck.button(button,"next" if accept else "clear",Deck.GOLD if accept else Deck.ROSE,5)
     button.pressed.connect(send.bind(op,row))
  if friend and not has_offer and (not members or leader) and members.size()<4 and not members.any(func(m):return m.get("peer")==desk.link.target):
   var name=friend.name
-  if kind!="world" or world_ok:action(("Confirm" if confirm==desk.link.target else "Invite "+name)+"   ·   "+TITLES[section],ICONS[section],send.bind("invite",{})).set_meta("field_action","invite"+desk.link.target)
+  if kind!="world" or world_ok:action((desk.t("Confirm") if confirm==desk.link.target else desk.t("Invite %s")%name)+"   ·   "+desk.t(TITLES[section]),ICONS[section],send.bind("invite",{})).set_meta("field_action","invite"+desk.link.target)
  if members:
-  if kind=="crew":Team.bridge(self)
-  elif not latest and not confirm and not desk.link.voice and not desk.link.radio.notice and not desk.link.detail:desk.info.text="Party   ·   %d / 4 pilots   ·   Each pilot flies their own ship."%members.size()
-  Team.members(self,members,kind=="crew")
-  var caption="Disband" if leader else "Leave"
-  action(("Confirm " if confirm=="leave" else "")+caption+" "+kind,"exit",send.bind("leave",{}),Deck.ROSE).set_meta("field_action","leave")
+  if kind=="crew":_crew_card()
+  elif not latest and not confirm and not desk.link.voice and not desk.link.radio.notice and not desk.link.detail:desk.info.text=desk.t("Party   ·   %d / 4 pilots   ·   Each pilot flies their own ship.")%members.size()
+  _seats(members,kind=="crew")
+  var caption:String=desk.t("Disband %s" if leader and members.size()==1 else "Leave %s")%desk.t(TITLES[section])
+  action((desk.t("Confirm")+" · " if confirm=="leave" else "")+caption,"exit",send.bind("leave",{}),Deck.ROSE).set_meta("field_action","leave")
  if restore and visible:
   # A reordered or expired ticket must never move focus onto another pilot.
   for b in rows.find_children("*","Button",true,false):
    if b.get_meta("field_action","")==restore:
     b.grab_focus();return
   tabs[section].grab_focus()
+
+# Display the same seats, coverage and live roster as the crew service.
+# Keep the world-mode and seat IDs out of localized strings.
+func _seats(roster:Array,crew:bool):
+ Team.members(self,roster,crew)
+ var line:=rows.get_child(-1)
+ for i in line.get_child_count():
+  var seat:=line.get_child(i) as Label
+  if i>=roster.size():
+   seat.text=desk.t("Open")
+   seat.add_theme_color_override("font_color",Deck.MUTED)
+   seat.add_theme_stylebox_override("normal",Deck.frame(Deck.PAPER,Deck.RULE,3,1,14))
+   continue
+  var person:Dictionary=roster[i]
+  var tone:=Deck.GOLD if person.captain else Deck.HEAD
+  var frame:=Deck.frame(Deck.SOFT if person.me else Deck.CREAM,Deck.RULE,6,1,14)
+  frame.content_margin_left=30
+  seat.add_theme_stylebox_override("normal",frame)
+  seat.add_theme_color_override("font_color",Deck.DARK)
+  Deck.mark(seat,"user",tone,19,5)
+  if person.me:seat.text=desk.t("You")
+  var role:String=("Captain" if crew else "Leader") if person.captain else ("Shipmate" if crew else "Pilot")
+  seat.tooltip_text=person.name+"   ·   "+desk.t(role);seat.accessibility_name=seat.tooltip_text
+ mark_speakers()
+
+func _crew_card():
+ var board:=Control.new()
+ board.custom_minimum_size.y=115;board.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ rows.add_child(board)
+ var crew=ship.crew
+ var names:=PackedStringArray()
+ var duties:Array=crew.duties(crew.roles)
+ for i in 4:
+  var name_text:String=crew.net.members.get(duties[i],"")
+  if not name_text:name_text=desk.t("Waiting" if crew.group else ("You" if not i else "Pilot"))
+  elif crew.net.visit==duties[i]:name_text=desk.t("You")
+  if not crew.roles[i] and duties[i]:name_text+="  ·  "+desk.t("Cover")
+  names.append(name_text)
+ var hull:Texture2D
+ if not crew.group or crew.captain:hull=Team.BISON if ship.store.model=="bison" else Team.HULL
+ board.draw.connect(_crew_draw.bind(board,names,hull))
+
+func _crew_draw(board:Control,names:PackedStringArray,hull:Texture2D):
+ var centre:=board.size*.5
+ Deck.card(board,Rect2(Vector2.ZERO,board.size),Deck.PAPER,17,false)
+ for i in 4:
+  var x:=8. if i%2==0 else board.size.x-188
+  var y:=7. if i<2 else 61.
+  var box:=Rect2(x,y,180,47)
+  board.draw_line(box.get_center(),centre,Deck.SEA,1.5,true)
+  Deck.card(board,box,Deck.CREAM,14,false)
+  board.draw_circle(Vector2(x+22,y+23),17,Deck.LIGHTS[i],true,-1,true)
+  Deck.Icons.draw(board,["ship","chart","tune","launch"][i],Vector2(x+22,y+23),23,Deck.HEAD)
+  Deck.print_at(board,Vector2(x+44,y+18),desk.t(["Helm","Navigation","Engineering","Fighter"][i]),129,15,Deck.HEAD)
+  Deck.print_at(board,Vector2(x+44,y+39),names[i],129,17,Deck.DARK)
+ if hull:
+  var dimensions:=hull.get_size()
+  dimensions*=minf(139./dimensions.x,97./dimensions.y)
+  board.draw_texture_rect(hull,Rect2(centre-dimensions*.5,dimensions),false)
+ else:Deck.Icons.draw(board,"ship",centre,62,Deck.HEAD)
+
+func _world_card(active,joined:bool):
+ var world:=Control.new();world.custom_minimum_size.y=75
+ rows.add_child(world)
+ var title:String=ship.flight.Regions.NAMES[ship.region_session.sector]
+ var names:Array=active.members.values() if joined else []
+ var detail:String=desk.t("Local flight" if _policy()=="Solo" else "Waiting for a shared world")
+ if joined:detail=desk.t("%d / 4 pilots")%names.size()
+ world.draw.connect(func():
+  Deck.card(world,Rect2(Vector2.ZERO,world.size),Deck.PAPER,16,false)
+  var icon:=Vector2(39,37)
+  world.draw_circle(icon,25,Deck.BLUE,true,-1,true)
+  Deck.Icons.draw(world,"globe",icon,34,Deck.HEAD)
+  Deck.print_at(world,Vector2(78,32),title,265,20,Deck.HEAD)
+  Deck.print_at(world,Vector2(78,56),detail,265,17,Deck.DARK)
+  for i in 4:
+   var centre:=Vector2(world.size.x-174+i*46,37)
+   world.draw_circle(centre,19,Deck.LIGHTS[i] if i<names.size() else Deck.CREAM,true,-1,true)
+   if i<names.size():Deck.print_at(world,centre+Vector2(-14,6),str(names[i]).left(1).to_upper(),28,18,Deck.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
+   else:Deck.Icons.draw(world,"user",centre,18,Deck.MUTED))
 
 func _current_offer(row:Dictionary)->bool:
  if not desk.link.address_book.has(row.peer):return false
@@ -357,7 +471,9 @@ func send(verb:String,row:Dictionary):
  if directory.busy:latest="Waiting for a reply…";redraw();return
  if verb in ["invite","leave"]:
   var id="leave" if verb=="leave" else desk.link.target
-  if confirm!=id:confirm=id;redraw();return
+  if confirm!=id:
+   if verb=="leave":leaving_group=directory.roster.filter(func(item):return item.kind==kind)
+   confirm=id;redraw();return
  if verb=="accept" and kind=="world":
   if ship.crew.bridge.guest:latest="Return to your ship first.";redraw();return
   if row.visibility not in ["friends","public"] or not _current_offer(row):
@@ -391,17 +507,17 @@ func join_world(row:Dictionary):
   var sector=int(row.world.get_slice(".",1))
   var id=ship.flight.Regions.GATE_CONTACT[sector]
   if ship.flight.avionics.navigate_to(id):
-   queued=row;latest="Route plotted. Join automatically on arrival in "+ship.flight.Regions.NAMES[sector]+"."
+   queued=row;latest=desk.t("Route plotted. Join automatically on arrival in %s.")%ship.flight.Regions.NAMES[sector]
   else:latest="This region cannot be reached right now."
  elif session.request_seat(row.ticket,row.world,row.visibility):latest="Joining world…"
  else:
-  queued=row;latest="Connecting to "+row.visibility.capitalize()+"…"
+  queued=row;latest=desk.t("Connecting to %s…")%desk.t(row.visibility.capitalize())
  redraw()
 
 func _joined(reason:String):
  latest=ERRORS.get(reason,"Could not join the world.") if reason else "Joined the same world"
  if visible:redraw()
- else:ship.notify(latest)
+ else:ship.notify(desk.t(latest))
  directory.refresh()
 
 func _process(_dt):

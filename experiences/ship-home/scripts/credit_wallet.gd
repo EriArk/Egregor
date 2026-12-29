@@ -4,9 +4,11 @@ extends RefCounted
 ## boundary. No amount read from a campaign can become Sparks or a tradeable kit.
 const YardParts=preload("res://scripts/yard_catalog.gd")
 const Fleet=preload("fleet.gd")
+const Armory=preload("armory/payment.gd")
 const PENDING:="Confirming payment…"
 var pc
 var retry_at:=0
+var armory:=Armory.new()
 
 func _init(computer) -> void:
  pc=computer
@@ -27,6 +29,12 @@ func total() -> int:
 
 func caption() -> String:
  return PENDING if pending() else "%d credits"%total()
+
+func armory_total() -> int:
+ return armory.available(self)
+
+func pay_armory(offer:Dictionary,at_counter:Callable) -> String:
+ return armory.buy(self,offer,at_counter)
 
 const SERVICES:=["service","fuel","repair","rearm"]
 const FUEL_PER_CREDIT:=4.
@@ -176,6 +184,7 @@ func price(kind:String,site:int,dest:int) -> int:
 
 # Keep the original operation names for pre-existing receipts.
 static func purpose_for(kind:String) -> String:
+ if kind==Armory.KIND:return "outfitting"
  if kind in SERVICES:return "service"
  if kind in Fleet.SELLABLE:return "vessel"
  if kind in ["scanner","economiser","capacitor"]:return kind
@@ -197,11 +206,19 @@ func pay(kind:String,site:int,dest:=-1,fuel_limit:=-1) -> String:
  if cost>total():return "Need %d more credits."%(cost-total())
  var order:={"purpose":kind,"site":site,"dest":dest,"price":cost,"amount":maxi(0,cost-w.captain_credits)}
  if order.amount==0:return deliver(order)
+ return _start_debit(order)
+
+# One durable order and one dispatch path for every account shortfall.
+func _start_debit(order:Dictionary) -> String:
+ var ship=pc.ship
+ var w=ship.flight.avionics.world
+ var kind:String=order.purpose
  var feed=pc.captain_freight
  if (kind in Fleet.SELLABLE and not feed.vessels) or (purpose_for(kind)=="outfitting" and not feed.outfitting):return "Update the station service to use account credits."
  if not feed.exchange_quote.has("cursor"):return "Checking balance…"
  order.merge({"cursor":int(feed.exchange_quote.cursor),"pilot":feed.account_id,
   "operation_id":Crypto.new().generate_random_bytes(16).hex_encode()})
+ if kind==Armory.KIND and not Armory.valid_debit(order):return "Balance changed · Review the price again."
  # Durably record the exact order first. The next session can retrieve the
  # same receipt even if the game closed between the debit and local delivery.
  w.pending_debit=order
@@ -217,6 +234,7 @@ func retry() -> bool:
  if not pending() or not linked() or Time.get_ticks_msec()<retry_at:return false
  if not feed.ticket.is_empty() or not feed.host.pending.is_empty() or not pc.ship.store.writable:return false
  var order:Dictionary=pc.ship.flight.avionics.world.pending_debit
+ if order.get("purpose")==Armory.KIND and not armory.before_send(self,order):return false
  if order.pilot!=feed.account_id:return false
  feed._send("spend",{"cursor":int(order.cursor),"operation_id":order.operation_id,
   "purpose":purpose_for(order.purpose),"amount":int(order.amount)})
@@ -226,6 +244,9 @@ func settle(data:Dictionary,issue:String) -> void:
  var ship=pc.ship
  var w=ship.flight.avionics.world
  var order:Dictionary=w.pending_debit
+ if order.get("purpose")==Armory.KIND:
+  armory.settle(self,order,data,issue)
+  return
  if order.is_empty() or not linked() or order.pilot!=pc.captain_freight.account_id:return
  retry_at=Time.get_ticks_msec()+5000
  if issue in ["insufficient_credits","credit_quote_changed","payment_changed","unsupported_method"]:

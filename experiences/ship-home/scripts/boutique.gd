@@ -21,7 +21,9 @@ var angle:=-.28
 var slot:=-1
 var style:=-1
 const Order=preload("shop_order.gd")
-const Counter=preload("shop_counter.gd")
+const Counter=preload("res://scripts/world_paper.gd")
+const Words=preload("game_language.gd")
+const Pointer=preload("menu_pointer.gd")
 const PLATES=preload("res://assets/mise/plates.png")
 const CREAM=Counter.CREAM
 const PAPER=Counter.PAPER
@@ -50,16 +52,23 @@ var cover:Control
 var show_model:=true
 var in_cart:=false
 var cursor:=0
+var tab_focus:=-1
+var cart_action:=""
 var offset:=0
 var kind:=""
 var pilot:=""
 var result:=""
 var timer:=0.
 var confirm_focus:=false
-var last_pad:=false
+var last_pointer:=false
 var old_model:=""
 var wallet:
  get:return pc.workshop
+
+func t(source:String)->String:return Words.t(source,"stalls-paper")
+
+func input_surface()->String:
+ return "boutique/%s/%s/%s/%s/%s/%s"%[kind,group,first,in_cart,show_model,cart.phase]
 
 func setup(computer):
  capacity=9
@@ -71,25 +80,25 @@ func setup(computer):
  for i in capacity:
   var r:=Rect2(Counter.GRID+Counter.PITCH*Vector2(i%3,floori(i/3.)),Counter.TILE)
   buttons[i].position=r.position;buttons[i].size=r.size
-  adds.append(hit(Rect2(r.position+Vector2(142,0),Vector2(45,44)),"Add",change_at.bind(i)))
+  adds.append(hit(Rect2(r.position+Vector2(142,0),Vector2(45,44)),t("Add"),change_at.bind(i)))
  for i in 4:
-  minus.append(hit(Rect2(866,210+i*74,42,42),"Remove",adjust.bind(i,-1)))
-  plus.append(hit(Rect2(934,210+i*74,42,42),"Add",adjust.bind(i,1)))
+  minus.append(hit(Rect2(866,210+i*74,42,42),t("Remove"),adjust.bind(i,-1)))
+  plus.append(hit(Rect2(934,210+i*74,42,42),t("Add"),adjust.bind(i,1)))
  for i in 2:
-  turns.append(hit(Rect2(785+i*343,298,48,48),"Turn",rotate_model.bind(1 if i==0 else -1)))
-  paging.append(hit(Rect2(1085+i*52,136,44,42),"Scroll",scroll_rows.bind(-1 if i==0 else 1)))
+  turns.append(hit(Rect2(785+i*343,298,48,48),t("Turn"),rotate_model.bind(1 if i==0 else -1)))
+  paging.append(hit(Rect2(1085+i*52,136,44,42),t("Scroll"),scroll_rows.bind(-1 if i==0 else 1)))
   arrows[i].position=Vector2(516+125*i,136);arrows[i].size=Vector2(45,42)
  mirror=TextureRect.new();add_child(mirror)
  mirror.mouse_filter=MOUSE_FILTER_IGNORE
  mirror.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  mirror.position=Vector2(855,175);mirror.size=Vector2(251,296)
- back_button=hit(Counter.BACK,"Back",go_back)
- payment=hit(Counter.ACTION,"Buy",main_button)
- alternate=hit(Rect2(779,132,213,50),"Basket",toggle)
- discard=hit(Rect2(1093,132,88,45),"Clear",clear)
+ back_button=hit(Counter.BACK,t("Back"),go_back)
+ payment=hit(Counter.ACTION,t("Buy"),main_button)
+ alternate=hit(Rect2(779,132,213,50),t("Basket"),toggle)
+ discard=hit(Rect2(1093,132,88,45),t("Clear"),clear)
  cover=Control.new();add_child(cover);cover.size=Counter.CANVAS;cover.hide()
- cancel=hit(Rect2(421,423,199,61),"Back",cancel_review)
- confirm=hit(Rect2(642,423,220,61),"Confirm",approve)
+ cancel=hit(Rect2(421,423,199,61),t("Back"),cancel_review)
+ confirm=hit(Rect2(642,423,220,61),t("Confirm"),approve)
  visibility_changed.connect(dispose)
  set_process(false)
 
@@ -99,6 +108,7 @@ func dispose():
  if is_instance_valid(view):view.queue_free()
  view=null;mannequin=null;garment=null;concealed.clear()
  source=0;angle=-.28;group="all";kind="";old_model="";pilot=""
+ tab_focus=-1;cart_action=""
  cart.reset();in_cart=false;show_model=true;cursor=0;offset=0;result=""
  set_process(false)
 func ensure_model()->bool:
@@ -168,6 +178,7 @@ func filter_index(i:int):
  if cart.phase=="browse":select_tab(i)
 
 func filter_by(value:String):
+ tab_focus=-1;cart_action="";queue_redraw()
  if value==group or cart.phase!="browse":return
  var target:int=pc.items.find_custom(func(row):return value=="all" or part_of(row)==value)
  if target>=0:
@@ -188,25 +199,32 @@ func wheel(e:InputEvent):
 func _gui_input(e:InputEvent):wheel(e)
 
 func choose(i:int):
- if first+i>=visible_rows.size():return
+ if cart.phase!="browse" or first+i>=visible_rows.size():return
+ tab_focus=-1;cart_action=""
  in_cart=false;show_model=true;cart.message="";result=""
  pc.select(visible_rows[first+i])
 
 func turn(dir:int):
+ if cart.phase!="browse":return
+ tab_focus=-1
  var n:=first+dir*capacity
  if n>=0 and n<visible_rows.size():pc.select(visible_rows[n])
 
 func scroll_rows(step:int):
+ if cart.phase!="browse":return
+ cart_action=""
  offset=clampi(offset+step,0,maxi(0,cart.lines.size()-4))
  cursor=offset;present()
 
 func toggle():
  if cart.phase!="browse":return
+ tab_focus=-1;cart_action=""
  in_cart=not in_cart;show_model=not in_cart
  cursor=offset;present()
 
 func clear():
  if cart.phase!="browse":return
+ cart_action=""
  cart.lines.clear();cart.message="";result="";in_cart=false;empty_check();present()
 
 func empty_check():
@@ -215,12 +233,13 @@ func empty_check():
  offset=clampi(offset,0,maxi(0,cart.lines.size()-4))
 
 func adjust(i:int,delta:int):
- if i+offset>=cart.lines.size():return
+ if cart.phase!="browse" or i<0 or i+offset>=cart.lines.size():return
+ cart_action=""
  cart.change(cart.lines.values()[offset+i],delta)
  result="";empty_check();present()
 
 func change_at(i:int):
- choose(i);pick()
+ if first+i<visible_rows.size():choose(i);pick()
 
 func balance()->int:
  return int(wallet.inventory.get("sparks",-1)) if wallet.profile_id==pc.ship.profile else -1
@@ -246,13 +265,16 @@ func pick():
  offset=maxi(0,cart.lines.size()-4);empty_check();present()
 
 func main_button():
+ if cart.phase!="browse" or pc.items.is_empty() or payment.disabled:return
+ tab_focus=-1
  if show_model and not cart.lines.is_empty():
   if cart.lines.has(pc.items[pc.index].id):toggle()
   else:pick()
  else:begin()
 
 func begin():
- if cart.phase!="browse":return
+ if cart.phase!="browse" or pc.items.is_empty():return
+ tab_focus=-1
  if in_cart and cart.lines.is_empty():toggle();return
  if cart.lines.is_empty() or pc.items[pc.index].id=="catalogue":pick();return
  if not open_for_business() or balance()<cart.total():return
@@ -272,6 +294,7 @@ func go_back():pc.leave_page()
 func back()->bool:
  if cart.phase=="sending":return true
  if cart.phase!="browse":cancel_review();return true
+ if tab_focus>=0:tab_focus=-1;queue_redraw();return true
  if in_cart:toggle();return true
  return false
 
@@ -305,11 +328,11 @@ func receipt(key:String,problem:String):
 func finish():
  var online:bool=cart.phase=="complete"
  var refresh_store:bool=not cart.request.is_empty() or cart.token!="" or cart.received>0 or wallet.receipt_pending or cart.phase=="uncertain"
- result=("Purchased  ·  %d items"%cart.received if cart.received>1 else "Purchase complete") if online else cart.message
+ result=(t("Purchased  ·  %d items")%cart.received if cart.received>1 else t("Purchase complete")) if online else cart.message
  if cart.phase=="uncertain":
   wallet.receipt_pending=true;cart.lines.clear()
   result="Check your last receipt before retrying."
- elif not online and cart.received:result="%d delivered. "%cart.received+result
+ elif not online and cart.received:result=t("%d delivered. ")%cart.received+result
  cart.phase="browse";cart.request="";cart.message="";cart.legacy_key=""
  in_cart=false;empty_check()
  if kind!="plans" and wallet.tailor_request.is_empty() and refresh_store:
@@ -330,13 +353,15 @@ func _process(dt:float):
  var updated:=cart.poll()
  if cart.phase in ["complete","stopped","uncertain"]:finish()
  elif updated:present()
- if last_pad!=pc.ship.prompts.gamepad:queue_redraw()
+ if last_pointer!=Pointer.steering():queue_redraw()
 
 func present():
  if pc.items.is_empty():return
+ if not pc.ship.prompts.device_changed.is_connected(queue_redraw):pc.ship.prompts.device_changed.connect(queue_redraw)
  if not wallet.shop_receipt.is_connected(receipt):wallet.shop_receipt.connect(receipt)
  var service:String="plans" if pc.page==3 else pc.shop_kind
  if kind!=service or pilot!=pc.ship.profile:
+  tab_focus=-1;cart_action="";heading_font=Counter.face()
   cart.reset();kind=service;pilot=pc.ship.profile;group="all"
   show_model=true;in_cart=false;offset=0;result=""
  set_process(true)
@@ -345,7 +370,7 @@ func present():
  if kind=="plans":names=pc.TABS;groups=["all","clothes","case"]
  for j in plan_filters.size():
   plan_filters[j].visible=kind=="plans"
-  plan_filters[j].accessibility_name=pc.FILTERS[j]
+  plan_filters[j].accessibility_name=t(pc.FILTERS[j])
  var row:Dictionary=pc.items[pc.index]
  if kind=="plans":plans.describe(pc,row)
  if wallet.tailor_page.get("checkout_pending",false) and kind!="plans" and cart.phase=="browse":
@@ -366,8 +391,10 @@ func present():
   if not btn.visible:continue
   btn.position=Counter.HEADER.position+Vector2(i*(720./names.size() if kind=="plans" else 120),0)
   btn.size=Vector2(720./names.size()-8 if kind=="plans" else 108,Counter.HEADER.size.y)
-  btn.accessibility_name=names[i]
+  btn.accessibility_name=t(names[i])
   btn.disabled=kind!="plans" and i>0 and not slots.has(groups[i])
+ if tab_focus>=0 and (tab_focus>=groups.size() or (kind!="plans" and filters[tab_focus].disabled)):tab_focus=-1
+ if cart.lines.is_empty() or not in_cart:cart_action=""
  var n:int=visible_rows.find(pc.index)
  first=n-n%capacity
  for i in capacity:
@@ -378,7 +405,7 @@ func present():
   var item:Dictionary=pc.items[visible_rows[i+first]]
   b.accessibility_name=item.name+" "+item.measure
   adds[i].visible=item.has("offer") and not item.offer.get("owned",false) and open_for_business()
-  adds[i].accessibility_name="Remove "+item.name if cart.lines.has(item.id) and not Order.repeatable(item.offer) else "Add "+item.name
+  adds[i].accessibility_name=t("Remove %s" if cart.lines.has(item.id) and not Order.repeatable(item.offer) else "Add %s")%item.name
  for i in 2:
   var b:=arrows[i];b.visible=visible_rows.size()>capacity
   b.disabled=first==0 if i==0 else first+capacity>=visible_rows.size()
@@ -391,7 +418,7 @@ func present():
  style=Garment.STYLES.find(str(row.get("offer",{}).get("sku","")).get_slice(".",0))
  dress()
  alternate.visible=row.has("offer") or not cart.lines.is_empty()
- alternate.accessibility_name="Back to items" if in_cart else "Open basket · %d items"%cart.units()
+ alternate.accessibility_name=t("Back to items") if in_cart else t("Open basket · %d items")%cart.units()
  discard.visible=not show_model and not cart.lines.is_empty()
  discard.position.x=996 if paging[0].visible else 1093
  discard.size.x=80 if paging[0].visible else 88
@@ -420,6 +447,33 @@ func present():
  payment.accessibility_name=pay_label(row)
  queue_redraw()
 
+func move_tab(dx:int):
+ for i in range(1,groups.size()+1):
+  var next:=posmod(tab_focus+i*dx,groups.size())
+  if kind=="plans" or not filters[next].disabled:
+   tab_focus=next;queue_redraw();return
+
+func move_cart(dx:int,dy:int,ok:bool):
+ if cart.lines.is_empty():
+  if ok:toggle()
+  return
+ if cart_action!="":
+  if (cart_action=="clear" and dy>0) or (cart_action=="pay" and dy<0):
+   cart_action="";queue_redraw()
+  elif ok:
+   if cart_action=="clear":clear()
+   elif not payment.disabled:begin()
+  return
+ if dy:
+  var next:=cursor+dy
+  if next<0:cart_action="clear"
+  elif next>=cart.lines.size():cart_action="pay"
+  else:
+   cursor=next
+   offset=clampi(offset,maxi(0,cursor-3),cursor)
+  present()
+ elif dx or ok:adjust(cursor-offset,-1 if ok else dx)
+
 func handle(e:InputEvent):
  if e.is_action_pressed("cancel_ship") or e.is_action_pressed("ui_cancel"):go_back();return
  var ok:bool=e.is_action_pressed("interact") or e.is_action_pressed("ui_accept")
@@ -432,6 +486,7 @@ func handle(e:InputEvent):
     if confirm_focus:approve()
     else:cancel_review()
   return
+ if pc.items.is_empty():return
  if (e is InputEventJoypadButton and e.is_action_pressed("decorate")) or (e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_C):begin();return
  if e.is_action_pressed("pick_item") or (e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_TAB):toggle();return
  if e.is_action_pressed("next_item") or e.is_action_pressed("previous_item"):
@@ -441,38 +496,37 @@ func handle(e:InputEvent):
   else:turn(step)
   return
  if e is InputEventJoypadMotion and e.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
-  var t:=int(e.axis==JOY_AXIS_TRIGGER_RIGHT)
-  if e.axis_value>.6 and not pc.trigger_down[t]:pc.trigger_down[t]=true;pc.cycle_category(1 if t else -1)
-  elif e.axis_value<.3:pc.trigger_down[t]=false
+  var trigger:=int(e.axis==JOY_AXIS_TRIGGER_RIGHT)
+  if e.axis_value>.6 and not pc.trigger_down[trigger]:pc.trigger_down[trigger]=true;pc.cycle_category(1 if trigger else -1)
+  elif e.axis_value<.3:pc.trigger_down[trigger]=false
  elif e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_COMMA,KEY_PERIOD]:
   pc.cycle_category(-1 if e.keycode==KEY_COMMA else 1)
- elif in_cart:
-  if cart.lines.is_empty():
-   if ok:toggle()
-   return
-  if dx or ok:adjust(cursor-offset,-1 if ok else dx)
-  elif dy:
-   cursor=clampi(cursor+dy,0,cart.lines.size()-1)
-   offset=clampi(offset,maxi(0,cursor-3),cursor);present()
+ elif in_cart:move_cart(dx,dy,ok)
+ elif tab_focus>=0:
+  if dx:move_tab(dx)
+  elif dy>0:tab_focus=-1;queue_redraw()
+  elif ok:filter_by(groups[tab_focus])
+ elif dy<0 and visible_rows.find(pc.index)<3 and groups.size()>1:
+  tab_focus=maxi(0,groups.find(group));queue_redraw()
  elif dx or dy:navigate(dx+dy*3)
  elif ok:pick()
 
 func pay_label(row:Dictionary)->String:
- if row.id=="catalogue":return "Checking…" if wallet.busy or wallet.tailor_request!="" else "Refresh"
- if kind=="plans" and row.offer.price<=0 and not row.offer.owned and show_model:return "Price unavailable"
+ if row.id=="catalogue":return t("Checking…") if wallet.busy or wallet.tailor_request!="" else t("Refresh")
+ if kind=="plans" and row.offer.price<=0 and not row.offer.owned and show_model:return t("Price unavailable")
  if show_model and row.has("offer") and not cart.lines.is_empty():
-  if cart.lines.has(row.id):return "View basket"
-  if row.offer.get("owned",false):return "Open in Fabricator" if kind=="plans" else "Already owned"
-  return "Add to basket"
+  if cart.lines.has(row.id):return t("View basket")
+  if row.offer.get("owned",false):return t("Open in Fabricator") if kind=="plans" else t("Already owned")
+  return t("Add to basket")
  if not cart.lines.is_empty():
-  if balance()<0:return "Balance unavailable"
-  if balance()<cart.total():return "Need %d more Sparks"%(cart.total()-balance())
-  return "Buy for %d Sparks"%cart.total() if open_for_business() else "Shop unavailable"
- if in_cart:return "Continue shopping"
- if row.id=="receipt":return "Check last receipt"
- if not row.has("offer"):return "Refresh"
- if row.offer.get("owned",false):return "Open in Fabricator" if kind=="plans" else "Already owned"
- return "Add to basket" if open_for_business() else "Shop unavailable"
+  if balance()<0:return t("Balance unavailable")
+  if balance()<cart.total():return t("Need %d more Sparks")%(cart.total()-balance())
+  return t("Buy for %d Sparks")%cart.total() if open_for_business() else t("Shop unavailable")
+ if in_cart:return t("Continue shopping")
+ if row.id=="receipt":return t("Check last receipt")
+ if not row.has("offer"):return t("Refresh")
+ if row.offer.get("owned",false):return t("Open in Fabricator") if kind=="plans" else t("Already owned")
+ return t("Add to basket") if open_for_business() else t("Shop unavailable")
 
 func label(at:Vector2,words:String,w:float,px:int,ink:Color,align:=0):
  var font:=Counter.face(1000) if px>=30 else heading_font
@@ -511,33 +565,33 @@ func art(item:Dictionary,at:Vector2,side:float):
 func benefits(item:Dictionary)->String:
  var info:=PackedStringArray()
  for key in item.get("effects",{}):
-  info.append("+%d %s"%[int(item.effects[key]),{"health":"HP","mana":"Mana","energy":"Energy"}.get(key,key)])
- if item.get("pieces_owned",0)>0:info.append("%d / 4 owned"%int(item.pieces_owned))
+  info.append("+%d %s"%[int(item.effects[key]),t({"health":"HP","mana":"Mana","energy":"Energy"}.get(key,key))])
+ if item.get("pieces_owned",0)>0:info.append(t("%d / 4 owned")%int(item.pieces_owned))
  return "    ".join(info)
 
 func _draw():
  if not visible or not pc or pc.items.is_empty() or kind=="":return
  var row:Dictionary=pc.items[pc.index]
  var pad=pc.ship.prompts
- last_pad=pad.gamepad
+ last_pointer=Pointer.steering()
  Counter.backdrop(self,kind=="plans")
  for b in filters:
   if not b.visible:continue
   var i:=filters.find(b)
   var chosen:bool=pc.TAB_PAGES[i]==pc.page if kind=="plans" else groups[i]==group
-  pill(b.get_rect(),names[i],SEA if chosen else CREAM,CREAM if chosen else Color("909c93") if b.disabled else TEXT,18,chosen)
- var money:="—" if balance()<0 else "%d Sparks"%balance()
+  pill(b.get_rect(),t(names[i]),SEA if chosen else CREAM,CREAM if chosen else Color("909c93") if b.disabled else TEXT,18,chosen)
+ var money:="—" if balance()<0 else t("%d Sparks")%balance()
  pill(Counter.WALLET,"",Color("805537"),CREAM,18,true)
  label(Vector2(974,52),money,96,18,CREAM,1)
  Counter.coin(self,Vector2(954,46),1.17)
- pill(back_button.get_rect(),"‹   Back",CREAM,TEXT,19)
+ pill(back_button.get_rect(),"‹   "+t("Back"),CREAM,TEXT,19)
  Counter.panels(self)
  Counter.badge(self,Vector2(122,158),{"tailor":"wardrobe","tea":"tea","curios":"market","plans":"ticket"}[kind])
- label(Vector2(156,168),{"tailor":"Clothing shop","tea":"Moss & Tea","curios":"Curio shop","plans":"Blueprints"}[kind],351 if kind!="plans" else 159,31,Counter.HEAD)
+ label(Vector2(156,168),{"tailor":t("Clothing shop"),"tea":t("Moss & Tea"),"curios":t("Curio shop"),"plans":t("Blueprints")}[kind],351 if kind!="plans" else 159,31,Counter.HEAD)
  if kind=="plans":
   for j in plan_filters.size():
    var active:bool=groups[j]==group
-   pill(plan_filters[j].get_rect(),["All","Clothing","Supplies"][j],SEA if active else PAPER,CREAM if active else TEXT,17)
+   pill(plan_filters[j].get_rect(),t(["All","Clothing","Supplies"][j]),SEA if active else PAPER,CREAM if active else TEXT,17)
  if arrows[0].visible:
   for i in 2:pill(arrows[i].get_rect(),"‹" if i==0 else "›",PAPER,Color("abaf9f") if arrows[i].disabled else TEXT,30)
   var pos:=arrows[0].position+Vector2(46,27)
@@ -547,9 +601,10 @@ func _draw():
   if not buttons[i].visible:continue
   var entry:Dictionary=pc.items[visible_rows[first+i]]
   var r:=buttons[i].get_rect()
-  var selected:bool=pc.index==visible_rows[first+i] and not in_cart
+  var selected:bool=pc.index==visible_rows[first+i] and not in_cart and tab_focus<0
   var chosen:bool=cart.lines.has(entry.id)
   Counter.cell(self,r,chosen,selected)
+  if selected and not cover.visible:ring(r,22)
   var item:Dictionary=entry.get("offer",{})
   if item.is_empty():S.Icons.draw(self,"ticket" if entry.id=="receipt" else "market",r.get_center()+Vector2(0,-21),54,SEA)
   else:art(item,r.get_center()-Vector2(0,22),72)
@@ -558,8 +613,9 @@ func _draw():
    draw_circle(c,13,Color("386959") if chosen else Color("fffdf2"),true,-1,true)
    if chosen and not Order.repeatable(item):draw_polyline(PackedVector2Array([c+Vector2(-6,0),c+Vector2(-2,4),c+Vector2(6,-4)]),CREAM,2.5,true)
    else:label(c+Vector2(-12,6),"+",24,20,CREAM if chosen else TEXT,1)
-  label(r.position+Vector2(4,91),entry.name.trim_suffix(" (4 pieces)").trim_suffix(" blueprint"),179,17,TEXT,1)
-  var cost:String=entry.measure
+  var title:String=entry.name.trim_suffix(" (4 pieces)").trim_suffix(" blueprint") if not item.is_empty() else t(entry.name)
+  label(r.position+Vector2(4,91),title,179,17,TEXT,1)
+  var cost:String=t(entry.measure)
   if item.get("price",0)>0 and not item.get("owned",false):
    cost=str(int(item.price))
    var x:float=r.get_center().x-heading_font.get_string_size(cost,0,-1,18).x*.5
@@ -568,7 +624,7 @@ func _draw():
   else:label(r.position+Vector2(4,114),cost,179,17,SEA,1)
  if in_cart and cart.lines.is_empty():
   S.Icons.draw(self,"bag",Vector2(980,301),131,SEA)
-  label(Vector2(780,421),"Your basket is empty",401,25,TEXT,1)
+  label(Vector2(780,421),t("Your basket is empty"),401,25,TEXT,1)
  elif show_model or cart.lines.is_empty():
   if kind=="plans" and not plans.shell:draw_pieces(row)
   elif mirror.visible:
@@ -577,37 +633,43 @@ func _draw():
    draw_circle(Vector2.ZERO,117,Color("d3dfc8"));draw_set_transform(Vector2.ZERO)
   elif row.has("offer"):art(row.offer,Vector2(980,319),223.)
   else:S.Icons.draw(self,"bag",Vector2(980,316),132,Color("c5d7ba"))
-  label(Vector2(780,488),row.name,401,23,TEXT,1)
-  if not alternate.visible:label(Vector2(780,165),"Try on" if kind=="tailor" else "Details",400,26,TEXT)
+  label(Vector2(780,488),row.name if row.has("offer") else t(row.name),401,23,TEXT,1)
+  if not alternate.visible:label(Vector2(780,165),t("Try on") if kind=="tailor" else t("Details"),400,26,TEXT)
  else:draw_cart()
  if alternate.visible:
   var r:=alternate.get_rect()
   if show_model:
    pill(r,"",SOFT if cart.units()==0 else SUN,TEXT)
    Counter.badge(self,r.position+Vector2(26,25),"basket")
-   label(r.position+Vector2(58,32),"Basket  ·  %d  /  %d Sparks"%[cart.units(),cart.total()] if cart.units()>0 else "Basket   ·   Empty",195,19,TEXT)
+   label(r.position+Vector2(58,32),t("Basket  ·  %d  /  %d Sparks")%[cart.units(),cart.total()] if cart.units()>0 else t("Basket   ·   Empty"),195,19,TEXT)
    label(r.position+Vector2(259,32),"›",22,26,TEXT)
   else:
    Counter.badge(self,Vector2(803,157),"basket")
-   label(Vector2(834,166),"Basket",80 if paging[0].visible else 114,31,Counter.HEAD)
-   var hint:="‹ Items" if in_cart else "Edit  ›"
+   label(Vector2(834,166),t("Basket"),80 if paging[0].visible else 114,31,Counter.HEAD)
+   var hint:=t("‹ Items") if in_cart else t("Edit  ›")
    if paging[0].visible:
     pill(Rect2(917,135,73,41),hint,SOFT,TEXT,16)
    else:pill(Rect2(959,135,100,41),hint,SOFT,TEXT,17)
- if discard.visible:pill(discard.get_rect(),"Clear",PAPER,RED,17)
- var note:String=cart.message if cart.message!="" else result
- if note=="" and not row.has("offer"):note=row.body
+ if discard.visible:pill(discard.get_rect(),t("Clear"),PAPER,RED,17)
+ var note:String=t(cart.message if cart.message!="" else result)
+ if note=="" and not row.has("offer"):note=t(row.body)
  if note=="" and row.has("offer") and show_model:note=benefits(row.offer)
- if note=="" and kind=="plans" and show_model and plans.shell:note="One extra batch   ·   1 Plastic   ·   %d h"%plans.pieces[0].time
+ if note=="" and kind=="plans" and show_model and plans.shell:note=t("One extra batch   ·   1 Plastic   ·   %d h")%plans.pieces[0].time
  if note=="" and not cart.lines.is_empty() and not show_model and balance()>=cart.total():
-  label(Vector2(782,513),"After purchase",218,19,TEXT)
+  label(Vector2(782,513),t("After purchase"),218,19,TEXT)
   var after:=str(balance()-cart.total())
   Counter.coin(self,Vector2(1164-heading_font.get_string_size(after,0,-1,19).x,507))
   label(Vector2(1000,513),after,179,19,TEXT,2)
  else:label(Vector2(772,515),note,417,17,RED if cart.message!="" else TEXT,1)
  draw_payment(pad,row)
  if cover.visible:draw_modal()
- else:footer(pad)
+ else:
+  if tab_focus>=0:ring((plan_filters if kind=="plans" else filters)[tab_focus].get_rect(),22)
+  if cart_action!="":ring(discard.get_rect() if cart_action=="clear" else payment.get_rect(),26)
+ Counter.legend(self,legend_items(pad))
+
+func ring(rect:Rect2,radius:int):
+ draw_style_box(Counter.frame(Color.TRANSPARENT,Counter.HONEY,0,0,radius,4),rect.grow(4))
 
 func draw_pieces(row:Dictionary):
  for j in plans.pieces.size():
@@ -615,7 +677,7 @@ func draw_pieces(row:Dictionary):
   var y:int=218+j*68
   art({"kind":"garment","sku":row.offer.sku+"."+SLOTS[j+2]},Vector2(820,y),65.)
   label(Vector2(872,y-4),part.label,260,20,TEXT)
-  if part.time!=null:label(Vector2(1108,y-4),"%d h"%part.time,68,17,SEA,2)
+  if part.time!=null:label(Vector2(1108,y-4),t("%d h")%part.time,68,17,SEA,2)
   var costs:=[]
   for key in part.costs:
    costs.append("%s %s/%d"%[key,str(wallet.units("material",key)) if pc.online() else "–",part.costs[key]])
@@ -634,13 +696,17 @@ func draw_payment(keys,row:Dictionary):
  var highlight:=S.frame(Color.TRANSPARENT,Color("ffffff42"),0,0,radius,0)
  highlight.border_width_top=3
  draw_style_box(highlight,r)
+ if keys.touch or last_pointer or tab_focus>=0:
+  label(r.position+Vector2(12,36),caption,r.size.x-24,22,CREAM,1)
+  return
  var key:String=keys.menu_key(true) if keys.gamepad else "Enter"
- if not show_model and not cart.lines.is_empty():key=keys.glyph("decorate") if keys.gamepad else "C"
+ if not show_model and not cart.lines.is_empty() and cart_action!="pay":key=keys.glyph("decorate") if keys.gamepad else "C"
  elif show_model and cart.lines.has(row.id):key=keys.glyph("pick_item") if keys.gamepad else "Tab"
- var width:=28. if keys.gamepad else maxf(33.,heading_font.get_string_size(key,0,-1,16).x+14)
+ var face:bool=keys.gamepad and face_key(key)
+ var width:=28. if face else maxf(33.,heading_font.get_string_size(key,0,-1,16).x+14)
  var span:=minf(r.size.x-width-38,heading_font.get_string_size(caption,0,-1,22).x)
  var at:=r.get_center()-Vector2((width+11+span)*.5,0)
- if keys.gamepad:S.Icons.pad_button(self,key,at+Vector2(14,0),CREAM,Counter.HEAD)
+ if face:S.Icons.pad_button(self,key,at+Vector2(14,0),CREAM,Counter.HEAD)
  else:
   box(Rect2(at-Vector2(0,14),Vector2(width,28)),CREAM,CREAM,10,0)
   label(at+Vector2(0,6),key,width,16,Counter.HEAD,1)
@@ -657,7 +723,7 @@ func draw_cart():
   if not minus[i].visible:continue
   var y:=188+stride*i+stride/2
   var item:Dictionary=cart.lines.values()[offset+i]
-  if in_cart and cursor==offset+i:box(Rect2(772,y-stride/2+3,417,stride-6),SOFT,SEA,19,2)
+  if in_cart and cart_action=="" and cursor==offset+i:Counter.row(self,Rect2(772,y-stride/2+3,417,stride-6),true,false,false,19)
   art(item,Vector2(818,y),minf(54. if item.kind=="food" else 78.,stride-8))
   var amount:=str(int(item.price)*int(item.count))
   var price_x:=1178.-heading_font.get_string_size(amount,0,-1,19).x
@@ -668,7 +734,7 @@ func draw_cart():
    pill(minus[i].get_rect().grow(-4),"−",PAPER,TEXT,21)
    label(Vector2(909,minus[i].get_rect().get_center().y+6),str(item.count),26,18,TEXT,1)
    pill(plus[i].get_rect().grow(-4),"+",PAPER,TEXT,21)
-  else:pill(minus[i].get_rect().grow(-4),"−  Remove",PAPER,RED,16)
+  else:pill(minus[i].get_rect().grow(-4),"−  "+t("Remove"),PAPER,RED,16)
   draw_dashed_line(Vector2(780,y+stride/2),Vector2(1180,y+stride/2),Color("d6d2ba"),1.,3.)
 
 func draw_modal():
@@ -676,31 +742,53 @@ func draw_modal():
  Counter.draw_sheet(self,Rect2(375,201,530,316),true)
  var review:=cart.phase=="review"
  var sending:=cart.phase=="sending"
- label(Vector2(400,270),"Confirm purchase" if review else "Delivering items" if sending else "Checking prices…",480,30,TEXT,1)
- label(Vector2(400,329),"%d item%s  ·  %d Sparks"%[cart.units(),"" if cart.units()==1 else "s",cart.total()] if not sending else "%d delivered"%cart.received,480,25,BROWN,1)
- var caption:="Each item has its own receipt." if cart.units()>1 else "Your purchase will go to your inventory."
- if not review:caption="Waiting for the shop…" if not sending else "Please wait for the receipt."
+ label(Vector2(400,270),t("Confirm purchase") if review else t("Delivering items") if sending else t("Checking prices…"),480,30,TEXT,1)
+ label(Vector2(400,329),t("Items  ·  %d  /  %d Sparks")%[cart.units(),cart.total()] if not sending else t("%d delivered")%cart.received,480,25,BROWN,1)
+ var caption:=t("Each item has its own receipt.") if cart.units()>1 else t("Your purchase will go to your inventory.")
+ if not review:caption=t("Waiting for the shop…") if not sending else t("Please wait for the receipt.")
  label(Vector2(401,383),caption,478,18,TEXT,1)
- if review:
-  var target:=confirm.get_rect() if confirm_focus else cancel.get_rect()
-  box(target.grow(5),Color.TRANSPARENT,SEA,36,3)
- if cancel.visible:pill(cancel.get_rect(),"Back",PAPER,TEXT,21,not confirm_focus)
- if confirm.visible:pill(confirm.get_rect(),"Buy now",SEA,CREAM,21,confirm_focus)
+ if cancel.visible:review_command(cancel,false,not review or not confirm_focus,t("Back"))
+ if confirm.visible:review_command(confirm,true,confirm_focus,t("Buy now"))
 
-func footer(keys):
+func review_command(btn:Button,primary:bool,chosen:bool,caption:String):
+ var area:=btn.get_rect()
+ var ink:=Counter.command(self,area,primary,chosen,btn.is_hovered(),btn.button_pressed)
+ label(area.position+Vector2(8.,area.size.y*.5+7.),caption,area.size.x-16.,21,ink,1)
+
+func face_key(key:String)->bool:
+ return key in ["A","B","X","Y","×","○","□","△"] or key in Counter.Icons.FACE_DIRECTIONS
+
+func legend_items(keys)->Array:
+ if cover.visible:
+  if cart.phase=="review":return Counter.decision_hints(keys,confirm_focus,"horizontal",Pointer.steering())
+  return []
+ if keys.touch:return []
  var pad:bool=keys.gamepad
- var caption:="Add to basket"
+ var back:=[keys.menu_key(false) if pad else "Esc",t("Back"),pad]
+ var hints:Array=[]
+ if Pointer.steering():
+  hints.append([keys.menu_key(true),Words.t("Click","notebook"),true])
+  if arrows[0].visible or paging[0].visible:hints.append(["R3 ↕",Words.t("Scroll","notebook"),false])
+  hints.append(back)
+  return hints
+ var caption:=t("Add to basket")
  var row:Dictionary=pc.items[pc.index]
- if in_cart:caption="Return" if cart.lines.is_empty() else "Remove"
- elif cart.lines.has(row.id) and not Order.repeatable(row.offer):caption="Remove"
- elif not row.has("offer") or row.offer.get("owned",false):caption="Choose"
- var x:=75.
- if in_cart or (not show_model and not pc.action.disabled):
-  x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.menu_key(true) if pad else "Enter",caption,pad)
+ if cart_action=="clear":caption=t("Clear basket")
+ elif cart_action=="pay":caption=t("Review order") if not payment.disabled else t("Unavailable")
+ elif tab_focus>=0:caption=t("Choose")
+ elif in_cart:caption=t("Return") if cart.lines.is_empty() else t("Remove")
+ elif cart.lines.has(row.id) and not Order.repeatable(row.offer):caption=t("Remove")
+ elif not row.has("offer") or row.offer.get("owned",false):caption=t("Choose")
+ if tab_focus>=0 or in_cart or (not show_model and not pc.action.disabled):
+  hints.append([keys.menu_key(true) if pad else "Enter",caption,pad])
  if alternate.visible:
-  x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.glyph("pick_item") if pad else "Tab","Items" if in_cart else "Basket",pad)
+  var basket:String=keys.glyph("pick_item") if pad else "Tab"
+  hints.append([basket,t("Items") if in_cart else t("Basket"),pad and face_key(basket)])
  if not cart.lines.is_empty() and show_model:
-  x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.glyph("decorate") if pad else "C","Buy",pad)
- if kind in ["tailor","curios","plans"]:x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.glyph("category_pair"),"Category",false)
- if mirror.visible or kind=="plans":x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.glyph("tab_pair"),"Turn" if mirror.visible else "Tabs",false)
- Counter.hint(self,Vector2(1115,Counter.FOOTER.get_center().y),keys.menu_key(false) if pad else "Esc","Back",pad)
+  var review:String=keys.glyph("decorate") if pad else "C"
+  hints.append([review,t("Review order"),pad and face_key(review)])
+ if kind in ["tailor","curios","plans"]:hints.append([keys.glyph("category_pair"),t("Category"),false])
+ if mirror.visible or kind=="plans":hints.append([keys.glyph("tab_pair"),t("Turn") if mirror.visible else t("Tabs"),false])
+ elif arrows[0].visible:hints.append([keys.glyph("tab_pair"),Words.t("Pages","services-paper"),false])
+ hints.append(back)
+ return hints

@@ -15,6 +15,9 @@ var valid_visual: Callable
 var visuals := {}
 var capture_world: Callable
 var restore_world: Callable
+## Only Egregore regions supply this callback. No gameplay data goes to matchmaking.
+var can_encounter: Callable
+var _encounter_at := 0
 var members := {}
 var poses := {}
 var last_seen := {}
@@ -38,6 +41,7 @@ var last_snapshot := 0
 var leaving_sent:=false
 var account := ""
 var linked := false
+signal generation_ended
 signal invitation_result(reason:String)
 var _join_ticket:=""
 var _joining:=false
@@ -103,14 +107,17 @@ func _switch() -> void:
 	endpoint_override=desired[2]
 	account=desired[3]
 	visit=uuid()
+	_encounter_at=Time.get_ticks_msec()+30000
 	status="Connecting"
 
 func _reset_links() -> void:
+	var had_generation:=not generation.is_empty()
 	_resolve_ticket("world_changed")
 	records.clear()
 	host="";instance="";generation="";checkpoint=0;last_snapshot=0
 	poses.clear();visuals.clear();members.clear();last_seen.clear()
 	linked=false
+	if had_generation:generation_ended.emit()
 
 func _lost(reason:String) -> void:
 	if releasing:
@@ -183,6 +190,12 @@ func _heartbeat(now:int) -> void:
 	if _joining:
 		body["join"]=_join_ticket
 		body.erase("offers")
+	elif not legacy and not releasing and visibility=="public" and world.begins_with("egregore.") and can_encounter.is_valid():
+		if not is_host() or members.size()!=1 or not records.links.is_empty():
+			_encounter_at=now+30000
+		elif now>=_encounter_at and can_encounter.call():
+			body["encounter"]=true
+			_encounter_at=now+30000
 	leaving_sent=releasing
 	_request("bazaar.visit" if legacy else "world.visit",body)
 	heartbeat_at=now+(3000 if legacy else INTERVAL_MS)

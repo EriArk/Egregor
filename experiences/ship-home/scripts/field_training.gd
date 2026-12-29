@@ -73,7 +73,7 @@ func _inside() -> bool:
 
 func _travel(target:int) -> void:
  if coach.lesson=="cargo" and ship.computer.visible and ship.computer.page==ship.computer.BOARD and ship.computer.desk.has_shipment:
-  coach._hint(coach._accept(),"Open journal","Next stop · "+str(ship.flight.avionics.CATALOG[target].name)+". Choose Route to plot a course.")
+  coach._hint(coach._accept(),"Open journal",ship.beacons.text("Choose Route to plot a course to %s.")%str(ship.flight.avionics.CATALOG[target].name))
  elif ship.computer.visible or ship.dock.visible:
   coach._hint(coach._back(),"Return to the helm","Next stop · "+str(ship.flight.avionics.CATALOG[target].name))
  elif _inside():
@@ -197,7 +197,7 @@ func _contracts() -> void:
  if not choice.is_empty():
   _hint(n,_arrows() if pc.page==pc.BOARD else "↑  ↓","Choose "+str(choice.name),why);return
  if coach.voyage:
-  _hint(n,coach._pause_key(),"No short haul here","Training → Survey without cargo starts a field trip. You can also try another port.");return
+  _hint(n,coach._pause_key(),"No short haul here","Journal → Survey without cargo starts a field trip. You can also try another port.");return
  _hint(n,coach._back(),"No suitable freight here","Check another port or return after the next dispatch.")
 
 func _field() -> void:

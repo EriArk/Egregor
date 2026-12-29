@@ -6,22 +6,33 @@ const Picker=preload("res://scripts/language_picker.gd")
 var picker:Picker
 var title_picker:Picker
 var heading:=Label.new()
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Paper=preload("res://scripts/world_paper.gd")
 const Preferences=preload("res://scripts/ship_preferences.gd")
 const Sound=preload("res://scripts/ship_sound.gd")
 const Sticks=preload("res://scripts/stick_travel.gd")
 const TABS:=["Graphics","Audio","Controls","Flight","Image","World"]
 const SYMBOLS:=["terminal","radio","controller","ship","tune","ship"]
+const ROWS:=6
+const LEFT:=74.
+const WIDE:=768.
+const NARROW:=588.
+const TOP:=162.
+const PITCH:=56.
+const HEIGHT:=50.
 var fields:=[
  ["Graphics preset","Display mode","Frame limit","Adaptive resolution","Performance meter","Advanced"],
- ["Game volume","Music","Ambience","Effects"],
- ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick","Bindings","Controller layout","On-foot view"],
+ ["Game volume","Music","Ambience","Effects","Character voices","Dialogue speed"],
+ ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick","Bindings","Controller layout","On-foot view","Menu pointer","Pointer speed","Pointer deadzone"],
  ["Flight mode","Landing assist","Full flight hints","Field brightness","Nearby field fibres","World"],
  ["Render scale","Anti-aliasing","Texture filtering","Vertical sync","Shadows","Lighting"],
  ["Scenery distance","Ground cover","Particles","Effect intensity","Glow","Ambient occlusion","Reflections"]]
 const STICKS:=["Left stick","Right stick"]
 const SAMPLES:={"Music":"music/sector","Ambience":"ambience/hull","Effects":"effects/ping","Game volume":"effects/toggle"}
 const HELP:={
+ "Character voices":"Adjust the murmurs of travellers and residents. Text remains visible at zero volume.",
+ "Dialogue speed":"While someone is speaking, confirm to reveal the whole line. Confirm again for the next line.",
+ "Pointer speed":"How fast the pointer moves when you tilt the right stick in menus.",
+ "Pointer deadzone":"How far to tilt the right stick before the pointer moves. Raise this if it drifts.",
  "Controller layout":"Menu confirm / back    ·    PlayStation × / ○    ·    Xbox A / B    ·    Switch A / B (right / bottom).",
  "Advanced":"Show Image and World for manual tuning. Hiding these tabs keeps your choices.",
  "Texture filtering":"Keep textured surfaces clear at shallow angles, especially floors and wood.",
@@ -54,6 +65,7 @@ const HELP:={
 var prefs:=Preferences.new()
 var sticks:=Sticks.new()
 var speaker:=AudioStreamPlayer.new()
+var line_preview:=preload("moorings/dialogue.gd").new()
 var limit:=Timer.new()
 var ship
 var display
@@ -68,6 +80,7 @@ var meters:Array[ProgressBar]=[]
 var help:=Label.new()
 var device:=Label.new()
 var hint:=Label.new()
+var counter:=Label.new()
 var back:Button
 var reset:Button
 var sample:Button
@@ -83,6 +96,9 @@ var arrows:Array[Button]=[]
 var mapping
 var guide
 var guide_only:=false
+var remembered:Dictionary={}
+var pad_hints:=false
+var pad_id:=-1
 
 func _ready() -> void:
  size=Vector2(1280,720)
@@ -98,33 +114,41 @@ func _ready() -> void:
  display.save_failed.connect(_failed)
  add_child(speaker)
  add_child(limit);limit.one_shot=true;limit.timeout.connect(speaker.stop)
- var panel:=Panel.new()
- panel.position=Vector2(51,42);panel.size=Vector2(636,626)
- panel.add_theme_stylebox_override("panel",Deck.frame(Color("081c29ee"),Color("32616a"),0,0,22,2))
- add_child(panel)
- heading.position=Vector2(79,64)
- heading.add_theme_font_size_override("font_size",31);Deck.heading(heading,"tune");add_child(heading)
- device.position=Vector2(310,76);device.size=Vector2(345,24)
- device.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
- device.add_theme_color_override("font_color",Deck.MUTED);add_child(device)
+ auto_translate_mode=AUTO_TRANSLATE_MODE_DISABLED
+ heading.position=Vector2(LEFT,46);heading.size=Vector2(260,48)
+ heading.add_theme_font_size_override("font_size",29);add_child(heading)
+ device.position=Vector2(333,47);device.size=Vector2(245,46)
+ device.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ device.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ device.add_theme_font_size_override("font_size",17)
+ device.add_theme_color_override("font_color",Paper.MUTED);add_child(device)
  for i in TABS.size():
-  var b:=_button(TABS[i],SYMBOLS[i],Vector2(77+i*117,122),Vector2(113,43),_page.bind(i))
-  b.add_theme_font_size_override("font_size",16)
+  var b:=_button("","",Vector2(LEFT,105),Vector2(120,46),_page.bind(i))
+  b.focus_mode=FOCUS_NONE
   tabs.append(b)
- for i in 8:_make_row(i)
- help.position=Vector2(82,515);help.size=Vector2(574,61)
+ for i in fields[2].size():_make_row(i)
  help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- help.add_theme_color_override("font_color",Deck.MUTED);add_child(help)
- gauge.position=Vector2(83,537)
- gauge.add_theme_color_override("font_color",Deck.AQUA);add_child(gauge)
- sample=_button("Preview","play",Vector2(82,418),Vector2(185,44),_preview)
- back=_button("Back","back",Vector2(77,583),Vector2(135,46),_close)
+ help.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ help.mouse_filter=MOUSE_FILTER_IGNORE;add_child(help)
+ gauge.position=Vector2(LEFT+17,505);gauge.size=Vector2(WIDE-34,26)
+ gauge.add_theme_font_size_override("font_size",17)
+ gauge.add_theme_color_override("font_color",Paper.HEAD);add_child(gauge)
+ sample=_button("","play",Vector2(LEFT+(WIDE-222)*.5,598),Vector2(222,50),_preview)
+ back=_button("","back",Vector2(LEFT,598),Vector2(154,50),_close)
  for n in [-1,1]:
-  var b:=_button("","back" if n<0 else "next",Vector2(261 if n<0 else 377,583),Vector2(88,46),_turn.bind(n))
+  var b:=_button("","",Vector2(0,598),Vector2(64,50),_turn.bind(n))
+  Paper.mark(b,"back" if n<0 else "next",Paper.HEAD,24,20)
   flip.append(b);b.hide()
- reset=_button("Reset tab","refresh",Vector2(499,583),Vector2(157,46),_reset_page)
- hint.position=Vector2(76,679);hint.add_theme_color_override("font_color",Deck.INK)
- hint.add_theme_font_size_override("font_size",15);add_child(hint)
+ counter.position.y=598;counter.size=Vector2(82,50)
+ counter.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ counter.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ counter.add_theme_color_override("font_color",Paper.HEAD)
+ counter.add_theme_font_size_override("font_size",19);add_child(counter)
+ reset=_button("","refresh",Vector2(0,598),Vector2(200,50),_reset_page)
+ hint.position=Vector2(LEFT,650);hint.size=Vector2(WIDE,38)
+ hint.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ hint.add_theme_color_override("font_color",Paper.HEAD);add_child(hint)
  resized.connect(_resolution)
  get_window().size_changed.connect(_resolution)
  hide()
@@ -141,20 +165,30 @@ func connect_title(host:Control) -> void:
  title_picker.changed.connect(_language_changed)
  L.apply_font(host)
 
+func _draw() -> void:
+ var width:=NARROW if editing else WIDE
+ Paper.card(self,Rect2(LEFT-24,27,width+48,664))
+ Paper.pill(self,Rect2(device.position,device.size),Paper.PAPER)
+ Paper.row(self,Rect2(LEFT,504,width,82),false,false,problem!="",19)
+
 func _t(source:String) -> String:
- return L.t(source,"settings") if mapping else source
+ var local:=L.t(source,"pointer-options")
+ return L.t(source,"settings") if local==source else local
 
 func _language_changed() -> void:
+ _stop_preview()
  if title_picker:
   L.apply_font(title_picker.screen)
   title_picker.refresh()
   title_picker.screen.refresh_language()
- if picker:
-  L.apply_font(self)
-  picker.refresh()
+ if picker:picker.refresh()
+ Paper.stationery(self,18)
+ Paper.heading(heading,"tune")
  heading.text=_t("Settings" if mapping else "Graphics")
  sample.text=_t("Preview")
  back.text=_t("Back")
+ for b in lines+arrows+flip+[back,reset,sample]:
+  b.add_theme_font_override("font",Paper.face())
  if visible:
   _reset_caption()
   _tabs()
@@ -162,13 +196,18 @@ func _language_changed() -> void:
 
 func _reset_caption() -> void:
  reset.text=_t("Recommended" if tab==0 else "Reset tab")
- reset.position.x=463 if tab==0 else 499
- reset.size.x=194 if tab==0 else 157
+ var width:=NARROW if editing else WIDE
+ reset.position.x=LEFT+width-(177 if editing else 212)
+ _fit_button(reset,LEFT+width-reset.position.x)
+ _fit_button(back,154)
+ _fit_button(sample,222)
+ device.position.x=LEFT+width-device.size.x if editing or not picker else 333
+ hint.size.x=width
+ queue_redraw()
 
-func _fit_button(b:Button,width:float) -> void:
- var px:=16
+func _fit_button(b:Button,width:float,px:=19) -> void:
  b.add_theme_font_size_override("font_size",px)
- while px>12 and b.get_combined_minimum_size().x>width:
+ while px>14 and b.get_combined_minimum_size().x>width:
   px-=1
   b.add_theme_font_size_override("font_size",px)
  b.size.x=width
@@ -176,34 +215,57 @@ func _fit_button(b:Button,width:float) -> void:
 func _button(text:String,icon:String,pos:Vector2,extent:Vector2,callback:Callable) -> Button:
  var b:=Button.new()
  b.text=text;b.position=pos;b.size=extent
- b.add_theme_font_size_override("font_size",17)
- Deck.button(b,icon);b.pressed.connect(callback);add_child(b)
+ b.add_theme_font_size_override("font_size",19)
+ Paper.button(b,icon);b.pressed.connect(callback);add_child(b)
  return b
 
 func _make_row(i:int) -> void:
- var pos:=Vector2(77,181+i*55)
- var line:=_button("","",pos,Vector2(580,49),_step.bind(i,1))
+ var pos:=Vector2(LEFT,TOP+(i%ROWS)*PITCH)
+ var line:=_button("","",pos,Vector2(WIDE,HEIGHT),_step.bind(i,1))
  line.alignment=HORIZONTAL_ALIGNMENT_LEFT
- line.add_theme_font_size_override("font_size",18)
  line.focus_entered.connect(_focus.bind(i));lines.append(line)
- var label:=Label.new();label.position=Vector2(378,0);label.size=Vector2(156,49)
+ line.gui_input.connect(func(e:InputEvent):
+  if e is InputEventMouseMotion and not e.relative.is_zero_approx() and listening<0 and not (picker and picker.panel.visible):
+   line.grab_focus())
+ var label:=Label.new();label.clip_text=true;label.size=Vector2(192,HEIGHT)
  label.draw.connect(_face.bind(label,i))
  label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- label.mouse_filter=MOUSE_FILTER_IGNORE;label.add_theme_color_override("font_color",Deck.AQUA)
- label.add_theme_font_size_override("font_size",17);line.add_child(label);captions.append(label)
+ label.mouse_filter=MOUSE_FILTER_IGNORE;label.add_theme_color_override("font_color",Paper.HEAD)
+ line.add_child(label);captions.append(label)
  for step in [-1,1]:
-  var arrow:=_button("","back" if step<0 else "next",Vector2(337 if step<0 else 535,4),Vector2(41,41),_step.bind(i,step))
-  Deck.button(arrow,"",Deck.AQUA,3)
-  Deck.mark(arrow,"back" if step<0 else "next",Deck.AQUA,21,10)
-  arrow.size=Vector2(41,41)
-  arrows.append(arrow)
-  arrow.reparent(line,false);arrow.focus_mode=FOCUS_NONE
- var bar:=ProgressBar.new();bar.show_percentage=false;bar.size=Vector2(162,7);bar.position=Vector2(155,21)
- bar.mouse_filter=MOUSE_FILTER_IGNORE;Deck.meter(bar);line.add_child(bar);meters.append(bar)
+  var arrow:=Button.new()
+  Paper.button(arrow,"",Paper.HEAD,2)
+  Paper.mark(arrow,"back" if step<0 else "next",Paper.HEAD,22,14)
+  arrow.position=Vector2(WIDE-300 if step<0 else WIDE-54,3)
+  arrow.size=Vector2(50,44)
+  arrow.focus_mode=FOCUS_NONE
+  arrow.pressed.connect(_step.bind(i,step))
+  line.add_child(arrow);arrows.append(arrow)
+ var bar:=ProgressBar.new();bar.show_percentage=false;bar.size=Vector2(146,10);bar.position=Vector2(299,20)
+ bar.mouse_filter=MOUSE_FILTER_IGNORE;Paper.meter(bar);line.add_child(bar);meters.append(bar)
+
+func _format_row(i:int) -> void:
+ var line:=lines[i]
+ var value:=captions[i]
+ var available:=NARROW-242 if editing else (277. if meters[i].visible else WIDE-330)
+ var px:=20
+ var font:=Paper.face()
+ while px>15 and font.get_string_size(line.text,0,-1,px).x>available:px-=1
+ line.add_theme_font_size_override("font_size",px)
+ line.size=Vector2(NARROW if editing else WIDE,HEIGHT)
+ value.position.x=NARROW-210 if editing else WIDE-249
+ px=19
+ while px>14 and font.get_string_size(value.text,0,-1,px).x>value.size.x:px-=1
+ value.add_theme_font_override("font",font)
+ value.add_theme_font_size_override("font_size",px)
+ line.accessibility_name=line.text+"   "+value.text
+ value.queue_redraw()
 
 func bind_profile(key:String) -> void:
  if key==profile and not prefs.values.is_empty():return
  if key!="" and (key.length()!=64 or not key.is_valid_hex_number(false)):return
+ _stop_preview()
+ remembered.clear();selection=0;listening=-1
  profile=key
  prefs.read(profile if profile!="" else "starter")
  if profile!="":
@@ -251,21 +313,21 @@ func _fit() -> void:
 func open() -> void:
  # Start may close the parent while this panel is still listening.
  editing=false;listening=-1;guide_only=false;problem=""
+ remembered.clear()
+ pad_hints=ship.prompts.gamepad if is_instance_valid(ship) else not Input.get_connected_joypads().is_empty()
  _leave_mapping()
  show();_page(tab)
 
 func controls(flying:bool,pad:bool) -> void:
+ if not mapping:return
  _page(2)
- _step(5,1)
+ _step(fields[2].find("Bindings"),1)
  guide_only=true
  _section(int(flying)+2*int(pad))
 
 func _leave_mapping() -> void:
  if guide:guide.hide()
  if picker:picker.show()
- for b in flip:b.hide()
- for b in arrows:b.show()
- _tabs()
 
 func _visible_tabs() -> Array:
  var result:=[0]
@@ -274,23 +336,22 @@ func _visible_tabs() -> Array:
  return result
 
 func _tabs() -> void:
- var shown:=_visible_tabs()
- var stride:=584.0/shown.size()
+ var shown:Array=range(mapping.PAGES.size()) if editing else _visible_tabs()
+ var span:=NARROW if editing else WIDE
  for i in tabs.size():
   var b:=tabs[i]
   b.visible=i in shown
   if not b.visible:continue
-  b.text=_t(TABS[i] if mapping or i!=0 else "Overview")
-  b.position.x=77+shown.find(i)*stride
-  b.add_theme_font_size_override("font_size",16)
-  # Compact tabs have room for the caption only. The active edge stays visible.
-  if shown.size()>4:
-   if b.has_meta("deck_mark"):b.set_meta("deck_mark",["",Deck.AQUA,0,0])
-   Deck.button(b,"",Deck.AQUA,4)
-  else:Deck.button(b,SYMBOLS[i])
-  _fit_button(b,stride-4)
-  b.set_meta("deck_active",-1)
-  Deck.selection(b,i==tab,Deck.AQUA)
+  b.text=L.t(mapping.PAGES[i],"controls") if editing else _t(TABS[i] if mapping or i!=0 else "Overview")
+  var rect:=Paper.tab_area(Vector2(LEFT,105.),span,shown.size(),shown.find(i))
+  b.position=rect.position
+  var icon:String=["next","ship","controller","controller"][i] if editing else SYMBOLS[i]
+  var room:=rect.size.x
+  if Paper.face().get_string_size(b.text,0,-1,16).x+48>room:
+   icon=""
+  Paper.tab_button(b,i==(section if editing else tab),icon)
+  _fit_button(b,room,18)
+  b.size.y=rect.size.y
 
 func _cycle(step:int) -> void:
  if editing:_section(section+step);return
@@ -298,74 +359,111 @@ func _cycle(step:int) -> void:
  _page(shown[posmod(shown.find(tab)+step,shown.size())])
 
 func _close() -> void:
+ if listening>=0:
+  listening=-1;problem="";_rows();lines[selection].grab_focus();return
  if editing:
-  editing=false;listening=-1
+  editing=false
   _leave_mapping()
   if not guide_only:
-   _page(2);lines[5].grab_focus();return
- speaker.stop();hide();closed.emit()
+   _page(2);return
+ _stop_preview();hide();closed.emit()
 
 func _page(index:int) -> void:
  if editing:_section(index);return
  tab=index if index in _visible_tabs() else 0
- speaker.stop();_tabs()
+ _stop_preview();_tabs()
  _reset_caption()
  sample.visible=tab==1
- gauge.visible=false;help.position.y=515
- help.remove_theme_font_size_override("font_size")
- var compact:bool=fields[tab].size()>6
- var dense:bool=fields[tab].size()==8
- for i in lines.size():
-  lines[i].visible=i<fields[tab].size()
-  lines[i].position.y=181+i*(42 if dense else (47 if compact else 55))
-  lines[i].size.y=40 if dense else (44 if compact else 49)
-  captions[i].size.y=lines[i].size.y
-  for j in 2:
-   arrows[i*2+j].position.y=0 if dense else (1 if compact else 4)
-   arrows[i*2+j].size.y=40 if dense else 41
- selection=0
- _refresh();lines[0].grab_focus()
+ gauge.hide()
+ selection=clampi(remembered.get(tab,0),0,fields[tab].size()-1)
+ _refresh();lines[selection].grab_focus()
+
+func _pages() -> int:
+ var count:int=mapping.MAP[section].size() if editing else fields[tab].size()
+ return ceili(float(count)/ROWS)
+
+func _window() -> void:
+ var total:=_pages()
+ var current:=page if editing else floori(float(selection)/ROWS)
+ var width:=NARROW if editing else WIDE
+ if not editing:
+  # MenuPad uses page as part of the input owner, including ordinary options.
+  page=current
+  for i in lines.size():lines[i].visible=i<fields[tab].size() and i>=current*ROWS and i<(current+1)*ROWS
+ for j in 2:
+  flip[j].visible=total>1
+  flip[j].position.x=LEFT+width*.5-122+j*154
+  flip[j].accessibility_name=_t("Previous page" if j==0 else "Next page")
+ counter.visible=total>1
+ counter.position.x=flip[0].position.x+68
+ counter.text="%d / %d"%[current+1,total]
 
 func _shortcut() -> void:
- var pad:=not Input.get_connected_joypads().is_empty()
- var shortcut:="L1 / R1" if pad else "Q / E"
- var adjust:="LS / D-pad" if pad else "← →"
- var close:=("○" if display.pad_family()=="playstation" else "B") if pad else "Esc"
- hint.text=(shortcut+"    "+_t("Tabs")+"        " if _visible_tabs().size()>1 else "")+adjust+"    "+_t("Adjust")+"        "+close+"    "+_t("Back")
+ var shortcut:="Q / E"
+ var close:="Esc"
+ if pad_hints:
+  if is_instance_valid(ship):
+   shortcut=ship.prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)+" / "+ship.prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)
+   close=ship.prompts.menu_key(false)
+  else:
+   var family:String=display.pad_family(pad_id)
+   shortcut={"xbox":"LB / RB","steam":"LB / RB","nintendo":"L / R"}.get(family,"L1 / R1")
+   close="○" if family=="playstation" else "B"
+ var adjust:="← →   "+_t("Page" if editing else "Adjust")
+ if not editing and _pages()>1 and not pad_hints:adjust+="     PgUp / PgDn   "+_t("Page")
+ hint.text=(shortcut+"   "+_t("Tabs")+"        " if _visible_tabs().size()>1 else "")+adjust+"        "+close+"   "+_t("Back")
+ if listening>=0:hint.text="Esc  /  Start     "+_t("Cancel")
+ var px:=17
+ while px>14 and Paper.face(850).get_string_size(hint.text,0,-1,px).x>hint.size.x:px-=1
+ hint.add_theme_font_size_override("font_size",px)
 
 func _process(_dt:float) -> void:
- if not is_visible_in_tree():return
- if tab!=2 or editing:return
- var pads:=Input.get_connected_joypads()
- if pads.is_empty():
-  if gauge.visible:help.remove_theme_font_size_override("font_size")
-  gauge.hide();help.position.y=515;gauge.text=""
+ if not is_visible_in_tree():
+  if line_preview.active() or speaker.playing:_stop_preview()
   return
+ if line_preview.active():
+  if (ship and ship.suspended_for_focus) or tab!=1:_stop_preview()
+  else:
+   line_preview.reveal(_dt)
+   line_preview.voice.tick(_dt,-1 if line_preview._interval==0. else line_preview.seen)
+   help.text=line_preview.visible()
+ if tab!=2 or editing or fields[tab][selection] not in STICKS:return
+ var pads:=Input.get_connected_joypads()
+ if gauge.visible==pads.is_empty():
+  gauge.visible=not pads.is_empty()
+  _explain()
+ if pads.is_empty():return
  var raw:=Vector2.ZERO
  for pad in pads:
   raw=raw.max(Vector2(Sticks.physical(pad,false),Sticks.physical(pad,true)))
- var show_gauge:=selection in [3,4] and not editing
- if gauge.visible!=show_gauge:
-  gauge.visible=show_gauge
-  gauge.position.y=515
-  help.position.y=537 if gauge.visible else 515
-  if gauge.visible:help.add_theme_font_size_override("font_size",14)
-  else:help.remove_theme_font_size_override("font_size")
  gauge.text=_t("Physical travel     L  %d%%       R  %d%%")%[roundi(raw.x*100),roundi(raw.y*100)]
 
 func _focus(index:int) -> void:
+ if index!=selection and line_preview.active():_stop_preview()
  selection=index
- if editing:guide.present(mapping,section,page*6+selection,prefs.values.get("Flight mode","Assisted")=="Assisted")
- for i in lines.size():Deck.selection(lines[i],i==index)
+ if editing:guide.present(mapping,section,page*ROWS+selection,prefs.values.get("Flight mode","Assisted")=="Assisted")
+ else:remembered[tab]=index
+ _window()
+ if editing or fields[tab][selection] not in STICKS:gauge.hide()
+ for i in lines.size():Paper.selection(lines[i],i==index)
  _explain()
 
 func _explain() -> void:
+ var width:=NARROW if editing else WIDE
+ help.position=Vector2(LEFT+17,530 if gauge.visible else 505)
+ help.size=Vector2(width-34,54 if gauge.visible else 80)
+ help.add_theme_color_override("font_color",Paper.ROSE if problem!="" else Paper.DARK)
  help.text=_t(_explanation())
+ var px:=19
+ while px>15 and Paper.face(850).get_multiline_string_size(help.text,0,help.size.x,px).y>help.size.y:px-=1
+ help.add_theme_font_size_override("font_size",px)
+ queue_redraw()
 
 func _explanation() -> String:
  if editing:
   if problem!="":return problem
-  return "Press a button now. Esc cancels." if listening>=0 else ("Choose a face button or stick click. Assignments swap automatically." if section>=2 else "Select an action, then press a key or mouse button. Conflicts swap. Esc, P and F11 stay fixed.")
+  if listening>=0:return "Press a face button or click a stick." if section>=2 else "Press a key or mouse button."
+  return "Choose a face button or stick click. Assignments swap automatically." if section>=2 else "Select an action, then press a key or mouse button. Conflicts swap. Esc, P and F11 stay fixed."
  var key:String=fields[tab][selection]
  if problem!="":return problem
  if display.compatibility and (key in display.OPTIONS or key=="Graphics preset"):
@@ -375,9 +473,14 @@ func _explanation() -> String:
    "Public":return "Any pilot can join your region. Invite friends from Field link."
    "Friends":return "Only mutual Fluxer friends can join. You play solo while Fluxer is offline."
    "Solo":return "Fly alone. Your region stays private. Field link chat and calls stay available."
+ elif key=="Menu pointer":
+  match prefs.values[key]:
+   "Auto":return "Move the right stick in a menu to bring up the pointer."
+   "Focus":return "The pointer stays off. Use the left stick or D-pad to select an item."
+   "Pointer":return "Prefer the pointer when opening menus. The left stick and D-pad still work."
  elif key=="Graphics preset":return _t("Recommended for this device   ·   %s\nAdvanced opens manual image and world settings.")%_t(display.recommended)
  elif key=="Render scale" and display.values[key]==display.AUTO_SCALE:return "Starts at 75%. Adaptive resolution can raise it to 100% or lower it to 60%. Text stays sharp."
- elif key=="On-foot view" and KEY_F2 in mapping.slots[0]:
+ elif key=="On-foot view" and mapping and KEY_F2 in mapping.slots[0]:
   return "Choose View on the gear wheel. F2 is assigned to another action."
  elif key in STICKS:return "Stick travel for full input. At 60%, moving the stick 60% gives full speed."
  elif key in SAMPLES:return "Adjust a channel to hear it. Preview plays the selected channel for a few seconds."
@@ -399,8 +502,10 @@ func _refresh() -> void:
   var key:String=fields[tab][i]
   var v=_value(key)
   lines[i].text=_t(key)
-  for j in 2:arrows[i*2+j].visible=key!="Advanced"
-  captions[i].queue_redraw()
+  for j in 2:
+   var arrow:=arrows[i*2+j]
+   arrow.visible=key not in ["Advanced","Bindings"]
+   arrow.accessibility_name=lines[i].text+"   "+_t("Previous value" if j==0 else "Next value")
   if key=="Advanced":captions[i].text=""
   elif key=="Render scale" and v==display.AUTO_SCALE:captions[i].text="Auto"
   elif key=="Frame limit":captions[i].text=_t("%d fps")%v
@@ -409,26 +514,22 @@ func _refresh() -> void:
   elif v is bool:captions[i].text="On" if v else "Off"
   else:captions[i].text=Preferences.describe(key,v)
   captions[i].text=_t(captions[i].text)
-  meters[i].visible=key in SAMPLES or key in STICKS
+  meters[i].visible=key in SAMPLES or key in STICKS or key=="Character voices"
   if meters[i].visible:meters[i].value=v
+  _format_row(i)
  _focus(selection)
 
 func _step(i:int,delta:int) -> void:
  if editing:
-  listening=page*6+i;problem="";_rows();lines[i].grab_focus();return
+  if i>=_row_count():return
+  listening=page*ROWS+i;problem="";selection=i;_rows();lines[i].grab_focus();return
  var key:String=fields[tab][i]
- lines[i].grab_focus()
+ _select_row(i)
  problem=""
  if key=="Bindings":
   picker.hide()
   editing=true
   for b in arrows:b.hide()
-  for j in tabs.size():
-   tabs[j].visible=j<mapping.PAGES.size()
-   if tabs[j].visible:
-    tabs[j].text=L.t(mapping.PAGES[j],"controls");tabs[j].position.x=77+j*146;tabs[j].size.x=140
-    Deck.button(tabs[j],["next","ship","controller","controller"][j]);tabs[j].set_meta("deck_active",-1)
-    _fit_button(tabs[j],140)
   _section(0);return
  if key=="Graphics preset":
   var presets:Array=display.profiles.keys()
@@ -448,12 +549,28 @@ func _step(i:int,delta:int) -> void:
   elif prefs.save(next)!=OK:_failed()
   elif profile=="":pending[key]=next[key]
  _apply()
- if key in SAMPLES:_preview()
+ if problem=="" and (key in SAMPLES or key in ["Character voices","Dialogue speed"]):_preview()
+
+func _stop_preview()->void:
+ speaker.stop()
+ limit.stop()
+ line_preview.dismiss()
 
 func _preview() -> void:
+ if editing or tab!=1 or problem!="":return
  var key:String=fields[tab][selection]
+ _stop_preview()
+ if key=="Character voices" or key=="Dialogue speed":
+  if not is_instance_valid(line_preview.voice):
+   line_preview.voice=line_preview.Murmur.new()
+   add_child(line_preview.voice)
+  line_preview.identity="settings"
+  line_preview.mood="pleased"
+  line_preview.locale=L.current()
+  line_preview.body=_t(_explanation())
+  line_preview.read(prefs.values)
+  return
  if key not in SAMPLES:return
- speaker.stop()
  speaker.bus=Sound.VOLUMES[key]
  speaker.stream=load(Sound.ROOT+SAMPLES[key]+".ogg")
  speaker.volume_db=-12
@@ -461,10 +578,10 @@ func _preview() -> void:
  limit.start(3.5)
 
 func _reset_page() -> void:
+ problem=""
  if editing:
   if not mapping.save(section,mapping.defaults(section)):_failed()
   _rows();return
- problem=""
  var next:=prefs.values.duplicate()
  for key in fields[tab]:
   if key=="Controller layout":
@@ -484,78 +601,137 @@ func _reset_page() -> void:
    if key in defaults:graphics[key]=defaults[key]
   if not display.save(graphics):return
  if prefs.save(next)!=OK:_failed()
- speaker.stop();_apply()
+ _stop_preview();_apply()
 
 func _failed() -> void:
  problem="Could not save this setting. Check available storage."
- help.text=_t(problem)
+ _stop_preview()
+ _explain()
+
+func _row_count() -> int:
+ if editing:return mini(ROWS,mapping.MAP[section].size()-page*ROWS)
+ return fields[tab].size()
+
+func _select_row(i:int) -> void:
+ if not lines[i].visible:_focus(i)
+ lines[i].grab_focus()
+
+func _move(vertical:int,horizontal:int) -> bool:
+ var focus:=get_viewport().gui_get_focus_owner()
+ var footer:Array[Button]=[back]
+ for b in [sample,flip[0],flip[1],reset]:
+  if b.visible:footer.append(b)
+ if footer.has(focus):
+  if horizontal:footer[posmod(footer.find(focus)+horizontal,footer.size())].grab_focus()
+  else:_select_row(selection if vertical<0 else 0)
+ elif lines.has(focus):
+  if horizontal:
+   if editing:
+    if _pages()>1:_turn(horizontal)
+   else:_step(selection,horizontal)
+  elif editing and selection+vertical<0 and page>0:
+   _turn(-1);_select_row(_row_count()-1)
+  elif editing and selection+vertical>=_row_count() and page+1<_pages():_turn(1)
+  elif selection+vertical<0:back.grab_focus()
+  elif selection+vertical>=_row_count():
+   if sample.visible:sample.grab_focus()
+   else:back.grab_focus()
+  else:_select_row(selection+vertical)
+ else:return false
+ return true
+
+func _capture(event:InputEvent) -> void:
+ # MenuPad yields the raw stream here. Both face buttons can be assigned.
+ get_viewport().set_input_as_handled()
+ if event is InputEventMouseMotion or event is InputEventJoypadMotion:return
+ if not event.is_pressed() or event.is_echo():return
+ if (event is InputEventKey and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE)) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_START):
+  _close();return
+ if event is InputEventMouseButton:
+  if event.button_index==MOUSE_BUTTON_LEFT and back.get_rect().has_point(make_input_local(event).position):
+   _close();return
+  if event.device==InputEvent.DEVICE_ID_EMULATION:return
+ if event is InputEventScreenTouch:
+  if back.get_rect().has_point(make_input_local(event).position):_close()
+  return
+ var code:=-1
+ if section>=2 and event is InputEventJoypadButton:code=event.button_index
+ elif section<2 and event is InputEventKey:code=event.physical_keycode if event.physical_keycode else event.keycode
+ elif section<2 and event is InputEventMouseButton:code=mapping.MOUSE-event.button_index
+ if not mapping.allowed(section,code):
+  problem="Use a face button or stick click." if section>=2 else "Reserved input. Try another key or mouse button."
+  _explain();return
+ problem=""
+ if not mapping.bind(section,listening,code):_failed()
+ listening=-1;_rows()
 
 func _input(event:InputEvent) -> void:
  if not is_visible_in_tree() or (is_instance_valid(ship) and ship.suspended_for_focus):return
- if editing and listening<0 and event.is_pressed():
-  if section>=2 and event is InputEventJoypadButton:guide.flash(event.button_index)
-  elif section<2 and event is InputEventKey:guide.flash(event.physical_keycode)
-  elif section<2 and event is InputEventMouseButton:guide.flash(mapping.MOUSE-event.button_index)
+ if picker and picker.panel.visible:return
  if editing and listening>=0:
-  if event is InputEventMouseMotion or event is InputEventJoypadMotion:return
-  get_viewport().set_input_as_handled()
-  if not event.is_pressed() or event.is_echo():return
-  if event is InputEventKey and event.keycode==KEY_ESCAPE:
-   listening=-1;_rows();return
-  var code:=-1
-  if section>=2 and event is InputEventJoypadButton:code=event.button_index
-  elif section<2 and event is InputEventKey:code=event.physical_keycode if event.physical_keycode else event.keycode
-  elif section<2 and event is InputEventMouseButton:code=mapping.MOUSE-event.button_index
-  if not mapping.allowed(section,code):
-   problem="Use a face button or stick click." if section>=2 else "Reserved input. Try another key or mouse button."
-   _explain();return
-  problem=""
-  if not mapping.bind(section,listening,code):_failed()
-  listening=-1;_rows();return
+  _capture(event);return
+ if event.is_pressed():
+  if event is InputEventJoypadButton and (not pad_hints or pad_id!=event.device):
+   pad_hints=true;pad_id=event.device;_shortcut()
+  elif pad_hints and event is InputEventKey:
+   pad_hints=false;_shortcut()
+  if editing:
+   if section>=2 and event is InputEventJoypadButton:guide.flash(event.button_index)
+   elif section<2 and event is InputEventKey:guide.flash(event.physical_keycode)
+   elif section<2 and event is InputEventMouseButton:guide.flash(mapping.MOUSE-event.button_index)
  var key:int=event.keycode if event is InputEventKey and event.pressed and not event.echo else 0
  var pad:int=event.button_index if event is InputEventJoypadButton and event.pressed else -1
+ var vertical:=int(event.is_action_pressed("ui_down",true))-int(event.is_action_pressed("ui_up",true))
+ var horizontal:=int(event.is_action_pressed("ui_right",true))-int(event.is_action_pressed("ui_left",true))
  if event.is_action_pressed("ui_cancel") or (is_instance_valid(ship) and event.is_action_pressed("cancel_ship")):_close()
  elif key==KEY_Q or pad==JOY_BUTTON_LEFT_SHOULDER:_cycle(-1)
  elif key==KEY_E or pad==JOY_BUTTON_RIGHT_SHOULDER:_cycle(1)
- elif editing and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):_turn(-1 if event.is_action_pressed("ui_left") else 1)
- elif lines.has(get_viewport().gui_get_focus_owner()) and (event.is_action_pressed("ui_left",true) or event.is_action_pressed("ui_right",true)):
-  _step(selection,-1 if event.is_action_pressed("ui_left",true) else 1)
+ elif key in [KEY_PAGEUP,KEY_PAGEDOWN] and _pages()>1:_turn(-1 if key==KEY_PAGEUP else 1)
+ elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and _pages()>1:
+  var width:=NARROW if editing else WIDE
+  if not Rect2(LEFT,TOP,width,PITCH*ROWS).has_point(make_input_local(event).position):return
+  _turn(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+ elif (vertical or horizontal) and _move(vertical,horizontal):pass
  else:return
  get_viewport().set_input_as_handled()
 
 func _section(index:int) -> void:
  section=posmod(index,mapping.PAGES.size())
- for i in tabs.size():Deck.selection(tabs[i],section==i,Deck.AQUA)
- page=0;gauge.hide();help.position.y=515
- help.remove_theme_font_size_override("font_size")
+ _tabs();_reset_caption()
+ page=0;gauge.hide()
  _turn(0)
 
 func _turn(step:int) -> void:
- var count:int=mapping.MAP[section].size()/6
- page=posmod(page+step,count);selection=0;listening=-1;problem=""
- for b in flip:b.visible=count>1
- hint.text="L1 / R1   ·   Q / E      %s              ←  →      %s   %d / %d              Esc      %s"%[_t("Tabs"),_t("Page"),page+1,count,_t("Back")]
+ if not editing:
+  var next:=posmod(floori(float(selection)/ROWS)+step,_pages())
+  _select_row(next*ROWS);return
+ page=posmod(page+step,_pages());selection=0;listening=-1;problem=""
  _rows();lines[0].grab_focus()
 
 func _rows() -> void:
- lines[6].hide();lines[7].hide()
- for i in 6:
-  var index:=page*6+i
-  lines[i].show();meters[i].hide()
+ var count:=_row_count()
+ back.text=_t("Cancel" if listening>=0 else "Back")
+ _shortcut()
+ for i in lines.size():
+  lines[i].visible=i<count
+  if i>=count:continue
+  var index:=page*ROWS+i
+  meters[i].hide()
   lines[i].text=L.t(mapping.MAP[section][index][0],"controls")
   captions[i].text=_t("Press…") if listening==index else ("" if section>=2 and mapping.slots[section][index]<4 else L.t(mapping.caption(section,index),"controls"))
-  captions[i].queue_redraw()
+  _format_row(i)
+  if captions[i].text.is_empty():lines[i].accessibility_name+=mapping.caption(section,index)
  _focus(selection)
 
 func _face(label:Label,i:int) -> void:
  if not editing and i<fields[tab].size() and fields[tab][i]=="Advanced":
   var center:=label.size*.5
-  var box:=Rect2(center-Vector2(12,12),Vector2(24,24))
-  label.draw_rect(box,Deck.AQUA if display.values.Advanced else Deck.LINE,true)
-  label.draw_rect(box,Deck.AQUA,false,1.5)
+  var box:=Rect2(center-Vector2(13,13),Vector2(26,26))
+  Paper.pill(label,box,Paper.HEAD if display.values.Advanced else Paper.CREAM,Paper.HEAD,2)
   if display.values.Advanced:
-   label.draw_polyline(PackedVector2Array([center+Vector2(-7,0),center+Vector2(-2,5),center+Vector2(7,-5)]),Deck.BG,3.,true)
+   label.draw_polyline(PackedVector2Array([center+Vector2(-7,0),center+Vector2(-2,5),center+Vector2(7,-5)]),Paper.CREAM,3.,true)
   return
- if not editing or section<2 or listening==i:return
- var code:int=mapping.slots[section][i]
- if code<4:guide.faces(label,label.size*.5,code,Deck.AQUA)
+ var index:=page*ROWS+i
+ if not editing or section<2 or listening==index or i>=_row_count():return
+ var code:int=mapping.slots[section][index]
+ if code<4:guide.faces(label,label.size*.5,code,Paper.HEAD)

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 ## Landing collar, interlocked vestibule, main hall and aft workroom.
+const Ports=preload("res://scripts/anchorages/port.gd")
+const Cabins=preload("res://scripts/anchorages/rooms.gd")
 const Hall=preload("res://scripts/lantern/hall.gd")
 const People=preload("res://scripts/lantern/people.gd")
 var people:People
@@ -22,7 +24,7 @@ static var PORTS:Dictionary={
  4:["CINDER ANCHORAGE","CREW HALL","SERVICE SHOP",Color("a76a4d")],
  6:["LANTERN BIOSTATION","LIVE COLLECTION","SAMPLE LAB",Color("468d80")],
  7:["WAYFARER HOUSE","WAYFINDERS’ HALL","CHART LOFT",Color("637d9d")],
- 8:["CINDER EXCHANGE","FREIGHT RECEIVING","ASSAY ROOM",Color("b4764b")]}.merged(R.frontier.rooms)
+ 8:["CINDER EXCHANGE","FREIGHT RECEIVING","ASSAY ROOM",Color("b4764b")]}.merged(R.frontier.rooms).merged(R.nearshore.rooms)
 const ROUTES={7:14,8:20}
 const R=preload("res://scripts/egregore_regions.gd")
 const STAFF={
@@ -33,7 +35,31 @@ const STAFF={
 const STAFF_POST:=Vector3(-1.86,0,15.72)
 const LANTERN_POST:=Vector3(-1.60,0,15.72)
 var survey_desk:=Vector3.INF
-var resident:Node3D
+class Delegate extends Node3D:
+ var attention:=preload("conversations/portrait.gd").Attention.new()
+ var last_round:=-1.
+ var delay:=0.
+
+ func holding_chat(hold:bool)->void:
+  if not hold:attention.release(self)
+
+ func face_captain(point:Vector3)->void:
+  attention.face(self,get_parent_node_3d().to_local(point))
+
+ # Pause this person's walk only. Rejoin the regional clock at a shared
+ # stop, never by jumping from the post across the aisle to the bench.
+ func round_time(clock:float)->float:
+  if clock<last_round:delay=0.
+  if last_round>=0. and attention.busy():delay+=maxf(0.,clock-last_round)
+  last_round=clock
+  var local:=fposmod(clock-delay,180.)
+  var now:=fposmod(clock,180.)
+  var same_post:=(local<60. or local>=156.) and (now<60. or now>=156.)
+  var same_bench:=local>=70. and local<146. and now>=70. and now<146.
+  if same_post or same_bench:delay=0.
+  return local
+
+var resident:Delegate
 var foundry:Node3D
 const Workbench=preload("res://scripts/station_work.gd")
 var workbench:Workbench
@@ -154,7 +180,7 @@ func deck_finish(accent:Color,ceiling:float) -> void:
 
 func pressure_hull(flight,index:int) -> void:
  port=index;art=flight.art
- if port==0:return # Lantern has a continuous shell and bespoke door frames.
+ if port==0 or Ports.supports(port):return # Authored shells own their door frames.
  var accent:Color=PORTS[port][3]
  var deck:=block(Vector3(0,-0.24,17.25),Vector3(8.4,0.48,18.6),FLOOR,true)
  var plates:=ShaderMaterial.new()
@@ -194,6 +220,9 @@ func pressure_hull(flight,index:int) -> void:
    block(Vector3(side*4.23,2.0,z),Vector3(0.23,4.10,0.20),accent)
 
 func fit_deck(flight) -> void:
+ if Ports.supports(port):
+  Cabins.fit_deck(self,flight)
+  return
  if port==0:
   flight.solid(position+Vector3(0,1.16,17.94),Vector3(8.42,3.04,17.46))
   Hall.build(self,flight)
@@ -243,6 +272,9 @@ func fit_deck(flight) -> void:
  flight.solid(position+Vector3(0,1.9,11.15),Vector3(3.68,4.0,3.7))
 
 func fit_hall(flight) -> void:
+ if Ports.supports(port):
+  Cabins.fit_hall(self,flight)
+  return
  if port==0:
   people=People.new()
   add_child(people)
@@ -284,7 +316,7 @@ func fit_services(flight) -> void:
   concourse=preload("res://scripts/lantern_concourse.gd").new()
   add_child(concourse);concourse.build(self,flight)
   return
- if R.BERTH_CONTACT[port] in R.GATE_CONTACT:fit_fuel_platform()
+ if R.BERTH_CONTACT[port] in R.GATE_CONTACT and not Ports.supports(port):fit_fuel_platform()
  for brief:Array in flight.avionics.world.survey.BRIEFS.values():
   if brief[0]==R.BERTH_CONTACT[port]:
    if R.frontier.rooms.has(port):survey_desk=ROUTE_DESK
@@ -313,7 +345,7 @@ func fit_survey_counter() -> void:
  art.label(self,"SURVEYS",survey_desk+Vector3(-0.32,0.45,0),-PI/2,28,Art.PAPER)
 
 func survey_lab() -> void:
- fit_port(Color("558b9c"))
+ if not Ports.supports(port):fit_port(Color("558b9c"))
  # Relief slices and the three receiver heads identify the hydrography desk.
  var bench:=art.fixture_mount(self,BENCH_FLOOR,BENCH_SCALE)
  for i in 5:
@@ -527,7 +559,7 @@ func sync_freight(world,site:int) -> void:
   var tint:Color=[Color("ad8261"),Color("748d9d"),Color("67938a")][good]
   for i in 8:
    var at:=Vector3(3.54,0.33+0.46*(i/4),21.57+0.54*(i%4))
-   if port==0:
+   if port==0 or Ports.supports(port):
     var wrap:=preload("res://scripts/lantern/kit.gd").mount(self,"detail/_stock",86.)
     wrap.position=at
     var seal:=preload("res://scripts/lantern/kit.gd").mount(wrap,"detail/_seal",55.)
@@ -585,10 +617,12 @@ func crew_on_duty(on:bool) -> void:
  if not STAFF.has(port):return
  if resident==null:
   if not on:return
-  resident=Node3D.new();resident.position=LANTERN_POST if port==0 else STAFF_POST;resident.rotation.y=PI-0.32;add_child(resident)
+  resident=Delegate.new();resident.position=LANTERN_POST if port==0 else STAFF_POST;resident.rotation.y=PI-0.32;add_child(resident)
   Resident.dress(resident,STAFF[port].model,STAFF[port].color,
    Resident.STAFF_HEIGHT,"station/%d/contact"%port)
  resident.visible=on
+ if not on:
+  resident.delay=0.;resident.last_round=-1.
  resident.process_mode=Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 
 # Walk along the clear centre aisle between arrivals and the actual work counter.
@@ -601,7 +635,8 @@ func staff_round(clock:float) -> void:
   for actor:Node3D in group.get_children():
    walk_to_shift(actor,clock-group.get_meta("arrived")-1.05*actor.get_index())
  if not is_instance_valid(resident) or not resident.visible:return
- var cycle:=fposmod(clock,180.0)
+ var cycle:=resident.round_time(clock)
+ if resident.attention.busy():return
  var work:=Vector3(0.3,0,BENCH_FLOOR.z-0.84)
  var aisle:=Vector3(0.3,0,16.4)
  var foot:Vector3
@@ -650,7 +685,7 @@ func mount_doors() -> void:
    leaf.position=Vector3(side*0.49,HATCH_HEIGHT/2,z);add_child(leaf)
    var shape:=CollisionShape3D.new();var panel:=BoxShape3D.new();panel.size=Vector3(0.98,HATCH_HEIGHT,0.14)
    shape.shape=panel;leaf.add_child(shape)
-   if port==0:
+   if port==0 or Ports.supports(port):
     Hall.door(leaf,side)
     leaves.append(leaf)
     continue

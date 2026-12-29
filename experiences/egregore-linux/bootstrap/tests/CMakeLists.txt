@@ -15,5 +15,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)
         "${CMAKE_CURRENT_SOURCE_DIR}/test_pack.py")
     add_test(NAME bootstrap_https COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/integration.py" "$<TARGET_FILE:egregore_engine_probe>")
-    set_tests_properties(bootstrap_pack bootstrap_https PROPERTIES TIMEOUT 240)
+    add_executable(egregore_armada_probe probe.cpp ../engine.cpp ../engine.h)
+    target_compile_features(egregore_armada_probe PRIVATE cxx_std_20)
+    target_compile_definitions(egregore_armada_probe PRIVATE EGREGORE_ENGINE_TEST EGREGORE_TEST_ARMADA)
+    target_link_libraries(egregore_armada_probe PRIVATE Qt6::Core Qt6::Network OpenSSL::Crypto)
+    add_test(NAME armada_https COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/integration.py" "$<TARGET_FILE:egregore_armada_probe>" --armada)
+    add_test(NAME armada_setup COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/armada_setup.py")
+    set_tests_properties(bootstrap_pack bootstrap_https armada_https armada_setup PROPERTIES TIMEOUT 240)
 endif()

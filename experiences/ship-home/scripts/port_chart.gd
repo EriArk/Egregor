@@ -6,7 +6,13 @@ const Ark=preload("res://scripts/ruin_ark.gd")
 const Machine=preload("res://scripts/relic_machine.gd")
 const City=preload("res://scripts/city_formation.gd")
 const Bloom=preload("res://scripts/crown_bloom.gd")
-const Style=preload("res://scripts/terminal_style.gd")
+# A portable walking map (Home._open_walk_menu -> Wayfinder), never
+# a cockpit instrument. Wayfinder projects its own hit targets via chart().
+const Style=preload("res://scripts/world_paper.gd")
+const L=preload("game_language.gd")
+
+static func t(text:String)->String:return L.t(text,"atlas-paper")
+
 var trail
 var trail_stop:=-1
 var trail_here:Vector3
@@ -24,9 +30,10 @@ func chart(p:Vector2) -> Vector2:return Vector2(97,86)+Vector2(p.y,-p.x)*9.0
 func deck(rect:Rect2) -> void:
  var a:=chart(rect.position);var b:=chart(rect.end)
  var shape:=Rect2(a,b-a).abs()
- draw_rect(shape,Style.SELECTED);draw_rect(shape,Style.MUTED,false,1.4)
+ draw_style_box(Style.frame(Style.SELECTED,Style.HEAD,0,0,6,1),shape)
 
 func _draw() -> void:
+ Style.card(self,Rect2(Vector2.ZERO,size),Style.CREAM,17,false)
  if trail is Fold:draw_vault();return
  if trail is Dig:draw_trail();return
  if trail is Ark:draw_ark();return
@@ -38,25 +45,32 @@ func _draw() -> void:
  draw_circle(dock,81,Style.SELECTED,true,-1,true)
  draw_arc(dock,81,0,TAU,64,Style.MUTED,1.4,true)
  deck(Rect2(-1.7,7,3.4,6));deck(Rect2(-4.1,13,8.2,13.4));deck(district.WING);deck(district.MESS)
- var font:=ThemeDB.fallback_font
+ var font:=Style.face(800)
  for edge:Array in district.EDGES:
   draw_line(chart(district.POINTS[edge[0]]),chart(district.POINTS[edge[1]]),Style.LINE,1.4,true)
  if district.STOPS.has(selected):
   var path:PackedVector2Array=district.route(foot,selected)
-  for i in range(1,path.size()):draw_line(chart(path[i-1]),chart(path[i]),Style.GOLD,3,true)
+  for i in range(1,path.size()):
+   draw_line(chart(path[i-1]),chart(path[i]),Style.GOLD,5,true)
+   draw_line(chart(path[i-1]),chart(path[i]),Style.SUN,2.5,true)
  var labels:={"berth":Vector2(74,126),"departures":Vector2(64,217),"port_service":Vector2(391,153),"loading_bay":Vector2(391,64),"mess":Vector2(391,214),"pier":Vector2(170,18)}
  for key:String in district.STOPS:
   var stop:Vector2=chart(district.POINTS[district.STOPS[key][0]])
   var label:Vector2=labels[key]
+  var title:=t("Landing pad" if key=="berth" and not ship_parked else district.STOPS[key][1])
+  var width:=193. if key=="departures" else (121. if key=="berth" else 203.)
   if key!="berth":
-   var tip:Vector2=label+Vector2(font.get_string_size(district.STOPS[key][1],HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+5,-5) if key=="departures" else label+Vector2(-6,-5)
+   var tip:=label+Vector2(minf(width,font.get_string_size(title,0,-1,17).x)+5,-5) if key=="departures" else label+Vector2(-6,-5)
    draw_polyline(PackedVector2Array([stop,Vector2(stop.x+(tip.x-stop.x)*0.38,tip.y),tip]),Style.MUTED,1,true)
-  draw_circle(stop,6 if selected==key else 4,Style.GOLD if key==selected else Style.MUTED,true,-1,true)
-  draw_string(font,label,"Landing pad" if key=="berth" and not ship_parked else district.STOPS[key][1],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Style.INK)
+  if key==selected:
+   draw_circle(stop,10,Style.SUN,true,-1,true)
+   draw_arc(stop,11,0,TAU,28,Style.GOLD,2.,true)
+  draw_circle(stop,6 if selected==key else 4,Style.HEAD if key==selected else Style.MUTED,true,-1,true)
+  Style.print_at(self,label,title,width,17,Style.HEAD if selected==key else Style.DARK)
  draw_circle(chart(foot),6,Style.SURFACE,true,-1,true)
  draw_circle(chart(foot),4,Color("117d87"),true,-1,true)
  draw_circle(Vector2(430,21),4,Color("117d87"))
- draw_string(font,Vector2(441,27),"You are here",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Style.MUTED)
+ Style.print_at(self,Vector2(441,27),t("You are here"),150,16,Style.MUTED)
 
 var crown:={}
 var coast_line:=PackedVector2Array()
@@ -77,7 +91,7 @@ func focus_crown(ship,pick:int) -> void:
 
 func draw_crown() -> void:
  var center:=Vector2(125,112)
- var font:=ThemeDB.fallback_font
+ var font:=Style.face(800)
  var target:Vector2=crown.points.get(crown.pick,foot)
  var stops:=Bloom.Lodge.STOPS
  if stops.has(crown.pick):target=Bloom.xz(stops[crown.pick][1])
@@ -104,7 +118,7 @@ func draw_crown() -> void:
  draw_dashed_line(offset-Vector2(102,0),offset+Vector2(102,0),Style.LINE)
  draw_dashed_line(offset-Vector2(0,102),offset+Vector2(0,102),Style.LINE)
  draw_string(font,Vector2(431,15),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Style.MUTED)
- draw_string(font,Vector2(542,117),"%d m"%roundi(span),HORIZONTAL_ALIGNMENT_LEFT,-1,16,Style.MUTED)
+ Style.print_at(self,Vector2(542,117),L.t("%d m","atlas")%roundi(span),58,16,Style.MUTED)
  for zoom in [false,true]:
   var player:=offset+(foot-origin)*magnify if zoom else center+foot*.198
   var aim:=offset+(target-origin)*magnify if zoom else center+target*.198
@@ -153,13 +167,13 @@ func draw_trail() -> void:
  for water in trail.waters:
   var rim:=PackedVector2Array()
   for p in water:rim.append(project.call(p))
-  draw_colored_polygon(rim,Color("24526a"))
-  rim.append(rim[0]);draw_polyline(rim,Color("498699"),1.5,true)
+  draw_colored_polygon(rim,Style.BLUE)
+  rim.append(rim[0]);draw_polyline(rim,Style.TONES[3],1.5,true)
  var city:=trail is City
  if city:
   for gap in trail.gap_lines:
    var a:Vector2=project.call(gap[0]);var b:Vector2=project.call(gap[1])
-   draw_dashed_line(a,b,Color("d07c69"),2.,4.)
+   draw_dashed_line(a,b,Style.ROSE,2.,4.)
   for id in trail.lots.values():
    var center:Vector2=project.call(trail.nodes[id].p)
    var extent:=Vector2(8.,8.)*zoom
@@ -169,16 +183,18 @@ func draw_trail() -> void:
   path=PackedVector2Array()
   for p in span.points:path.append(project.call(p))
   draw_polyline(path,Style.LINE,8.,true)
-  draw_polyline(path,Color("6dc5d2") if span.kind in ["stair","flyover"] else Style.MUTED,2.,true)
+  draw_polyline(path,Style.TONES[3] if span.kind in ["stair","flyover"] else Style.MUTED,2.,true)
  path=PackedVector2Array()
  for p in trail.route(trail_here,trail_stop):path.append(project.call(p))
- if path.size()>1:draw_polyline(path,Style.GOLD,4.,true)
+ if path.size()>1:
+  draw_polyline(path,Style.GOLD,6.,true)
+  draw_polyline(path,Style.SUN,3.,true)
  for i in trail.nodes.size():
   var node:Dictionary=trail.nodes[i]
   if node.kind in ["entry","turn","junction","loop"] or node.kind.begins_with("quay_turn_") or node.kind.begins_with("civic_"):continue
   var pt:Vector2=project.call(node.p)
   var tone:Color=Style.GOLD if i==trail_stop else Style.MUTED
-  draw_circle(pt,15.,Style.SELECTED)
+  draw_circle(pt,15.,Style.SUN if i==trail_stop else Style.SELECTED)
   draw_arc(pt,15.,0,TAU,32,tone,2.,true)
   if node.kind.begins_with("layer"):
    if trail.connected(i):draw_polyline(PackedVector2Array([pt+Vector2(-7,0),pt+Vector2(-2,5),pt+Vector2(7,-5)]),Style.GOLD,2.6,true)
@@ -275,22 +291,26 @@ func draw_trail() -> void:
   if node.kind=="lookout":label_at=pt+Vector2(-72.,34.)
   if city and node.kind in ["pasture","creamery"]:label_at=pt+Vector2(-136.,5.)
   if city and node.kind in ["court","skywalk"]:label_at=pt+Vector2(-138.,6.)
-  if city or trail.cut.has_area():
-   var label_width:=ThemeDB.fallback_font.get_string_size(node.name,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
-   draw_rect(Rect2(label_at+Vector2(68.-label_width*.5,-16),Vector2(label_width+8.,21.)),Style.SURFACE)
-  draw_string_outline(ThemeDB.fallback_font,label_at,node.name,HORIZONTAL_ALIGNMENT_CENTER,144,16,4,Style.SURFACE)
-  draw_string(ThemeDB.fallback_font,label_at,node.name,HORIZONTAL_ALIGNMENT_CENTER,144,16,Style.INK)
+  var name:=t(node.name)
+  var font:=Style.face(800)
+  var px:=16
+  while px>14 and font.get_string_size(name,0,-1,px).x>144.:px-=1
+  var label_width:=minf(144.,font.get_string_size(name,0,-1,px).x)
+  var box:=Rect2(label_at+Vector2(68.-label_width*.5,-16),Vector2(label_width+8.,21.))
+  box.position=box.position.clamp(Vector2.ONE,size-box.size-Vector2.ONE)
+  Style.pill(self,box,Style.SUN if i==trail_stop else Style.CREAM)
+  draw_string(font,box.position+Vector2(4,16),name,HORIZONTAL_ALIGNMENT_CENTER,label_width,px,Style.INK)
  var pilot:Vector2=project.call(trail_here)
  pilot=pilot.clamp(Vector2.ONE*8.,size-Vector2.ONE*8.)
  draw_circle(pilot,6.,Style.SURFACE,true,-1,true)
- draw_circle(pilot,4.,Color("1ec3c0"),true,-1,true)
+ draw_circle(pilot,4.,Style.HEAD,true,-1,true)
 
 # Unroll the helix into rows. Consecutive lift stops line up vertically.
 func draw_machine() -> void:
  var dots:=PackedVector2Array()
- var font:=ThemeDB.fallback_font
+ var font:=Style.face(800)
  var row:float=size.y/trail.decks
- var active:=Color("6af1cc")
+ var active:=Style.SEA
  var pilot:=Vector2.ZERO
  var nearest:=INF
  for i in trail.nodes.size():
@@ -326,17 +346,17 @@ func draw_machine() -> void:
    draw_polyline(PackedVector2Array([pt-Vector2(6,0),pt+d*7.,pt+Vector2(6,0)]),dye,2.,true)
   else:draw_arc(pt,8.,0.,TAU,26,dye,2.,true)
   var label:String=n.name if n.glyph<0 else ("Halo" if n.glyph else "Diamond") if i>2 else "Ignition"
-  draw_string(font,pt+Vector2(-39.,26.),label,HORIZONTAL_ALIGNMENT_CENTER,78,13,Style.GOLD if trail_stop==i else Style.INK)
+  Style.print_at(self,pt+Vector2(-45.,26.),t(label),90,15,Style.GOLD if trail_stop==i else Style.INK,HORIZONTAL_ALIGNMENT_CENTER)
  draw_circle(pilot,6.,Style.PAPER);draw_circle(pilot,3.7,Color("087980"))
 
 func draw_vault() -> void:
  if trail.active>=0 or trail.inner.has(trail_stop):
   draw_cell(trail.active if trail.active>=0 else trail.inner[trail_stop])
   return
- var font:=ThemeDB.fallback_font
+ var font:=Style.face(800)
  var width:float=(size.x-64.)/trail.legs.size()
  var center:=Vector2(32.,size.y*.49)
- var active:=Color("65f7d0")
+ var active:=Style.SEA
  for n in trail.wings.size():
   draw_stair(n,center,width)
  for i in trail.legs.size():
@@ -352,11 +372,11 @@ func draw_vault() -> void:
   draw_line(p-down*10.,p+down*8.,ink,2.,true)
   draw_polyline(PackedVector2Array([p+side*6.,p+down*8.,p-side*6.]),ink,2.,true)
   draw_line(p+down*12.-side*7.,p+down*12.+side*7.,ink,2.,true)
-  draw_string(font,p+Vector2(-width*.5,-32.),Fold.TYPES[leg.kit],HORIZONTAL_ALIGNMENT_CENTER,width,15,Style.INK)
-  draw_string(font,p+Vector2(-width*.5,41.),str(int(leg.length))+" m",HORIZONTAL_ALIGNMENT_CENTER,width,14,ink)
-  var t:float=(trail.nodes[i].p.z-trail_here.z)/leg.length
-  if absf(trail_here.x)<20. and t>=0 and t<=1:
-   var mark:=a+Vector2(width*t,-63.)
+  Style.print_at(self,p+Vector2(-width*.5,-32.),t(Fold.TYPES[leg.kit]),width,15,Style.INK,HORIZONTAL_ALIGNMENT_CENTER)
+  draw_string(font,p+Vector2(-width*.5,41.),L.t("%d m","atlas")%int(leg.length),HORIZONTAL_ALIGNMENT_CENTER,width,14,ink)
+  var progress:float=(trail.nodes[i].p.z-trail_here.z)/leg.length
+  if absf(trail_here.x)<20. and progress>=0 and progress<=1:
+   var mark:=a+Vector2(width*progress,-63.)
    draw_circle(mark,6.,Style.INK);draw_line(mark,mark+Vector2.DOWN*12.,Style.INK,2.)
  for i in trail.legs.size()+1:
   var p:Vector2=center+Vector2.RIGHT*width*i
@@ -374,23 +394,22 @@ func draw_stair(n:int,center:Vector2,width:float) -> void:
  var right:Vector2=center+Vector2.RIGHT*wing.b*width
  var rise:=Vector2.DOWN*signum*minf(112.,size.y*.5-32.)
  var a:=left+rise;var b:=right+rise
- var color:=Fold.EXIT_TINT if n==0 else Color("f8b0ff")
+ var color:Color=Style.SEA if n==0 else Style.TONES[2]
  var mid:=a.lerp(b,.5)
- var font:=ThemeDB.fallback_font
  draw_polyline(PackedVector2Array([left,a,b,right]),color,1.6,true)
  for end in [a,b]:
   draw_circle(end,6.,Style.SURFACE)
   draw_arc(end,6.,0.,TAU,20,color,2.,true)
  var selected:bool=trail_stop==wing.seal or trail_stop==wing.hall
  var ink:=Style.GOLD if selected else color
- draw_rect(Rect2(mid-Vector2(57,12),Vector2(114,24)),Style.SURFACE)
+ Style.pill(self,Rect2(mid-Vector2(61,13),Vector2(122,26)),Style.SUN if selected else Style.CREAM)
  var glyph:=mid+Vector2(-52.,6.)
  var steps:=PackedVector2Array([glyph])
  for i in 3:
   glyph+=Vector2.RIGHT*5.;steps.append(glyph)
   glyph+=Vector2.UP*4.;steps.append(glyph)
  draw_polyline(steps,ink,2.,true)
- draw_string(font,mid+Vector2(-32.,5.),Fold.SIGN[n]+" stairs",HORIZONTAL_ALIGNMENT_CENTER,86.,15,ink)
+ Style.print_at(self,mid+Vector2(-32.,5.),t(Fold.SIGN[n]+" stairs"),90,15,ink,HORIZONTAL_ALIGNMENT_CENTER)
  var here:bool=absf(trail_here.x-wing.base.x)<23.
  var pin:=mid+Vector2(0.,signum*19.)
  if wing.open:
@@ -405,11 +424,10 @@ func draw_stair(n:int,center:Vector2,width:float) -> void:
 
 func draw_cell(idx:int) -> void:
  var cell:Dictionary=trail.chambers[idx]
- var font:=ThemeDB.fallback_font
  var s:=minf((size.x-160.)/(2.*cell.radius+12.),(size.y-90.)/cell.radius)
  var mid:=Vector2(size.x*.5,size.y*.5-cell.side*cell.radius*s*.44)
  var rim:=PackedVector2Array()
- var mint:=Fold.EXIT_TINT
+ var mint:=Style.SEA
  var span:float=cell.radius*s
  for p:Vector3 in cell.rim:
   var d:Vector3=p-cell.center
@@ -425,7 +443,7 @@ func draw_cell(idx:int) -> void:
   var y:=0. if cell.joined else (-4. if j%2 else 4.)
   var u:=a.lerp(b,(j+.52)/12.)+Vector2.DOWN*y
   draw_rect(Rect2(u-Vector2(span/14.,3.),Vector2(span/7.,6.)),color)
- draw_string(font,mid+Vector2(-span,cell.side*span*.4+5.),state,HORIZONTAL_ALIGNMENT_CENTER,span*2.,16,color)
+ Style.print_at(self,mid+Vector2(-span,cell.side*span*.4+5.),t(state),span*2.,16,color,HORIZONTAL_ALIGNMENT_CENTER)
  for j in 2:
   var end:Vector2=ends[j]
   var button:Vector2=b if j else a
@@ -440,15 +458,15 @@ func draw_cell(idx:int) -> void:
   if (j==0 and trail_stop==cell.entry) or (j==1 and trail_stop==cell.goal):
    draw_arc(end,11.,0.,TAU,20,mark,1.6,true)
   var caption:="Back" if not j else ("Heart" if cell.last else "Deeper")
-  draw_string(font,end+Vector2(-40.,-cell.side*22.+5.),caption,HORIZONTAL_ALIGNMENT_CENTER,80.,16,mark)
+  Style.print_at(self,end+Vector2(-40.,-cell.side*22.+5.),t(caption),80,16,mark,HORIZONTAL_ALIGNMENT_CENTER)
  if trail.active==idx:
   var d:Vector3=trail_here-cell.center
   var here:=mid+Vector2(-d.z,d.x)*s
   draw_circle(here,7.,Style.SURFACE);draw_circle(here,4.,Style.INK)
 
 func draw_ark() -> void:
- var font:=ThemeDB.fallback_font
- var mint:=Color("76efd1")
+ var font:=Style.face(800)
+ var mint:=Style.SEA
  var step:float=(size.y-48.)/trail.decks
  var dots:Dictionary={}
  for i in trail.decks:
@@ -490,4 +508,4 @@ func draw_ark() -> void:
    draw_polyline(PackedVector2Array([p+Vector2(-6.,side*3.),p+Vector2(0.,-side*4.),p+Vector2(6.,side*3.)]),mint,2.,true)
   else:draw_circle(p,7.,Style.INK,false,1.5,true)
  draw_circle(here,4.,Style.INK)
- draw_string(font,Vector2(5.,16.),"◇  Drive       ✤  Habitat       ◯  Gate",HORIZONTAL_ALIGNMENT_LEFT,size.x,14,Style.INK)
+ Style.print_at(self,Vector2(12.,17.),t("◇ Drive    ✤ Habitat    ◯ Gate"),size.x-24.,15,Style.INK)

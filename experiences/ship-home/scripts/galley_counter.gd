@@ -3,6 +3,7 @@ extends Node3D
 ## The cooking camera looks at the actual countertop in this world.
 ## The player cooks in the same millimetre coordinates as the recipe's plate.
 const Food=preload("galley_food.gd")
+const Prep=preload("cookware/board.gd")
 const BOARD:=Vector3(.06,.966,.347)
 const RING:=Vector3(.15,.96,0)
 const DISTANCE:=635.
@@ -11,6 +12,7 @@ const LIQUID={"broth":"c77c28","batter":"f6dca4","egg":"f4be38","milk":"fff8de",
 const CUT={"cucumber":"9bc85f","onion":"e8dcee","tomato":"f75536","scallion":"6aba53","steak":"bd6752","tofu":"fff5dc","tamago":"ffca42","lettuce":"9ece40","garlic":"fff3cd"}
 var g
 var food:=Food.new()
+var prep:=Prep.new()
 var eye:=Camera3D.new()
 var previous:Camera3D
 var station:=false
@@ -153,43 +155,19 @@ func cutting(ing:String):
  tool.rotation.z=-.66
  pieces=food.group(bench)
  active=food.group(pieces)
- var color:=Color(CUT[ing])
- if ing=="steak" and local_key=="fillet":color=Color("f29761")
- if ing in ["steak","tamago","tofu"]:
-  food.box(active,Vector3(0,19,0),Vector3(259,38,74),color)
-  for i in 10:
-   food.box(active,Vector3(i*25-110,39,0),Vector3(4,2,66),Food.RICE if local_key=="fillet" else color.darkened(.26)).rotation.y=.22
- elif ing in ["tomato","onion","garlic","lettuce"]:
-  var n:=3 if ing in ["tomato","onion"] else 6
-  for i in n:
-   var p:=Vector3((i-(n-1)*.5)*260/n,30,0)
-   if ing=="lettuce":food.herb(active,p-Vector3.UP*14)
-   else:
-    food.oval(active,p,Vector3(262./n,60,76),color)
-    if ing=="tomato":food.herb(active,p+Vector3.UP*28,5)
-    else:food.band(active,p+Vector3.UP*28,9,2,Food.RICE)
- else:
+ if ing in ["cucumber","scallion"]:
   slice_stalks(ing=="cucumber")
+ else:
+  var key:="fillet" if ing=="steak" and local_key=="fillet" else ing
+  food._mount(active,prep.whole(key,Color(CUT[ing])),Vector3.ZERO,Vector3.ONE,food.glaze)
 
 func slice_stalks(cucumber:bool):
- active.free();active=food.group(pieces)
- var ends:Array[float]=g.marks.duplicate()
- ends.sort();ends.append(1.)
- var prev:=0.
- var r:=32 if cucumber else 11
- for mark in ends:
-  var width:=maxf(1.,(mark-prev)*260.-2.)
-  var x:float=(mark+prev-1.)*130
-  for j in (1 if cucumber else 3):
-   var p:=Vector3(x,r,0 if cucumber else (j-1)*23)
-   food.disk(active,p,r,width,Color("398338") if cucumber else Color("83b95a")).rotation.z=PI*.5
-   for s in [-1,1]:
-    food.disk(active,p+Vector3.RIGHT*(s*width*.5),r*.89,.6,Color("c6e887")).rotation.z=PI*.5
-   if cucumber:
-    for i in range(-2,3):
-     var angle:=i*.53
-     food.box(active,p+Vector3(0,r*cos(angle),r*sin(angle)),Vector3(width,2,2),Color("86b747"))
-  prev=mark
+ var shape:=Prep.stalks(cucumber,g.marks)
+ if not active.get_child_count():
+  food._mount(active,shape,Vector3.ZERO,Vector3.ONE,food.glaze)
+ else:
+  var batch:=active.get_child(0) as MeshInstance3D
+  batch.mesh=shape
 
 func frying(item:String):
  food.vessel(bench,"pan")

@@ -5,6 +5,20 @@ const R:=preload("res://scripts/egregore_regions.gd")
 const VERSION:=2
 const WILD:=2000
 const SETTLED:=62
+const RIM_END:=SETTLED+WILD
+const HOME_COUNT:=4
+# The first expedition already owns chart ID 4. Append new ports after the rim.
+static func size()->int:
+ return RIM_END+R.NAMES.size()-HOME_COUNT
+
+static func chart_id(sector:int)->int:
+ if sector<0 or sector>=R.NAMES.size():return -1
+ return sector if sector<HOME_COUNT else RIM_END+sector-HOME_COUNT
+
+static func sector_id(id:int)->int:
+ if id>=0 and id<HOME_COUNT:return id
+ if id>=RIM_END and id<size():return id-RIM_END+HOME_COUNT
+ return -1
 const RADIUS:=670.
 const SEED:=16122026
 const GAP:=12.
@@ -43,10 +57,10 @@ func colour(id:int) -> Color:
  return COLOURS[ALLEGIANCE[zone]] if zone>=0 else Color("8eabc8")
 
 func _init() -> void:
- positions.resize(SETTLED+WILD)
+ positions.resize(RIM_END)
  zones.resize(positions.size())
  zones.fill(-1)
- for i in 4:
+ for i in HOME_COUNT:
   ports[i]=i
   _put(i,R.CENTRES[i],0)
  for zone in ANCHORS.size():
@@ -61,6 +75,11 @@ func _init() -> void:
    _put(START[zone]+i+1,hub+offset.snappedf(.125),zone)
  _weave()
  _cells.clear()
+ for sector in range(HOME_COUNT,R.NAMES.size()):
+  var id:=chart_id(sector)
+  ports[id]=sector
+  positions.append(R.CENTRES[sector])
+  zones.append(0)
  _classify()
 
 # Intersect the settled footprint with the half-planes between adjacent

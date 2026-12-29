@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends CanvasLayer
-## UI adapter for the same SDK checkout, dialogue and festival clients as Crates.
+## UI adapter for the same SDK checkout and festival clients as Crates.
 ## Created only while ashore. No second walker, login, world session or event loop.
 const Market=preload("trade_desk.gd")
 const Games=preload("festival_controls.gd")
-const Dialogue=preload("res://market/plaza/scripts/conversation.gd")
-const Lines=preload("res://market/plaza/scripts/resident_lines.gd")
 var square
 var ship
 var services:=Market.new()
 var festival:=Games.new()
-var dialogue:=Dialogue.new()
-var visits:Dictionary={}
 var service_camera:=Camera3D.new()
 var modal:=false
 var cue
@@ -51,7 +47,6 @@ func _ready() -> void:
  add_child(services)
  festival.world=self;festival.ground=square.festival
  festival.closed.connect(hide_menu);add_child(festival)
- add_child(dialogue);dialogue.finished.connect(hide_menu)
  var center:=CenterContainer.new();add_child(center)
  center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  center.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -101,12 +96,16 @@ func hide_menu() -> void:
 func cancel() -> void:
  if services.visible:services.back()
  elif festival.visible:festival.close()
- elif dialogue.visible:dialogue.close()
  elif exchange.visible:exchange.close()
  else:hide_menu()
 
 func open(row:Dictionary) -> void:
- if modal:return
+ if modal or ship.speech.visible:return
+ # Speech owns movement, camera and input. A chat must never enter the
+ # checkout modal or refresh the workshop when the captain walks away.
+ if row.has("greeting"):
+  square.talk(row)
+  return
  # The promenade uses the same shop, wallet and private fitting model as ports.
  if row.get("service","") in ["tea","tailor","curios"]:
   ship.foot.reset();ship.kit.cancel_use();ship.walker.walking=false
@@ -131,11 +130,6 @@ func open(row:Dictionary) -> void:
   elif row.has("yaw"):front=Vector3.BACK.rotated(Vector3.UP,row.yaw)
   offset=1.17
   services.open(row.service,int(row.get("slot",1)))
- else:
-  var person:String=row.actor.speaker
-  var visit:int=visits.get(person,0)
-  visits[person]=visit+1
-  dialogue.begin(person,Lines.pages(person,visit),1.)
  ship.walker.counter_camera=service_camera
  var target:=at+Vector3.UP.cross(front)*offset
  service_camera.global_position=target+front*3.3+Vector3.UP*.39
@@ -146,7 +140,6 @@ func open(row:Dictionary) -> void:
 func face(accept:bool,id:int) -> void:
  active_pad=id
  if not accept:cancel();return
- if dialogue.visible:dialogue.advance();return
  if festival.visible and festival.mode in ["rings","gallery"] and (festival.training or festival.wallet.playable()):
   festival._play();return
  var focus:=get_viewport().gui_get_focus_owner()

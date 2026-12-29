@@ -9,12 +9,20 @@ const CAST=[{},{"id":"office/operations","model":"Kimono_Female"},
  {"id":"office/research","model":"Casual_Female"},{"id":"office/logistics","model":"OldClassy_Male"}]
 var selected:=0
 var counts:=[0,0,0,0]
+var office_focus:Dictionary={}
 
 func filter(group:int) -> void:
- if counts[group]==0:return
+ if group==selected or counts[group]==0:return
+ if pc.index>=0 and pc.index<pc.items.size():
+  var current:Dictionary=pc.items[pc.index]
+  office_focus[selected]=[current.id,current.get("id_check"),current.get("lot"),pc.index]
  pc.freight.clear_result()
  selected=group;pc.index=0;pc.scroll.scroll_vertical=0;pc.confirmation.clear()
  pc.refresh()
+ if pc.page!=pc.BOARD or pc.items.is_empty() or not office_focus.has(selected):return
+ var saved:Array=office_focus[selected]
+ var n:int=pc.items.find_custom(func(r):return r.id==saved[0] and r.get("id_check")==saved[1] and r.get("lot")==saved[2])
+ pc.select(n if n>=0 else mini(saved[3],pc.items.size()-1))
 
 func cycle(direction:int) -> void:
  for i in range(1,5):
@@ -27,9 +35,14 @@ func has_contacts(computer,site:int) -> bool:
 func contact(computer,site:int) -> void:
  if not has_contacts(computer,site):return
  var a=computer.ship.flight.avionics
- var staff:Dictionary=Rooms.STAFF[a.CATALOG[site].site]
- computer.add_entry(staff.name,a.CATALOG[staff.contact].name,staff.report+"\n"+a.world.transmission(staff.contact),"staff")
- computer.items.back().merge({"contact":staff.contact,"symbol":"chat","cta":"Track "+a.CATALOG[staff.contact].name})
+ var port:int=a.CATALOG[site].site
+ var staff:Dictionary=Rooms.STAFF[port]
+ var vessel:String=a.CATALOG[staff.contact].name
+ # Same identity, model and uniform as StationRooms' resident at this berth.
+ var person:={"id":"station/%d/contact"%port,"model":staff.model,"uniform":staff.color}
+ computer.add_entry(L.t(staff.name,"conversation"),vessel,
+  L.t(staff.report,"contact-signs")+"\n"+a.world.transmission(staff.contact),"staff")
+ computer.items.back().merge({"contact":staff.contact,"person":person,"symbol":"chat","cta":L.t("Track %s","insets-paper")%vessel})
 
 func label_rows(start:int,group:int,icon:String) -> void:
  for i in range(start,pc.items.size()):

@@ -119,7 +119,7 @@ QJsonObject AvatarAssets::equipped(const QJsonObject& input,const QString& key,c
         if(file.open(QIODevice::ReadOnly)) {
             const auto entry=QJsonDocument::fromJson(file.readAll()).object()["wearables"].toObject()[value].toObject();
             if(entry["defaultColor"].isString())a[role]=entry["defaultColor"];
-            else if(value==defaults()[key])a[role]=defaults()[role];
+            else if(QJsonValue(value)==defaults().value(key))a[role]=defaults()[role];
         }
     }
     return a;

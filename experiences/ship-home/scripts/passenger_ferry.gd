@@ -2,6 +2,7 @@
 extends Node3D
 const Line=preload("res://scripts/public_line.gd")
 const Journey=preload("ferry_journey.gd")
+const Aboard=preload("conversations/aboard.gd")
 const Service=preload("res://scripts/passenger_service.gd")
 const Resident=preload("res://scripts/port_resident.gd")
 const Deck=preload("res://scripts/mission_deck.gd")
@@ -26,6 +27,9 @@ var last_second:=-1
 var roster_leg:=-1
 var crew_id:=""
 var guests:Array[Node3D]=[]
+var speaker:Node3D
+var carried_view:Camera3D
+var view_offset:Vector3
 var operator_seat:=Node3D.new()
 var gangway:Node3D
 var EXIT:Vector3:
@@ -34,6 +38,9 @@ var EXIT:Vector3:
 func gate(site:int) -> Vector3:
  var f=home.flight
  if site==1:return Reed.Plan.gate(f)
+ if line_id==Line.ALDER:
+  if site==Line.Channel.HOME:return f.BERTHS[Line.Channel.BERTH]+f.ISLAND_CENTER+Line.Channel.PIER
+  return f.BERTHS[f.Regions.CONTACTS[site].site]+Vector3.UP*f.GROUND_Y-GATE
  if line_id==Line.LINK:
   var pad:Vector3=f.BERTHS[f.Regions.CONTACTS[site].site]
   if site==19:return pad+f.ISLAND_CENTER+Capital.PIER+Vector3.FORWARD*7.55
@@ -65,22 +72,25 @@ func build_pier(site:int) -> void:
   return
  var side:=-1 if line_id==1 else 1
  var hue:=Art.TRIM if line_id==0 else Color("704a3a")
- var slab=art.box(pier,Vector3(0,-0.15,0),Vector3(3.5,0.30,2.6),hue)
- f.walk_surface(slab)
+ # The shipyard's gangway ends on a permanent quay even between sailings.
+ if site!=Line.Channel.HOME:
+  var slab=art.box(pier,Vector3(0,-0.15,0),Vector3(3.5,0.30,2.6),hue)
+  f.walk_surface(slab)
  var desk=art.box(pier,Vector3(side*0.68,0.51,0.82),Vector3(0.41,1.02,0.55),Art.WALNUT)
  f.walk_surface(desk)
  art.box(pier,Vector3(side*0.68,1.06,0.82),Vector3(0.55,0.09,0.66),Art.BRASS)
  var sign:String=Journey.t("PIER %s")%Line.PIERS[line_id]+"  /  "+Line.NAMES[line_id].to_upper()
- var height:=2.45 if line_id==Line.LINK else 1.68
+ var height:=2.45 if line_id in [Line.LINK,Line.ALDER] else 1.68
  for angle in [0.0,PI]:
   art.label(pier,sign,Vector3(0,height,1.12+0.045*cos(angle)),angle,30,Art.PAPER)
  art.box(pier,Vector3(0,height,1.12),Vector3(2.18,0.34,0.075),hue)
  for x in [-1.04,1.04]:
   art.box(pier,Vector3(x,(height-.12)*.5,1.12),Vector3(0.055,height-.12,0.055),Art.BRASS)
- if line_id==Line.LINK:
-  var walkway=art.box(pier,Vector3(-.85,-.17,3.75),Vector3(1.7,.3,5.4),Art.TRIM)
+ if line_id in [Line.LINK,Line.ALDER]:
+  var lane:=1. if line_id==Line.ALDER else -1.
+  var walkway=art.box(pier,Vector3(lane*.85,-.17,3.75),Vector3(1.7,.3,5.4),Art.TRIM)
   f.walk_surface(walkway)
-  for x in [-1.62,-.08]:
+  for x in [lane*1.62,lane*.08]:
    art.box(pier,Vector3(x,-.009,3.75),Vector3(.06,.02,5.4),Art.BRASS)
   art.box(pier,Vector3(0,height-.19,1.12),Vector3(2.18,.033,.081),Color("65e1d9"),false,true)
   for x in [-1.52,1.52]:
@@ -98,6 +108,7 @@ func build_pier(site:int) -> void:
 
 func build(owner_ship,which:=0) -> void:
  home=owner_ship;line_id=which
+ if line_id==Line.ALDER:rotation.y=PI
  sector=home.flight.Regions.CONTACTS[Line.ROUTES[which][0]].sector
  for site:int in Line.ROUTES[line_id]:build_pier(site)
  if line_id==1:
@@ -131,7 +142,7 @@ func build_launch(art) -> void:
  art.box(self,Vector3(0.48,0.41,-2.47),Vector3(2.15,0.82,0.52),Art.TRIM,true)
  art.box(self,Vector3(0.48,0.85,-2.45),Vector3(2.21,0.10,0.61),Art.BRASS)
  art.box(self,Vector3(0,1.64,-2.99),Vector3(3.23,0.70,0.07),Art.TRIM)
- art.label(self,Line.NAMES[line_id].to_upper()+"   /   "+(Journey.t("INTERREGIONAL") if line_id==Line.LINK else Line.network(Line.ROUTES[line_id][0]).to_upper()),Vector3(0,1.83,-2.93),0,23,Art.PAPER)
+ art.label(self,Line.NAMES[line_id].to_upper()+"   /   "+(Journey.t("INTERREGIONAL") if line_id in [Line.LINK,Line.ALDER] else Line.network(Line.ROUTES[line_id][0]).to_upper()),Vector3(0,1.83,-2.93),0,23,Art.PAPER)
  board.position=Vector3(0,1.52,-2.92);board.font_size=23;board.pixel_size=0.0038;board.modulate=Color("ffcf84");board.outline_size=0;add_child(board)
  sign_fonts(self)
  art.box(self,Vector3(-0.54,2.12,0.53),Vector3(0.24,0.06,2.55),Art.LAMP,false,true)
@@ -184,12 +195,12 @@ func fit_carbody(art:ShipInterior) -> void:
 func cabin_origin(clock:float) -> Vector3:
  var run:=Line.service(floori(clock),line_id,home.flight.avionics.world.corridor)
  if reed:return reed.origin(run,clock)
- var offset:=Vector3(3.5,0,0)
+ var offset:=basis*Vector3(3.5,0,0)
  var t:=clampf((clock-run.leave)/(run.arrive-run.leave),0,1)
- if line_id==Line.LINK:
+ if line_id in [Line.LINK,Line.ALDER]:
   var rise:=smoothstep(.0,.12,t)*smoothstep(.0,.12,1.-t)
   var altitude:=rise*(130.+610.*sin(t*PI))
-  var detour:=480.*sin(t*PI) if home.flight.avionics.world.corridor=="research" else 0.
+  var detour:=480.*sin(t*PI) if line_id==Line.LINK and home.flight.avionics.world.corridor=="research" else 0.
   return gate(run.origin).lerp(gate(run.dest),smoothstep(.12,.88,t))+offset+Vector3(detour,altitude,0)
  if line_id==Line.IRIS:
   # Clear both towns vertically before taking the long leg over the ridge.
@@ -201,8 +212,9 @@ func tick(carry:bool,region:=-1) -> void:
  var world=home.flight.avionics.world
  var clock:float=world.now+world.fraction
  var riding:=Line.travelling(world.passage) and Line.route(world.passage)==line_id
+ if speaker and not riding:home.speech.interrupt()
  if region<0:region=home.passenger_sector() if home.outside else home.flight.avionics.sector
- if line_id==Line.LINK:
+ if line_id in [Line.LINK,Line.ALDER]:
   var nearby:=Line.service(world.now,line_id,world.corridor)
   var shore:int=nearby.origin if clock*2<nearby.leave+nearby.arrive else nearby.dest
   visible=riding or world.R.CONTACTS[shore].sector==region
@@ -220,6 +232,10 @@ func tick(carry:bool,region:=-1) -> void:
   var before:=global_position
   position=cabin_origin(clock)
   if carry and riding:home.walker.global_position+=global_position-before
+ # The shared portrait is a top-level camera. Carry it with the same
+ # moving deck as the captain, leaving framing and release to Speech.
+ if is_instance_valid(carried_view) and carried_view.current and is_instance_valid(speaker):
+  carried_view.global_position=speaker.global_position+view_offset
  if world.now==last_second:return
  last_second=world.now
  var run:=Line.service(world.now,line_id,world.corridor)
@@ -230,8 +246,7 @@ func tick(carry:bool,region:=-1) -> void:
  board.text=Journey.t("Arrived  ·  %s" if riding and world.now>=run.arrive else "Next  ·  %s")%dest
  if not visible_in_tree_for_crew():
   if reed and roster_leg!=run.number:
-   for g in guests:g.hide();g.queue_free()
-   guests.clear()
+   _clear_guests()
    field_case.hide()
   return
  var team:Dictionary=world.commuters
@@ -245,7 +260,7 @@ func tick(carry:bool,region:=-1) -> void:
  if field:
   group={"id":world.Trip.team_id(world.expedition),"seats":world.Trip.PEOPLE}
   title=world.Trip.TITLE;speech="Our field case goes back to the biostation with us."
- var roster:Array=world.transit.riders(line_id,run,world.corridor) if world.corridor!="" else []
+ var roster:Array=world.transit.riders(line_id,run,world.corridor)
  var sella:bool=roster.size()<regular and world.Ticket.held(world.record.memories,line_id,run)
  # The player can stay on Reed until the end of the boarding window.
  # Sella changes on her own timetable, including while a save is retried.
@@ -257,8 +272,7 @@ func tick(carry:bool,region:=-1) -> void:
  for row:Dictionary in roster:next_id+="|"+world.transit.person_id(row)
  if roster_leg==run.number and crew_id==next_id:return
  roster_leg=run.number;crew_id=next_id
- for g in guests:g.hide();g.queue_free()
- guests.clear()
+ _clear_guests()
  var used_models:=[]
  for i in regular+int(group.get("seats",0)):
   var person:=Service.member("%s-%d"%[Line.NAMES[line_id],run.number],"Passenger",i)
@@ -270,7 +284,7 @@ func tick(carry:bool,region:=-1) -> void:
    for choice in world.transit.CAST:
     if choice not in used_models:person.model=choice;break
   used_models.append(person.model)
-  var actor:=Node3D.new()
+  var actor:=Aboard.Rider.new()
   if reed:reed.hull.add_child(actor)
   else:add_child(actor)
   actor.set_meta("traveller",person.id)
@@ -283,6 +297,9 @@ func tick(carry:bool,region:=-1) -> void:
    var plan:String=world.corridor
    actor.set_meta("name",{"local":"Commuter","mail":"Post runner","research":"Field researcher"}[plan])
    actor.set_meta("speech",{"local":"At last I can visit the orchard on my days off.","mail":"The mail has priority. We keep a window seat for travellers.","research":"We take the longer arc to keep clear of the nesting grounds."}[plan])
+  elif line_id==Line.ALDER:
+   actor.set_meta("name",["Dock engineer","Lab technician","Yard fitter"][i])
+   actor.set_meta("speech",["We unload by the green crane. The stairs above it lead to reception.","These samples are for the cable testers at Keel Exchange.","I'm matching the rail on an old launch. Each fixing was made by hand."][i])
   if i<roster.size():
    actor.set_meta("name",world.transit.role(world,roster[i].dest))
    actor.set_meta("speech",world.transit.conversation(world,roster[i]))
@@ -290,6 +307,80 @@ func tick(carry:bool,region:=-1) -> void:
    actor.set_meta("name",world.Ticket.t(home,"Sella"))
    actor.set_meta("speech",world.Ticket.t(home,"Nila is waiting by the canal. I keep counting the leaves at every transfer."))
   guests.append(actor)
+
+func _clear_guests() -> void:
+ if speaker:home.speech.interrupt()
+ for g in guests:g.hide();g.queue_free()
+ guests.clear()
+
+func _finish_chat(_choice:String) -> void:
+ speaker=null;carried_view=null
+
+func _aboard(guest:Node3D,leg:int) -> bool:
+ var ticket:Dictionary=home.flight.avionics.world.passage
+ return Line.travelling(ticket) and ticket.leg==leg and roster_leg==leg and home.ferry==self \
+  and is_instance_valid(guest) and guest in guests and guest.is_visible_in_tree() and not guest.is_queued_for_deletion()
+
+# Use the same route and employment record as TransitExchange, even for
+# the trip home after an unpaid shift. The captain's ticket may end sooner.
+func _commute(world,run:Dictionary,row:Dictionary,context:Dictionary,options:Dictionary) -> String:
+ var origin:String=world.R.CONTACTS[row.home].name
+ var place:String=world.R.CONTACTS[row.dest].name
+ var goal:int=world.transit.goal(row)
+ var path:=Line.path_between(run.dest,goal,world.corridor)
+ if path.size()>1:
+  var onward:=PackedStringArray()
+  for i in range(path.size()-1):onward.append(Line.NAMES[Line.route_at(path,i)])
+  onward.append(world.R.CONTACTS[goal].name)
+  var at:String=world.R.CONTACTS[run.dest].name
+  options.note="%s → %s   ·   %s"%[Line.NAMES[line_id],at," → ".join(onward)]
+  if row.until>=0:
+   context.event="transfer"
+   return Aboard.t("I have a shift at %s. At %s I change to %s.")%[place,at,onward[0]]
+ if row.until<0:
+  context.event="homeward"
+  if row.paid:return Aboard.t("My shift at %s is over. I’m going home to %s.")%[place,origin]
+  return Aboard.t("No work this shift. I’m going home to %s.")%origin
+ context.event="shift"
+ options.note+="   ·   "+Aboard.t(world.transit.job(world,row.dest))
+ return Aboard.t("I’m from %s. They need a hand at %s.")%[origin,place]
+
+func chat(guest:Node3D) -> void:
+ if home.speech.visible or not _aboard(guest,roster_leg):return
+ var world=home.flight.avionics.world
+ var run:=Line.voyage(world.passage)
+ var id:String=guest.get_meta("traveller")
+ var label:String=guest.get_meta("name")
+ var context:={"job":label.get_slice(" · ",0)}
+ var dest:String=world.R.CONTACTS[run.dest].name
+ var options:={"note":"%s   ·   %s → %s"%[Line.NAMES[line_id],world.R.CONTACTS[run.origin].name,dest],
+  "alive":_aboard.bind(guest,roster_leg),"done":_finish_chat}
+ var opening:String
+ if id.begins_with("commute-"):
+  var rider:Dictionary={}
+  for row:Dictionary in world.transit.riders(line_id,run,world.corridor):
+   if world.transit.person_id(row)+"/0"==id:rider=row;break
+  if rider.is_empty():return
+  context.journey=true
+  opening=_commute(world,run,rider,context,options)
+ elif id==world.Ticket.PARTY+"/0":
+  label=world.Ticket.NAME
+  opening=Aboard.t("Nila is waiting for me by the canal on %s.")%world.R.CONTACTS[world.Ticket.ATOLL].name
+ elif id.begins_with("orchard-field-"):
+  context.journey=true
+  var back:bool=world.expedition.get("phase")=="back"
+  opening=Aboard.t("The field case goes back to %s with us." if back else "We need readings from the camp at %s.")%dest
+ elif id.begins_with("line-"):
+  context.event="shift"
+  opening=Aboard.t("Our shift starts at %s.")%dest
+ else:opening=Aboard.t(guest.get_meta("speech"))
+ var previous:Camera3D=home.walker.counter_camera
+ if not Aboard.begin(home,id,Aboard.member(label),"ferry",guest,context,options,opening):return
+ speaker=guest
+ var portrait:Camera3D=home.walker.counter_camera
+ if portrait and portrait!=previous and portrait.top_level:
+  carried_view=portrait
+  view_offset=portrait.global_position-guest.global_position
 
 func visible_in_tree_for_crew() -> bool:
  return (Line.travelling(home.flight.avionics.world.passage) and Line.route(home.flight.avionics.world.passage)==line_id) or (home.outside and global_position.distance_squared_to(home.walker.global_position)<900)

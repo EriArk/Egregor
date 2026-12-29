@@ -3,6 +3,7 @@ extends Node3D
 ## Ground coordinates relative to the original captain berth, not the island centre.
 const Hulls=preload("res://scripts/traffic_hulls.gd")
 const Resident=preload("res://scripts/port_resident.gd")
+const SpeakingAnchor=preload("conversations/aboard.gd").Rider
 const FREIGHT:=Vector3(-14,0,-13)
 const SHUTTLE:=Vector3(2,0,19)
 const TOWER:=Vector3(12.6,0,7.3)
@@ -22,6 +23,7 @@ var tug:=Node3D.new()
 var beacon:=Node3D.new()
 var baggage:=Node3D.new()
 var crew:Array[Node3D]=[]
+var dispatcher:Node3D
 var service_time:=0.
 var ready_for_duty:=false
 var duty_active:=true
@@ -167,12 +169,22 @@ func open() -> void:
  art.box(baggage,Vector3.UP*.43,Vector3(.66,.06,.68),TRIM)
  for unit in [shuttle,tug,beacon,baggage]:await art.batch_static(unit)
  for key:String in DESKS:
-  var agent:=Node3D.new();add_child(agent);crew.append(agent)
+  var agent:Node3D=SpeakingAnchor.new() if key=="harbor_control" else Node3D.new()
+  add_child(agent);crew.append(agent)
+  if key=="harbor_control":dispatcher=agent
   agent.position=DESKS[key]+Vector3.UP*(.22 if key=="harbor_control" else 0.)
   agent.rotation.y=-PI/2 if key=="harbor_control" else (.63 if key=="quay_freight" else -2.66)
   var uniform:Color=TRIM if key=="harbor_control" else (OCHRE if key=="quay_freight" else TEAL)
   Resident.dress(agent,"Kimono_Female" if key=="harbor_control" else ("OldClassy_Male" if key=="quay_freight" else "Casual_Female"),uniform,Resident.STAFF_HEIGHT,"harbor/"+key)
  ready_for_duty=true
+
+# The desk remains usable while the resident or the rig is out of view.
+func on_dispatch_duty()->bool:
+ if not ready_for_duty or not duty_active or is_queued_for_deletion():return false
+ if not is_instance_valid(dispatcher) or dispatcher.is_queued_for_deletion() or dispatcher.get_parent()!=self:return false
+ var citizen:=dispatcher.get_node_or_null("Chubrik") as Resident.Citizen
+ return is_instance_valid(citizen) and not citizen.is_queued_for_deletion() and is_instance_valid(citizen.head) \
+  and citizen.head.is_visible_in_tree() and nearby(dispatcher.global_position)=="harbor_control"
 
 func nearby(p:Vector3) -> String:
  for key:String in DESKS:
@@ -185,7 +197,9 @@ func _process(dt:float) -> void:
  var near:=camera!=null and camera.global_position.distance_squared_to(global_position)<105*105
  if duty_active!=near:
   duty_active=near
-  for member in crew:member.visible=near;member.process_mode=Node.PROCESS_MODE_INHERIT if near else Node.PROCESS_MODE_DISABLED
+  for member in crew:
+   if not is_instance_valid(member):continue
+   member.visible=near;member.process_mode=Node.PROCESS_MODE_INHERIT if near else Node.PROCESS_MODE_DISABLED
  var world=flight.avionics.world
  var t:float=world.now+world.fraction
  beacon.rotation.y=fmod(t*1.3,TAU)

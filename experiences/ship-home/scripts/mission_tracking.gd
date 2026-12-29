@@ -112,13 +112,15 @@ func clear_guidance()->void:
 
 func local_jobs()->Dictionary:
  var jobs:={}
- for row:Dictionary in Entries.active(ship):
+ for row:Dictionary in Entries.active(ship,false):
   var key:String=row.key
   # Network manifests disappear during refresh and are never a new acceptance.
   if not key.begins_with("carrier/") and not key.begins_with("linden/"):jobs[key]=true
+ ship.store.frontier.active_keys(ship,jobs)
  return jobs
 
 func finished(key:String)->bool:
+ if key.begins_with("frontier/"):return not ship.store.frontier.lookup(ship,key,true).is_empty()
  if key.begins_with("carrier/") or key.begins_with("linden/"):return false
  var world=ship.flight.avionics.world
  if key.begins_with("case/"):

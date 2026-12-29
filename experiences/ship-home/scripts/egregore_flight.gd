@@ -16,6 +16,7 @@ var guidance:=preload("res://scripts/flight_assist.gd").new()
 var autopilot:=preload("res://scripts/passage_pilot.gd").new()
 var remote_helm:=false
 var crew_interlock:Callable
+var yard_interlock:Callable
 var traffic:=preload("res://scripts/regional_traffic.gd").new()
 var expedition:=preload("atlas_expedition.gd").new()
 var mode:=Mode.BERTH
@@ -31,6 +32,7 @@ var transition:=0.0
 var assisted:=true
 var assisted_approach:=false
 var landing:=preload("landing_control.gd").new()
+var deeds = preload("pilot_deeds/sortie.gd").new()
 var from:=Transform3D.IDENTITY
 var obstacles_by_berth:Array[Array]=[]
 var obstacle_bounds:Array[AABB]=[]
@@ -77,6 +79,10 @@ var terraces
 var terrace_berth:=-1
 var quay_desks:Dictionary[int,Vector3]={}
 var island_depots:Dictionary[int,Vector3]={}
+const Grounds=preload("nearshore/grounds.gd")
+const Parks=preload("city_gardens/parks.gd")
+const CityCover=preload("city_gardens/cover.gd")
+var nearshore:Grounds
 var fishing_spots:Dictionary[int,Vector3]={}
 var chart_islands:Dictionary[int,Array]={}
 const Roots=preload("res://scripts/root_formation.gd")
@@ -166,6 +172,9 @@ func _process(delta:float) -> void:
  if stream_on_jump and sky_sector>=0:residency.update(self,delta)
 
 func forget_berth(site:int) -> void:
+ if site==Regions.Channel.BERTH and nearshore:
+  nearshore.unmount()
+  nearshore=null
  if site==1:
   orchard_park.places.clear();orchard_weather.village=null;orchard_weather.cedar=null
  station_rooms.erase(site)
@@ -218,6 +227,7 @@ func advance_region(region:int,blocking:=true,only:=ALL_JOBS) -> bool:
  return jobs.is_empty()
 
 func _exit_tree() -> void:
+ expedition.stop_build()
  if district_loader.is_started():district_loader.wait_to_finish()
  # Retire worker handles even if the ship is closed in mid-passage.
  for jobs:Array in pending_regions.values():
@@ -321,20 +331,18 @@ func build(interior:ShipInterior,staged:=false) -> void:
   elif spec.kind=="station":
    if i==0:
     await art.batch_static(site,staged);continue
+   var port_kit=preload("res://scripts/anchorages/port.gd")
+   if port_kit.supports(i):
+    # Retain the existing walk mesh, pad obstacle, datum and clearance cues.
+    deck.set_meta("collision_only",true);deck.hide()
+    port_kit.mount(site,self,i)
+    await art.batch_static(site,staged);continue
    var pad_number:=Label3D.new();pad_number.text="01";pad_number.font_size=72;pad_number.pixel_size=0.016
    pad_number.modulate=Color("f1d49d");pad_number.outline_size=0;pad_number.rotation.x=-PI/2
    pad_number.position=surface+Vector3(0,0.22,-6.3);site.add_child(pad_number)
    if Regions.frontier.rooms.has(i):build_receiver_array(site)
-   if i in [lab.SITE,7,8] or Regions.frontier.rooms.has(i):
+   if i in [lab.SITE,7,8] or Regions.frontier.rooms.has(i) or Regions.nearshore.rooms.has(i):
     await art.batch_static(site,staged);continue
-   if i==2:
-    # An inclined navigation hoop marks the inner-ring anchorage from cruise range.
-    var hoop:=Node3D.new();site.add_child(hoop);hoop.position=Vector3(0,3,-22);hoop.rotation.x=1.28
-    art.scope_arc(hoop,Vector3.ZERO,16,0,TAU,Color("ab9cfc"),0.30)
-    for segment in 24:
-     var angle:=TAU*segment/24
-     var center:=site.position+hoop.transform*Vector3(sin(angle)*16,0,cos(angle)*16)
-     solid(center,Vector3(3.0,3.0,1.0))
    for side in [-1,1]:
     var p:=Vector3(side*14,-6,2)
     var tower=art.cylinder(site,p,3.4,13,Color("45596a"),2.8)
@@ -586,7 +594,9 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  preload("scenery_lod.gd").terrain(crown,radius)
  # The atlas needs the actual coast, relief and landmark meshes from the start.
  # Keep their identity stable even when the atlas is opened before a jump.
- if hollow:
+ if contact==Regions.Channel.HOME and walkable:
+  trails[Regions.Channel.BERTH]=Grounds.Plan.new()
+ elif hollow:
   trails[Regions.CONTACTS[contact].site]=hollow
   preload("res://scripts/hollow_cavern.gd").new().build(crown.get_parent(),hollow,WALK_LAYER)
  elif walkable and City.enabled(key,form,frontier):
@@ -661,9 +671,23 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
  var layout:Dictionary=settlement_catalog.get(key,{}) if walkable else {}
  var public_square:=walkable and contact==Regions.BAZAAR_CONTACT and coast.market_district
  if public_square:layout={}
- if not layout.is_empty():
+ if walkable and contact==Regions.Channel.HOME:
+  layout=layout.duplicate()
+  nearshore=Grounds.new()
+  works=nearshore.assembly(shore,art,WALK_LAYER,trails[index],layout)
+  # Crew, shipwright, cargo and tram occupy different places. The book,
+  # occupancy masks and flight envelopes all refer to this same port.
+  island_depots[index]=sector_center+Grounds.Site.at("quay")+Vector3(-2.86,0,1.8)
+  quay_desks[index]=sector_center+Grounds.Site.at("quay")+Vector3(1.48,0,-.5)
+  works.append(register_site.bind(index,sector_center,nearshore.hulls,layout))
+  schedule_island(index,Regions.Channel.SECTOR,works)
+ elif not layout.is_empty():
   var district:Dictionary=avionics.Director.districts[contact]
-  var settlement:=Village.new() if key=="orchard" else Settlement.new()
+  const Atelier=preload("res://scripts/village/atelier.gd")
+  var settlement:Settlement
+  if key=="orchard":settlement=Village.new()
+  elif Atelier.supports(key,layout,district):settlement=Atelier.new(Atelier.STYLES[key],climate,avionics,contact)
+  else:settlement=Settlement.new()
   var anchor:=settlement.build(shore,layout,art,WALK_LAYER,district)
   if key=="orchard":
    orchard_weather.village=settlement.ink
@@ -750,17 +774,20 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
   if anchor.is_finite():island_depots[building_berth]=sector_center+anchor
   if works.is_empty():
    register_site(index,sector_center,[],layout)
-  elif active_site==index:
-   # These phases must precede this berth's trees, collision and batching.
-   for j in range(works.size()-1,-1,-1):
-    pending_regions[Regions.CONTACTS[contact].sector].push_front(RegionStep.new(works[j],null,index))
-  else:
-   for phase in works:phase.call()
+  else:schedule_island(index,Regions.CONTACTS[contact].sector,works)
  if walkable and contact==Regions.BAZAAR_CONTACT:
   layout=layout.duplicate()
   layout["waterfront"]=port_plots(public_square,false)
  building_berth=previous
  return layout
+
+func schedule_island(index:int,region:int,works:Array[Callable]) -> void:
+ if active_site==index:
+  # These phases must precede this berth's trees, collision and batching.
+  for j in range(works.size()-1,-1,-1):
+   pending_regions[region].push_front(RegionStep.new(works[j],null,index))
+ else:
+  for phase in works:phase.call()
 
 func register_site(index:int,center:Vector3,hulls:Array,layout:Dictionary) -> void:
  var previous:=building_berth
@@ -809,6 +836,15 @@ func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D
   stage_region(region,garden.mount.bind(shore,trees,climate),garden)
   building_berth=previous
   return
+ if walkable and contact==Regions.Channel.HOME:
+  var park_plan:=trails[index] as Grounds.Plan
+  var city:=CityCover.new(park_plan.lanes)
+  city.start(crown,coast,terrain,trees,climate,layout,cut)
+  stage_region(region,dress_groves.bind(shore,terrain,trees,climate,layout,cut,city),city)
+  for phase:Callable in city.stages(shore,climate):
+   stage_region(region,phase,city)
+  building_berth=previous
+  return
  var cover:Cover
  if form!="crown":
   if walkable and active_site==index:
@@ -847,6 +883,8 @@ func dress_meadow(shore:Node3D,mesh:Mesh,climate:Biome,layout:Dictionary,cut:Rec
 
 # Pure layout is also used to plan wildlife routes for mixed clients.
 static func grove_layout(surface:Shoreline,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:Rect2) -> Array[Transform3D]:
+ if walkable and Grounds.Site.covers(radius,seed_angle,form):
+  return Parks.trees(surface,center,[radius,seed_angle,form],layout,cut)
  var trees: Array[Transform3D] = []
  var rng:=RandomNumberGenerator.new();rng.seed=3412+roundi(seed_angle*100)
  for i in (96 if walkable else 44):
@@ -1090,6 +1128,7 @@ func set_model(id:String) -> void:
  avionics.world.seat_limit=Fleet.MODELS[id].seats
 
 func reset(site:int) -> void:
+ deeds.reset_at(self,site)
  landing.reset()
  if expedition.away() or expedition.pending>=0:expedition.clear(self)
  autopilot.forget(self)
@@ -1162,6 +1201,9 @@ func clearance(use_assist:=assisted) -> String:
  return ""
 
 func launch_blocker() -> String:
+ if yard_interlock.is_valid():
+  var issue:String=yard_interlock.call()
+  if issue!="":return issue
  var hardware:String=avionics.world.devices.launch_blocker()
  if hardware!="":return hardware
  if crew_interlock.is_valid():
@@ -1187,6 +1229,7 @@ func interact() -> void:
   var reason:=launch_blocker()
   if reason!="":avionics.say(reason);return
   mode=Mode.DEPARTING;lab.staff_visible(false)
+  deeds.depart(self)
   landing.call_port(self,berth,"launch")
  elif mode==Mode.LANDING:
   landing.cancel(self);return

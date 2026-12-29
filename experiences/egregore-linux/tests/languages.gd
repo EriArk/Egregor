@@ -76,7 +76,9 @@ func run() -> void:
    settings._page(j)
    for k in settings.fields[j].size():
     settings._focus(k)
-    check(settings.lines[k].text==L.t(settings.fields[j][k],"settings"),"row caption")
+    var key:String=settings.fields[j][k]
+    var domain:="pointer-options" if key in ["Menu pointer","Pointer speed","Pointer deadzone"] else "settings"
+    check(settings.lines[k].text==L.t(key,domain),"row caption "+key)
   settings.controls(false,false)
   check(not settings.picker.visible and settings.lines[0].text==L.t("Forward","controls"),"control guide")
   settings._close()

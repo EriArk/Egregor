@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "vehicle_hud.gd"
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## Use the vehicle glass, scale and glyphs without the cabin or flight HUD.
 const Hardware=preload("instrument_hardware.gd")
 const Instrument=preload("repair_instrument.gd")
@@ -94,6 +95,8 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
   if site.sku in YardParts.SALVAGE or site.sku=="spares":symbol="cargo"
  Icons.draw(self,symbol,p,21,tint)
  var title:=str(site.get("direction",""))+"%d m"%ceili(distance)
+ if site.has("sku") and distance>site.radius and Traits.value(Traits.current(home),"logistics","size_error",1.)<1.:
+  title="%.1f m"%(distance-site.radius)
  var half:=56 if site.has("direction") else 30
  draw_rect(Rect2(p+Vector2(-half,22),Vector2(half*2,21)),GLASS)
  label(p+Vector2(-half,38),title,15,tint,HORIZONTAL_ALIGNMENT_CENTER,half*2)

@@ -3,13 +3,17 @@ extends RefCounted
 ## The room host routes by verified berth, even while piloting elsewhere.
 ## One visitor with loaded collision drives each rift and each occupied meadow.
 ## Peers never send scene paths, inventory entries, damage values or grants.
+const Campus=preload("campus_net/campus.gd")
 const B=preload("crown_bloom.gd")
 const Rift=preload("rift_link.gd")
 const Work=preload("shore_work.gd")
 const INTERVAL=125
 const EXPIRE=1800
+var campus:=Campus.new()
 var h
 var net
+var instance:=""
+var host:=""
 var crew:=false
 var epoch:=""
 var trip:=0
@@ -39,6 +43,7 @@ func setup(home):
   channel.records.received.connect(receive.bind(channel))
 
 func reset_site(where:int):
+ campus.reset()
  work.leave()
  var previously=lead;lead=""
  if previously and h.hare.visible:h.hare.reset_trail()
@@ -55,9 +60,10 @@ func update():
  var number=int(team.trip) if private_land else 0
  if not channel.admitted or channel.legacy or channel.releasing or not channel.linked or channel.members.size()<2 or (not private_land and (h.crew.bridge.guest or h.region_session.mode=="Solo")):
   channel=null;number=0
- if net!=channel or (net and (epoch!=net.generation or trip!=number)):
+ if net!=channel or (net and (epoch!=net.generation or trip!=number or me!=net.visit or instance!=net.instance or host!=net.host)):
   reset_site(-1);members.clear();drivers.clear();work.reset()
   net=channel;epoch=net.generation if net else "";me=net.visit if net else ""
+  instance=net.instance if net else "";host=net.host if net else ""
   trip=number;crew=private_land;stamp=0;round_id=0
  if not net:return
  var where=h.visit_berth() if h.outside and not h.fold_space and not h.riding and not h.eva.active else -1
@@ -100,6 +106,7 @@ func sample()->Dictionary:
    if id!=me and actors[id].g==area:
     packet.f=h.wildlife.snapshot()
     break
+ campus.capture(self,packet)
  return packet
 
 func at_site(id:String,where:int)->bool:
@@ -129,13 +136,27 @@ func send_packet(id:String,packet:Dictionary):
  var raw=JSON.stringify(packet).to_utf8_buffer()
  # Drop cosmetic details before an input, claim or combat acknowledgement.
  var body=packet.get("land",packet.get("shore"))
+ # actor_rows is shared by all recipients, including the local driver.
+ if raw.size()>8192 and body.get("b")==Campus.Channel.BERTH:
+  body=body.duplicate()
+  if packet.has("land"):
+   packet.land=body
+   body.a=body.a.duplicate()
+   for peer in body.a:
+    body.a[peer]=body.a[peer].duplicate()
+    body.a[peer].erase("c")
+  else:
+   packet.shore=body
+   body.erase("c")
+  raw=JSON.stringify(packet).to_utf8_buffer()
  for key in ["bio","f","y","h","r"]:
   if raw.size()<=8192:break
   if body.erase(key):raw=JSON.stringify(packet).to_utf8_buffer()
  if raw.size()<=8192:net.records.send(id,Marshalls.raw_to_base64(raw))
 
 func receive(id:String,packet:Dictionary,channel):
- if not net or channel!=net or not net.admitted or net.releasing or epoch!=net.generation:return
+ if not net or channel!=net or not net.admitted or net.releasing or net.legacy or not net.linked:return
+ if id==me or me!=net.visit or epoch!=net.generation or instance!=net.instance or host!=net.host:return
  if packet.get("epoch")!=epoch or packet.get("trip")!=trip or not net.members.has(id):return
  if net.is_host():
   if packet.get("shore") is Dictionary:register_peer(id,packet.shore,Time.get_ticks_msec())
@@ -165,6 +186,7 @@ func register_peer(id:String,a:Dictionary,now:int):
   if k=="r" and not chunk is Dictionary:continue
   if k!="r" and not chunk is Array:continue
   if JSON.stringify(chunk).to_utf8_buffer().size()<=LIMITS[k]:row[k]=chunk
+ Campus.relay(row.b,a,row,crew and id!=net.host)
  members[id]=row
 
 func elect(key:String,ids:Array,chosen:Dictionary)->String:
@@ -194,6 +216,7 @@ func route(now:int):
   for id in ids:
    var row=members[id]
    actor_rows[id]={"p":row.p,"i":row.i,"g":row.g,"w":row.w}
+   Campus.relay(berth,row,actor_rows[id])
    if row.has("silk"):actor_rows[id].silk=row.silk
    if row.has("cut"):actor_rows[id].cut=row.cut
    if row.g:
@@ -217,8 +240,14 @@ func route(now:int):
 func accept(d:Dictionary):
  if site<0 or d.get("b")!=site or not B.integers([d.get("t")],1) or d.t<=stamp:return
  if not d.get("a") is Dictionary or d.a.size()>4 or not d.a.has(me) or not d.a.has(d.get("l")):return
+ var rows:Dictionary=d.a.duplicate()
  for id in d.a:
   if not id is String or id.length()>40 or not valid_input(d.a[id]):return
+  if d.a[id].has("c"):
+   rows[id]=d.a[id].duplicate()
+   rows[id].erase("c")
+   if net and net.members.has(id):
+    Campus.relay(site,d.a[id],rows[id],crew and id!=net.host)
  if not d.get("g") is String or (d.g and not d.a.has(d.g)) or not Work.valid_result(d.get("w")):return
  stamp=int(d.t);last=Time.get_ticks_msec()
  var first=not lead
@@ -226,9 +255,9 @@ func accept(d:Dictionary):
   played.clear();rings.clear()
   for id in d.a:
    played[id]=int(d.a[id].p[1]);rings[id]=int(d.a[id].p[3])
- lead=d.l;grid_lead=d.g;actors=d.a
+ lead=d.l;grid_lead=d.g;actors=rows
  if first and h.hare.visible and not h.hare.animal.visible:h.hare.reset_trail()
- pending=d
+ pending=d.duplicate();pending.a=rows
 
 func physics():
  if site<0 or not lead or site!=h.visit_berth() or not h.outside:return

@@ -5,6 +5,7 @@ const L=preload("game_language.gd")
 const Shore=preload("shore_text.gd")
 const Mail=preload("letter_desk.gd")
 const Through=preload("orchard_passage.gd")
+const Paper=preload("world_paper.gd")
 const GOLD=Color("ffda83")
 const MINT=Color("74f4d2")
 const LILAC=Color("d4baff")
@@ -12,6 +13,7 @@ const INK=Color("0d2532")
 var ship
 var path:=preload("mission_path.gd").new()
 var plaque:=preload("res://addons/avatar/deck_ui.gd").frame(Color("102931e6"),Color.TRANSPARENT,0,0,10,0)
+var stop_badge:=Paper.frame(Paper.CREAM,Paper.LINE,0,0,13,1)
 var status:=""
 var suppressed:=false
 var focused:=false
@@ -33,7 +35,7 @@ func _ready():
  hide()
 
 func available()->bool:
- return (ship.cabin_ready and not ship.paused and not ship.suspended_for_focus and not ship.transit_locked
+ return (ship.cabin_ready and not (ship.get(&"speech") and ship.speech.visible) and not ship.paused and not ship.suspended_for_focus and not ship.transit_locked
   and not ship.editing and not ship.riding and not ship.foot.wheel and not ship.contact_ring.visible
   and not (ship.training.visible and not (ship.training.intro or ship.training.voyage)) and not ship.dock.visible and not ship.eva.active and not ship.harbour.active and not ship.flight.expedition.away()
   and not ship.crew.seat and not ship.comms.visible and not ship.quick.visible and ship.instruments.page==""
@@ -165,6 +167,14 @@ func objective(job:Dictionary)->Vector3:
     return path.station("ferry_gangway")
    return waiting("In transit. Check your ticket.")
   return waiting("Updating waypoint…")
+ if job.has("frontier") or job.has("waybill"):
+  # Atlas addresses do not belong to the local contact array. Give the
+  # helm back to the pilot without ever plotting a local port for them.
+  if ship.walker.seated or ship.fighter.active:return Vector3.INF
+  if job.has("frontier") and job.frontier==ship.store.frontier.order and not ship.store.frontier.towing and ship.store.frontier.port(ship):return Vector3.INF
+  if not ship.outside:return path.aboard("pilot")
+  if f.berth==ship.visit_berth():return path.boarding()
+  return Vector3.INF
  if job.has("station"):
   if ship.outside:
    if ship.visit_berth()!=f.berth:status=transport_hint()
@@ -361,5 +371,5 @@ func _draw():
   if centre.x<mid.x:pos.x=minf(pos.x,mid.x-85.-width)
   else:pos.x=maxf(pos.x,mid.x+85.)
  pos.x=clampf(pos.x,16.,view.x-width-16.)
- draw_style_box(plaque,Rect2(pos+Vector2(-9,-19),Vector2(width+18,26)))
- draw_string(font,pos,label,0,-1,16,GOLD)
+ draw_style_box(plaque if fly else stop_badge,Rect2(pos+Vector2(-9,-19),Vector2(width+18,26)))
+ draw_string(font,pos,label,0,-1,16,GOLD if fly else Paper.HEAD)

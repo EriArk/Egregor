@@ -7,6 +7,11 @@ const Plan=preload("atlas_region_plan.gd")
 const Shape=preload("atlas_echo_mesh.gd")
 const R=preload("egregore_regions.gd")
 const Wire=preload("shared_flight.gd")
+const Landscape=preload("biome_landscape.gd")
+const Page=preload("atlas_paging.gd")
+const Ports=preload("anchorages/port.gd")
+const Coach=preload("timetabled/train.gd")
+const Approach=preload("atlas_approach.gd")
 const HOP:=4.0
 const ARRIVE:=Vector3(0,320,1600)
 var chart:Chart
@@ -18,8 +23,23 @@ var point:=Vector3.ZERO
 var selected:=0
 var plan:Plan
 var model:Node3D
+var train:Coach
+var checked_line:=false
+var survey:Page
+var dressing:Page
+var projection:Shape
+# Only one task at a time. Keep island survey accounting separate.
+var worker:=-1
+var projection_job:=-1
+var current:=Thread.new()
+var arrival:=preload("dial_maps.gd").new()
+var rock_maps:Array[Resource]=[]
+var map_jobs:Array[String]=[]
+var staging_frame:=-1
+var echo_material:StandardMaterial3D
 var bounds:Array[float]=[]
 var following:=false
+var bends:=PackedVector3Array()
 var elapsed:=0.
 var hops:=0
 var trace:=PackedVector3Array()
@@ -78,14 +98,18 @@ func vector(f)->Vector3:
  if moving():return (destination(f)-origin).normalized()*1000.
  return plan.echoes[selected].p-point if plan else Vector3.FORWARD
 
+func cost(f,id:int)->float:
+ if chart and chart.ports.has(id):return 0.
+ return 0. if f.get_parent().store.frontier.paid_for(id) else f.avionics.JUMP_COST
+
 func blocker(f,id:int)->String:
  var a=f.avionics
  var home=f.get_parent()
  if not chart or id<0 or id>=chart.positions.size():return "Select an atlas region"
  if moving():return "Passage in progress"
  if id==region:return "Already here"
- if chart.ports.has(id) and (region<0 or id!=a.sector):return "Return to the jump network first"
- if id==a.sector and region>=0 and not f.remote_helm:return ""
+ if chart.ports.has(id) and (region<0 or id!=Chart.chart_id(a.sector)):return "Return to the jump network first"
+ if id==Chart.chart_id(a.sector) and region>=0 and not f.remote_helm:return ""
  if f.remote_helm or home.crew.bridge.guest or home.crew.roster.size()>1:return "Solo helm required outside the network"
  if f.mode not in [f.Mode.FLYING,f.Mode.BERTH] or a.transit>0 or a.charge>0:return "Wait for the manoeuvre"
  if a.raid.block()!="":return a.raid.block()
@@ -94,13 +118,13 @@ func blocker(f,id:int)->String:
  var issue:String=f.launch_blocker()
  if issue!="":return issue
  if not a.enabled[4]:return "Power shift drive"
- if not chart.ports.has(id) and a.fuel<a.JUMP_COST:return "Need %d fuel · Return passage is free"%int(a.JUMP_COST)
+ if a.fuel<cost(f,id):return "Need %d fuel · Return passage is free"%int(a.JUMP_COST)
  return ""
 
 func request(f,catalog:Chart,id:int)->bool:
  var a=f.avionics
  chart=catalog
- if moving() and id==a.sector and target!=id:
+ if moving() and id==Chart.chart_id(a.sector) and target!=id:
   origin=eye(f);target=id;elapsed=0.;reversing=true
   trace=path(chart,origin,destination(f));hops=trace.size()-1
   if not a.save_campaign.call():a.say("Save unavailable · Returning to network")
@@ -136,8 +160,26 @@ func departure(f,dt:float,manual:bool)->bool:
  target=id;elapsed=0.;reversing=false
  trace=path(chart,origin,destination(f));hops=trace.size()-1
  var previous:float=a.fuel
- if not chart.ports.has(id):a.fuel-=a.JUMP_COST
- if (not a.save_campaign.is_valid() or not a.save_campaign.call()) and not chart.ports.has(id):
+ var book=f.get_parent().store.frontier
+ var ticket:bool=book.crew_pass(id)
+ var stamp:int=0 if ticket else book.yards.ticket(id)
+ var invitation:int=0 if ticket or stamp else book.passengers.ticket(id)
+ a.fuel-=cost(f,id)
+ # A launch pays its carrier in the very same write as the course.
+ # A failed write leaves the retained ticket and the old balance together.
+ var funded:bool=ticket and book.get(&"launches")!=null
+ var saved:=false
+ if funded:
+  saved=book.launches.redeem(f.get_parent(),id,book.launches.active().get("serial",-1))
+ else:
+  if ticket:book.passage=false
+  elif stamp:book.yards.records[book.yards.order]|=stamp
+  elif invitation:book.passengers.used|=invitation
+  saved=a.save_campaign.is_valid() and a.save_campaign.call()
+ if not saved and (funded or not chart.ports.has(id)):
+  if ticket and not funded:book.passage=true
+  elif stamp:book.yards.records[book.yards.order]&=~stamp
+  elif invitation:book.passengers.used&=~invitation
   target=-1;a.fuel=previous;a.say("Save failed · No fuel spent");return false
  following=false
  f.velocity=Vector3.ZERO;f.turn_rate=Vector3.ZERO;f.throttle=0.;a.boost=0.;a.cruise=false
@@ -153,13 +195,13 @@ func capture()->Dictionary:
 func restore(f,data:Dictionary)->void:
  if data.get("version")!=Chart.VERSION or f.mode!=f.Mode.FLYING:return
  var a=f.avionics
- if not a.world.whole(data.get("region"),-1,Chart.SETTLED+Chart.WILD-1) or not a.world.whole(data.get("target"),-1,Chart.SETTLED+Chart.WILD-1):return
+ if not a.world.whole(data.get("region"),-1,Chart.size()-1) or not a.world.whole(data.get("target"),-1,Chart.size()-1):return
  var here:=int(data.region)
  var dest:=int(data.target)
  if here<0 and dest<0:return
- if here>=0 and here<R.NAMES.size():return
- var retracing:bool=data.get("reversing")==true and dest==a.sector
- if dest>=0 and dest<R.NAMES.size() and ((here<0 and not retracing) or dest!=a.sector):return
+ if Chart.sector_id(here)>=0:return
+ var retracing:bool=data.get("reversing")==true and dest==Chart.chart_id(a.sector)
+ if Chart.sector_id(dest)>=0 and ((here<0 and not retracing) or dest!=Chart.chart_id(a.sector)):return
  if not data.get("point") is Array or not data.get("origin") is Array:return
  for coords:Array in [data.point,data.origin]:
   if coords.size()!=3:return
@@ -185,7 +227,82 @@ func restore(f,data:Dictionary)->void:
   if blocked(point,point):point=ARRIVE
   view(f)
 
+# Decode surface textures while the jump is covered. Keep the shared
+# maps through connected jumps and release them back at the jump network.
+func prepare_maps(blocking:=false)->void:
+ if not map_jobs.is_empty() or rock_maps.size()==Landscape.MAPS.size():return
+ for i in range(rock_maps.size(),Landscape.MAPS.size()):
+  var path:=Landscape.TILES+str(Landscape.MAPS[i])+".res"
+  if ResourceLoader.has_cached(path):rock_maps.append(load(path))
+  elif ResourceLoader.load_threaded_request(path)==OK:
+   map_jobs.append(path)
+   # Bound contention and the work that a reversal has to drain. A direct
+   # restore can still load all maps in parallel with synchronous geometry.
+   if not blocking:return
+  else:rock_maps.append(load(path))
+
+func collect_maps(blocking:bool,drain_only:=false)->bool:
+ if not drain_only:prepare_maps(blocking)
+ while not map_jobs.is_empty():
+  var path:=map_jobs[-1]
+  if not blocking and ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return false
+  rock_maps.append(ResourceLoader.load_threaded_get(path))
+  map_jobs.pop_back()
+  if not drain_only:prepare_maps(blocking)
+ return true
+
+func _join_signal(blocking:bool)->bool:
+ var job:=worker if worker>=0 else projection_job
+ if job<0:return true
+ if not blocking and not WorkerThreadPool.is_task_completed(job):return false
+ WorkerThreadPool.wait_for_task_completion(job)
+ worker=-1
+ projection_job=-1
+ return true
+
+func stop_build()->void:
+ if survey:survey.cancel.post()
+ arrival.clear()
+ collect_maps(true,true)
+ if current.is_started():current.wait_to_finish()
+ _join_signal(true)
+ # The hidden island does not have a published bound yet. Drop it along
+ # with its pending patches, leaving only complete signals in the model.
+ if dressing and is_instance_valid(dressing.ground):dressing.ground.get_parent().free()
+ dressing=null
+ survey=null
+ projection=null
+
+# This car belongs to the timetable, not a second pilot or a chart signal.
+# Only a landing can change serviced piers. Resolve the line once per lift-off.
+func close_line()->void:
+ if is_instance_valid(train):
+  train.hide();train.queue_free()
+ train=null
+ checked_line=false
+
+func traffic(f)->void:
+ if moving() or not plan or not model or not model.visible:return
+ if not checked_line:
+  checked_line=true
+  var book=f.get_parent().store.frontier
+  for i in plan.echoes.size():
+   var stops:Array[int]=book.connected(plan,i)
+   if stops.is_empty():continue
+   stops.push_front(i)
+   var car:=Coach.new()
+   model.add_child(car,false,Node.INTERNAL_MODE_BACK)
+   if car.build(self,stops):train=car
+   else:car.queue_free()
+   break
+ if train:
+  var world=f.avionics.world
+  train.tick(world.now+world.fraction,f.get_parent().walker.pilot_camera)
+
 func clear(f)->void:
+ close_line()
+ stop_build()
+ rock_maps.clear()
  if model:
   model.hide();model.queue_free();model=null
  if away():
@@ -198,14 +315,15 @@ func clear(f)->void:
   f.art.field_stars.basis=original.transposed()
   f.art.sky_environment.sky_rotation=original.transposed().get_euler()
  region=-1;target=-1;pending=-1;point=Vector3.ZERO;origin=Vector3.ZERO
- trace.clear();reversing=false
+ trace.clear();bends.clear();reversing=false
  selected=0;elapsed=0.;plan=null;chart=null;following=false;bounds.clear()
 
 func transit(f)->void:
+ if train:close_line()
  var shell=f.passage
  if not shell.visible:
   shell.ink.set_shader_parameter("departure_axis",Vector3.FORWARD)
-  shell.ink.set_shader_parameter("departure",chart.colour(region if region>=0 else f.avionics.sector))
+  shell.ink.set_shader_parameter("departure",chart.colour(region if region>=0 else Chart.chart_id(f.avionics.sector)))
   shell.ink.set_shader_parameter("arrival",chart.colour(target))
   shell.show()
  var progress:=elapsed/(hops*HOP)
@@ -223,13 +341,17 @@ func transit(f)->void:
   f.hide()
   if model:model.hide()
   if not chart.ports.has(target) and not plan_matches(target):
-   build(f)
+   if not plan or plan.id!=target:begin_region(f,target)
+   # Multiple physics ticks can share a draw on a handheld.
+   if Engine.get_process_frames()!=staging_frame:
+    staging_frame=Engine.get_process_frames()
+    build_next(f,false)
    model.hide()
   if cover<.99 and model and plan_matches(target):
    model.transform=Transform3D(Basis.looking_at(-ARRIVE.normalized()),ARRIVE).inverse()
    model.show()
 
-func plan_matches(id:int)->bool:return plan!=null and plan.id==id
+func plan_matches(id:int)->bool:return plan!=null and plan.id==id and bounds.size()==plan.echoes.size() and not current.is_started()
 
 func arrive(f)->void:
  var a=f.avionics
@@ -239,90 +361,124 @@ func arrive(f)->void:
  else:
   region=target;target=-1;selected=0;point=ARRIVE
   if not plan_matches(region):build(f)
+  selected=f.get_parent().store.frontier.bearing(region,plan.echoes)
   trace.clear();f.passage.hide();f.passage.covered=false;f.passage.reflection=0.
   f.attitude=Basis.looking_at(vector(f).normalized())
   f.velocity=Vector3.ZERO;f.throttle=0.;f.stick=Vector2.ZERO
   model.show();view(f);a.say(chart.title(region)+" · Atlas for return")
  if not a.save_campaign.is_valid() or not a.save_campaign.call():a.say("Save failed · Retry from Home")
 
-func build(f)->void:
+func begin_region(f,id:int,blocking:=false)->void:
+ close_line()
+ stop_build()
  if model:model.hide();model.queue_free()
- var id:=target if moving() else region
  plan=Plan.new(chart,id)
- selected=clampi(selected,0,plan.echoes.size()-1)
+ prepare_maps(blocking)
  bounds.clear()
  model=Node3D.new();model.name="AtlasFlight"
+ model.hide()
  f.get_parent().add_child(model)
- var material:=StandardMaterial3D.new()
- material.vertex_color_use_as_albedo=true;material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
- material.cull_mode=BaseMaterial3D.CULL_DISABLED
- for e in plan.echoes:
-  if e.kind=="island":
-   var land:Dictionary=e.land
-   var ground:MeshInstance3D=f.coast.build(model,e.p,land.radius,land.radius*.74,land.angle,land.form)
-   ground.get_parent().basis=Basis(Vector3.UP,e.turn)*Basis(Vector3.FORWARD,e.tilt)
-   Plan.Biome.new(e.key,land.form).bind(ground.mesh,null)
-   f.coast.plant_shore(ground,land.radius,land.angle,land.form)
-   bounds.append(land.radius*3.17+12.)
-   continue
-  if e.kind=="station":
-   outer_port(f.art,e)
-   bounds.append(143.)
-   continue
-  var mesh:=MeshInstance3D.new()
-  mesh.name=e.label
-  mesh.mesh=Shape.new().build(e,f.coast)
-  mesh.basis=Basis(Vector3.UP,e.turn)*Basis(Vector3.FORWARD,e.tilt)
-  mesh.position=e.p;mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  mesh.material_override=material
-  model.add_child(mesh)
-  var box:=mesh.mesh.get_aabb()
-  bounds.append(box.get_center().length()+box.size.length()*.5+12.)
+ if not echo_material:
+  echo_material=StandardMaterial3D.new()
+  echo_material.vertex_color_use_as_albedo=true
+  echo_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  echo_material.cull_mode=BaseMaterial3D.CULL_DISABLED
  f.get_parent().walker.pilot_camera.far=72000.
- f.art.field_streams.visit(id,chart.positions[id],plan.echoes[0].tint)
+ var weave:=preload("field_streams.gd")._weave.bind(id,chart.positions[id],plan.echoes[0].tint)
+ if current.start(weave,Thread.PRIORITY_LOW)!=OK:
+  f.art.field_streams.visit(id,chart.positions[id],plan.echoes[0].tint)
  f.hide()
 
-# A distant settlement has a visible exterior but no working berth yet.
-# One object per signal keeps the index shared by rendering and avoidance.
-func outer_port(art,e:Dictionary)->void:
- var hub:=Node3D.new()
- model.add_child(hub);hub.name="OuterPort";hub.position=e.p;hub.rotation.y=e.turn
- var ceramic:=Color("d9ddcf")
- var frame:=Color("354454")
- var trim:=Color("c58e57")
- var light:=Color("98ecec")
- var stripe:Color=e.tint
- art.cylinder(hub,Vector3.ZERO,12,152,frame)
- for side in [-1.,1.]:
-  art.cylinder(hub,Vector3.UP*side*66.,19,19,ceramic,12. if side>0 else 22.)
-  art.cylinder(hub,Vector3.UP*side*79.,9,8,trim)
-  art.beam(hub,Vector3.UP*side*78.,Vector3.UP*side*111.,1.6,ceramic)
-  art.beam(hub,Vector3.UP*side*110.,Vector3.UP*side*113.,1.9,stripe,true)
- for deck in [-1.,0.,1.]:
-  var y:float=deck*30.
-  var radius:=78. if deck==0 else 58.
-  art.cylinder(hub,Vector3.UP*y,21,14,ceramic)
-  art.scope_arc(hub,Vector3.UP*y,21.1,0,TAU,light,1.)
-  var ring:Array[Vector3]=[]
-  for i in 73:
-   var angle:=TAU*i/72.
-   ring.append(Vector3(sin(angle)*radius,y,cos(angle)*radius))
-  art.tube(hub,ring,5.,frame)
-  art.scope_arc(hub,Vector3.UP*(y+4.3),radius+2.,0,TAU,stripe,.65)
-  for i in 12:
-   var bay:=Node3D.new()
-   hub.add_child(bay);bay.rotation.y=TAU*i/12.;bay.position.y=y
-   if i%2==0:
-    art.box(bay,Vector3(0,0,radius*.5),Vector3(5,6,radius),frame)
-    if deck!=0:
-     art.beam(bay,Vector3(0,0,radius),Vector3(0,-y,78),2.,trim)
-   var mid:=Vector3(0,0,radius)
-   art.box(bay,mid,Vector3(19,13,14),ceramic)
-   art.box(bay,mid+Vector3(0,0,7),Vector3(20,8,2),frame)
-   for pane in [-1.,1.]:
-    art.box(bay,mid+Vector3(pane*5.,1,8.2),Vector3(8,1.35,.6),light,false,true)
-   art.box(bay,mid+Vector3(0,7,0),Vector3(12,1.4,10),trim if i%2 else frame)
- art.batch_static(hub)
+# While the main thread dresses one island, the single worker may prepare
+# the next signal. Keep at most one survey OR relic tool ahead of bounds.
+func _queue_signal()->bool:
+ if survey or projection:return false
+ var index:=bounds.size()+int(dressing!=null)
+ if index>=plan.echoes.size():return false
+ var e:Dictionary=plan.echoes[index]
+ match e.kind:
+  "island":
+   survey=Page.new()
+   if survey.warm(e):
+    # Known widths: skip the separate probe and directly measure the shelf.
+    survey.start(e)
+    worker=WorkerThreadPool.add_task(survey.scan,false,"Atlas coast")
+   else:
+    worker=WorkerThreadPool.add_task(survey.probe_job(e.land),false,"Atlas lattice")
+   if worker<0:survey=null
+  "relic":
+   # As for the currents, populate a private SurfaceTool on the worker.
+   # Commit the mesh and derive bounds on the main thread after joining.
+   projection=Shape.new()
+   projection.pen.begin(Mesh.PRIMITIVE_TRIANGLES)
+   projection_job=WorkerThreadPool.add_task(projection._relic.bind(e.duplicate(true)),false,"Atlas relic")
+   if projection_job<0:projection=null
+ return worker>=0 or projection_job>=0
+
+# The hidden model and bounds advance in signal order. A blocking handoff
+# can finish any in-flight stage without repeating the previous stages.
+func build_next(f,blocking:bool)->void:
+ if bounds.size()==plan.echoes.size():
+  if current.is_started() and (blocking or not current.is_alive()):
+   f.art.field_streams.visit(plan.id,chart.positions[plan.id],plan.echoes[0].tint,current.wait_to_finish())
+  return
+ var e:Dictionary=plan.echoes[bounds.size()]
+ if not blocking:
+  collect_maps(false)
+  # First-use model generation may have used this frame's upload budget.
+  if dressing and survey and not survey.prepared:
+   # The first-use lattice of the next island can finish while the
+   # previous island is still sending patches. Warm only on the main
+   # thread. Reuse the one worker slot after joining that exact lattice.
+   var before:=Time.get_ticks_usec()
+   var next:Dictionary=plan.echoes[bounds.size()+1]
+   if survey.warm(next) and _join_signal(false):
+    survey.start(next)
+    worker=WorkerThreadPool.add_task(survey.scan,false,"Atlas coast")
+    if worker<0:survey=null
+   if Time.get_ticks_usec()-before>=Page.PATCH_US:return
+  elif _queue_signal() and (not dressing or (survey and not survey.prepared)):return
+ match e.kind:
+  "island":
+   if not dressing:
+    if not survey:survey=Page.new()
+    if not survey.prepared:
+     if not blocking and not survey.warm(e):return
+     if not _join_signal(blocking):return
+     survey.start(e)
+     if not blocking:
+      worker=WorkerThreadPool.add_task(survey.scan,false,"Atlas coast")
+      if worker>=0:return
+     survey.measure()
+    if not _join_signal(blocking) or not collect_maps(blocking):return
+    dressing=survey
+    survey=null
+   if not dressing.upload(f.coast,model,blocking):return
+   dressing.ground.get_parent().basis=Basis(Vector3.UP,e.turn)*Basis(Vector3.FORWARD,e.tilt)
+   bounds.append(e.land.radius*3.17+12.)
+   dressing=null
+  "station":
+   Ports.mount_distant(model,e)
+   bounds.append(143.)
+  _:
+   if not _join_signal(blocking):return
+   var mesh:=MeshInstance3D.new()
+   mesh.name=e.label
+   mesh.mesh=projection.pen.commit() if projection else Shape.new().build(e,f.coast)
+   projection=null
+   mesh.basis=Basis(Vector3.UP,e.turn)*Basis(Vector3.FORWARD,e.tilt)
+   mesh.position=e.p;mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   mesh.material_override=echo_material
+   model.add_child(mesh)
+   var box:=mesh.mesh.get_aabb()
+   bounds.append(box.get_center().length()+box.size.length()*.5+12.)
+
+func build(f)->void:
+ var id:=target if moving() else region
+ if not plan or plan.id!=id or plan_matches(id):begin_region(f,id,true)
+ while not plan_matches(id):build_next(f,true)
+ selected=clampi(selected,0,plan.echoes.size()-1)
+ model.show()
 
 func blocked(start:Vector3,end:Vector3)->bool:
  for i in bounds.size():
@@ -363,10 +519,30 @@ func aim(f)->void:
  if sight.best!=selected:choose(f,sight.best)
  else:f.avionics.say(title())
 
+func prime_landing(f)->void:
+ if arrival.complete() or moving() or not plan or selected<0 or selected>=bounds.size():return
+ var near:bool=plan.echoes[selected].kind=="island" and vector(f).length()<=bounds[selected]+250.
+ arrival.advance(near)
+
+func can_land(f)->bool:
+ return holding(f) and plan.echoes[selected].kind in ["island","station","relic","tear","knot"]
+
+func command(f)->String:
+ if moving():return ""
+ if following:return "Manual helm"
+ if not holding(f):return "Approach"
+ return "Land" if can_land(f) else "Next signal"
+
 func operate(f)->void:
  if moving():return
- if not following and holding(f):cycle(f);return
+ if not following and holding(f):
+  if can_land(f):f.get_parent().frontier.begin(f.get_parent())
+  else:cycle(f)
+  return
  following=not following
+ if following:
+  bends=Approach.course(point,plan.echoes,bounds,selected)
+  f.velocity=Vector3.ZERO
  f.throttle=0.;f.avionics.cruise=false;f.avionics.boost=0.
  if not following:f.velocity=Vector3.ZERO
 
@@ -378,23 +554,31 @@ func tick(f,dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bo
   if elapsed>=hops*HOP:arrive(f)
   else:transit(f)
   return
+ prime_landing(f)
  a.advance_power(dt)
  if following and (brake or not axes.is_zero_approx() or absf(roll)+absf(power)>.01 or not strafe.is_zero_approx() or absf(f.throttle)>.01):
   following=false;a.cruise=false
  if following and not a.enabled[0]:
   following=false;a.cruise=false;a.say("Power thrusters")
+ # Resolve this after all manual overrides and loss of thruster power.
+ var covered:bool=following and f.get_parent().store.frontier.approach_paid(region*6+selected)
  if following:
-  var axis:=vector(f).normalized()
-  var span:=vector(f).length()-bounds[selected]-55.
-  a.cruise=span>140. and a.fuel>=1. and a.enabled[4]
-  if span<=1:
+  if not bends.is_empty() and point.distance_squared_to(bends[0])<1.:
+   bends.remove_at(0)
+   f.velocity=Vector3.ZERO
+  var axis:=vector(f).normalized() if bends.is_empty() else point.direction_to(bends[0])
+  var span:=vector(f).length()-bounds[selected]-Approach.STOP if bends.is_empty() else point.distance_to(bends[0])
+  a.cruise=span>140. and (covered or a.fuel>=1.) and a.enabled[4]
+  if span<=1. and bends.is_empty():
    following=false;f.velocity=Vector3.ZERO;a.cruise=false;a.say("Holding position · "+title())
   else:
    var velocity:=minf(R.CRUISE_SPEED if a.cruise else 22.,sqrt(24.*span))
    f.velocity=f.velocity.move_toward(axis*velocity*a.drive_output(),dt*32.)
+   # No overshooting the tangent at low update rates.
+   if f.velocity.length()*dt>=span:f.velocity=axis*(span/maxf(dt,.0001))
    if absf(axis.y)<.9999:f.attitude=f.attitude.slerp(Basis.looking_at(axis),minf(1.,dt*2.)).orthonormalized()
  else:f.manual_drive(dt,axes,roll,power,strafe,brake)
- if a.cruise:
+ if a.cruise and not covered:
   a.fuel=maxf(0.,a.fuel-dt*a.cruise_burn(1. if following else f.throttle))
   if a.fuel<1.:a.cruise=false
  var next:Vector3=point+f.velocity*dt
@@ -403,3 +587,4 @@ func tick(f,dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bo
   a.say("Hold · Steer clear or select another signal")
  else:point=next
  view(f)
+ traffic(f)

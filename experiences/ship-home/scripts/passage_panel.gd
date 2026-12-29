@@ -50,7 +50,7 @@ func present():
    buttons_before[b]={"text":b.text,"font":b.get_theme_font("font") if b.has_theme_font_override("font") else null,
     "size":b.get_theme_font_size("font_size") if b.has_theme_font_size_override("font_size") else 0}
  arrange_counter()
- fit_button(pc.close_button,J.t("Close"),18)
+ fit_button(pc.close_button,Services.t("Back" if pc.terminal>=0 or pc.return_page>=0 or (not pc.service_parents.is_empty() and pc.service_parents.back().child==pc.PASSAGE) else "Close"),18)
  fit_button(pc.services_button,J.t("Local services"),18)
  fit_button(pc.action,pc.action.text,22)
  var ticket=pc.previews.get_child(0) if pc.previews.visible and pc.previews.get_child_count()>0 else null
@@ -113,8 +113,8 @@ func coupon(i:int,entry:Dictionary,destination:String):
  var selected:bool=first+i==pc.index
  var paid:bool=entry.id=="ticket"
  var tall:=r.size.y>=120. and paid
- var ink:=P.SEA if selected else Color("b8c6b6")
- var paper:=P.SOFT if selected else P.PAPER
+ var ink:=P.HONEY if selected else P.RULE
+ var paper:=P.SELECTED if selected else P.PAPER
  var line:=Line.PIERS.find(entry.pier)
  var dye:Color=COLOURS[line] if line>=0 else OCEAN
  var center:=r.get_center().y

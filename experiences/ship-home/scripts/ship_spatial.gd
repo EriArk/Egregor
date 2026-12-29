@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## All emitters belong to the local mixer. Traffic hulls may be removed at any time.
 const ROOT:="res://assets/audio/ambience/"
 const SLOTS:=3
@@ -95,9 +96,13 @@ func _cabin(dt:float,level:float,paused:bool) -> void:
  _fixture(1,dt,studio.toolhead.to_global(Vector3(0,1.42,0)),upper*(.25+.4*speed) if working else 0.,.79+speed*.69)
  _fixture(2,dt,studio.refinery.to_global(Vector3(0,.72,0)),.42*upper if refining else 0.,.95)
  var demand:=clampf(plant.rpm/273.,0.,1.)
+ var book:=Traits.current(home) if plant.spooling>=1. and plant.rpm>0. else null
  for i in motors.size():
   var gain:=level*(.064+.085*demand) if plant.rpm>0. else 0.
-  _fixture(3+i,dt,plant.rotors[i].global_position,gain,.88+.69*demand+i*.011)
+  var tone:=demand
+  if book and Traits.slower_rotor(book,plant.drive_speed[i],plant.rpm,home.flight.avionics.plant.FIELD_LIMIT):
+   tone=clampf(plant.drive_speed[i]/273.,0.,1.)
+  _fixture(3+i,dt,plant.rotors[i].global_position,gain,.88+.69*tone+i*.011)
 
  # Cooling reacts slowly to reactor, drive and workshop load. Air circulation
  # continues at low speed with the propulsion system switched off.
@@ -125,6 +130,7 @@ func _choose(f) -> void:
  var selected:Array[Node3D]=[]
  var cost:Array[float]=[]
  var nav=f.avionics
+ if nav.feeder.audible():_consider(nav.feeder.craft,selected,cost)
  for id:int in nav.traffic_plumes:
   if nav.traffic_plumes[id].power>0.:_consider(nav.bodies[id],selected,cost)
  var traffic=f.traffic

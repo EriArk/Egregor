@@ -1,6 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "res://addons/avatar/interaction_cue.gd"
+const Paper=preload("world_paper.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+# Preserve the last non-touch bindings on a decision strip. Tapping a
+# blank area or handing off between pad and screen cannot hide the help.
+var _pad_before_touch:=false
+
+func legend_pad()->bool:
+ return gamepad or (touch and _pad_before_touch)
+
+func _input(e:InputEvent):
+ if e is InputEventMouse and e.device==preload("menu_pointer.gd").DEVICE:return
+ if not touch and e is InputEventScreenTouch and e.pressed:_pad_before_touch=gamepad
+ super(e)
+
 var bindings
 var strip:=PanelContainer.new()
 var commands:=HBoxContainer.new()
@@ -18,6 +31,73 @@ func _ready() -> void:
  strip.mouse_filter=MOUSE_FILTER_IGNORE;strip.add_theme_stylebox_override("panel",Deck.frame(Color(Deck.BG,.96),Deck.LINE,12,6,10))
  add_child(strip);strip.hide()
  commands.mouse_filter=MOUSE_FILTER_IGNORE;commands.add_theme_constant_override("separation",18);strip.add_child(commands)
+
+# The prompt belongs to the current activity. Restore the existing deck
+# colours in flight and at engineering controls, even after a paper overlay.
+var technical:=true
+const PROMPT_STATES:=["normal","hover","pressed","hover_pressed"]
+var _originals:={}
+var _light:={}
+
+func instrument(active:bool)->void:
+ if technical==active:return
+ technical=active
+ if _originals.is_empty():
+  _originals.strip=strip.get_theme_stylebox("panel")
+  _light.strip=Paper.paper(Paper.SURFACE,16,true,12,6)
+  for state in PROMPT_STATES:
+   var ship_style:=bubble.get_theme_stylebox("pressed" if state=="hover_pressed" else state)
+   _originals[state]=ship_style
+   var tint:=Paper.SURFACE if state=="normal" else Paper.FERN if state=="hover" else Paper.SELECTED
+   var skin_paper:=Paper.frame(tint,Paper.LINE if state=="normal" else Paper.HONEY,14,8,19,1 if state=="normal" else 2)
+   skin_paper.content_margin_left=45
+   skin_paper.shadow_color=Color("15292840")
+   skin_paper.shadow_offset=Vector2(0,3);skin_paper.shadow_size=3
+   _light[state]=skin_paper
+ var styles:=_originals if technical else _light
+ tail.color=INK if technical else Paper.SURFACE
+ for key in [bubble,secondary]:
+  for state in PROMPT_STATES:
+   key.add_theme_stylebox_override(state,styles[state])
+   key.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",PAPER if technical else Paper.INK)
+  if technical:key.remove_theme_font_override("font")
+  else:key.add_theme_font_override("font",Paper.face(900))
+ strip.add_theme_stylebox_override("panel",styles.strip)
+ last_actions=[]
+
+func status_chip(label:Label)->void:
+ label.mouse_filter=MOUSE_FILTER_IGNORE
+ label.add_theme_stylebox_override("normal",Paper.paper(Paper.SURFACE,17,true,14,8))
+ label.add_theme_color_override("font_color",Paper.INK)
+ label.add_theme_font_override("font",Paper.face(850))
+ label.add_theme_font_size_override("font_size",18)
+ label.autowrap_mode=TextServer.AUTOWRAP_OFF
+ label.max_lines_visible=4
+ label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+
+func status_text(label:Label,value:String)->void:
+ # Label.reset_size() with autowrap measures the old (initially zero)
+ # width. Shape once at the actual safe width, then let the unwrapped
+ # label shrink in both dimensions, even on the first frame of a notice.
+ var available:=clampf(size.x-48.,120.,640.)
+ var locale:=preload("game_language.gd").current()
+ if label.text!="" and label.get_meta(&"notice","")==value and label.get_meta(&"span",0.)==available and label.get_meta(&"language","")==locale:return
+ label.set_meta(&"notice",value);label.set_meta(&"span",available);label.set_meta(&"language",locale)
+ var font:=Paper.face(850)
+ label.add_theme_font_override("font",font)
+ var block:=TextParagraph.new()
+ block.break_flags=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
+ block.width=available-label.get_theme_stylebox("normal").get_minimum_size().x-4.
+ block.add_string(value,font,label.get_theme_font_size("font_size"),locale)
+ var lines:=PackedStringArray()
+ var width:=0.
+ for i in block.get_line_count():
+  width=maxf(width,ceilf(block.get_line_size(i).x))
+  var span:=block.get_line_range(i)
+  lines.append(value.substr(span.x,span.y-span.x).strip_edges())
+ label.custom_minimum_size.x=minf(available,width+available-block.width)
+ label.text="\n".join(lines)
+ label.reset_size()
 
 func _refresh_layout():
  var next:String=get_node("/root/GameDisplay").pad_family(active_pad)
@@ -155,9 +235,11 @@ func actions(rows:Array) -> void:
    var keys:Array=row[0] if row[0] is Array else [row[0]]
    for action in keys:
     if pair.get_child_count():
-     var plus:=Label.new();plus.text="+";plus.add_theme_color_override("font_color",PAPER);pair.add_child(plus)
+     var plus:=Label.new();plus.text="+";plus.add_theme_color_override("font_color",PAPER if technical else Paper.INK);pair.add_child(plus)
     var key:=Label.new();badge(key,action);pair.add_child(key)
-   var caption:=Label.new();caption.text=row[1];caption.add_theme_font_size_override("font_size",17);caption.add_theme_color_override("font_color",PAPER);pair.add_child(caption)
+   var caption:=Label.new();caption.text=row[1];caption.add_theme_font_size_override("font_size",17);caption.add_theme_color_override("font_color",PAPER if technical else Paper.INK)
+   if not technical:caption.add_theme_font_override("font",Paper.face(850))
+   pair.add_child(caption)
    commands.add_child(pair)
   strip.reset_size()
  var factor:=minf(1.0,maxf(1.0,size.x-24)/strip.size.x)

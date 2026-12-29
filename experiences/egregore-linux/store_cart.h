@@ -91,7 +91,7 @@ class StoreCart : public QObject {
                     if(item.toObject()["id"]==pick["offer"]){listing=item.toObject();break;}
                 const auto title=listing["presentation"].toObject()["title"].toString();
                 const int price=listing["price"].toInt();
-                if(title.isEmpty() || title!=pick["title"] || !listing["revision"].isString() ||
+                if(title.isEmpty() || title!=pick["title"].toString() || !listing["revision"].isString() ||
                    listing["revision"]!=pick["revision"] || price<=0 || price!=pick["price"].toInt() ||
                    listing["seller_id"]==owner || listing["state"].toString("listed")!="listed"){
                     finish("offer_changed");return;

@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Cooking mechanics and art adapted from Mise (see assets/mise).
 extends "instrument_panel.gd"
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 const Counter=preload("galley_counter.gd")
 var counter:Counter
-var table:=preload("galley_table.gd").new()
+const Table=preload("galley_table.gd")
+var table:=Table.new()
 var tech:=preload("mise_techniques.gd").new()
 const Activity=preload("res://scripts/activity_controls.gd")
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Deck=preload("res://scripts/world_paper.gd")
+const UI=preload("activity_paper.gd")
+var press:=UI.Press.new()
 signal dismissed
 
 enum Step { MENU, CRACK, SALT, STIR, POUR, FRY, CUT, PLATE, RESULT, BOIL }
@@ -28,9 +32,13 @@ var life:
 var local:bool:
  get:return selected>=BOOK.data.recipes.size()
 var special:Array:
- get:return Life.MENU[selected-BOOK.data.recipes.size()]
+ get:return Life.MEALS[selected-BOOK.data.recipes.size()]
+func takeaway(k:int)->bool:
+ return k>=BOOK.data.recipes.size()+Life.MENU.size()
 var recipe:Dictionary:
- get:return local_dishes[selected-BOOK.data.recipes.size()] if local else BOOK.data.recipes[selected]
+ get:
+  if takeaway(selected):return {"id":special[0],"name":Life.meal_name(special),"steps":[]}
+  return local_dishes[selected-BOOK.data.recipes.size()] if local else BOOK.data.recipes[selected]
 
 
 func prepare_local():
@@ -42,8 +50,9 @@ func prepare_local():
   local_dishes.append(base)
 
 func use_local(eat:bool)->bool:
- if not local or not ship.store.writable or ship.profile!=cook_player and not eat:return false
+ if not local or not ship.store.writable or (not eat and (takeaway(selected) or ship.profile!=cook_player)):return false
  var key=special[0]
+ var deed = preload("pilot_deeds/deeds.gd").watch(ship,"galley")
  var previous=life.snapshot()
  var suit=ship.walker.suit_state()
  if eat:
@@ -56,7 +65,7 @@ func use_local(eat:bool)->bool:
  var world=ship.flight.avionics.world
  var port:int=world.R.GATE_CONTACT[ship.flight.avionics.sector]
  var paid:int=0 if eat else world.pay_local(port,world.GALLEY_FEE)
- if not ship.store.save(ship.rows):
+ if not deed.save():
   world.undo_local_payment(port,paid)
   life.restore(previous)
   if eat:
@@ -74,10 +83,10 @@ var portion:Dictionary:
  get:
   if local:return {"effects":special[3]} if life.meals.get(special[0],0)>0 else {}
   return workshop.inventory.get("galley",{}).get("portions",{}).get(recipe.id,{})
-const PAPER = Deck.BG
+const PAPER = Deck.CREAM
 const INK = Deck.INK
-const GREEN = Deck.AQUA
-const AMBER = Deck.GOLD
+const GREEN = Deck.SELECTED
+const AMBER = Deck.SUN
 const CENTER = Vector2(313,266)
 const ATLAS = preload("res://assets/mise/utensils.png")
 const AUDIO = {
@@ -143,6 +152,7 @@ func _ready() -> void:
  hide();set_process(false)
 
 func open(field:=false) -> void:
+ reset_pointer()
  field_only=field;rations=field;selected=0;index=0
  step=Step.MENU;leaving=false;served=false;field_fee=0;submitting="";cook_player="";score.clear()
  workshop.notice="";workshop.retry_on_open=true;workshop.refresh_workshop()
@@ -150,20 +160,25 @@ func open(field:=false) -> void:
  show();set_process(true);sync_inventory()
 
 func sync_inventory() -> void:
+ if step in [Step.MENU,Step.RESULT]:press.reset()
+ if not rations and takeaway(selected):
+  selected=0;index=0
  if visible and step==Step.MENU and rations and portion.is_empty():
   var first:int=BOOK.data.recipes.find_custom(func(r):return workshop.inventory.get("galley",{}).get("portions",{}).has(r.id))
   if first>=0:selected=first
   else:
-   for i in Life.MENU.size():
-    if life.meals.get(Life.MENU[i][0],0)>0:selected=BOOK.data.recipes.size()+i;break
+   for i in Life.MEALS.size():
+    if life.meals.get(Life.MEALS[i][0],0)>0:selected=BOOK.data.recipes.size()+i;break
  queue_redraw()
 
 func close() -> void:
+ reset_pointer()
  if counter:counter.finish();counter=null
  hide();set_process(false);held=false;bed.stop();fx.stop();dismissed.emit()
 
 func _notification(what:int) -> void:
  if what in [NOTIFICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT]:
+  reset_pointer()
   held=false;stirring=false;mouse_stir=false;drag=Vector2.ZERO;turn_rate=0.
 
 func _confirmed(player:String,operation:String) -> void:
@@ -174,7 +189,7 @@ func connected() -> bool:
  return workshop.supported and workshop.inventory.has("galley")
 
 func stocked() -> bool:
- if local:return life.pantry.get(special[0],0)>0
+ if local:return not takeaway(selected) and life.pantry.get(special[0],0)>0
  var needs:=ingredients()
  if needs.is_empty():return false
  for sku in needs:
@@ -204,7 +219,8 @@ func garnish_target() -> Vector2:
 
 func finish_boil() -> void:
  sound("steam")
- finish_stage(1-absf(level-0.89)*0.9 if level>=0.78 and level<=1 else maxf(0.15,1-absf(level-clampf(level,0.78,1))*2.2))
+ var reading:=Traits.correct(Traits.current(ship),"craft","aroma_threshold",level,0.89)
+ finish_stage(1-absf(reading-0.89)*0.9 if reading>=0.78 and reading<=1 else maxf(0.15,1-absf(reading-clampf(reading,0.78,1))*2.2))
 
 func claimable() -> bool:
  return workshop.inventory.get("galley",{}).get("can_claim",false)
@@ -219,6 +235,7 @@ func ambience(key:String) -> void:
   bed.stream=AUDIO[key];bed.play()
 
 func begin_stage(next:int) -> void:
+ reset_pointer()
  mouse_stir=false;drag=Vector2.ZERO;turn_rate=0.
  tech.flip=0.
  step=next;level=0;tilt=0;stage_time=0;opened=false;held=false;stirring=false
@@ -244,6 +261,8 @@ func average(values:Array[float]) -> float:
 
 func band(value:float,low:float,high:float) -> float:
  var center:=(low+high)*0.5
+ if step==Step.POUR or step==Step.SALT:
+  value=Traits.correct(Traits.current(ship),"craft","dose_error",value,center)
  if value>=low and value<=high:return 1.0-0.2*absf(value-center)/(high-center)
  return maxf(0.2,0.8-absf(value-clampf(value,low,high))*(3.0 if step==Step.POUR else 2.5))
 
@@ -307,15 +326,18 @@ func tick(delta:float,stick:Vector2) -> void:
 func turn_roll() -> void:
  if tech.flip>0.:return
  tech.flip=tech.FLIP;tech.previous=level
- var distance:=absf(level-0.75)
+ var distance:=Traits.value(Traits.current(ship),"craft","aroma_threshold",absf(level-0.75))
  parts.append(maxf(0.1,1-distance*(0.8 if level>=0.62 and level<=0.88 else 2.6)))
  sound("flip");level=0
  if parts.size()==int(action.sides):finish_stage(average(parts))
 
-# Same 960 x 540 canvas as _draw, including the letterbox on wide monitors.
+# Use the drawing transform for mouse, touch and the viewport-local pad pointer.
+func board_transform()->Transform2D:
+ var fit:=maxf(.001,minf(size.x/960.,size.y/540.))
+ return Transform2D(0.,Vector2.ONE*fit,0.,(size-Vector2(960,540)*fit)*.5)
+
 func _board_point(at:Vector2) -> Vector2:
- var fit:=maxf(.001,minf(size.x/960,size.y/540))
- return (get_global_transform().affine_inverse()*at-size*.5)/fit+Vector2(480,270)
+ return (get_global_transform_with_canvas()*board_transform()).affine_inverse()*at
 
 func _point(at:Vector2) -> void:
  var offset:=at-CENTER
@@ -324,69 +346,84 @@ func _point(at:Vector2) -> void:
  elif step==Step.STIR and mouse_stir:
   drag=offset.normalized() if offset.length()>12 else Vector2.ZERO
 
+func reset_pointer():
+ press.reset();table.hover=Vector2(-1,-1)
+
+func back():
+ reset_pointer()
+ if leaving or step in [Step.MENU,Step.RESULT]:close()
+ else:leaving=true;held=false;mouse_stir=false;stirring=false;ambience("")
+
+func resume_dish():
+ reset_pointer();leaving=false
+ if step==Step.FRY:ambience("fry")
+ if step==Step.BOIL:ambience("boil")
+
+func choose_mode(packed:bool):
+ if field_only or rations==packed:return
+ reset_pointer()
+ rations=packed;workshop.notice="";sync_inventory()
+
+func browse(move:int):
+ var choices:=table.recipes()
+ if choices.is_empty():return
+ selected=choices[posmod(choices.find(selected)+move,choices.size())]
+ index=0;workshop.notice=""
+
+func pointer(e:InputEvent):
+ if not press.owns(e):return
+ var at:=_board_point(e.position)
+ var motion:=e is InputEventMouseMotion or e is InputEventScreenDrag
+ table.hover=Vector2(-1,-1) if e is InputEventScreenTouch and not e.pressed else at
+ # Cooking gestures start on press, and pouring stops even off the board.
+ # They must never turn into a click on a button underneath the release.
+ if press.active and press.target==Table.Hit.WORK:
+  if motion:
+   if Table.WORKTOP.has_point(at):_point(at)
+  elif not e.pressed:
+   press.reset();mouse_stir=false;drag=Vector2.ZERO
+   if step==Step.POUR:held=false
+  return
+ var hit:=table.target(at)
+ if motion:
+  if not press.active and hit==Table.Hit.WORK:_point(at)
+  press.click(e,hit);return
+ if e.pressed and not leaving and step not in [Step.MENU,Step.RESULT] and hit in [Table.Hit.WORK,Table.Hit.PRIMARY]:
+  press.click(e,Table.Hit.WORK)
+  if hit==Table.Hit.WORK and step==Step.FRY:
+   for i in 3:
+    if tech.heat_rect(i).has_point(at):heat=i;return
+  if step==Step.STIR:mouse_stir=true;stirring=false
+  if hit==Table.Hit.WORK or step==Step.STIR:_point(at)
+  primary_action();return
+ if not press.click(e,hit):return
+ match hit:
+  Table.Hit.BACK,Table.Hit.LEAVE:back()
+  Table.Hit.KEEP:resume_dish()
+  Table.Hit.COOKBOOK,Table.Hit.RATIONS:choose_mode(hit==Table.Hit.RATIONS)
+  Table.Hit.PREV,Table.Hit.NEXT:browse(-1 if hit==Table.Hit.PREV else 1)
+  Table.Hit.DISH,Table.Hit.PRIMARY:primary_action()
+  _:
+   if hit>=Table.Hit.MEAL:selected=hit-Table.Hit.MEAL;index=0;workshop.notice=""
+
 func control(e:InputEvent) -> void:
  queue_redraw()
+ if e is InputEventMouseMotion or e is InputEventScreenTouch or e is InputEventScreenDrag or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT):
+  pointer(e);return
+ if e is InputEventMouse and e.device==InputEvent.DEVICE_ID_EMULATION:return
+ if e.is_pressed() and press.target!=Table.Hit.WORK:reset_pointer()
  var primary:=Activity.primary(e)
+ if leaving or step in [Step.MENU,Step.RESULT]:primary=primary or e.is_action_pressed("ui_accept")
  var secondary:=Activity.secondary(e)
- var back:=e.is_action_pressed("cancel_ship")
  var move:=Activity.step(e)
- if e is InputEventScreenTouch or e is InputEventScreenDrag:
-  # Godot also sends an emulated mouse in the standard touch configuration.
-  if ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch",true):return
-  var pointer:InputEventMouse=InputEventMouseMotion.new() if e is InputEventScreenDrag else InputEventMouseButton.new()
-  pointer.position=e.position
-  if pointer is InputEventMouseButton:pointer.button_index=MOUSE_BUTTON_LEFT;pointer.pressed=e.pressed
-  control(pointer);return
- if e is InputEventMouse:
-  var at:=_board_point(e.position)
-  if e is InputEventMouseMotion:
-   if not leaving and at.x<611 and at.y<461:_point(at)
-   return
-  if e.button_index==MOUSE_BUTTON_LEFT:
-   if not e.pressed:
-    mouse_stir=false;drag=Vector2.ZERO
-   elif leaving:
-    primary=Rect2(250,263,247,58).has_point(at)
-    back=Rect2(497,263,220,58).has_point(at)
-   elif Rect2(792,461,146,57).has_point(at):
-    back=true
-   elif step==Step.MENU:
-    if not field_only and table.MODE.has_point(at):secondary=true;primary=false
-    elif table.PREV.has_point(at) or table.NEXT.has_point(at):
-     move=-1 if table.PREV.has_point(at) else 1;primary=false
-    elif table.TRAY.has_point(at):
-     var choice:=table.pick(at)
-     if choice>=0:selected=choice;index=0;workshop.notice=""
-     return
-    elif at.y<461 and not Rect2(64,81,447,251).has_point(at):return
-   elif step==Step.FRY and at.y<461:
-    for i in 3:
-     if tech.heat_rect(i).has_point(at):heat=i;return
-    if at.x>=611:return
-   elif at.x>=611 and at.y<461:return
-   elif step==Step.STIR:
-    mouse_stir=true;stirring=false;_point(at)
-   elif at.y<461:_point(at)
- if back:
-  if leaving or step in [Step.MENU,Step.RESULT]:close()
-  else:leaving=true;held=false;mouse_stir=false;stirring=false;ambience("")
-  return
+ if e.is_action_pressed("cancel_ship") or e.is_action_pressed("ui_cancel"):back();return
  if leaving:
-  if primary:
-   leaving=false
-   if step==Step.FRY:ambience("fry")
-   if step==Step.BOIL:ambience("boil")
+  if primary:resume_dish()
   return
  if step==Step.MENU:
-  if move:
-   if rations and table.recipes().is_empty():return
-   var choices:Array=BOOK.data.recipes+local_dishes
-   for attempt in choices.size():
-    selected=posmod(selected+move,choices.size())
-    if not rations or not portion.is_empty():break
-   index=0;workshop.notice="";return
-  if not field_only and secondary:
-   rations=not rations;workshop.notice="";sync_inventory();return
+  if move:browse(move);return
+  if secondary or e.is_action_pressed("previous_item") or e.is_action_pressed("next_item"):
+   choose_mode(not rations);return
  if step==Step.FRY:
   if e is InputEventKey and e.pressed and Activity.key(e) in [KEY_1,KEY_2,KEY_3]:
    heat=Activity.key(e)-KEY_1;return
@@ -395,7 +432,9 @@ func control(e:InputEvent) -> void:
  if step==Step.SALT and secondary:finish_stage(band(level,action.target[0],action.target[1]));return
  if step==Step.POUR and Activity.primary(e,false) and held:
   held=false;return
- if not primary:return
+ if primary:primary_action()
+
+func primary_action():
  match step:
   Step.MENU:
    if local:
@@ -417,7 +456,7 @@ func control(e:InputEvent) -> void:
    cook_player=str(workshop.inventory.get("player_id",""));score.clear();index=0;begin_stage(ACTIONS[action.type])
   Step.CRACK:
    if not opened:
-    var force:=crack_meter()
+    var force:=Traits.correct(Traits.current(ship),"craft","surface_threshold",crack_meter(),0.55)
     parts.append(0.75 if force<0.42 else (0.55 if force>0.68 else 1-absf(force-0.55)*0.6))
     opened=true;sound("crack")
    else:
@@ -443,7 +482,7 @@ func control(e:InputEvent) -> void:
     var ideal:=1.0/(marks.size()+1)
     for edge in marks+[1.0]:
      error+=absf(float(edge)-prev-ideal)/ideal;prev=edge
-    finish_stage(maxf(0.25,1-error*ideal*1.5))
+    finish_stage(maxf(0.25,1-Traits.value(Traits.current(ship),"craft","cut_sway",error)*ideal*1.5))
   Step.PLATE:
    var distance:float=cursor.distance_to(garnish_target())
    if distance>190:return
@@ -460,8 +499,23 @@ func control(e:InputEvent) -> void:
    var order:Dictionary=workshop.pending_order(cook_player)
    if order.get("feedback")=="galley_serve":submitting=order.args.operation_id
 
+# Mise still owns all burner geometry and gestures. Only adapt the two
+# styles it passes to the local canvas; other instrument panels stay unchanged.
+func box(r:Rect2,fill:Color,rim:Color,radius:=12,width:=1):
+ if fill==S.SURFACE or fill==S.SELECTED:
+  Deck.row(self,r,fill==S.SELECTED,false,false,radius)
+ else:draw_style_box(Deck.frame(fill,rim,0,0,radius,width),r)
+
+func text(at:Vector2,value:String,width:float,px:int,tint:Color,align:=HORIZONTAL_ALIGNMENT_LEFT):
+ var caption:=UI.t(value,"goods" if value in ["Line-caught fish","Garden salad","Pasture pancakes","Wild steak","Fresh greens"] else "activities-paper")
+ if step==Step.FRY and tint==S.INK and value.begins_with("Side "):
+  caption=UI.t("Side %d / %d")%[parts.size()+1,int(action.sides)]
+ if tint==S.INK or tint==S.MUTED:tint=INK
+ elif tint==S.GOLD:tint=Deck.HEAD
+ Deck.print_at(self,at,caption,width,px,tint,align)
+
 func label_at(pos:Vector2,words:String,px:int,color:Color=INK) -> void:
- draw_string(ThemeDB.fallback_font,pos,words,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
+ draw_string(Deck.face(),pos,words,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
 
 func sprite(id:int,point:Vector2,zoom:=1.0) -> void:
  var extent:=Vector2(400,256)
@@ -501,86 +555,99 @@ func hint(action:String) -> String:
 
 func instruction() -> String:
  var pad:bool=ship.prompts.gamepad
- var use:=hint("interact") if pad else "LMB / Space"
- var horizontal:="← →" if pad else "A D / Wheel"
+ var use:=hint("interact") if pad else "LMB / "+hint("interact")
+ if ship.prompts.touch and step in [Step.MENU,Step.RESULT]:use=""
+ var horizontal:=UI.t(hint("activity_select"))
  match step:
   Step.MENU:
    if local:
-    if not ship.store.writable:return "Ship save unavailable"
-    if rations:return use+"   Eat one portion" if can_eat() else ("No portion aboard" if portion.is_empty() else "Suit resources full")
-    if life.meals.get(special[0],0)>=Life.CAP:return "Food storage full"
-    return use+"   Start cooking" if stocked() else special[4]
-   if workshop.busy:return "Checking pantry…"
+    if not ship.store.writable:return UI.t("Ship save unavailable")
+    if rations:return use+"   "+UI.t("Eat one portion") if can_eat() else UI.t("No portion aboard" if portion.is_empty() else "Suit resources full")
+    if life.meals.get(special[0],0)>=Life.CAP:return UI.t("Food storage full")
+    return use+"   "+UI.t("Start cooking") if stocked() else UI.t(special[4])
+   if workshop.busy:return UI.t("Checking pantry…")
    if rations:
-    if not connected():return use+"   Reconnect to inventory"
-    if portion.is_empty():return "No portion in inventory"
-    if not ship.store.writable:return "Ship save unavailable"
-    if not can_eat():return "Suit resources full"
-    return use+"   Eat one portion"
-   if not connected():return use+"   Practice offline"
-   if ingredients().is_empty():return use+"   Practice this recipe"
-   if stocked():return use+"   Start cooking"
-   return use+("   Collect daily provisions" if claimable() else "   Practice · today's ration claimed")
-  Step.CRACK:return use+("   Open the shell" if opened else "   Tap inside the green band")
-  Step.SALT:return use+"   Shake "+str(action.spice)+"     "+(hint("pick_item") if pad else "RMB / R")+"   Finish seasoning"
-  Step.STIR:return "Rotate the left stick in steady circles" if ship.prompts.gamepad else "Drag in circles with LMB   ·   Or hold A or D"
-  Step.POUR:return "Hold "+use+" to pour   ·   Release in the green band"
-  Step.FRY:return horizontal+"   Heat     "+use+("   Take off heat" if parts.size()+1>=int(action.sides) else "   Turn over")
-  Step.BOIL:return use+("   Lift / finish in the green band" if opened else "   Drop into boiling water")
-  Step.CUT:return ("← →" if pad else "Mouse / A D")+"   Guide knife     "+use+"   Cut into %d even pieces"%int(action.cuts+1)
-  Step.PLATE:return ("Left stick   Move     " if ship.prompts.gamepad else "Mouse / WASD   Move     ")+use+"   Place "+("fish" if local and special[0]=="fillet" and placed.size()==1 else str(recipe.items[placed.size()][0]).replace("_"," "))
+    if not connected():return use+"   "+UI.t("Reconnect to inventory")
+    if portion.is_empty():return UI.t("No portion in inventory")
+    if not ship.store.writable:return UI.t("Ship save unavailable")
+    if not can_eat():return UI.t("Suit resources full")
+    return use+"   "+UI.t("Eat one portion")
+   if not connected():return use+"   "+UI.t("Practice offline")
+   if ingredients().is_empty():return use+"   "+UI.t("Practice this recipe")
+   if stocked():return use+"   "+UI.t("Start cooking")
+   return use+"   "+UI.t("Collect daily provisions" if claimable() else "Practice · today's ration claimed")
+  Step.CRACK:return use+"   "+UI.t("Open the shell" if opened else "Tap inside the green band")
+  Step.SALT:
+   var shake:=UI.t("Shake %s")%UI.t(str(action.spice))
+   return use+"   "+shake+"     "+(hint("pick_item") if pad else "RMB / "+hint("pick_item"))+"   "+UI.t("Finish seasoning")
+  Step.STIR:return UI.t("Rotate the left stick in steady circles" if pad else "Drag in circles with LMB   ·   Or hold A or D")
+  Step.POUR:return UI.t("Hold %s to pour   ·   Release in the green band")%use
+  Step.FRY:return horizontal+"   "+UI.t("Heat")+"     "+use+"   "+UI.t("Take off heat" if parts.size()+1>=int(action.sides) else "Turn over")
+  Step.BOIL:return use+"   "+UI.t("Lift / finish in the green band" if opened else "Drop into boiling water")
+  Step.CUT:return ("← →" if pad else UI.t("Mouse / A D"))+"   "+UI.t("Guide knife")+"     "+use+"   "+UI.t("Cut into %d even pieces")%int(action.cuts+1)
+  Step.PLATE:
+   var garnish:="fish" if local and special[0]=="fillet" and placed.size()==1 else str(recipe.items[placed.size()][0]).replace("_"," ")
+   return UI.t("Left stick   Move" if pad else "Mouse / WASD   Move")+"     "+use+"   "+UI.t("Place %s")%UI.t(garnish)
   Step.RESULT:
-   if served:return use+"   Done"
-   if local:return use+"   Pack field ration"
-   if practice:return use+"   Finish practice"
-   if workshop.busy:return "Checking inventory…"
-   if not connected():return use+"   Reconnect to pantry"
-   if not stocked():return "Ingredients unavailable"
-   return use+"   Serve to inventory"
+   if served:return use+"   "+UI.t("Done","wardrobe")
+   if local:return use+"   "+UI.t("Pack field ration")
+   if practice:return use+"   "+UI.t("Finish practice")
+   if workshop.busy:return UI.t("Checking inventory…")
+   if not connected():return use+"   "+UI.t("Reconnect to pantry")
+   if not stocked():return UI.t("Ingredients unavailable")
+   return use+"   "+UI.t("Serve to inventory")
  return ""
 
-func hint_line(at:Vector2,words:String,px:int) -> void:
- if not ship.prompts.gamepad:label_at(at,words,px);return
- # Keep text and glyphs in the same logical coordinates as the cooking surface.
- var pen:=at
+func hint_line(at:Vector2,words:String,px:int,width:=720.) -> void:
+ if not ship.prompts.gamepad:
+  Deck.print_at(self,at,words,width,px,INK);return
+ # Measure controller badges separately from the localized words.
  var tokens:=words.split(" ",false)
+ var keys:=[hint("interact"),hint("cancel_ship"),hint("pick_item")]
+ var font:=Deck.face()
+ while px>14:
+  var span:=0.
+  for token in tokens:span+=34. if token in keys else font.get_string_size(token+" ",0,-1,px).x
+  if span<=width:break
+  px-=1
+ var pen:=at
  for token in tokens:
-  if token in [hint("interact"),hint("cancel_ship"),hint("pick_item")]:
-   Deck.Icons.pad_button(self,token,pen+Vector2(13,-px*.33),Deck.GOLD,Deck.BG);pen.x+=34
+  if token in keys:
+   Deck.Icons.pad_button(self,token,pen+Vector2(13,-px*.33),Deck.HEAD,Deck.CREAM);pen.x+=34
   else:
    label_at(pen,token,px)
-   pen.x+=ThemeDB.fallback_font.get_string_size(token+" ",HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+   pen.x+=font.get_string_size(token+" ",0,-1,px).x
 
 func meter(value:float,low:float,high:float) -> void:
- box(Rect2(61,404,498,35),Color("0d202eea"),Deck.LINE,14)
- draw_rect(Rect2(80,417,460,9),Deck.LINE)
- draw_rect(Rect2(80+460*low,417,460*(high-low),9),Deck.AQUA)
- draw_circle(Vector2(80+460*clampf(value,0,1),421),8,INK,true,-1,true)
+ Deck.pill(self,Rect2(61,404,498,35),Deck.CREAM,Deck.LINE,2)
+ Deck.pill(self,Rect2(80,416,460,11),Deck.LINE)
+ Deck.pill(self,Rect2(80+460*low,416,460*(high-low),11),Deck.SEA)
+ var point:=Vector2(80+460*clampf(value,0,1),421)
+ draw_circle(point,10,INK,true,-1,true)
+ draw_circle(point,6,Deck.SUN,true,-1,true)
 
 func canvas_transform_reset():
- var fit:=minf(size.x/960,size.y/540)
- draw_set_transform((size-Vector2(960,540)*fit)/2,0,Vector2.ONE*fit)
+ draw_set_transform_matrix(board_transform())
 
 func _draw() -> void:
  if step==Step.MENU:
-  draw_rect(Rect2(Vector2.ZERO,size),Color("08151e"))
+  draw_rect(Rect2(Vector2.ZERO,size),Color(Deck.DARK,.28))
   canvas_transform_reset()
-  box(Rect2(6,6,948,528),PAPER,Deck.LINE,22)
+  Deck.card(self,Rect2(8,6,944,526),PAPER,27)
   table.header();table.courses()
  else:
   canvas_transform_reset()
-  var glass:=Color("091d29f2")
-  box(Rect2(22,9,915,57),glass,Deck.LINE,17)
+  Deck.card(self,Rect2(18,7,923,58),PAPER,19)
   var extra:=49 if step==Step.RESULT and (served or practice or workshop.notice!="") else 4
-  box(Rect2(612,77,333,43+41*recipe.steps.size()+extra),glass,Deck.LINE,18)
-  box(Rect2(68,81,490,52),glass,Deck.LINE,19)
+  Deck.card(self,Rect2(612,77,333,43+41*recipe.steps.size()+extra),PAPER,21)
+  Deck.card(self,Rect2(68,81,490,52),Deck.FERN,20)
   table.header();table.steps()
   var result:="Practice complete" if practice else ("Packed" if served else "Ready to serve")
   center(Vector2(313,116),result if step==Step.RESULT else action.label,470,23,INK)
  match step:
   Step.CRACK:
    box(Rect2(80,352,178,42),PAPER,Deck.LINE,15)
-   label_at(Vector2(97,381),"Egg %d / %d"%[clampi(parts.size()+(0 if opened else 1),1,int(action.count)),int(action.count)],20)
+   label_at(Vector2(97,381),UI.t("Egg %d / %d")%[clampi(parts.size()+(0 if opened else 1),1,int(action.count)),int(action.count)],20)
    meter(crack_meter(),.42,.68)
   Step.SALT,Step.POUR:meter(level,action.target[0],action.target[1])
   Step.STIR:meter(level/(action.turns*TAU),0,1)
@@ -589,13 +656,12 @@ func _draw() -> void:
   Step.CUT:
    tech.cuts()
    box(Rect2(216,375,194,47),PAPER,Deck.LINE,16)
-   center(Vector2(313,406),"%d / %d cuts"%[marks.size(),int(action.cuts)],172,20,INK)
+   center(Vector2(313,406),UI.t("%d / %d cuts")%[marks.size(),int(action.cuts)],172,20,INK)
   Step.PLATE:
    draw_arc(CENTER+garnish_target(),22,0,TAU,40,Color("0b4547"),6,true)
    draw_arc(CENTER+garnish_target(),22,0,TAU,40,GREEN,3,true)
    draw_circle(CENTER+cursor,4,AMBER,true,-1,true)
  table.footer()
  if leaving:
-  draw_rect(Rect2(22,22,916,496),Color(0.09,0.14,0.13,0.86))
-  label_at(Vector2(270,253),"Leave this dish unfinished?",30,INK)
-  hint_line(Vector2(270,298),hint("interact")+"   Keep cooking       "+hint("cancel_ship")+"   Leave",21)
+  draw_rect(Rect2(0,0,960,540),Color(Deck.DARK,.5))
+  table.leave_dialog()

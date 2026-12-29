@@ -57,7 +57,9 @@ func catalog(path:String) -> bool:
   var terrain:Array=R.ISLANDS[id]
   var key:String=Store.BERTH_KEYS[R.CONTACTS[id].site]
   var geo:={"key":key,"radius":terrain[0],"angle":terrain[1],"form":terrain[2],"export":D.PORTS[id][0]}
-  if D.districts[id].main:
+  if id==R.Channel.HOME:
+   plans[key]=preload("res://scripts/nearshore/site.gd").harbour(geo)
+  elif existing.has(key) or D.districts[id].main:
    var fixed:Dictionary=existing.get(key,{})
    if fixed.get("terrain",{}).get("key")!=key or fixed.get("plots",[]).is_empty():
     printerr("Author a permanent plan for ",key," before baking the frontier")

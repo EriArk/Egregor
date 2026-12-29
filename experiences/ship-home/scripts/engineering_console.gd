@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## Local instrument on the ship computer and the physical maintenance stations.
 ## Everything shown here is read from the current flight, including idle state.
 const H=preload("instrument_hardware.gd")
@@ -249,10 +250,14 @@ func draw_readout(a):
  gauge(78,272,"ship","Hull",a.hull,HONEY)
  gauge(350,272,"boost","Capacitor",a.engine,HONEY)
  var drive:float=clampf(ship.exterior.drive_power,0,1) if a.enabled[0] else 0
+ var machine=ship.studio.machines
+ var book:=Traits.current(ship) if machine.spooling>=1. and machine.rpm>0. else null
  for i in 2:
   var x:=104+272*i
   var key:String=a.plant.PARTS[i]
   var accent:=AQUA if a.enabled[0] else ROSE
+  if a.enabled[0] and book and Traits.slower_rotor(book,machine.drive_speed[i],machine.rpm,a.plant.FIELD_LIMIT):
+   accent=HONEY
   var power:float=drive*a.plant.factor(key)*a.supply()
   Instrument.rotor(self,Vector2(x,349),26.,accent,spin if i==0 else -spin)
   text(Vector2(x+39,344),"%s   %d%%"%["Port" if i==0 else "Starboard",floori(a.plant.health[key])],19,HONEY if a.plant.health[key]<100. else DIM)
@@ -325,7 +330,7 @@ func _draw() -> void:
  H.meter(self,Rect2(851,119,222,11),float(a.reactor_draw())/maxf(1.,a.REACTOR_MW*a.plant.factor(a.plant.BUS)),a.REACTOR_MW,ROSE if a.supply()<1 else AQUA)
  draw_readout(a)
  for i in 3:draw_bus(a,i)
- var thermal:=ROSE if a.heat>=80 else AQUA
+ var thermal:=ROSE if a.heat>=80 else (HONEY if a.heat>=Traits.value(Traits.current(ship),"engineering","hotspot_threshold",80.) else AQUA)
  text(Vector2(280,453),"Heat   %d%%"%roundi(a.heat),18,thermal)
  H.meter(self,Rect2(410,441,135,8),a.heat*.01,14,thermal)
  text(Vector2(575,453),"Shield reset   %.1f s"%a.shield_delay if a.shield_delay>0 else "Cooling   %.1f / s"%a.radiators(),18,DIM)

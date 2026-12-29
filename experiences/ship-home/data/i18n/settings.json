@@ -131,5 +131,12 @@
   ["Show the full list of helm commands on the glass.", "Показывает на стекле полный список команд у штурвала.", "在舷窗上显示完整的驾驶指令列表。", "Muestra en el parabrisas la lista completa de controles de la nave.", "Mostra no para-brisa a lista completa dos comandos de pilotagem.", "操縦席のガラスに操縦コマンドの一覧を表示します。"],
   ["Sets the brightness of the Egregore sky.", "Меняет яркость неба в Egregore.", "设置 Egregore 的天空亮度。", "Ajusta el brillo del cielo de Egregore.", "Ajusta o brilho do céu do Egregore.", "Egregore の空の明るさを調整します。"],
   ["Show moving energy threads around the ship.", "Показывает движущиеся нити энергии вокруг корабля.", "显示飞船周围流动的能量丝。", "Muestra hilos de energía en movimiento alrededor de la nave.", "Mostra fios de energia em movimento ao redor da nave.", "船の周りを流れるエネルギーの糸を表示します。"],
-  ["Choose who can join your region when you board.", "Выбери, кто сможет присоединиться к твоему региону, когда ты поднимешься на борт.", "选择你登船后谁能加入你所在的区域。", "Elige quién puede unirse a tu región cuando subas a bordo.", "Escolha quem pode entrar na sua região quando você embarcar.", "乗船時に自分のリージョンに参加できる相手を選びます。"]
+  ["Choose who can join your region when you board.", "Выбери, кто сможет присоединиться к твоему региону, когда ты поднимешься на борт.", "选择你登船后谁能加入你所在的区域。", "Elige quién puede unirse a tu región cuando subas a bordo.", "Escolha quem pode entrar na sua região quando você embarcar.", "乗船時に自分のリージョンに参加できる相手を選びます。"],
+  ["Character voices", "Голоса персонажей", "角色声音", "Voces de personajes", "Vozes dos personagens", "キャラクターの声"],
+  ["Dialogue speed", "Скорость реплик", "对话速度", "Velocidad de texto", "Velocidade das falas", "セリフの速さ"],
+  ["Slow", "Медленно", "慢", "Lenta", "Lenta", "ゆっくり"],
+  ["Fast", "Быстро", "快", "Rápida", "Rápida", "速い"],
+  ["Instant", "Сразу", "立即", "Instantánea", "Imediata", "一括"],
+  ["Adjust the murmurs of travellers and residents. Text remains visible at zero volume.", "Громкость реплик попутчиков и жителей. Даже без звука ты увидишь весь текст.", "调整旅客与居民的低语音量。静音时仍显示文字。", "Ajusta el murmullo de viajeros y habitantes. El texto sigue visible sin sonido.", "Ajuste os murmúrios dos viajantes e moradores. Sem som, o texto continua visível.", "旅人や住民のつぶやきの音量です。無音にしてもセリフは表示されます。"],
+  ["Tap a line or press Right to show it in full. Do it again to reread it.", "Коснись реплики или нажми вправо, чтобы увидеть её целиком. Повтори, чтобы прочитать заново.", "轻触台词或按右键显示全文，再次操作可重读。", "Toca una frase o pulsa derecha para verla entera. Repite para volver a leerla.", "Toque na fala ou pressione direita para ver o texto todo. Repita para reler.", "セリフをタップするか右を押すと全文を表示します。もう一度押すと読み返せます。"]
 ]

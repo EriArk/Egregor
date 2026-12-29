@@ -12,6 +12,9 @@ const SCOPE_SCALE:=0.48
 const FRAME=Color("375461")
 const LIGHT=Color("9ce4cd")
 var studio:Node3D
+# The same node owns the personal capsule and the visible character. The
+# portrait can exclude exactly this body without ignoring laboratory walls.
+var _stand:StaticBody3D
 var keeper:Node3D
 var swimmers:Array[Node3D]=[]
 var phase:=0.0
@@ -84,9 +87,10 @@ func build(flight) -> void:
   art.cylinder(collection,jar,0.060,0.29,Color("8cc5b8"));art.cylinder(collection,jar+Vector3.UP*0.15,0.065,0.025,Art.BRASS)
  preload("res://scripts/scan_target.gd").attach(self,"microscope",SCOPE+Vector3.UP*(0.55*SCOPE_SCALE))
  prepare_lab(flight)
- var body:=StaticBody3D.new();body.position=BIOLOGIST;body.collision_layer=flight.WALK_LAYER;add_child(body)
+ _stand=StaticBody3D.new();_stand.position=BIOLOGIST;_stand.rotation.y=PI
+ _stand.collision_layer=flight.WALK_LAYER;add_child(_stand)
  var shape:=CollisionShape3D.new();var capsule:=CapsuleShape3D.new();capsule.radius=0.27;capsule.height=Resident.STAFF_HEIGHT
- shape.shape=capsule;shape.position.y=capsule.height/2;body.add_child(shape)
+ shape.shape=capsule;shape.position.y=capsule.height/2;_stand.add_child(shape)
 
 func prepare_lab(flight) -> void:
  var art:ShipInterior=flight.art
@@ -146,7 +150,7 @@ func prepare_lab(flight) -> void:
  art.label(self,"WATER LOOP",Vector3(2.08,2.52,26.27),PI,31,FRAME)
 
 func _staff() -> void:
- keeper=Node3D.new();keeper.position=BIOLOGIST;keeper.rotation.y=PI;add_child(keeper)
+ keeper=_stand
  Resident.dress(keeper,"Casual_Female",Color("89bbb0"),Resident.STAFF_HEIGHT,"lantern/neri","scholar")
  for i in 6:
   var fish:Node3D=studio.make_fish(self,{"id":"%04x1000-1000-4100-8110-000000000000"%(i*1021),"species":"ribbon" if i==5 else ("glassfin" if i%2==0 else "loach")})

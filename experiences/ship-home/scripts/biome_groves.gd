@@ -10,9 +10,11 @@ const MOSS:=Color("3e8782")
 const SPORE:=Color("73ffeb")
 var pen:SurfaceTool
 var count:=0
-var material:=ShaderMaterial.new()
+var material:ShaderMaterial
 
-func _init() -> void:
+func _init(geometry_only:=false) -> void:
+ if geometry_only:return
+ material=ShaderMaterial.new()
  material.shader=preload("res://shaders/wildwood.gdshader")
  material.set_shader_parameter("sprays",preload("leaf_spray.gd").texture())
  material.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())

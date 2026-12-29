@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## One set of selectable panel rows serves touch, keyboard and the pilot's pad.
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
 const Orders=preload("helm_orders.gd")
@@ -18,6 +19,8 @@ const KEY_SIZE:=Vector2(0.454,0.201)
 const TRAVEL:=0.76
 const STOWED_Y:=-0.222
 var f
+# Flight keeps the original environment. Only the cockpit fittings move.
+var helm_art:ShipInterior
 var a
 var pilot
 var page:=""
@@ -27,10 +30,31 @@ var y_down:=false
 var chord:=false
 var buttons:Array[Rect2]=[]
 var shown_drive_rows:Array=[]
+# The two retractable panels act on touch-down. A second finger must
+# not toggle a module again while the first is still on the glass.
+class PanelTap:
+ var held:=Vector2i(-1,-1)
+
+ func begin(e:InputEvent)->bool:
+  if e is InputEventScreenTouch:
+   if not e.pressed or e.canceled or held.y>=0:return false
+   held=Vector2i(e.device,e.index)
+  return true
+
+ func end(e:InputEventScreenTouch)->bool:
+  if held!=Vector2i(e.device,e.index):return false
+  clear()
+  return true
+
+ func clear()->void:
+  held=Vector2i(-1,-1)
+
+var panel_tap:=PanelTap.new()
 var first_button:=0
 const PANEL_SIZE:=Vector2(0.60,0.36)
 const PIXELS:=Vector2i(600,360)
 var surfaces:Array[MeshInstance3D]=[]
+var rims:Array[MeshInstance3D]=[]
 var viewports:Array[SubViewport]=[]
 var canvases:Array[Control]=[]
 var saved_look:=Vector2.ZERO
@@ -50,6 +74,7 @@ var ordnance:=preload("res://scripts/ordnance_effects.gd").new()
 var scanner:=MeshInstance3D.new()
 var prompts
 var radio:=preload("res://scripts/ship_radio.gd").new()
+var receiver:=preload("res://scripts/broadcast/receiver.gd").new()
 var service_from_log:=false
 var traffic_id:=""
 var legend:=Label.new()
@@ -61,6 +86,7 @@ var sweep:=0.0
 
 func bind(flight,walker) -> void:
  f=flight;a=f.avionics;pilot=walker
+ helm_art=f.art
  add_child(legend);legend.mouse_filter=Control.MOUSE_FILTER_IGNORE
  legend.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
  legend.offset_top=-51;legend.offset_bottom=-8;legend.offset_left=6;legend.offset_right=-6
@@ -72,9 +98,9 @@ func bind(flight,walker) -> void:
  legend.hide()
  mouse_filter=MOUSE_FILTER_IGNORE;set_anchors_and_offsets_preset(PRESET_FULL_RECT)
  var ink:=StandardMaterial3D.new();ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ink.vertex_color_use_as_albedo=true;ink.cull_mode=BaseMaterial3D.CULL_DISABLED;ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
- scanner.material_override=ink;f.art.radar.add_child(scanner)
+ scanner.material_override=ink;helm_art.radar.add_child(scanner)
  scanner.mesh=radar_mesh
- f.art.radar.add_child(scope_label)
+ helm_art.radar.add_child(scope_label)
  scope_label.position=Vector3(0,0.065,0.143)
  scope_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
  scope_label.font_size=52;scope_label.pixel_size=0.00024
@@ -82,10 +108,10 @@ func bind(flight,walker) -> void:
  scope_label.hide()
  var lens:=QuadMesh.new();lens.size=Vector2.ONE*0.51;dial_glass.mesh=lens
  var phosphor:=ShaderMaterial.new();phosphor.shader=preload("res://shaders/scope_phosphor.gdshader");dial_glass.material_override=phosphor
- f.art.radar.add_child(dial_glass);dial_glass.rotation.x=-PI/2;dial_glass.position.y=0.046
+ helm_art.radar.add_child(dial_glass);dial_glass.rotation.x=-PI/2;dial_glass.position.y=0.046
  dial_glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  for side in [-1,1]:
-  var track:=Node3D.new();f.art.helm_root.add_child(track)
+  var track:=Node3D.new();helm_art.helm_root.add_child(track)
   track.position=Vector3(side*.74,0.60,-0.665)
   track.rotation=Vector3(-0.22,side*-.59,0)
   # The screen slides between two fixed lips; only the active leaf is rendered.
@@ -116,13 +142,13 @@ func bind(flight,walker) -> void:
   var light:=ShaderMaterial.new();light.shader=preload("res://shaders/instrument_rim.gdshader")
   light.set_shader_parameter("tint",NAV_BLUE if side<0 else MINT);rim.material_override=light
   rim.position.z=0.001;rim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mount.add_child(rim)
-  surfaces.append(glass);viewports.append(screen);canvases.append(canvas)
+  surfaces.append(glass);rims.append(rim);viewports.append(screen);canvases.append(canvas)
  add_child(faces)
  faces.bind(self)
  f.landing.radio=preload("port_radio.gd").new()
  f.landing.radio.bind(self)
  add_child(pursuit);pursuit.setup(self)
- f.art.helm_root.add_child(canopy)
+ helm_art.helm_root.add_child(canopy)
  canopy.configure(f,pilot)
  f.add_child(ordnance)
  a.impact_received.connect(ordnance.on_impact)
@@ -222,6 +248,7 @@ func open(section:String) -> void:
  refresh()
 
 func clear() -> void:
+ panel_tap.clear()
  open("");y_down=false;chord=false;hide();scanner.hide();canopy.update_projection(0,false)
 
 func line3(mesh:ImmediateMesh,one:Vector3,two:Vector3,ink:Color) -> void:
@@ -310,18 +337,50 @@ func scope_marker(position_world:Vector3,heading:Vector3,kind:String,ink:Color,s
 func quick_focus() -> bool:
  return page in ["Contacts","Contact","Ship","Power","Modules","Fire control","Drive","Landing"]
 
-func tick(dt:float,active:bool) -> void:
- var next_dim:=move_toward(pilot_dim,1.0 if pilot.seated and not pilot.helm_transfer.active else 0.0,dt*1.35)
+func _lighting(next_dim:float) -> void:
  if next_dim!=pilot_dim:
   pilot_dim=next_dim
-  f.art.shade_helm(smoothstep(0.0,1.0,pilot_dim))
+  helm_art.shade_helm(smoothstep(0.0,1.0,pilot_dim))
  var cockpit_key:=lerpf(ShipInterior.HELM_KEY,.17,pilot_dim)+ordnance.impact_life*effect_gain*1.2*pilot_dim
  var foot_fill:=lerpf(.68,.11,pilot_dim)
- if not is_equal_approx(f.art.helm_light.light_energy,cockpit_key):f.art.helm_light.light_energy=cockpit_key
- if not is_equal_approx(f.art.foot_light.light_energy,foot_fill):f.art.foot_light.light_energy=foot_fill
+ if not is_equal_approx(helm_art.helm_light.light_energy,cockpit_key):helm_art.helm_light.light_energy=cockpit_key
+ if not is_equal_approx(helm_art.foot_light.light_energy,foot_fill):helm_art.foot_light.light_energy=foot_fill
+
+func _dark_faces() -> void:
+ if faces.lenses[0].visible:
+  for lens in faces.lenses:lens.hide()
+  faces.standby=0.
+ if faces.guiding:
+  faces.guiding=false
+  faces.queue_redraw()
+ faces.button=Rect2()
+
+# On foot, between two cabins. Retire any remaining travel and dimming
+# without emitting a page change, ticking flight or touching either radio.
+func park_helm() -> void:
+ hide();scanner.hide();dial_glass.hide();scope_label.hide();pursuit.hide()
+ _dark_faces()
+ canopy.projected=false;canopy.peripheral=false
+ canopy.update_projection(0.,false)
+ _lighting(0.)
+ y_down=false;chord=false;stowing_landing=false;return_offset=Vector2.ZERO
+ for i in surfaces.size():
+  extensions[i]=0.
+  var mount:=surfaces[i].get_parent() as Node3D
+  mount.position.y=STOWED_Y
+  mount.hide()
+
+func tick(dt:float,active:bool) -> void:
+ var mounted:=helm_art.helm_root.is_inside_tree()
+ active=active and mounted
+ _lighting(move_toward(pilot_dim,1.0 if pilot.seated and not pilot.helm_transfer.active else 0.0,dt*1.35))
  var wake:=active and not visible
  visible=active
- faces.set_active(active,page=="" and not a.raid.pulling,dt)
+ # The aisle snapshot in helm_faces reads the Wayfarer rail in world space.
+ # Only run that path on a mounted Wayfarer. C6 has no aisle preview.
+ if active or (mounted and helm_art==f.art):
+  faces.set_active(active,page=="" and not a.raid.pulling,dt)
+ else:_dark_faces()
  var scope:bool=active and not f.expedition.away() and (not faces.guiding or (not f.guidance.simple and not faces.landing))
  scanner.visible=scope
  dial_glass.visible=scope
@@ -344,19 +403,20 @@ func tick(dt:float,active:bool) -> void:
  canopy.update_projection(dt,glass_live and not a.raid.pulling)
  pursuit.tick(dt,glass_live and page=="")
  ordnance.refresh(a,dt,effect_gain)
+ receiver.tick(self,active)
  if not active:
   return_offset=Vector2.ZERO
   pilot.pilot_camera.fov=78
   return
  if page=="":
-  var restore:=1.0-exp(-14.0*dt)
+  var restore:=1.0-exp(-Traits.inverse(Traits.helm(f),"pilot","spin_time",14.0)*dt)
   var step:=return_offset*restore
   pilot.yaw-=step.x;pilot.pitch-=step.y;return_offset-=step
   pilot.pilot_camera.fov=lerpf(pilot.pilot_camera.fov,78.0,restore)
  if page in ["Local","Chart"]:
   chart.update_view(dt);return
  if page!="":
-  var focus:Vector3=f.art.radar.global_position
+  var focus:Vector3=helm_art.radar.global_position
   if selected>=0:
    var track:Node3D=surfaces[selected].get_parent().get_parent()
    # Aim just inboard of the leaf so the canopy stays in peripheral view.
@@ -557,7 +617,10 @@ func raw_rows() -> Array:
    var entries:Array=[]
    var quote:Variant=radio.report.get("offer")
    if quote is Dictionary:
-    if not radio.accepted:entries.append(["Reserve freight","%d CR"%int(quote.fee) if a.enabled[3] else "Power comms","radio_reserve"])
+    if not radio.accepted:
+     var rule:String=radio.booking_rule()
+     var label:String=rule if rule!="" else ("%d CR"%int(quote.fee) if a.enabled[3] else "Power comms")
+     entries.append(["Reserve freight",label,"radio_reserve"])
     entries.append(["Plot pickup","NAVIGATION","radio_pickup"])
    if radio.service_available() and radio.report.get("service") is Dictionary:
     entries.append(["Flight service",radio.TITLES.get(radio.report.service.kind,"Service").to_upper(),"service_offer"])
@@ -606,7 +669,7 @@ func raw_rows() -> Array:
    if id==a.received_from and a.received_waypoint>=0:
     return [["Hail again","COMMS","hail"],["Track "+a.CATALOG[a.received_waypoint].name,"COURSE","fix"]]
    return [[f.landing.t("Request pad") if kind=="station" else "Hail contact",f.landing.t("Cleared").to_upper() if a.permit==id else "COMMS","hail"]]
-  "Ship":return [["Components","6 MODULES","modules"],["Launch Kite","CELL %d%%"%roundi(a.plant.cell),"fighter"],["Hardpoints","DEPLOYED" if a.deployed else "STOWED","arms"],["Cruise drive","ENGAGED" if a.cruise else "STANDBY","cruise"],["Engine boost","%d%%"%roundi(a.engine),"boost"],["Full service","%d CR"%radio.feed.ship.computer.wallet.service_price() if radio.feed else "DOCK","service"],["Fire control",a.GROUP_NAMES[a.group].to_upper(),"fire_control"],["Flight mode","ASSISTED" if f.guidance.simple else "SIMULATION","mode"],["Landing assist","ON" if f.assisted else "MANUAL","assist"],["Drive checklist","NAV / SYS","drive"],[flight_order(),"HELM","operate"]]
+  "Ship":return [["Components","6 MODULES","modules"],["Launch Kite","CELL %d%%"%roundi(a.plant.cell),"fighter"],["Hardpoints","DEPLOYED" if a.deployed else "STOWED","arms"],["Cruise drive","ENGAGED" if a.cruise else "STANDBY","cruise"],["Engine boost","%d%%"%roundi(a.engine),"boost"],["Full service","%d CR"%radio.feed.ship.computer.wallet.service_price() if radio.feed else "DOCK","service"],["Fire control",a.GROUP_NAMES[a.group].to_upper(),"fire_control"],["Flight mode","ASSISTED" if f.guidance.simple else "SIMULATION","mode"],["Landing assist","ON" if f.assisted else "MANUAL","assist"],["Drive checklist","NAV / SYS","drive"],[flight_order(),"HELM","operate"],receiver.option(self)]
   "Drive":
    var entries:Array=[]
    entries.append(["Disengage autopilot" if f.autopilot.active() else "Fly on autopilot","PLANNED COURSE","autopilot"])
@@ -717,6 +780,8 @@ func activate(power_delta:int=1) -> void:
     "traffic_port":
      if radio.linked(traffic_id) and a.navigate_to(int(f.traffic.tracks[traffic_id].port)):a.manual_course.emit();open("")
     "operate":operate.emit()
+    "broadcast_channel":
+     if receiver.change(self):open("");return
     "drive":open("Drive")
     "jump":a.jump()
     "modules":open("Modules")
@@ -752,6 +817,9 @@ func activate(power_delta:int=1) -> void:
  refresh()
 
 func back() -> void:
+ # A pending mouse, touch or stick click belongs to the departing layer.
+ if page in ["Local","Chart"]:chart.release_pointer()
+ if page in ["Local","Chart"] and chart.composing():chart.finish_typing();return
  if page in ["Local","Chart"] and chart.ticket.active:chart.ticket.back(chart);return
  if page in ["Local","Chart"] and chart.places and chart.directory.comparing:
   chart.directory.comparing=false;return
@@ -768,6 +836,7 @@ func back() -> void:
  open("Contacts" if page in ["Contact","Transponder"] else ("Ship" if page in ["Modules","Fire control","Drive"] else ("Chart" if page=="Local" else "")))
 
 func event(e:InputEvent) -> bool:
+ if page in ["Local","Chart"] and chart.composer_input(e):return true
  if page in ["Local","Chart"] and chart.ticket.active:return chart.ticket.input(chart,e)
  if page in ["Local","Chart"] and chart.places:
   var find=chart.directory.search
@@ -861,31 +930,39 @@ func commit_waypoint() -> void:
  elif a.navigate_to(chart.focus):
   a.manual_course.emit();open("Chart")
 
+func _notification(what:int)->void:
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT or (what==NOTIFICATION_VISIBILITY_CHANGED and not visible):
+  panel_tap.clear()
+
 func _input(e:InputEvent) -> void:
- if not visible:return
+ if e is InputEventScreenTouch and (not e.pressed or e.canceled) and panel_tap.end(e):
+  get_viewport().set_input_as_handled();return
+ if not visible or not helm_art.helm_root.is_inside_tree():return
  if e.device==InputEvent.DEVICE_ID_EMULATION:return
  if page in ["Local","Chart"]:
   if chart.pointer(e):get_viewport().set_input_as_handled()
   return
  var pos:Vector2
- if e is InputEventScreenTouch and e.pressed:pos=e.position
- elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed:pos=e.position
+ if e is InputEventScreenTouch and e.pressed and not e.canceled:pos=e.position
+ elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and not e.canceled:pos=e.position
  else:return
  var camera:Camera3D=pilot.pilot_camera
  if page=="":
   if faces.can_press(pos):
    operate.emit();get_viewport().set_input_as_handled();return
   for i in 2:
-   var dial_hit:=face_hit(camera,pos,f.art.helm_dials[i],Vector2.ONE*.225)
+   var dial_hit:=face_hit(camera,pos,helm_art.helm_dials[i],Vector2.ONE*.225)
    if dial_hit.x>=0 and dial_hit.distance_to(Vector2.ONE*.5)<=.5:
     open("Drive" if i==0 else "Fire control");get_viewport().set_input_as_handled();return
-   var uv:=face_hit(camera,pos,f.art.helm_keys[i],KEY_SIZE)
+   var uv:=face_hit(camera,pos,helm_art.helm_keys[i],KEY_SIZE)
    if uv.x>=0:
     open("Contacts" if i==0 else "Power");get_viewport().set_input_as_handled();return
  for side in 2:
   if page in ["","Scope"] or side_of(page)!=side or extensions[side]<0.98:continue
   var uv:=face_hit(camera,pos,surfaces[side],PANEL_SIZE)
   if uv.x<0:continue
+  if not panel_tap.begin(e):
+   get_viewport().set_input_as_handled();return
   var px:=uv*Vector2(PIXELS)
   if px.y<48:
    if px.x>507:open("")
@@ -903,9 +980,9 @@ func _input(e:InputEvent) -> void:
      break
   get_viewport().set_input_as_handled();return
 
- if page in ["","Scope"] and not camera.is_position_behind(f.art.radar.global_position):
-  var dial:Vector2=camera.unproject_position(f.art.radar.global_position)
-  var rim:Vector2=camera.unproject_position(f.art.radar.to_global(Vector3(0.235,0.045,0)))
+ if page in ["","Scope"] and not camera.is_position_behind(helm_art.radar.global_position):
+  var dial:Vector2=camera.unproject_position(helm_art.radar.global_position)
+  var rim:Vector2=camera.unproject_position(helm_art.radar.to_global(Vector3(0.235,0.045,0)))
   if pos.distance_to(dial)<dial.distance_to(rim):
    open("" if page=="Scope" else "Scope");get_viewport().set_input_as_handled()
 

@@ -50,7 +50,8 @@ func sync(w,dt:float):
  # No head bone roll, camera shake or running bob. The hand absorbs motion.
  var goal:float=w.AVATAR_EYE_HEIGHT-(w.motor.standing_height-w.motor.crouch_height if w.motor.crouched else 0.)
  height=lerpf(height,goal,1.-exp(-dt*22.))
- var eye:Vector3=w.global_position+Vector3.UP*height
+ var eye:Vector3=w.global_position+w.up_direction*height
+ if w.school_suit:eye+=w.school_suit.eye_delta()
  if work:w.pivot.global_basis=Basis.looking_at(socket-eye,Vector3.UP)
  w.arm.global_position=eye
  update_hand(w,dt)
@@ -83,7 +84,7 @@ func update_hand(w,dt:float):
  var gear=w.equipment
  var next:Resource=gear.presented_item
  if item!=next:change_item(w,next)
- if not model or w.parkour.mode!="" or w.gear_open or w.pad_overlay:
+ if not model or w.parkour.mode!="" or w.gear_open or w.pad_overlay or (w.school_suit and w.school_suit.guided()):
   hide();raise=0.;return
  show()
  trim.level(level)

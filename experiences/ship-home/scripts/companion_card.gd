@@ -5,7 +5,11 @@ extends Control
 const Memory=preload("companion_memory.gd")
 const L=Memory.L
 const Face=preload("companion_card_face.gd")
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Paper=preload("res://scripts/world_paper.gd")
+const Talk=preload("conversations/helper.gd")
+const ADJUST:=["presence","frequency","character","radio_note","fuel_note","effects","pulse","light","spoken","accent"]
+var talk:=Talk.new()
+var leaving:=false
 var link
 var paper:=Control.new()
 var input:=LineEdit.new()
@@ -15,13 +19,18 @@ var prev:=""
 var row:=0
 var entries:Array=[]
 var notice:=""
-var repeat:=[false,false]
-var buttons:Array[Label]=[]
+var bookmarks:={}
+var first:=0
+var contact:=""
+var finger:=-1
+var device:=-1
+var origin:=Vector2.ZERO
+var scrolled:=false
+var hover_back:=false
 var fitting_headset:=false
 var spoken:=""
 var accent:=""
 var face:=Face.new()
-var pad_used:=false
 const Questions=preload("companion_questions.gd")
 var answers:={}
 var asked:=""
@@ -36,58 +45,65 @@ func bind(helper):
   else:paper.add_child(node)
  paper.size=Vector2(1280,720);paper.draw.connect(paint)
  paper.mouse_filter=Control.MOUSE_FILTER_IGNORE
- input.position=Vector2(706,177);input.size=Vector2(473,63)
+ input.position=Face.FIELD.position;input.size=Face.FIELD.size
  input.max_length=18;input.context_menu_enabled=false
- input.add_theme_stylebox_override("normal",Deck.frame(Face.SLATE,Face.BEAD,18,8,15,2))
- input.add_theme_stylebox_override("focus",Deck.frame(Face.DARK,Face.MINT,18,8,15,2))
  input.add_theme_font_size_override("font_size",26)
- input.add_theme_color_override("font_color",Face.PAPER)
  input.text_changed.connect(func(_text):notice="";paper.queue_redraw())
- input.hide();keys.position=Vector2(661,323);keys.field=input;keys.hide()
+ input.focus_entered.connect(paper.queue_redraw)
+ input.focus_exited.connect(paper.queue_redraw)
+ input.hide();keys.position=Face.KEYS;keys.field=input;keys.hide()
+ keys.mouse_filter=MOUSE_FILTER_IGNORE
  keys.finished.connect(_end_keys)
- for i in 2:
-  var tab:=Label.new();tab.mouse_filter=Control.MOUSE_FILTER_IGNORE
-  tab.size=Vector2(52,30);tab.position=Vector2(692+i*265,625)
-  tab.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-  paper.add_child(tab);buttons.append(tab)
+ link.ship.prompts.device_changed.connect(paper.queue_redraw)
  resized.connect(fit);fit()
 
 func fit():
+ cancel_contact()
  var k:=minf(size.x/1280.,size.y/720.)
  paper.scale=Vector2.ONE*maxf(.001,k)
  paper.position=(size-paper.size*k)*.5
 
+func _notification(what:int):
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_PAUSED] and visible and link:
+  cancel_contact()
+  link.quiet()
+
 func t(key:String)->String:return Memory.t(key)
 
 func open_card():
- repeat=[false,false]
- prev=""
+ if visible or link.ship.speech.visible:return
+ prev="";bookmarks.clear()
  fit()
- L.apply_font(self);face.choose_font()
- input.add_theme_font_override("font",face.font)
- show()
+ Paper.stationery(self)
+ input.add_theme_font_override("font",Paper.face(850))
+ show();paper.show()
  page("preferences" if link.memory.option_for("presence")==3 else ("main" if link.memory.option_for("met") else "hello"))
- link.speak(notice)
+ if screen in ["hello","main"]:
+  var greeting:String=link.facts.personal(link.facts.WALK) if link.ship.outside else link.facts.introduction()
+  if link.memory.headset():greeting="Hello, Captain. Can you hear me?"
+  if not talk.begin(self,Talk.greeting(link,greeting)):message(greeting)
 
 func finish():
- input.release_focus();input.hide();keys.hide();hide()
+ hide();leaving=false;talk.stop();cancel_contact()
+ input.release_focus();input.hide();keys.hide()
  fitting_headset=false
  screen="";notice="";prev="";entries.clear();accent="";spoken=""
- answers.clear();asked=""
+ answers.clear();asked="";bookmarks.clear();first=0;row=0
 
 func page(id:String):
+ if talk.active():return
+ cancel_contact()
+ if screen!="" and screen!="forget" and row<entries.size():
+  bookmarks[screen]=[entries[row].id,first]
  if id!="sound":fitting_headset=false
  prev=screen
- screen=id;row=0;notice=""
+ screen=id;row=0;first=0;notice="";entries=[]
  asked="";answers.clear()
  if id=="ask":
   notice="What’s on your mind?"
   answers=Questions.list(link.facts)
   refresh_in=.38
  input.hide();input.release_focus();keys.hide()
- if id in ["hello","main"]:
-  notice=link.facts.personal(link.facts.WALK) if link.ship.outside else link.facts.introduction()
-  if link.memory.headset():notice="Hello, Captain. Can you hear me?"
  if id=="notes":notice="Choose what I can mention. I’ll wait for a quiet moment."
  if id=="forget":notice="Forget our trips? Your journal, promises and progress will stay."
  if id=="find":notice="Which station shall I show you?"
@@ -104,15 +120,42 @@ func page(id:String):
  rebuild()
 
 func keyboard():
+ cancel_contact()
  keys.show_keys()
  _translate_keys()
 
 func _translate_keys():
  for i in 4:
   keys.get_child(i+34).text=t(["Shift","Space","Erase","Done"][i])
+ face.keyboard(keys)
+ paper.queue_redraw()
 
 func _end_keys():
- keys.hide();row=0;paper.queue_redraw()
+ cancel_contact();keys.hide();row=0;paper.queue_redraw()
+
+# No menu event is forwarded through the page. Done restores this exact
+# list. A second, explicit choice is needed to set a pin or request a guide.
+func reply(value:String,depart:=false)->bool:
+ if talk.active():return false
+ leaving=depart
+ var note:String=link.facts.device_name(link.facts.actual(link.guide)) if depart else ""
+ if talk.begin(self,[value],[],note):return true
+ leaving=false;message(value)
+ return false
+
+func reply_done(answer:String):
+ if not visible:return
+ if leaving:
+  leaving=false
+  # The captain already selected the destination and do_action saved the
+  # order. This only releases the visit, never dispatches another command.
+  var resume:bool=not (link.ship.transit_locked or link.ship.closing or link.ship.suspended_for_focus)
+  link.close(resume)
+  if resume and answer=="done" and link.motor:link.motor.play_cue("takeoff")
+  return
+ if screen=="ask" and answer=="" and asked!="":
+  asked="";notice="What’s on your mind?"
+ paper.show();rebuild()
 
 func message(value:String):
  notice=value;rebuild()
@@ -123,8 +166,11 @@ func option(id:String,key:String,icon:String,extra:="",literal:=false):
 
 func rebuild():
  if not visible:return
+ if finger!=-1:cancel_contact()
  var mem=link.memory
- var prior:String=entries[row].id if row>0 and row<entries.size() else ""
+ var prior:String=entries[row].id if row<entries.size() else ""
+ if entries.is_empty() and bookmarks.has(screen):
+  prior=bookmarks[screen][0];first=bookmarks[screen][1]
  entries=[]
  match screen:
   "hello":
@@ -195,14 +241,15 @@ func rebuild():
    if mem.option_for("voice")!="":option("silent","Turn speech off","listen_off")
  for i in entries.size():
   if entries[i].id==prior:row=i;break
- row=clampi(row,0,entries.size()-1);pad_used=link.ship.prompts.gamepad
- for i in 2:
-  link.ship.prompts.badge(buttons[i],"ui_cancel" if i else "ui_accept")
-  buttons[i].position=Vector2(691+i*264,628)
+ row=clampi(row,0,maxi(0,entries.size()-1))
+ reveal_row()
  paper.queue_redraw()
 
+func reveal_row():
+ first=clampi(first,maxi(0,row-Face.COUNT+1),mini(row,maxi(0,entries.size()-Face.COUNT)))
+
 func question(key:String):
- # Recheck at button-down, especially after another crew member handled it.
+ # Recheck on activation, especially after another crew member handled it.
  var live:=Questions.list(link.facts)
  if not live.has(key) or not answers.has(key) or live[key]!=answers[key]:
   answers=live;asked="";notice="Let’s check again.";rebuild();return
@@ -221,25 +268,30 @@ func question(key:String):
   return
  asked=key
  notice=Questions.answer(link.facts,fact)
- link.speak(fact.line,true,fact.args)
+ if not talk.begin(self,[fact.line],fact.args,t(fact.title)):
+  asked="";notice="Let’s check again.";rebuild();return
  link.cue=1.44
  if link.motor and not link.motor.muted:link.motor.play_cue("chirp")
  rebuild()
 
 func tick(_dt:float):
+ talk.tick()
+ if not visible or leaving:return
  if screen=="ask":
   refresh_in-=_dt
   if refresh_in<=.0:
    refresh_in=.38
    var fresh:=Questions.list(link.facts)
    if fresh!=answers:
+    cancel_contact()
     if asked!="" and fresh.get(asked)!=answers.get(asked):
-     asked="";notice="Let’s check again.";link.voice.hush()
+     asked="";notice="Let’s check again.";talk.stop();link.quiet()
     answers=fresh;rebuild()
- if pad_used!=link.ship.prompts.gamepad:rebuild()
+ if talk.active():return
  if screen=="find":
   var latest:Array=link.facts.hints_for_player()
-  if latest.size()!=entries.size() or entries[0].id!="find/"+str(latest[0]):rebuild()
+  if latest.size()!=entries.size() or (not latest.is_empty() and entries[0].id!="find/"+str(latest[0])):
+   cancel_contact();rebuild()
 
 func choose_voice():
  if link.voice.languages().is_empty():return
@@ -249,6 +301,8 @@ func choose_voice():
  accent=link.memory.option_for("voice")
 
 func back():
+ if not visible or link.ship.speech.visible:return
+ cancel_contact()
  if keys.visible:_end_keys();return
  match screen:
   "name":
@@ -305,10 +359,12 @@ func change(id:String,step:int):
  rebuild()
 
 func act(id:String,step:=1):
+ if not visible or link.ship.speech.visible or not link.memory.allowed():return
  if id=="back":back();return
  if id.begins_with("ask/"):question(id.get_slice("/",1));return
  if id=="keep":back();return
  if id=="clear":
+  if screen!="forget":return
   if link.memory.forget_trips():
    link.quiet();link.facts.reset();page("notes");notice="Shared trips forgotten."
   else:notice="Could not save. Try again."
@@ -318,7 +374,7 @@ func act(id:String,step:=1):
    link.facts.reset();notice="Hints restored."
   rebuild();return
  if id in ["name","preferences","sound","find","ask","notes","forget"]:page(id);return
- if id in ["presence","frequency","character","radio_note","fuel_note","effects","pulse","light","spoken","accent"]:change(id,step);return
+ if id in ADJUST:change(id,step);return
  if id=="save_name":
   if store({"nickname":Memory.nickname(input.text)}):back();notice="Saved";rebuild()
   return
@@ -344,62 +400,140 @@ func act(id:String,step:=1):
  if visible:rebuild()
 
 func go(d:int,horizontal:=false):
- if entries.is_empty():return
- if horizontal:
-  if entries[row].id in ["presence","frequency","character","radio_note","fuel_note","effects","pulse","light","spoken","accent"]:
-   change(entries[row].id,d);return
+ if entries.is_empty() or talk.active():return
+ hover_back=false
+ if input.has_focus():input.release_focus()
+ if horizontal and entries[row].id in ADJUST:
+  change(entries[row].id,d);return
  row=posmod(row+d,entries.size())
+ reveal_row()
  if screen=="find":notice="Which station shall I show you?"
  paper.queue_redraw()
 
-func press_at(p:Vector2,hover:bool):
- if Face.RETURN.has_point(p):
-  if not hover:back()
+func cancel_contact():
+ contact="";finger=-1;device=-1;scrolled=false;hover_back=false
+ if is_instance_valid(paper):paper.queue_redraw()
+
+func _at(p:Vector2)->String:
+ if Face.RETURN.has_point(p):return "back"
+ if keys.visible:
+  for i in keys.get_child_count():
+   if keys.get_child(i).get_rect().has_point(p-keys.position):return "key/"+str(i)
+  return ""
+ for i in range(first,mini(first+Face.COUNT,entries.size())):
+  if face.button(self,i).has_point(p):return entries[i].id
+ if entries.size()>Face.COUNT:
+  if Face.UP.has_point(p):return "up"
+  if Face.DOWN.has_point(p):return "down"
+ return ""
+
+func _hover(id:String):
+ var back_hot:=id=="back"
+ if back_hot!=hover_back:hover_back=back_hot;paper.queue_redraw()
+ if id.begins_with("key/"):
+  var index:=id.get_slice("/",1).to_int()
+  if keys.cursor!=index:
+   keys.cursor=index;keys.refresh();_translate_keys()
   return
- for k in entries.size():
-  var r:=face.button(self,k)
-  if not r.has_point(p):continue
-  row=k;paper.queue_redraw()
-  if not hover:act(entries[k].id,-1 if p.x<r.position.x+r.size.x*.521 else 1)
+ for i in entries.size():
+  if entries[i].id!=id:continue
+  if row!=i:row=i;paper.queue_redraw()
   return
 
-func handle(e:InputEvent)->bool:
- if e is InputEventJoypadMotion and e.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
-  var x:=int(e.axis)
-  if absf(e.axis_value)<.34:repeat[x]=false
-  if not repeat[x] and absf(e.axis_value)>.632:
-   repeat[x]=true
-   if keys.visible:
-    var direction:=InputEventAction.new()
-    direction.action=("ui_left" if e.axis_value<0 else "ui_right") if x==0 else ("ui_up" if e.axis_value<0 else "ui_down")
-    direction.pressed=true;keys.handle(direction);_translate_keys()
-   else:go(signi(roundi(e.axis_value)),x==0)
+func _use(id:String,p:Vector2):
+ if id=="back":back();return
+ if keys.visible:
+  if id.begins_with("key/"):
+   keys.press(id.get_slice("/",1).to_int());_translate_keys()
+  return
+ if id=="up" or id=="down":
+  if id=="up" and first>0:_scroll(-1)
+  if id=="down" and first+Face.COUNT<entries.size():_scroll(1)
+  return
+ if row>=entries.size() or entries[row].id!=id:return
+ var r:=face.button(self,row)
+ act(id,face.step_at(r,p) if id in ADJUST else 1)
+
+func _scroll(step:int):
+ if keys.visible or entries.is_empty():return
+ row=clampi(row+step,0,entries.size()-1)
+ first=clampi(first+step,0,maxi(0,entries.size()-Face.COUNT))
+ reveal_row();paper.queue_redraw()
+
+func _pointer(e:InputEvent)->bool:
+ var touch:=e is InputEventScreenTouch or e is InputEventScreenDrag
+ if touch and e.index<0:return true
+ var index:int=e.index if touch else -2
+ if not e.position.is_finite():cancel_contact();return true
+ var p:Vector2=paper.get_global_transform_with_canvas().affine_inverse()*e.position
+ var motion:=e is InputEventMouseMotion or e is InputEventScreenDrag
+ if e.device==InputEvent.DEVICE_ID_EMULATION:
+  return not (input.visible and input.get_rect().has_point(p))
+ if finger!=-1 and (finger!=index or device!=e.device):
+  # Switching away from the virtual pointer can cancel its release upstream.
+  # A second finger, however, must never inherit the first touch.
+  if finger!=-2 or (not touch and not (e is InputEventMouseButton and e.pressed)):return true
+  cancel_contact()
+ if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT:
+  if e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:back()
+  elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+   cancel_contact();_scroll(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
   return true
- if keys.visible and (e is InputEventJoypadButton or e is InputEventKey or e is InputEventAction):
-  keys.handle(e);_translate_keys();return true
- if (e is InputEventMouse or e is InputEventScreenTouch):
-  var p:Vector2=paper.get_global_transform_with_canvas().affine_inverse()*e.position
-  if keys.visible and keys.get_rect().has_point(p):return false
-  if input.visible and input.get_rect().has_point(p):return false
-  if e is InputEventMouseMotion:press_at(p,true)
-  elif e is InputEventMouseButton and e.pressed:
-   if e.button_index==MOUSE_BUTTON_LEFT:press_at(p,false)
-   elif e.button_index==MOUSE_BUTTON_RIGHT:back()
-   elif e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:go(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
-  elif e is InputEventScreenTouch and e.pressed:press_at(p,false)
-  return true
- if e.is_action_pressed("ui_cancel") or e.is_action_pressed("cancel_ship") or e.is_action_pressed("pause_ship"):
-  back();return true
- if screen=="name" and e is InputEventKey:
-  if e.pressed and not e.echo and e.keycode in [KEY_ENTER,KEY_KP_ENTER]:act("save_name");return true
+ if finger==-1 and input.visible and input.get_rect().has_point(p):
+  if keys.visible and not motion and e.pressed:_end_keys()
   return false
- if e.is_action_pressed("ui_up"):go(-1)
- elif e.is_action_pressed("ui_down"):go(1)
+ var id:=_at(p)
+ if motion:
+  if finger==-1:
+   if not touch:_hover(id)
+   return true
+  var travel:=p-origin
+  if entries.size()>Face.COUNT and not keys.visible and absf(travel.y)>=Face.PITCH*.55 and contact not in ["back","up","down"]:
+   scrolled=true;origin=p;_scroll(-1 if travel.y>0 else 1)
+  elif travel.length_squared()>676. or contact!=id:scrolled=true
+  return true
+ if e.pressed:
+  if finger==-2:cancel_contact()
+  if finger!=-1 or id=="" or e.canceled:return true
+  if id in ["clear","restore_tips","voice","silent"] or id.begins_with("ask/"):
+   if (e.double_tap if touch else e.double_click):return true
+  finger=index;device=e.device;origin=p;contact=id
+  _hover(id);paper.queue_redraw()
+ elif finger==index:
+  var use:bool=not scrolled and not e.canceled and contact==id and origin.distance_squared_to(p)<=676.
+  cancel_contact()
+  if use:_use(id,p)
+ return true
+
+func handle(e:InputEvent)->bool:
+ if not visible:return false
+ if link.ship.speech.visible or link.ship.paused or link.ship.suspended_for_focus:return true
+ if e is InputEventMouse or e is InputEventScreenTouch or e is InputEventScreenDrag:return _pointer(e)
+ # MenuPad owns both sticks and converts the active layout to ui_* once.
+ if e is InputEventJoypadMotion:return true
+ if not (e is InputEventJoypadButton or e is InputEventKey or e is InputEventAction):return true
+ if not e.is_pressed():return not (e is InputEventKey and input.has_focus())
+ cancel_contact()
+ var typing:bool=input.has_focus() and e is InputEventKey
+ if e.is_action_pressed("ui_cancel") or (not typing and (e.is_action_pressed("cancel_ship") or e.is_action_pressed("pause_ship"))):
+  back();return true
+ if keys.visible:
+  keys.handle(e);_translate_keys();return true
+ if typing:
+  if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:
+   if not e.echo:act("save_name")
+   return true
+  if not (e.is_action_pressed("ui_up") or e.is_action_pressed("ui_down") or e.keycode==KEY_TAB):return false
+  input.release_focus();row=0;paper.queue_redraw();return true
+ if input.has_focus():input.release_focus()
+ if e.is_action_pressed("ui_up",true):go(-1)
+ elif e.is_action_pressed("ui_down",true):go(1)
  elif e.is_action_pressed("ui_left"):go(-1,true)
  elif e.is_action_pressed("ui_right"):go(1,true)
- elif e.is_action_pressed("ui_accept") or e.is_action_pressed("interact"):
+ elif e.is_action_pressed("ui_accept") or e.is_action_pressed("interact") or e.is_action_pressed("field_interact"):
   if not entries.is_empty():act(entries[row].id)
+ elif screen=="name" and e is InputEventKey and e.keycode==KEY_TAB:input.grab_focus()
  return true
 
 func paint():
- if visible:face.paint(self)
+ if visible and not talk.active():face.paint(self)

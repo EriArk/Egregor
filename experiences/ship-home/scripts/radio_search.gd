@@ -115,9 +115,13 @@ func input(e:InputEvent)->bool:
  return false
 
 func pointer(e:InputEvent,p:Vector2)->bool:
- var id:int=e.index if e is InputEventScreenTouch or e is InputEventScreenDrag else -1
+ var id:=Vector2i(e.device,e.index if e is InputEventScreenTouch or e is InputEventScreenDrag else -1)
+ if e is InputEventMouseMotion and (e.button_mask&MOUSE_BUTTON_MASK_LEFT)==0:
+  grips.erase(id)
+  return false
  var i:=int(p.x>780.)
  if e is InputEventMouseButton or e is InputEventScreenTouch:
+  if e.canceled:return grips.erase(id)
   if e is InputEventMouseButton:
    if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
     if p.distance_to(CENTRES[i])>110.:return false

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Deck=preload("world_paper.gd")
 const FIELD=4
 const CONTEXTS=["Walking","Flight","Combat","Interfaces","Field equipment"]
 var context:=0

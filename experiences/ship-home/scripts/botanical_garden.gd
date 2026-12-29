@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Corolla=preload("botanical_corolla.gd")
 const Activity=preload("res://scripts/activity_controls.gd")
 const Shore=preload("shore_text.gd")
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Guide=preload("res://scripts/conversations/field_guide.gd")
+const Paper=preload("res://scripts/world_paper.gd")
 
 const PLANTS = ["sunbell","tideflower","starbloom"]
 const NAMES = ["Sunbell","Tideflower","Starbloom"]
@@ -30,7 +32,9 @@ var shoots:=Node3D.new()
 var closeup:=preload("botanical_bloom.gd").new()
 var ring:=MeshInstance3D.new()
 var view:=Camera3D.new()
-var help:=Label.new()
+var guide:=Guide.new()
+var help:=guide.detail
+var positions:Array[String]=[]
 var message:=""
 var sphere:=SphereMesh.new()
 
@@ -61,18 +65,13 @@ func configure(scene:Node,layer:CanvasLayer) -> void:
  var cursor:=TorusMesh.new();cursor.inner_radius=0.206;cursor.outer_radius=0.218;cursor.rings=56;cursor.ring_segments=6
  ring.mesh=cursor;ring.material_override=home.art.material(Color("#fff0b0"),true);ring.hide()
  view.near=0.045;view.fov=50
- var box:=Deck.frame(Deck.BG,Deck.LINE,14,10)
- box.content_margin_left=54
- help.add_theme_stylebox_override("normal",box)
- Deck.mark(help,"life",Deck.AQUA,27,14)
- help.add_theme_font_size_override("font_size",21)
- help.mouse_filter=Control.MOUSE_FILTER_IGNORE;layer.add_child(help);help.hide()
- if home.desktop_input:Shore.L.apply_font(help)
- get_viewport().size_changed.connect(position_help)
+ for i in BLOOMS:positions.append(str(i+1))
+ guide.mount(layer,"life",Paper.SOFT)
  hide()
 
 func set_site(site:int) -> void:
  close()
+ selected=0
  plant=SITES.get(site,-1)
  visible=plant>=0
  if not visible:return
@@ -96,12 +95,14 @@ func rebuild(bloom_day:int) -> void:
  for i in flower_beds.size():flower_beds[i].visible=plant==i
  built_plant=plant
  for head in blossoms:head.hide()
- blossoms.clear();picked.clear();ripe.clear();day=bloom_day
+ blossoms.clear();picked.clear();ripe.clear();day=bloom_day;selected=0
  var rng:=RandomNumberGenerator.new();rng.seed=day*7919+plant*131
  var first:=rng.randi_range(0,BLOOMS-1)
  ripe.append(first);ripe.append((first+rng.randi_range(1,BLOOMS-1))%BLOOMS)
  for i in BLOOMS:
-  var head:Node3D=flower_heads[plant][1 if i in ripe else 0][i]
+  var opened:=i in ripe
+  var head:MeshInstance3D=flower_heads[plant][int(opened)][i]
+  if not head.mesh:head.mesh=_model(plant,opened,Corolla.FIELD)
   head.show()
   blossoms.append(head)
 
@@ -133,6 +134,7 @@ func prepare_patch(staged:=false) -> void:
   flower_beds.append(bed)
   if staged:await get_tree().process_frame
  var leaf:=Color("#47735b")
+ var calyx:=Corolla.new().cut_calyx()
  for i in BLOOMS:
   var stem:=Node3D.new();shoots.add_child(stem)
   var x:=(i-2)*0.49
@@ -147,35 +149,32 @@ func prepare_patch(staged:=false) -> void:
   var tip:=twig+Vector3(0.17*cos(i*2),0.11,0.12)
   home.art.beam(stem,twig,tip,0.009,leaf)
   oval(stem,tip,Vector3(0.072,0.105,0.068),leaf.lightened(0.18))
-  var sepal:=oval(stem,top,Vector3(0.13,0.12,0.11),leaf);sepal.rotation.z=0.22
+  var sepal:=MeshInstance3D.new();sepal.mesh=calyx;sepal.position=top;sepal.rotation.y=-i
+  sepal.material_override=home.art.material(leaf);stem.add_child(sepal)
   home.art.batch_static(stem)
   for species in PLANTS.size():
    for form in 2:
-    var pool:Array=flower_heads[species][form]
-    var head:=Node3D.new() if pool.is_empty() else (pool[0] as Node3D).duplicate() as Node3D
-    shoots.add_child(head);head.position=top+Vector3.UP*.04
-    head.hide()
-    if pool.is_empty():
-     var face:=Node3D.new();head.add_child(face);face.rotation.x=.70
-     flower_head(face,species,form==1,oval)
-     home.art.batch_static(head)
-    pool.append(head)
+    # Leave the six shared forms unbuilt until the first visit to their shore.
+    var head:=MeshInstance3D.new()
+    head.position=top+Vector3.UP*.04;head.rotation.x=.70
+    head.hide();shoots.add_child(head)
+    flower_heads[species][form].append(head)
  for bed in flower_beds:bed.hide()
 
-static func flower_head(face:Node3D,plant_index:int,open:bool,make_oval:Callable) -> void:
- var petals:int=[6,5,8][plant_index]
- var tint:Color=SWATCHES[plant_index].lightened(0.19)
- for j in petals:
-  var angle:=TAU*j/petals
-  var radial:=Vector3(cos(angle),0,sin(angle))
-  var petal:MeshInstance3D=make_oval.call(face,radial*(0.105 if open else 0.039)+Vector3.UP*(0.025 if open else 0.07),
-    Vector3(0.18 if open else 0.082,0.048 if open else 0.19,0.085 if plant_index!=1 else 0.14),tint if open else tint.darkened(0.25))
-  petal.rotation.y=-angle
- if open:
-  make_oval.call(face,Vector3.UP*0.06,Vector3(0.105,0.078,0.105),Color("#f8ca62"))
-  for j in 3:
-   var angle:=TAU*j/3
-   make_oval.call(face,Vector3(0.035*cos(angle),0.097,0.035*sin(angle)),Vector3.ONE*0.036,Color("#fff1b7"))
+static var _models:Dictionary[Vector3i,ArrayMesh]={}
+
+static func _model(plant_index:int,opened:bool,detail:int) -> ArrayMesh:
+ var key:=Vector3i(plant_index,int(opened),detail)
+ if not _models.has(key):
+  _models[key]=Corolla.new().build(plant_index,SWATCHES[plant_index],opened,detail)
+ return _models[key]
+
+# Studio, field guide and pickup use the same specimen, in the caller's frame.
+# Keep the previous four-argument contract for their oval factories.
+static func flower_head(face:Node3D,plant_index:int,open:bool,_make_oval:Callable=Callable()) -> void:
+ var head:=MeshInstance3D.new()
+ head.mesh=_model(plant_index,open,Corolla.SPECIMEN)
+ face.add_child(head)
 
 func prepare_flowers() -> void:
  var current_day:=today()
@@ -192,11 +191,6 @@ func tick() -> void:
  if visible and not active and Time.get_ticks_msec()>=next_day_check:
   next_day_check=Time.get_ticks_msec()+1000
   if today()!=day:prepare_flowers()
-
-func position_help() -> void:
- if active:
-  help.reset_size()
-  help.position=Vector2(25,help.get_viewport_rect().size.y-help.size.y-65)
 
 var previous_mouse:=Input.MOUSE_MODE_CAPTURED
 
@@ -216,17 +210,17 @@ func open(authorized:=false) -> void:
   home.notify(Shore.t(home,"Picked today · new blossoms tomorrow (UTC)"));return
  if not authorized and not work.request(work.PLANT):return
  previous_mouse=Input.mouse_mode;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
- active=true;selected=0;message="Pick two open flowers with pollen"
+ active=true;message="Pick two open flowers with pollen"
  home.walker.stationary=true;home.walker.hide()
  home.Exterior.configure_camera(view,false)
  view.position=Vector3(0,1.31,2.35);view.look_at(to_global(Vector3(0,0.41,0)));view.make_current()
  shoots.hide();closeup.display(plant,SWATCHES[plant],roots,blossoms,ripe)
- help.show();refresh()
+ guide.show();refresh()
 
 func close() -> void:
  if not active:return
  Input.mouse_mode=previous_mouse
- active=false;ring.hide();help.hide()
+ active=false;ring.hide();guide.hide()
  closeup.hide();shoots.show()
  home.walker.show();home.walker.stationary=false;home.walker.camera.make_current()
  prepare_flowers()
@@ -239,28 +233,52 @@ func refresh() -> void:
  ring.position=center+closeup.heads[selected].basis.y*.065
  ring.basis=Basis.looking_at(-normal)*Basis(Vector3.RIGHT,PI*.5)
  closeup.sync_heads(blossoms)
- help.text="%s   ·   %d / 2\n%s"%[Shore.t(home,NAMES[plant],"goods"),picked.size(),Shore.t(home,message)]
- position_help()
+ guide.present(Shore.t(home,NAMES[plant],"goods"),Shore.t(home,message),
+  "%d / 2"%picked.size(),message not in ["Pick two open flowers with pollen","Find the other open flower"],
+  positions,selected,picked[0] if not picked.is_empty() else -1,Shore.t(home,"Leave","payday"))
+
+# Cards move the cursor only. Picking still requires an explicit action or
+# a tap on the same live flower. The cut stalk keeps its place in the row.
+func point_at(point:Vector2)->int:
+ var item:=guide.hit(point)
+ if item!=Guide.NONE or guide.get_global_rect().has_point(point):return item
+ var closest:=Guide.NONE
+ var distance:=get_viewport().get_visible_rect().size.y*.09
+ for i in blossoms.size():
+  if i in picked or not blossoms[i].visible:continue
+  var center:=view.unproject_position(blossoms[i].global_position)
+  var d:=center.distance_to(point)
+  if d<distance:closest=BLOOMS+i;distance=d
+ return closest
+
+func focus_flower(index:int)->void:
+ if index==selected:return
+ selected=index
+ message="Find the other open flower" if not picked.is_empty() else "Pick two open flowers with pollen"
+ refresh()
 
 func control(event:InputEvent) -> void:
+ if not active:return
  if event.is_action_pressed("cancel_ship"):close();return
- if event is InputEventMouseMotion or Activity.mouse(event,MOUSE_BUTTON_LEFT):
-  var closest:=-1
-  var distance:=get_viewport().get_visible_rect().size.y*.09
-  for i in blossoms.size():
-   if i in picked or not blossoms[i].visible:continue
-   var center:=view.unproject_position(blossoms[i].global_position)
-   var d:float=center.distance_to(event.position)
-   if d<distance:closest=i;distance=d
-  if closest<0:return
-  if closest!=selected:selected=closest;refresh()
-  if event is InputEventMouseMotion:return
+ var direct:=false
+ if Guide.pointer(event):
+  if event.device==InputEvent.DEVICE_ID_EMULATION:return
+  var target:=point_at(event.position)
+  var tap:=guide.tap(event,target)
+  if tap==Guide.LEAVE:close();return
+  if tap==Guide.NONE:
+   if event is InputEventMouseMotion and guide.pressed==Guide.NONE and target>=BLOOMS:focus_flower(target-BLOOMS)
+   return
+  focus_flower(tap%BLOOMS)
+  if tap<BLOOMS:return
+  direct=true
  var move:=Activity.step(event)
  if move<0 or event.is_action_pressed("ui_left",true) or (event.is_action_pressed("rotate_left") and not Activity.primary(event)):
-  selected=posmod(selected-1,BLOOMS)
+  guide.abort_contacts();focus_flower(posmod(selected-1,BLOOMS));return
  elif move>0 or event.is_action_pressed("ui_right",true) or (event.is_action_pressed("rotate_right") and not Activity.primary(event)):
-  selected=(selected+1)%BLOOMS
- elif Activity.primary(event):
+  guide.abort_contacts();focus_flower((selected+1)%BLOOMS);return
+ elif direct or Activity.primary(event):
+  guide.abort_contacts()
   if selected not in ripe:message="Closed bud · leave it to open"
   elif selected in picked:message="This flower has been picked"
   else:
@@ -274,7 +292,7 @@ func control(event:InputEvent) -> void:
     var sample:=Node3D.new()
     var head:=Node3D.new();sample.add_child(head)
     head.position.y=.15;head.scale=Vector3.ONE*.46;head.rotation.x=-.58
-    flower_head(head,plant,true,oval)
+    flower_head(head,plant,true)
     home.art.beam(sample,Vector3.DOWN*.06,head.position,.006,Color("447d53"))
     home.walker.gesture_at(global_position,sample)
     if is_instance_valid(sample):home.art.batch_static(sample)
@@ -282,4 +300,4 @@ func control(event:InputEvent) -> void:
     home.notify(Shore.t(home,"%s sample gathered")%Shore.t(home,NAMES[plant],"goods"));return
    home.sound.cue("swish",-11.)
    picked.append(selected);blossoms[selected].hide();message="Find the other open flower"
- refresh()
+  refresh()

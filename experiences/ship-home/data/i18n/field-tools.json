@@ -1,0 +1,23 @@
+[
+ ["Scan a specimen to add it to your library.","Сканируй образец для справочника.","扫描样本，收入图鉴。","Escanea una muestra para el catálogo.","Escaneie uma amostra para o guia.","標本を調べて図鑑に登録しよう。"],
+ ["Cast from a fishing spot near the water.","Забрасывай с места для рыбалки у воды.","在水边的钓点抛竿。","Lanza desde un punto de pesca.","Lance a linha num ponto de pesca.","水辺の釣り場で竿を振ろう。"],
+ ["An energy sidearm for field combat.","Энергетический пистолет для вылазок.","外勤战斗用的能量手枪。","Pistola de energía para expediciones.","Pistola de energia para expedições.","探索時に使えるエネルギーピストル。"],
+ ["Focus a pulse through the prism.","Сфокусируй импульс через призму.","用棱镜聚焦脉冲。","Concentra el pulso con el prisma.","Concentre o pulso no prisma.","プリズムにパルスを通して集束しよう。"],
+ ["Channel a spell. Hold to charge, release to cast.","Удерживай для заряда. Отпусти для заклинания.","长按蓄力，松开施法。","Mantén para cargar y suelta para lanzar el hechizo.","Segure para carregar e solte para lançar o feitiço.","長押しで力をため、離して魔法を放とう。"],
+ ["Gear","Снаряжение","装备","Equipo","Equipamento","装備"],
+ ["Tools","Инструменты","工具","Herramientas","Ferramentas","道具"],
+ ["Hands","Руки","双手","Manos","Mãos","素手"],
+ ["Scanner","Сканер","扫描器","Escáner","Scanner","スキャナー"],
+ ["Rod","Удочка","钓竿","Caña","Vara","釣り竿"],
+ ["Pulse","Импульс","脉冲","Pulso","Pulso","パルス"],
+ ["Prism","Призма","棱镜","Prisma","Prisma","プリズム"],
+ ["Wand","Жезл","魔杖","Vara","Varinha","杖"],
+ ["Decorate","Обстановка","布置","Decorar","Decorar","模様替え"],
+ ["Rations","Паёк","口粮","Raciones","Provisões","携帯食"],
+ ["View","Камера","视角","Cámara","Câmera","カメラ"],
+ ["In hand · %s","В руках · %s","手持 · %s","En mano · %s","Na mão · %s","手持ち · %s"],
+ ["Release to select","Отпусти, чтобы выбрать","松开选择","Suelta para elegir","Solte para escolher","離して決定"],
+ ["LS / RS   ·   Centre to cancel","Левый или правый стик · В центр для отмены","左摇杆或右摇杆 · 回中取消","Palanca izquierda o derecha · Centra para cancelar","Analógico esquerdo ou direito · Centralize para cancelar","左右スティック · 中央に戻してキャンセル"],
+ ["Drag to choose","Проведи, чтобы выбрать","拖动选择","Arrastra para elegir","Arraste para escolher","ドラッグで選択"],
+ ["Point to choose","Наведи, чтобы выбрать","指向并选择","Apunta para elegir","Aponte para escolher","指して選択"]
+]

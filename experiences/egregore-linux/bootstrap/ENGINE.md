@@ -9,7 +9,29 @@ identity remain the responsibility of the game.
 ## Packaging and activation
 
 Pass the standalone compiled game directory for one platform to `pack.py`.
-The packer expects the x86-64 entry point `egregore.exe` or `egregore`,
+For [Armada](../armada/README.md) use `--target armada-aarch64`. Both
+executables must be Linux AArch64. The offline installer checks a pinned
+catalog before using bundled blocks, including during repair. The updater
+uses the separate `armada.pub` for network content.
+
+| Platform | Update path under `https://abysstail.art/downloads/egregore/` | Verification key |
+| --- | --- | --- |
+| Linux x86-64 launcher 2.x | `v2/linux-x86_64/` | `desktop-linux-v2.pub` |
+| Windows x64 launcher 2.x | `v2/windows-x86_64/` | `desktop-windows-v2.pub` |
+| Armada ARM64 | `v1/armada-aarch64/` | `armada.pub` |
+
+Keep the previous x86-64 `v1` catalogs and objects at build 63 for launcher
+1.0. Launcher 2.x accepts `desktop.pub` only for installed build 62 or 63
+slot indexes. It checks the files again before offline play or block reuse.
+Only a current platform signature on build 64 or later can authorize a
+desktop network update or a cached `latest.json`. The local folder markers,
+catalog format, game identity and save locations stay the same. Players
+install the PC launcher 2.3 once in the existing managed installation folder.
+Launchers from 2.1 onward start in automatic mode unless the player explicitly disabled it.
+The first game download still runs in an empty installation. An existing slot
+keeps the saved choice even when setup opens the launcher again.
+
+On PC the packer expects the x86-64 entry point `egregore.exe` or `egregore`,
 the matching Godot player and `godot.pck` at its side, runtime dependencies
 and notices. Use a staging directory without links. The packer refuses
 unsafe names, common development files and uncompiled first-party workers.
@@ -25,12 +47,11 @@ python3 -B pack.py "$PAYLOAD" "$NEW_CHANNEL_DIR" --build "$BUILD" --signing-key 
 Use a new output directory and keep the signing key outside source, staging
 and upload directories. The public PEM supplied to `Engine` must be the
 counterpart of the signing key. Use a new, strictly increasing build number
-for each changed release. The initial supported build is 62. Signing never
+for each changed release. The first desktop v2 build is 64. Signing never
 uploads files.
 
-Publish the contents of `$NEW_CHANNEL_DIR` under
-`https://abysstail.art/downloads/egregore/v1/<platform>/` where platform is
-`linux-x86_64` or `windows-x86_64`. Upload all `objects/` first. Check hashes
+Publish the contents of `$NEW_CHANNEL_DIR` at the platform path in the
+table above. Upload all `objects/` first. Check hashes
 and serve each object as a regular binary file with HTTP 200, no redirects
 and no transformations. Install `index.json` by atomic replacement only
 after objects are reachable. The index should bypass caches. Content-hashed
@@ -56,8 +77,12 @@ filesystem capacity could not be measured. Machine-readable `code` values are
 `space`, `io` and `corrupt`.
 
 Start the game only when `playable` is true and `busy` is false. Use
-`executable()` directly, with `directory()` as its working directory and
-without launcher's library path overrides. A valid local game can be played
+`executable()` directly, with `directory()` as its working directory. Desktop
+uses its separate application runtime. Armada 2.2 prepends the installed
+`launcher/lib` directory to the game host's library search path so existing
+builds can use OpenSSL 3. The host clears this override before starting Godot.
+On Armada the index request permits 20 seconds idle and 30 seconds total
+to accommodate a cold TLS handshake. A valid local game can be played
 offline. The engine holds its cross-process lock from the first check to
 destruction or uninstall. Keep it alive and disable install, repair and
 uninstall while a game child is running. Wait for `Idle` after calling
@@ -91,7 +116,7 @@ Python 3.11+, OpenSSL CLI, CMake and the native Qt dependencies.
 cmake -S tests -B "$PC_SCRATCH/bootstrap-test" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$PC_SCRATCH/bootstrap-test" --parallel 2
 ctest --test-dir "$PC_SCRATCH/bootstrap-test" --output-on-failure
-python3 -B tests/rehearsal.py "$PC_SCRATCH/bootstrap-test/egregore_engine_probe" "$PAYLOAD" --build 62
+python3 -B tests/rehearsal.py "$PC_SCRATCH/bootstrap-test/egregore_engine_probe" "$PAYLOAD" --build 64
 ```
 
 The test target alone enables `EGREGORE_ENGINE_TEST`. It accepts only

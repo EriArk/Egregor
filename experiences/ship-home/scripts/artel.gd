@@ -102,10 +102,9 @@ func quote(w,dest:int) -> Dictionary:
  var home:int=book.home
  var kind:=good(w)
  var free:int=w.exportable(home,kind)
- var count:=mini(2,mini(w.supply_gap(dest,kind),free-2))
- var customer:Dictionary=w.ports[str(dest)]
- var pending:Dictionary=w.jobs.get(str(dest),{})
- var budget:int=customer.credits-(0 if pending.is_empty() else w.purchase_total(pending))
+ var gap:=mini(w.supply_gap(dest,kind),w.stock_room(dest,kind))
+ var count:=mini(2,mini(gap,free-2))
+ var budget:int=w.available_credits(dest)
  while count>0:
   var supplies:int=count*w.goods_unit_price(kind,free)
   var reward:int=w.company_fee(home,dest,count)
@@ -133,6 +132,7 @@ func _pack(w,site:int,offer:Dictionary,delegate:bool) -> bool:
   book.order.spent=SHIFT
   note(w,"%s · packing −%d cr"%[person("hand").name,SHIFT])
  else:note(w,"Packed × %d · %s"%[offer.units,R.CONTACTS[offer.dest].name])
+ w.keel.packed(w)
  return true
 
 func carry(w,site:int) -> bool:
@@ -151,6 +151,7 @@ func deliver(w,site:int) -> bool:
 
 func settle(w,delegated:bool) -> void:
  var order:Dictionary=book.order
+ # Packing already paid for the goods and booked these places via incoming().
  w.ports[str(order.dest)].stock[good(w)]+=order.units
  book.cash+=order.pay
  book.sold+=order.units

@@ -7,8 +7,9 @@ const COVER=Color("25554b")
 const PAPER=Color("fff5da")
 const INK=Color("244b43")
 const RUST=Color("a74631")
-const HONEY=Color("efac42")
-const TABS={"Start":Color("276081"),"Inventory":Color("266f60"),"Journal":Color("725282"),"Field link":Color("995239"),"Encyclopedia":Color("486985")}
+const Paper=preload("res://scripts/world_paper.gd")
+const HONEY=Paper.HONEY
+const TABS={"Start":Color("276081"),"Inventory":Color("266f60"),"Journal":Color("725282"),"Encyclopedia":Color("486985")}
 const SKY=preload("res://assets/academy/cradle.webp")
 const CABIN=preload("res://assets/academy/plates/cabin.jpg")
 const CANAL=preload("res://assets/academy/plates/canal.jpg")
@@ -38,16 +39,27 @@ func reset():
   if node not in [menu.ship.save_problem,menu.ship.discard_exit]:node.queue_free()
  hide()
 
+static func words(key:String)->String:
+ return preload("game_language.gd").t(key,"notebook")
+
+static func title_of(b:Control)->String:
+ return str(b.get_meta("notebook_key",""))
+
 func place(button:Button,symbol:String):
- var tab:=TABS.has(button.text)
- var main:=button.text=="Continue"
+ var key:=button.text
+ button.set_meta("notebook_key",key)
+ var tab:=TABS.has(key)
+ var main:=key=="Continue"
  var unsafe:bool=button==menu.ship.discard_exit
- var fill:Color=TABS.get(button.text,Color("21816d") if main else Color("fffaf0"))
+ if not unsafe:button.text=words(key)
+ var fill:Color=TABS.get(key,Color("21816d") if main else Color("fffaf0"))
  var ink:=PAPER if tab or main else (RUST if unsafe or symbol=="exit" else INK)
- for state in ["normal","hover","pressed","focus"]:
-  var active:bool=state!="normal" or (tab and menu.section_name()==button.text)
-  var box:=Deck.frame(fill.lightened(.06) if state=="hover" else fill,HONEY if active else fill.darkened(.12),17,3,13,3 if active else 1)
-  if state=="focus":box.bg_color=Color.TRANSPARENT
+ # The current chapter projects above its neighbours. The gold outline
+ # belongs only to the control that currently owns keyboard/pad focus.
+ for state:String in ["normal","hover","pressed","hover_pressed","focus"]:
+  var focused:=state=="focus"
+  var tone:=fill.lightened(.08) if state=="hover" else fill.darkened(.08) if state in ["pressed","hover_pressed"] else fill
+  var box:=Paper.frame(Color.TRANSPARENT if focused else tone,HONEY if focused else fill.darkened(.12),17,3,13,4 if focused else 1)
   if tab:box.corner_radius_bottom_left=3;box.corner_radius_bottom_right=3
   if state=="normal":
    box.shadow_size=2;box.shadow_color=Color("603e232b");box.shadow_offset=Vector2(0,2)
@@ -67,12 +79,16 @@ func place(button:Button,symbol:String):
  else:commands.append(button)
 
 func arrange():
- tabs.sort_custom(func(a,b):return TABS.keys().find(a.text)<TABS.keys().find(b.text))
+ tabs.sort_custom(func(a,b):return TABS.keys().find(title_of(a))<TABS.keys().find(title_of(b)))
  for j in tabs.size():
-  var active:bool=menu.section_name()==tabs[j].text
+  var active:bool=menu.section_name()==title_of(tabs[j])
   var y:=10 if strip_only else 30
-  var width:=minf(204,996./tabs.size())
+  var width:=minf(228,996./tabs.size())
   tabs[j].position=Vector2(640+(j-tabs.size()*.5)*(width+6)+3,y+(0 if active else 6))
+  var label:=tabs[j].text
+  var px:=20
+  while px>15 and heavy.get_string_size(label,0,-1,px).x>width-64:px-=1
+  tabs[j].add_theme_font_size_override("font_size",px)
   tabs[j].size=Vector2(width,59 if active else 53)
  if strip_only:queue_redraw();return
  var n:=commands.size()
@@ -118,7 +134,7 @@ func text(at:Vector2,words:String,px:int,tint:Color,width:float,align:=HORIZONTA
  draw_string(heavy,at,words,align,width,px,tint)
 
 func pool(at:Vector2,title:String,value:float,limit:float,tone:Color):
- text(at,title,17,INK,114)
+ text(at,words(title),17,INK,114)
  text(at+Vector2(112,0),str(ceili(value)),18,INK,73,HORIZONTAL_ALIGNMENT_RIGHT)
  box(Rect2(at+Vector2(0,10),Vector2(186,9)),Color("dfd7bb"),5)
  if value>0 and limit>0:
@@ -159,12 +175,12 @@ func draw_binding():
 func draw_home():
  var ship=menu.ship
  Icons.draw(self,"course",Vector2(164,145),35,RUST)
- text(Vector2(195,158),"Seeker’s notebook",32,INK,388)
- text(Vector2(703,158),"Paused",34,INK,369)
+ text(Vector2(195,158),words("Seeker’s notebook"),32,INK,388)
+ text(Vector2(703,158),words("Paused"),34,INK,369)
  draw_colored_polygon(PackedVector2Array([Vector2(1075,99),Vector2(1121,99),Vector2(1121,172),Vector2(1098,158),Vector2(1075,172)]),RUST)
  Icons.draw(self,"pin",Vector2(1098,128),25,PAPER)
  var flying:bool=ship.flight.mode!=ship.flight.Mode.BERTH
- var place:="In flight" if flying else "Aboard ship"
+ var place:=words("In flight" if flying else "Aboard ship")
  var art:Texture2D=SKY if flying else CABIN
  var berth:int=ship.visit_berth()
  if not flying and berth>=0 and berth<ship.flight.NAMES.size():
@@ -197,16 +213,17 @@ func draw_home():
  var pad:bool=keys.gamepad
  var accept:String=keys.menu_key(true) if pad else "Enter"
  var cancel:String=keys.menu_key(false) if pad else "Esc"
- var offset:=keycap(self,Vector2(112,685),accept,"Choose",pad)
- offset=keycap(self,Vector2(offset,685),cancel,"Back",pad)
- keycap(self,Vector2(offset,685),keys.glyph("tab_pair"),"Tabs",false)
- var wallet:String=ship.computer.wallet.caption()
+ var offset:=keycap(self,Vector2(112,685),accept,words("Choose"),pad,heavy)
+ offset=keycap(self,Vector2(offset,685),cancel,words("Back"),pad,heavy)
+ keycap(self,Vector2(offset,685),keys.glyph("tab_pair"),words("Tabs"),false,heavy)
+ var account=ship.computer.wallet
+ var lang=preload("game_language.gd")
+ var wallet:String=lang.t(account.PENDING,"ferries") if account.pending() else lang.t("%d credits","ferries")%account.total()
  if ship.sample_player()!="" and ship.avatar_client.inventory.has("sparks"):
   wallet+="     ·     %d Sparks"%ship.avatar_client.inventory.sparks
  text(Vector2(646,692),wallet,19,PAPER,515,HORIZONTAL_ALIGNMENT_RIGHT)
 
-static func keycap(canvas:Control,at:Vector2,key:String,label:String,pad:bool)->float:
- var font:=ThemeDB.fallback_font
+static func keycap(canvas:Control,at:Vector2,key:String,label:String,pad:bool,font:Font=ThemeDB.fallback_font)->float:
  var width:=26. if pad else maxf(36.,font.get_string_size(key,0,-1,16).x+19)
  if pad:Icons.pad_button(canvas,key,at+Vector2(13,0),PAPER,COVER)
  else:

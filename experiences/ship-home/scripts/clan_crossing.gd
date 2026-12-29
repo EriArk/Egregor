@@ -2,7 +2,7 @@
 extends CanvasLayer
 ## Keep the ship and its SDK connection alive. Clan cameras, physics, builders,
 ## lighting and peer presence belong to a separate world in the same window.
-const SOURCE:="res://market/plaza/scripts/clan_space.gd"
+const SOURCE:="res://market/boardwalk/clan_paper.gd"
 var ship
 var space
 var viewport:=SubViewport.new()
@@ -34,6 +34,7 @@ func board(home,scene):
  window.add_child(viewport)
  window.resized.connect(size_ui.bind(window));size_ui(window)
  space.embedded=true
+ space.prompts=ship.prompts
  space.client.endpoint_override=ship.avatar_client.endpoint_override
  space.return_requested.connect(finish.bind(true),CONNECT_DEFERRED|CONNECT_ONE_SHOT)
  viewport.add_child(space)
@@ -42,7 +43,7 @@ func board(home,scene):
 func size_ui(window:Control):
  var size:=window.size
  if size.x>0 and size.y>0:
-  viewport.size_2d_override=Vector2i((size*maxf(960./size.x,540./size.y)).round())
+  viewport.size_2d_override=Vector2i((size*maxf(1280./size.x,720./size.y)).round())
 
 func finish(refresh:bool):
  if not is_instance_valid(ship) or ship.clan_visit!=self:return
@@ -62,5 +63,5 @@ func finish(refresh:bool):
    client.refresh_looks();client.refresh_workshop()
   if ship.computer.visible:
    ship.computer.refresh()
-   ship.computer.notice.text="Return course complete"
+   ship.computer.notice.text=preload("game_language.gd").t("Return course complete","stalls-paper")
  queue_free()

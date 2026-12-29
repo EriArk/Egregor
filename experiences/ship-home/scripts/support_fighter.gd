@@ -107,6 +107,7 @@ func finish(save:=true) -> void:
  if not active:return
  if home.bay.actor==self:home.bay.reset()
  var docked:=returning
+ if save and home.flight.get("deeds"):home.flight.deeds.recover(self)
  active=false;returning=false
  home.flight.avionics.plant.deployed=false
  hide();cradle(true);trail.clear()

@@ -25,8 +25,9 @@ static func build(recipes:Array,first_region:int,first_id:int,first_berth:int) -
   var office:int=first_id+g.contacts.size()
   var berth:int=first_berth+g.berths.size()
   g.names.append(recipe.name);g.origins.append(recipe.origin);g.centres.append(recipe.center);g.tints.append(recipe.tint)
-  g.gates.append(office);g.keys_list.append(recipe.key);g.berths.append(office);g.ports[office]=[1,0]
-  g.rooms[berth]=[recipe.office.to_upper(),"SURVEY OPERATIONS","HYDROGRAPHY LAB",recipe.tint.darkened(0.36)]
+  g.gates.append(office);g.keys_list.append(recipe.key);g.berths.append(office);g.ports[office]=recipe.get("goods",[1,0])
+  var workrooms:Array=recipe.get("workrooms",["SURVEY OPERATIONS","HYDROGRAPHY LAB"])
+  g.rooms[berth]=[recipe.office.to_upper(),workrooms[0],workrooms[1],recipe.tint.darkened(0.36)]
   g.contacts.append({"name":recipe.office,"industry":recipe.get("industry",""),"kind":"station","sector":region,"site":berth,"p":Vector3.ZERO})
   var rotation:=TAU*sample(recipe.seed+"/axis")
   for i in recipe.islands.size():
@@ -36,9 +37,13 @@ static func build(recipes:Array,first_region:int,first_id:int,first_berth:int) -
    var angle:float=rotation+TAU*(i+0.35*(sample(key+"/angle")-0.5))/recipe.islands.size()
    var distance:=lerpf(16500,28000,sample(key+"/orbit"))
    var p:=Vector3(cos(angle)*distance,lerpf(-80,200,sample(key+"/height")),sin(angle)*distance).round()
-   g.contacts.append({"name":spec.name,"kind":"island","district":League.choose(key,spec.form,spec.goods[0]),"sector":region,"site":first_berth+g.berths.size(),"p":p})
-   g.terrain[id]=[lerpf(152,197,sample(key+"/radius")),TAU*sample(key+"/shore"),spec.form]
+   g.contacts.append({"name":spec.name,"kind":"island","district":spec.get("district",League.choose(key,spec.form,spec.goods[0])),"sector":region,"site":first_berth+g.berths.size(),"p":p})
+   for flag in ["shipyard","centre"]:
+    if spec.get(flag,false):g.contacts[-1][flag]=true
+   var contour:Array=spec.get("contour",[lerpf(152,197,sample(key+"/radius")),TAU*sample(key+"/shore")])
+   g.terrain[id]=[contour[0],contour[1],spec.form]
    g.ports[id]=spec.goods;g.keys_list.append(spec.key);g.berths.append(id)
+   if not spec.has("instrument"):continue
    g.briefs[id]=[office]+spec.brief
    g.markers[id]={"type":spec.instrument,"key":"instrument-"+spec.key,"entry":["Technology",spec.marker,spec.brief[1]]}
   g.fleet[first_id+g.contacts.size()]=[office,2,72]

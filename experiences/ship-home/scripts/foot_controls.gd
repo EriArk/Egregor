@@ -15,6 +15,10 @@ var ability_held:=false
 var ability_used:=false
 var choices_art:Array=[]
 var owner_key:=-1
+var owner_press:=Vector2i(-1,-1)
+var release_only:={}
+var jump_guard:=false
+var keyboard_choice:=false
 var swap_time:=-1.0
 var used_stick:=false
 var mouse_axis:=Vector2.ZERO
@@ -35,6 +39,7 @@ func available() -> bool:
 
 func reset() -> void:
  wheel=false;owner_key=-1;touch_id=-1;ability_held=false;ability_used=false;swap_time=-1;mark_time=-1
+ owner_press=Vector2i(-1,-1);release_only.clear();jump_guard=false;selection=-1
  if is_instance_valid(ship) and is_instance_valid(ship.walker):
   ship.walker.gear_open=false;ship.walker.pad_overlay=false;ship.walker.pad_jet=false;ship.walker.pad_crouch_time=-1
   ship.walker.pad_roll=false;ship.walker.pad_dash=false;ship.walker.pad_drop=false;ship.walker.field_sprinting=false
@@ -71,11 +76,16 @@ func strike(heavy:bool) -> void:
  elif heavy and ship.kit.available() and ship.kit.slot==3:ship.kit.fire_pulse(true)
  else:ship.echoes.melee(heavy)
 
-func open_gear(key:=JOY_BUTTON_DPAD_DOWN) -> void:
+func caption(key:String)->String:
+ return Ring.L.t(key,"field-tools")
+
+func open_gear(key:=JOY_BUTTON_DPAD_DOWN,press:=Vector2i(-1,-1)) -> void:
  if wheel or ability_held or not available():return
  ship.kit.cancel_use()
  dial.begin(ship.walker.sticks.move_stick(),ship.walker.sticks.look_stick())
  owner_key=key;touch_id=-1;mouse_axis=Vector2.ZERO;used_stick=false
+ owner_press=press if press.y>=0 else Vector2i(0,key)
+ keyboard_choice=false
  swap_time=0;mark_time=-1;ship.walker.pad_crouch_time=-1
  choices.assign(ship.kit.NAMES if ship.outside else ["Hands","Wand"])
  if key!=JOY_BUTTON_Y:
@@ -84,8 +94,8 @@ func open_gear(key:=JOY_BUTTON_DPAD_DOWN) -> void:
  choices_art.clear()
  for entry in choices:
   var item:int=ship.kit.NAMES.find(entry)
-  if item<0:choices_art.append({"label":entry,"icon":ICONS[entry]})
-  else:choices_art.append({"label":entry,"texture":ship.kit.ICONS[item]})
+  if item<0:choices_art.append({"label":caption(entry),"icon":ICONS[entry]})
+  else:choices_art.append({"label":caption(entry),"texture":ship.kit.ICONS[item]})
  wheel=true;selection=-1;ship.walker.gear_open=true;ship.walker.pad_overlay=true
  show();queue_redraw()
 
@@ -94,16 +104,53 @@ func point(axis:Vector2):
  if next>=0:used_stick=true
  if next!=selection:selection=next;queue_redraw()
 
-func finish_gear() -> void:
+func finish_gear(cancelled:=false) -> void:
+ if not wheel:return
  var entry:="" if selection<0 else choices[selection]
  var tap:=owner_key==JOY_BUTTON_Y and not used_stick and swap_time>=0 and swap_time<.22
- if owner_key==JOY_BUTTON_Y and used_stick:ship.walker.require_neutral=true
- wheel=false;owner_key=-1;touch_id=-1;swap_time=-1;ship.walker.gear_open=false;ship.walker.pad_overlay=false;hide()
+ if owner_key!=-1 and (used_stick or cancelled):
+  ship.walker.require_neutral=true
+  # Do not reuse the last filtered left-stick sample as a walking command.
+  ship.walker.sticks.clear_history()
+ wheel=false;owner_key=-1;owner_press=Vector2i(-1,-1);touch_id=-1;swap_time=-1;selection=-1
+ ship.walker.gear_open=false;ship.walker.pad_overlay=jump_guard;hide()
+ if cancelled or not available() or ship.walker.parkour.mode!="":return
  if tap:ship.kit.swap();return
  if entry=="View":toggle_view()
  elif entry=="Rations":ship._open_galley(true)
  elif entry=="Decorate":ship._edit(true)
- elif selection>=0:ship.kit.select_slot(ship.kit.NAMES.find(entry))
+ elif entry!="":ship.kit.select_slot(ship.kit.NAMES.find(entry))
+
+func _centred_on_release() -> bool:
+ # The last motion and button-up can arrive between physics samples.
+ # Check the selecting stick only, without choosing a new, unseen sector.
+ if dial.source<0 or keyboard_choice:return false
+ var sticks=ship.walker.sticks
+ var right:=dial.source==1
+ var axis:Vector2
+ if owner_press.x in Input.get_connected_joypads():
+  axis=sticks.calibrate(sticks.axes(owner_press.x,right),right,.20 if right else sticks.INNER)
+ else:axis=sticks.look_stick() if right else sticks.move_stick()
+ return Ring.sector(axis,choices.size(),selection)<0
+
+func _wheel_button(e:InputEventJoypadButton,press:Vector2i) -> bool:
+ if e.button_index==JOY_BUTTON_START:return false
+ if press==owner_press:
+  if not e.pressed:finish_gear(_centred_on_release())
+  return true
+ if not e.pressed:return true
+ # The ring receives raw menu faces. Only the tool shortcut follows foot bindings.
+ var key:int=ship.desktop_input.logical(2,e.button_index) if ship.desktop_input else e.button_index
+ if key==Cue.JUMP_BUTTON:jump_guard=true
+ if owner_key!=-1 and e.device!=owner_press.x:return true
+ var back:int=JOY_BUTTON_B if get_node("/root/GameDisplay").south_accept(e.device) else JOY_BUTTON_A
+ var cancel:=e.button_index==back
+ if cancel or (owner_key==JOY_BUTTON_DPAD_DOWN and key==JOY_BUTTON_Y):
+  release_only[press]=true
+  if owner_key!=-1:release_only[owner_press]=true
+  if not cancel:selection=choices.find("Wand")
+  finish_gear(cancel)
+ return true
 
 # Both the field and the training deck use the same press, hold and release edges.
 static func movement(w:ShipWalker,key:int,down:bool) -> bool:
@@ -133,6 +180,18 @@ func toggle_view():
  ship.notify(ship.preferences.values["On-foot view"])
 
 func route(e:InputEvent) -> bool:
+ if e is InputEventJoypadButton:
+  var press:=Vector2i(e.device,e.button_index)
+  if release_only.has(press):
+   if not e.pressed:release_only.erase(press)
+   return true
+  if wheel:return _wheel_button(e,press)
+ if wheel and (e is InputEventKey or owner_key!=-1):
+  if e is InputEventKey and (e.is_action_pressed("ui_cancel") or e.is_action_pressed("cancel_ship")):
+   if owner_key!=-1:release_only[owner_press]=true
+   finish_gear(true);return true
+  # Preserve Start and let the kit unlatch a trigger held before entry.
+  return not (e.is_action("pause_ship") or e.is_action_released("field_use") or e.is_action_released("field_aim"))
  # The field kit is unavailable while the hands support the body.
  # Still accept the physical crouch shoulder, including its release.
  if ship.walker.parkour.mode!="":
@@ -141,7 +200,7 @@ func route(e:InputEvent) -> bool:
  if not wheel and not ability_held and e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode==KEY_F2 or e.keycode==KEY_F2):
   if not e.get_modifiers_mask() and (not ship.desktop_input or KEY_F2 not in ship.desktop_input.slots[0]):
    toggle_view();return true
- if ship.desktop_input and not wheel and not ability_held:
+ if ship.desktop_input and not e is InputEventJoypadButton and not wheel and not ability_held:
   if e.is_action_pressed("foot_strike") or e.is_action_pressed("foot_heavy"):
    strike(e.is_action_pressed("foot_heavy"));return true
   if ship.kit.available():
@@ -162,19 +221,14 @@ func route(e:InputEvent) -> bool:
    if e.index!=touch_id:return true
    if e is InputEventScreenTouch and e.pressed:return true
    point((e.position-size*.5)/145.)
-   if e is InputEventScreenTouch:finish_gear()
+   if e is InputEventScreenTouch:finish_gear(e.canceled)
   elif e is InputEventMouseMotion:
    mouse_axis=(mouse_axis+e.screen_relative/94.).limit_length();point(mouse_axis)
-  elif e is InputEventMouseButton and not e.pressed and e.button_index==MOUSE_BUTTON_LEFT:finish_gear()
+  elif e is InputEventMouseButton and not e.pressed and e.button_index==MOUSE_BUTTON_LEFT:finish_gear(e.canceled)
   return not e.is_action("pause_ship")
  if not e is InputEventJoypadButton:return false
  var key:int=ship.desktop_input.logical(2,e.button_index) if ship.desktop_input else e.button_index
  var w:ShipWalker=ship.walker
- if wheel:
-  if key==owner_key and not e.pressed:finish_gear()
-  elif key==JOY_BUTTON_Y and e.pressed:
-   selection=choices.find("Wand");finish_gear()
-  return key!=JOY_BUTTON_START
  if key==JOY_BUTTON_RIGHT_SHOULDER:
   if e.pressed:
    swap_time=-1;mark_time=-1;w.pad_crouch_time=-1;w.pad_roll=false
@@ -198,8 +252,8 @@ func route(e:InputEvent) -> bool:
     strike(key==JOY_BUTTON_RIGHT_STICK)
   Cue.USE_BUTTON:
    if e.pressed:ship.kit.context_action()
-  JOY_BUTTON_Y:
-   if e.pressed:open_gear(key)
+  JOY_BUTTON_Y,JOY_BUTTON_DPAD_DOWN:
+   if e.pressed:open_gear(key,Vector2i(e.device,e.button_index))
   JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
    if e.pressed:
     if ship.kit.available() and ship.kit.slot==ship.kit.WAND:
@@ -211,12 +265,14 @@ func route(e:InputEvent) -> bool:
   JOY_BUTTON_DPAD_UP:
    if e.pressed:mark_time=0
    elif mark_time>=0:mark();mark_time=-1
-  JOY_BUTTON_DPAD_DOWN:
-   if e.pressed:open_gear()
   _:return false
  return true
 
 func _physics_process(dt:float) -> void:
+ # Walker polls just_pressed independently, even for a Back tap between ticks.
+ if jump_guard:
+  jump_guard=false
+  if not wheel and not ability_held:ship.walker.pad_overlay=false
  if not available():
   if wheel or ability_held or swap_time>=0 or mark_time>=0:reset()
   return
@@ -226,11 +282,14 @@ func _physics_process(dt:float) -> void:
   if mark_time>=.45:clear_marker();mark_time=-1
  if wheel:
   if owner_key==-1:return
-  var axis:Vector2=ship.walker.sticks.look_stick()
+  var axis:=dial.aim(ship.walker.sticks.move_stick(),ship.walker.sticks.look_stick())
+  # Digital movement keys can be released before Down. A stick returning
+  # to centre, on the other hand, must clear the highlighted sector.
   if owner_key==JOY_BUTTON_DPAD_DOWN:
-   if axis.length()<.4:axis=ship.walker.sticks.move_stick()
-   if axis.length()>.4:point(axis)
-  else:point(dial.aim(ship.walker.sticks.move_stick(),axis))
+   if dial.source<0 and keyboard_choice:return
+   keyboard_choice=dial.source==0 and InputMap.has_action("walk_key_left") and not Input.get_vector(
+    "walk_key_left","walk_key_right","walk_key_forward","walk_key_back",0.).is_zero_approx()
+  point(axis)
  elif ability_held:
   power_time+=dt
   queue_redraw()
@@ -241,8 +300,8 @@ func _draw() -> void:
  if wheel:
   var hint:="LS / RS   ·   Centre to cancel"
   if owner_key==-1:hint="Drag to choose"
-  if owner_key==JOY_BUTTON_DPAD_DOWN:hint="Point to choose"
-  Ring.paint(self,choices_art,selection,"GEAR" if owner_key==JOY_BUTTON_DPAD_DOWN else "TOOLS","In hand · "+str(ship.kit.NAMES[ship.kit.slot]),hint)
+  var hand:=caption("In hand · %s")%caption(ship.kit.NAMES[ship.kit.slot])
+  Ring.paint(self,choices_art,selection,caption("Gear" if owner_key==JOY_BUTTON_DPAD_DOWN else "Tools"),hand,hint,true)
  elif ability_held:
   var total:=4 if ship.kit.available() else 2
   for i in total:

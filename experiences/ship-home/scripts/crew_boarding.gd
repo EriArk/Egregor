@@ -15,6 +15,7 @@ var net
 var guest:=false
 var waiting:=false
 var wait_until:=0
+var transfer_until:=0
 var pending_exit:=0
 var parked:={}
 var ashore:=[]
@@ -44,10 +45,14 @@ func ready_to_board()->String:
   return "Finish your current activity first."
  return ""
 
-func request_board()->String:
+func request_board(transfer:=false)->String:
+ transfer_until=0
  var reason=ready_to_board()
  if reason:return reason
- waiting=true;wait_until=Time.get_ticks_msec()+30000
+ # Joining an existing crew can also need a new offer, the transport's
+ # 45-second handshake and the captain's first vessel snapshot.
+ var connecting=transfer or not net.linked or not crew.telemetry.has("vessel")
+ waiting=true;wait_until=Time.get_ticks_msec()+(60000 if connecting else 30000)
  return ""
 
 func _embark():
@@ -57,6 +62,10 @@ func _embark():
  parked={"shields":f.avionics.shield_by_region.duplicate(),"recovery":f.avionics.recovery_by_region.duplicate(),"clock":f.avionics.orbit_time,"berth":f.berth,"sector":f.avionics.sector,"location":f.location,"basis":f.attitude,
   "position":h.walker.position,"lift":h.studio.lift.position.y,"exit":h.studio.exit_lift.position.y,
   "yaw":h.walker.yaw,"pitch":h.walker.pitch}
+ # The captain's encounters are transient, even if our next role is captain.
+ var a=f.avionics
+ parked.watch=a.watch;parked.raid=a.raid;parked.retaliation=a.retaliation
+ a.watch=preload("encounter_watch.gd").new();a.raid=a.Snare.new()
  guest=true;waiting=false;epoch=net.generation
  h.furnishings.hide();h.furnishings.process_mode=Node.PROCESS_MODE_DISABLED
  h.passengers.hide()
@@ -72,7 +81,9 @@ func _embark():
  h.walker.reset_physics_interpolation()
  h.notify("Aboard  ·  "+str(net.members.get(net.host,"Captain"))+"   /   Field link → Crew to return")
 
-func return_home(reason:=""):
+func return_home(reason:="",temporary:=false):
+ if not temporary:transfer_until=0
+ elif guest:transfer_until=Time.get_ticks_msec()+45000
  waiting=false;pending_exit=0
  if not guest:return
  h.bay.detach_peer()
@@ -100,6 +111,7 @@ func return_home(reason:=""):
  var f=h.flight
  f.avionics.sky.reset();f.traffic.clear_pilots()
  f.avionics.shield_by_region=parked.shields;f.avionics.recovery_by_region=parked.recovery;f.avionics.orbit_time=parked.clock
+ f.avionics.watch=parked.watch;f.avionics.raid=parked.raid;f.avionics.retaliation=parked.retaliation
  f.berth=parked.berth;f.avionics.sector=parked.sector
  f.location=parked.location;f.attitude=parked.basis;f.sync_view()
  h.walker.stop_maneuvers();h.walker.position=parked.position
@@ -107,9 +119,9 @@ func return_home(reason:=""):
  h.walker.reset_physics_interpolation();parked={}
  if reason:h.notify(reason)
 
-func reset():
- return_home("Crew link ended  ·  Back on your ship")
- ashore=[];details.clear();visitors.clear();field.reset()
+func reset(temporary:=false):
+ return_home("Crew link ended  ·  Back on your ship",temporary)
+ ashore=[];details.clear();visitors.clear();field.reset();activity.until=0
 
 func sample()->Array:
  if not crew.captain and not guest:return [ABSENT]
@@ -215,7 +227,7 @@ func step(dt:float):
   else:ashore=[]
  elif guest:
   if not net.admitted or net.releasing or epoch!=net.generation or now-net.last_snapshot>3200 or not crew.telemetry.has("vessel"):
-   return_home("Crew link lost  ·  Back on your ship");return
+   return_home("Crew link lost  ·  Back on your ship",true);return
   if (h.outside or h.riding and h.ride_platform==h.studio.exit_lift) and (not crew.telemetry.vessel[0] or h.flight.berth!=crew.telemetry.vessel[1]):
    return_home("The captain departed  ·  Back on your ship");return
   _follow(dt)
@@ -271,5 +283,6 @@ func _receive_detail(peer:String,packet:Dictionary):
  visitors.receive_detail(peer,packet)
 
 func _exchange_details():
+ if crew.captain!=net.is_host():return
  if guest:_furnish()
  visitors.exchange(guest or crew.captain)

@@ -35,7 +35,7 @@ static func catalog(regions:Script,ports:Dictionary) -> Dictionary:
   if role=="":role=choose(c.name,regions.ISLANDS[site][2],goods[0])
   var info:Dictionary=DISTRICTS[role].duplicate()
   assert(info.output==goods[0] and goods[0]!=goods[1])
-  var main:bool=regions.AUTHORED_ISLANDS.has(site)
+  var main:bool=regions.AUTHORED_ISLANDS.has(site) or c.get("centre",false)
   if not main:
    # An outpost supplies its sector on a smaller budget than a regional centre.
    info.people=12+("population/"+c.name).sha256_text().left(6).hex_to_int()%29

@@ -40,6 +40,7 @@ func send(signal_data:Dictionary,world:="egregore.0",visit:="")->bool:
  if busy or not player or not subject:return false
  var data=signal_data.duplicate()
  data.subject=subject
+ data.heartbeat=true
  busy=data.action
  _arguments={"world":world,"visibility":"public","visit":visit if visit else World.uuid(),"protocol":1,"signal":data}
  if active and _connected:_request("world.visit",_arguments)
@@ -49,7 +50,7 @@ func send(signal_data:Dictionary,world:="egregore.0",visit:="")->bool:
 func _lost(reason:String):
  _connected=false
  var action=busy
- busy="";_arguments={};due=Time.get_ticks_msec()+30000
+ busy="";_arguments={};due=Time.get_ticks_msec()+(5000 if roster else 30000)
  if action:result.emit(action,reason)
 
 func _packet(p:Dictionary):
@@ -75,7 +76,7 @@ func apply(data:Dictionary):
  var action=busy
  busy="";_arguments={}
  tickets=data.tickets;roster=data.roster;snapshot_at=Time.get_ticks_msec()
- due=snapshot_at+(11000 if watching else 35000)
+ due=snapshot_at+(5000 if roster else (11000 if watching else 35000))
  var count=0
  for item in tickets:
   if not item.sent and not previous.has(item.ticket):count+=1

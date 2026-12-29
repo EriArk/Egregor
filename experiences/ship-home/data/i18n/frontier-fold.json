@@ -1,0 +1,19 @@
+[
+ ["Spatial rift","Пространственный разрыв","空间裂隙","Grieta espacial","Fenda espacial","空間の裂け目"],
+ ["Fluctuation","Флуктуация","空间涨落","Fluctuación","Flutuação","空間の揺らぎ"],
+ ["Observation complete","Наблюдение завершено","观测完成","Observación completada","Observação concluída","観測完了"],
+ ["Mirrors · %d/2","Зеркала · %d/2","反射镜 · %d/2","Espejos · %d/2","Espelhos · %d/2","反射鏡 · %d/2"],
+ ["Resonators · %d/2","Резонаторы · %d/2","谐振器 · %d/2","Resonadores · %d/2","Ressonadores · %d/2","共鳴器 · %d/2"],
+ ["Focus the beams","Свести лучи","汇聚光束","Enfocar los haces","Focar os feixes","光束を集める"],
+ ["Combine the tones","Свести тоны","叠加音调","Combinar los tonos","Combinar os tons","音を重ねる"],
+ ["Mirror %s aligned","Зеркало %s настроено","反射镜 %s 已对准","Espejo %s alineado","Espelho %s alinhado","反射鏡 %s 調整済み"],
+ ["Resonator %s tuned","Резонатор %s настроен","谐振器 %s 已调谐","Resonador %s afinado","Ressonador %s afinado","共鳴器 %s 調律済み"],
+ ["Turn mirror %s · %d/%d","Повернуть зеркало %s · %d/%d","转动反射镜 %s · %d/%d","Girar espejo %s · %d/%d","Girar espelho %s · %d/%d","反射鏡 %s を回す · %d/%d"],
+ ["Tune resonator %s · %d/%d","Настроить резонатор %s · %d/%d","调节谐振器 %s · %d/%d","Afinar resonador %s · %d/%d","Afinar ressonador %s · %d/%d","共鳴器 %s を調律 · %d/%d"],
+ ["Check alignment","Проверить лучи","检查光路","Comprobar alineación","Verificar alinhamento","光路を確認"],
+ ["Check resonance","Проверить резонанс","检查共振","Comprobar resonancia","Verificar ressonância","共鳴を確認"],
+ ["Return to ship","К кораблю","返回飞船","Volver a la nave","Voltar à nave","船に戻る"],
+ ["Align both mirrors first","Сначала настрой оба зеркала","请先对准两面反射镜","Alinea primero los dos espejos","Alinhe os dois espelhos primeiro","先に両方の反射鏡を調整"],
+ ["Tune both resonators first","Сначала настрой оба резонатора","请先调好两个谐振器","Afina primero ambos resonadores","Afine os dois ressonadores primeiro","先に両方の共鳴器を調律"],
+ ["Could not save · Try again","Не удалось сохранить · Повтори","保存失败 · 请重试","No se guardó · Reinténtalo","Não foi possível salvar · Tente de novo","保存失敗 · もう一度お試しください"]
+]

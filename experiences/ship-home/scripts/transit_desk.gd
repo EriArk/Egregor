@@ -12,7 +12,7 @@ var closed:=false
 var counters:Array=[]
 var stops:Array=[]
 var current:=0
-const SHORT:={0:"Lantern",1:"Orchard",15:"Biostation",19:"Meridian",14:"Atoll"}
+const SHORT:={0:"Lantern",1:"Orchard",15:"Biostation",19:"Meridian",14:"Atoll",Line.Channel.HOME:"Threshold"}
 
 # One strip for a single or through ticket, oriented in the direction of travel.
 static func ticket(pc,stages:Array,step:int) -> void:

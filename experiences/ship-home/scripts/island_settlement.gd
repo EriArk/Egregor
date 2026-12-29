@@ -30,6 +30,10 @@ func footbridge(lane:Vector3,door:Vector3) -> void:
  var direction:=door-lane
  var frame:=Transform3D(Basis.looking_at(direction,Vector3.UP,true),(lane+door)*.5)
  var size_m:=Vector3(.85,.10,direction.length())
+ bridge_model(frame,size_m)
+ collision(frame,size_m)
+
+func bridge_model(frame:Transform3D,size_m:Vector3) -> void:
  part(frame,Vector3.ZERO,size_m,"83624c")
  var count:=clampi(ceili(size_m.z/.21),1,48)
  var pitch:=size_m.z/count
@@ -37,7 +41,6 @@ func footbridge(lane:Vector3,door:Vector3) -> void:
   part(frame,Vector3(0,.054,(i-(count-1)*.5)*pitch),Vector3(.854,.017,pitch*.94),"ad865d" if i%3 else "bf966d")
  for side:float in [-1,1]:
   part(frame,Vector3(side*.394,.05,0),Vector3(.045,.042,size_m.z),"4d5148")
- collision(frame,size_m)
 
 # Decorative timbers follow each parcel's dimensions and yaw. The depot's
 # terminal, threshold and the path between houses remain free.
@@ -126,17 +129,29 @@ func cottage(lot:Dictionary,lane:Vector3,display:bool) -> void:
  var w:=float(lot.width);var d:=float(lot.depth)
  var footing:=float(lot.footing)+0.35
  var height:=1.68 if lot.kind=="quarters" else 1.88
+ # The model can vary independently of the saved door, the approach
+ # and the two collision volumes (including on a replacement parcel).
+ var front:=d*.5
+ collision(frame.translated_local(Vector3.UP*(height-footing)*.5),Vector3(w,height+footing,d))
+ collision(frame.translated_local(Vector3.UP*(height+.15)),Vector3(w,.30,d))
+ house_model(frame,lot,footing,height,display)
+ var entry:=frame*Vector3(-w*.22,.11,front+.04)
+ footbridge(lane+Vector3.UP*.15,entry)
+ if lot.kind=="depot":depot=frame*Vector3(w*.21,.76,front+.30)
+ facade_model(frame,lot,height)
+
+func house_model(frame:Transform3D,lot:Dictionary,footing:float,height:float,display:bool) -> void:
+ var w:=float(lot.width);var d:=float(lot.depth)
  var wall:String={"growhouse":"85bcb4","workshop":"a96847","field_lab":"d2cec0","quarters":"d4b98e","depot":"708e87"}[lot.kind]
  var roof:String={"growhouse":"a5d7c7","workshop":"555c66","field_lab":"627d93","quarters":"a15e48","depot":"486c72"}[lot.kind]
  part(frame,Vector3(0,-footing*0.5,0),Vector3(w+.12,footing,d+.12),"72675e")
  part(frame,Vector3.UP*height*.5,Vector3(w,height,d),wall)
  part(frame,Vector3.UP*(height+.29),Vector3(w+.34,.64,d+.35),roof,true)
- collision(frame.translated_local(Vector3.UP*(height-footing)*.5),Vector3(w,height+footing,d))
- collision(frame.translated_local(Vector3.UP*(height+.15)),Vector3(w,.30,d))
  joinery(frame,w,d,height,lot.kind,display)
+
+func facade_model(frame:Transform3D,lot:Dictionary,height:float) -> void:
+ var w:=float(lot.width);var d:=float(lot.depth)
  var front:=d*.5
- var entry:=frame*Vector3(-w*.22,.11,front+.04)
- footbridge(lane+Vector3.UP*.15,entry)
  var door:=Vector3(-w*.22,.65,front+.025)
  part(frame,door,Vector3(.69,1.30,.07),"374f51")
  part(frame,door+Vector3(.19,.02,.05),Vector3(.05,.11,.05),"fac887")
@@ -146,7 +161,6 @@ func cottage(lot:Dictionary,lane:Vector3,display:bool) -> void:
   part(frame,Vector3(side*(w*.5+.05),height*.61,0),Vector3(.06,.64,.07),"d6b67e")
  match lot.kind:
   "depot":
-   depot=frame*Vector3(w*.21,.76,front+.30)
    part(frame,Vector3(w*.21,.75,front+.10),Vector3(.64,.82,.24),"364950")
    var screen:=Vector3(w*.21,.81,front+.23)
    part(frame,screen,Vector3(.46,.31,.035),"203941")
@@ -206,13 +220,27 @@ func boardwalk(vertices:Array) -> void:
   var frame:=Transform3D(Basis.looking_at(end-start,Vector3.UP,true),(start+end)*.5+Vector3.UP*.11)
   var length:=start.distance_to(end)
   var size_m:=Vector3(1.60,.18,length+.04)
-  part(frame,Vector3.ZERO,size_m,"af9471")
+  lane_model(frame,size_m,length,i)
   collision(frame,size_m)
-  for j in 8:
-   part(frame,Vector3(0,.092,length*((j+.5)/8-.5)),Vector3(1.59,.012,.026),"7c6b59")
-  if i%2==1:
-   part(frame,Vector3(.85,.26,0),Vector3(.10,.69,.10),"536867")
-   part(frame,Vector3(.85,.61,0),Vector3(.14,.08,.14),"ffda94")
+
+func lane_model(frame:Transform3D,size_m:Vector3,length:float,i:int) -> void:
+ part(frame,Vector3.ZERO,size_m,"af9471")
+ for j in 8:
+  part(frame,Vector3(0,.092,length*((j+.5)/8-.5)),Vector3(1.59,.012,.026),"7c6b59")
+ if i%2==1:
+  part(frame,Vector3(.85,.26,0),Vector3(.10,.69,.10),"536867")
+  part(frame,Vector3(.85,.61,0),Vector3(.14,.08,.14),"ffda94")
+
+static func lettering(parent:Node3D,frame:Transform3D,title:String,trade:=false) -> void:
+ var label:=Label3D.new()
+ label.text=title
+ label.transform=frame
+ label.pixel_size=.003;label.font_size=51 if trade else 54
+ label.modulate=Color("f9dcaa" if trade else "fff0ce")
+ label.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ label.double_sided=false;label.outline_size=0
+ label.visibility_range_end=36. if trade else 42.
+ parent.add_child(label)
 
 # Identify a district from the approach, without changing any walkable footprint.
 func frontage(parent:Node3D,lot:Dictionary,district:Dictionary) -> void:
@@ -220,13 +248,7 @@ func frontage(parent:Node3D,lot:Dictionary,district:Dictionary) -> void:
  var rim:=Vector3(0,1.65,lot.depth*.5+.82)
  part(frame,rim,Vector3(lot.width*.87,.30,.10),"364950")
  part(frame,rim+Vector3.UP*.17,Vector3(lot.width*.87,.05,.12),district.color)
- var sign:=Label3D.new()
- sign.text=district.title.to_upper()
- sign.transform=frame.translated_local(rim+Vector3.BACK*.055)
- sign.pixel_size=.003;sign.font_size=54;sign.modulate=Color("fff0ce")
- sign.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- sign.double_sided=false;sign.outline_size=0;sign.visibility_range_end=42
- parent.add_child(sign)
+ lettering(parent,frame.translated_local(rim+Vector3.BACK*.055),district.title.to_upper())
  if not district.main:return
  for side:float in [-1,1]:
   var banner:=Vector3(side*lot.width*.42,1.04,lot.depth*.5+.16)
@@ -257,13 +279,7 @@ func industry(parent:Node3D,lot:Dictionary,district:Dictionary) -> void:
   var sign:=frame.translated_local(Vector3(0,1.71,lot.depth*.5+.21))
   part(sign,Vector3.ZERO,Vector3(2.1,.31,.13),DARK)
   for y in [-.155,.155]:part(sign,Vector3.UP*y,Vector3(2.13,.026,.155),COPPER)
-  var lettering:=Label3D.new()
-  lettering.text=WORKS[role];lettering.pixel_size=.003;lettering.font_size=51
-  lettering.modulate=Color(PAPER);lettering.double_sided=false;lettering.outline_size=0
-  lettering.transform=sign.translated_local(Vector3.BACK*.069)
-  lettering.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  lettering.visibility_range_end=36.
-  parent.add_child(lettering)
+  lettering(parent,sign.translated_local(Vector3.BACK*.069),WORKS[role],true)
   var sill:=frame.translated_local(Vector3(lot.width*.225,.67,lot.depth*.5+.41))
   part(sill,Vector3.ZERO,Vector3(1.04,.08,.31),DARK)
   for x in [-.425,.425]:

@@ -25,11 +25,11 @@ func open(panel,room):
  host.done=false;host.slide=-1;host.back.text=t("Back")
  ship.walker.walking=false;ship.walker.velocity=Vector3.ZERO
  ship.walker.acknowledge(clerk.global_position+Vector3.UP)
- host.camera.global_position=bench.to_global(Vector3(-.29,1.45,3.78))
- host.camera.look_at(bench.to_global(Vector3(-.30,.53,.81)))
- host.camera.make_current();ship.walker.hide()
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;host.show()
- show_page("thanks" if logbook.shipment_here(site) else "hello")
+ # A past receipt must not hide the controls for a new shipment.
+ var held:Dictionary=ship.computer.freight.manifest()
+ show_page("thanks" if held.is_empty() and logbook.shipment_here(site) else "hello")
+ host.converse()
 
 func end():
  if is_instance_valid(bench):bench.farewell()
@@ -40,6 +40,11 @@ func current()->bool:
  if not is_instance_valid(bench) or not logbook.owner_here() or site!=ship.passage_site():
   host.close();return false
  return true
+
+func field_note()->String:
+ if ship.survey.complete(ship.survey.HARE):return "Dr. Neri has filed the reedhare sighting. You can look it up in the bestiary."
+ if logbook.facts.has("study"):return "Dr. Neri has your reading on the collection desk. Ask about the tracks in the reeds."
+ return "Dr. Neri studies Echo Orchard. Ask by the aquarium at Lantern Biostation. You can help with just a scanner."
 
 func show_page(id:String):
  page=id
@@ -57,6 +62,10 @@ func show_page(id:String):
    if not held.is_empty():
     note="You already have a shipment. Let’s check the seal and finish it first."
     host.primary.text=t("Check shipment")
+   elif logbook.referral_here(site):
+    # Iva can point a researcher to the same pier without signing for cargo.
+    host.other.text=t("At the pier")
+    note=field_note()
    host.body.text=t(note)
   "why":
    host.body.text=t("The dock pays for the flight. The crew can only start when all the parts are here. No cargo module? Dr. Neri also needs field readings.")
@@ -72,16 +81,13 @@ func show_page(id:String):
    if journey.has("met"):note="You know Sella. Her journey and the two apple trees are in your journal."
    if journey.has("arrived"):note="Nila planted both apple trees by the canal on Glass Atoll. Have you seen them?"
    host.body.text=t(note)
-   var fresh:bool=not journey.has("met") and not journey.has("lead")
+   var fresh:=Through.can_refer(ship)
    host.primary.text=Through.t(ship,"To the pier") if fresh else t("See you")
    if fresh and ship.training.voyage and ship.store.tracked_job=="":
-    host.body.text=Through.t(ship,"Sella needs a ride for two apple trees. Follow this lead to pause the guide. Resume in Training.")
+    host.body.text=Through.t(ship,"Sella needs a ride for two apple trees. Follow this lead to pause the guide. Resume in Journal.")
    host.other.text=t("Fieldwork")
   "field":
-   var note:="Dr. Neri studies Echo Orchard. Ask by the aquarium at Lantern Biostation. You can help with just a scanner."
-   if logbook.facts.has("study"):note="Dr. Neri has your reading on the collection desk. Ask about the tracks in the reeds."
-   if ship.survey.complete(ship.survey.HARE):note="Dr. Neri has filed the reedhare sighting. You can look it up in the bestiary."
-   host.body.text=t(note)
+   host.body.text=t(field_note())
    host.primary.text=t("See you");host.other.text=t("At the pier")
   "later":
    host.body.text=t("No rush. I’ll be here by the stock panel. Come back when you’re ready.")
@@ -95,11 +101,13 @@ func visit(answer:String)->bool:
 func secondary():
  if not current():return
  match page:
-  "hello":show_page("why")
+  "hello":
+   var referral:bool=logbook.referral_here(site) and ship.computer.freight.manifest().is_empty()
+   show_page("pier" if referral else "why")
   "why":
    if visit("later"):show_page("later")
   "thanks","pier":
-   if visit("thanks"):show_page("field")
+   if not logbook.shipment_here(site) or visit("thanks"):show_page("field")
   "field":show_page("pier")
 
 func primary():
@@ -108,15 +116,14 @@ func primary():
   "thanks":
    if visit("thanks"):show_page("pier")
   "pier":
-   var m:=Through.journey(ship.flight.avionics.world)
-   if m.has("met") or m.has("lead"):
+   if not Through.can_refer(ship):
     host.close();return
-   if not Through.refer(ship):
+   if not logbook.referral_here(site) or not Through.refer(ship):
     host.body.text=t("Could not save. Try again.");return
    if ship.training.voyage and ship.store.tracked_job==Through.CASE:
     ship.training.trip.checkpoint()
     ship.training.stop()
-    ship.notify(Through.t(ship,"Guide paused. Resume in Training."))
+    ship.notify(Through.t(ship,"Guide paused. Resume in Journal."))
    host.close()
   "hello","why":
    if not visit("met"):return

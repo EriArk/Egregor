@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Deeds = preload("pilot_deeds/deeds.gd")
+const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## Island rifts and the shared, always active Crown Isle. All points are relative to Flight's moving frame.
 const Spell=preload("res://addons/avatar/items/spell_motion.gd")
 const SpellView=preload("spell_view.gd")
@@ -11,6 +13,7 @@ var guide_kind:=-1
 var fields:=Spell.Fields.new()
 var traces:=preload("spell_garden_view.gd").new()
 var next_echo:=0
+var deeds = Deeds.Rift.new()
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const Flora=preload("res://scripts/crown_flora.gd")
 var flora:=Flora.new()
@@ -64,10 +67,11 @@ func setup(scene) -> void:
  ship=scene;pilot=ship.walker;moves=Combat.new(pilot.vitals)
  ship.flight.add_child(self);ship.add_child(fx);fx.sound=ship.sound
  pilot.shield_pulse.connect(func():fx.veil(pilot,FX.ICE))
- pilot.suit_impact.connect(func():hurt_flash=.27;fx.veil(pilot,FX.HOT))
+ pilot.suit_impact.connect(func():hurt_flash=Traits.stagger(Traits.current(ship),.27);fx.veil(pilot,FX.HOT))
  pilot.vitals.defeated.connect(_defeated)
 
 func _defeated() -> void:
+ deeds.clear()
  if not shared():clear_wave()
  moves.reset();hurt_flash=0;cancel_plunge()
 
@@ -75,6 +79,7 @@ func cancel_plunge() -> void:
  plunge.clear();pilot.diving=false
 
 func clear_wave() -> void:
+ deeds.clear()
  local_spell=null;spell_time=0.
  fields.beds.clear();traces.clear()
  for view in spell_views.values():view.queue_free()
@@ -97,7 +102,7 @@ func leave() -> void:
 
 func enter(berth:int) -> void:
  leave()
- if berth<0:return
+ if berth<0 or berth==preload("nearshore/channel.gd").BERTH:return
  var world=ship.flight.Regions
  if not world.ISLANDS.has(world.BERTH_CONTACT[berth]):return
  site=berth
@@ -146,7 +151,7 @@ func close_to_gate() -> bool:
 
 func open() -> void:
  if not close_to_gate():return
- if ship.kit.slot not in [3,4,ship.kit.WAND]:ship.kit.select_slot(3)
+ if not _personal_kit() and ship.kit.slot not in [3,4,ship.kit.WAND]:ship.kit.select_slot(3)
  ship.notify("Echo rift   ·   Evade the red circles")
  if shared():link().rift.open_id+=1
  else:begin_wave()
@@ -158,6 +163,7 @@ func shared()->bool:
 
 func begin_wave():
  started=true;gate.hide();spawn()
+ deeds.begin(self)
 
 func dock_point()->Vector3:
  return ship.flight.to_global(ship.flight.landing_point(site)+Vector3.UP*ship.flight.GROUND_Y)
@@ -166,9 +172,16 @@ func active_here()->bool:
  return pilot.global_position.distance_to(global_position)<=RADIUS and pilot.global_position.distance_to(dock_point())>=9. and pilot.vitals.health>0
 
 func reward():
+ var deed = Deeds.watch(ship,"rift")
+ var v=pilot.vitals
+ var prior:=[v.health,v.shield,v.energy,v.mana]
  pilot.vitals.refill();fx.veil(pilot,FX.ICE);fx.cue("clear")
  var world=ship.flight.avionics.world
  var paid:int=world.pay_local(ship.flight.Regions.BERTH_CONTACT[site],world.RIFT_FEE)
+ if deed.watching() and not deed.save():
+  world.undo_local_payment(ship.flight.Regions.BERTH_CONTACT[site],paid)
+  v.health=prior[0];v.shield=prior[1];v.energy=prior[2];v.mana=prior[3];v.changed.emit()
+  ship.notify(ship.store.error);return
  ship.notify("Rift cleared   ·   Suit restored"+("   ·   +%d cr"%paid if paid else ""))
 
 func make_echo(id:int,elder:bool,at:Vector3)->Echo:
@@ -241,8 +254,8 @@ func step(dt:float) -> void:
    intermission+=dt
    if intermission>=1.35:intermission=0;spawn()
   else:
-   clear_wave();rest=14;gate.hide()
    if active_here():reward()
+   clear_wave();rest=14;gate.hide()
   return
  for foe in foes:
   foe.state.step(dt);foe.hurt=maxf(0.,foe.hurt-dt)
@@ -297,7 +310,9 @@ func impact(foe:Echo):
  fx.ripple(origin,BLAST,FX.HOT);fx.thread(foe.visual.global_position,origin,FX.HOT,true)
  var offset:=pilot.global_position-origin
  if offset.y>.66 or Vector2(offset.x,offset.z).length()>BLAST or moves.evade>0 or not clear_path(foe):return
- pilot.damage(33 if foe.elder else 21)
+ var amount:=33. if foe.elder else 21.
+ if _personal_kit():amount=ship.weapons.defend(foe.visual.global_position,amount)
+ if amount>0.:pilot.damage(amount)
 
 func movement(dt:float) -> void:
  var motor=pilot.motor
@@ -340,9 +355,10 @@ func apply(foe:Echo,effect:Dictionary) -> void:
   return
  damage(foe,effect,true)
 
-func damage(foe:Echo,effect:Dictionary,own:bool):
+func damage(foe:Echo,effect:Dictionary,own:bool,cast=null):
  var lost:=foe.state.receive(effect)
  if lost<=0:return
+ if own:deeds.hit(self,foe,effect,lost,cast)
  foe.hurt=.54;foe.amount=roundi(lost)
  if own:hit_flash=.17
  var point:=foe.visual.global_position
@@ -360,10 +376,14 @@ func action(move:StringName) -> Dictionary:
   if problem!="Recovering":ship.notify(problem)
   return {}
  var effect:=moves.begin(move)
- if Combat.MOVES[move].has("energy"):pilot.energy_delay=1.5
+ if Combat.MOVES[move].has("energy"):pilot.energy_delay=Traits.value(Traits.current(ship),"rescue","strain_time",1.5)
  return effect
 
+func _personal_kit()->bool:
+ return is_instance_valid(ship) and ship.get(&"weapons")!=null and ship.weapons.managed()
+
 func ranged(move:StringName,endpoint:Vector3) -> bool:
+ if _personal_kit():return false
  var effect:=action(move)
  if effect.is_empty():return false
  var foe:=focus_target(26 if move==&"surge" else 18,.115 if ship.prompts.gamepad else .081)
@@ -413,7 +433,7 @@ func aim_wand(form:int,element:int,charge:int,preview:=false) -> Spell:
  var reach:=Spell.reach(form,charge)
  var camera:=pilot.camera
  var eye:=camera.get_camera_transform().origin
- var target:=focus_target(reach,.12 if ship.prompts.gamepad else .08,true)
+ var target:=focus_target(reach,Traits.inverse(Traits.current(ship),"magic","cast_error",.12 if ship.prompts.gamepad else .08),true)
  var point:=eye-camera.global_basis.z*(reach+eye.distance_to(start))
  if target:
   if preview and form!=Spell.Form.RING:return null
@@ -436,6 +456,7 @@ func aim_wand(form:int,element:int,charge:int,preview:=false) -> Spell:
 signal channeled(form:int,charge:int)
 
 func cast_wand(form:int,element:int,charge:int) -> void:
+ if _personal_kit() and not ship.weapons.allows_magic():return
  if not ship.kit.available() or pilot.vitals.health<=0:return
  if site<0:ship.notify("Use the wand on an island");return
  if (on_crown() and ship.region_session.garden.pending.size()>=3) or (shared() and link().rift.pending.size()>=3):
@@ -482,7 +503,7 @@ func resolve_cast(cast:Spell,ground:Spell.Fields,own:bool,actor:=""):
  for foe in foes.duplicate():
   if foe.id not in contacts:continue
   var effect:=cast.resolve(foe.state.frozen)
-  damage(foe,effect,own)
+  damage(foe,effect,own,cast)
   if actor:link().rift.record_hit(actor,foe.pools.health<=0)
   if foe.pools.health<=0:continue
   if effect.has("thaw"):foe.state.frozen=0.
@@ -491,6 +512,7 @@ func resolve_cast(cast:Spell,ground:Spell.Fields,own:bool,actor:=""):
    foe.warning.hide();foe.warning_left=0;foe.delay=effect.get("interrupt",1.)
   if effect.has("push"):
    foe.gust_end=cast.displace(foe.visual.position,floor_at,spell_path)
+ if own and cast.done:deeds.released(self,cast)
 
 func display_spells(active:Dictionary,dt:float) -> void:
  for key in spell_views.keys():
@@ -520,6 +542,7 @@ func display_spells(active:Dictionary,dt:float) -> void:
   spell_views[key].update(cast,dt,origin)
 
 func magic(index:int) -> void:
+ if _personal_kit() and not ship.weapons.allows_magic():return
  if not ship.kit.available():return
  var first:=focus_target(20,.65) if index==2 else null
  if index==2 and not first:ship.notify("Arc   ·   Face a rift echo");return
@@ -544,6 +567,7 @@ func magic(index:int) -> void:
    fx.thread(point,target,FX.VIOLET,true);apply(foe,effect)
 
 func melee(heavy:bool) -> void:
+ if _personal_kit():return
  if pilot.diving:return
  var falling:bool=ship.kit.available() and not pilot.is_on_floor()
  var effect:=action(&"fall" if falling else (&"breaker" if heavy else &"crescent"))
