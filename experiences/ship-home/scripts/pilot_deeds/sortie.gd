@@ -4,6 +4,7 @@ extends RefCounted
 ## back to the scene. Only a confirmed physical lock can close the flight.
 const Identity = preload("identity.gd")
 const Receipts = preload("receipts.gd")
+var watch := preload("../port_watch/watch.gd").new()
 var _stamp := []
 var _origin := -1
 var _sector := -1
@@ -19,6 +20,11 @@ var _relief := {}
 
 
 func clear() -> void:
+	watch.clear()
+	_reset_evidence()
+
+
+func _reset_evidence() -> void:
 	_stamp = []
 	_origin = -1
 	_sector = -1
@@ -34,16 +40,19 @@ func clear() -> void:
 
 
 func depart(f) -> void:
-	clear()
+	# A booking belongs to this departure only. Flight.reset still drops it.
+	_reset_evidence()
 	var h = f.get_parent()
 	var stamp := Identity.local(h)
 	if stamp.is_empty() or h.flight != f or not h.store.pilot.course.graduated \
 			or f.mode != f.Mode.DEPARTING or not h.walker.seated or not h.store.recall.is_empty():
+		watch.clear()
 		return
 	_stamp = stamp
 	_origin = f.berth
 	_sector = f.avionics.sector
 	_hull = f.avionics.hull
+	watch.launch(f)
 
 
 func _same(f) -> bool:
@@ -73,6 +82,8 @@ func intercept(f, local: bool, power: float, before: float) -> void:
 		_kite = true
 	elif not h.walker.seated or f.autopilot.active():
 		return
+	if not wing:
+		watch.disabled(f)
 	_threat = "%d/%d" % [a.sector, a.hostile_id]
 	_ambush = _ambush or a.raid.active(a)
 
@@ -160,8 +171,13 @@ func collect(h, out: Receipts) -> void:
 	for id in _relief:
 		out.earn("aid_delivered", _relief[id])
 		out.earn("dock_drive", _relief[id])
-	if f.berth == _origin:
-		return
+	if f.berth != _origin:
+		_crossing(f, out)
+	# Keep the existing route identity when the same landing also closes a watch.
+	watch.collect(h, _contact, out)
+
+
+func _crossing(f, out: Receipts) -> void:
 	var route := "leg/%d/%d" % [_origin, f.berth]
 	# No credit for empty automated laps. Same skill on the same route
 	# is not new. A paid transfer already has its own independent proof.

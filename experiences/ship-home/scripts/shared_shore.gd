@@ -60,6 +60,8 @@ func update():
  var number=int(team.trip) if private_land else 0
  if not channel.admitted or channel.legacy or channel.releasing or not channel.linked or channel.members.size()<2 or (not private_land and (h.crew.bridge.guest or h.region_session.mode=="Solo")):
   channel=null;number=0
+ if channel and h.get("echoes") and h.echoes.get("watch") and h.echoes.watch.active():
+  h.echoes.watch.interrupt(h.echoes)
  if net!=channel or (net and (epoch!=net.generation or trip!=number or me!=net.visit or instance!=net.instance or host!=net.host)):
   reset_site(-1);members.clear();drivers.clear();work.reset()
   net=channel;epoch=net.generation if net else "";me=net.visit if net else ""
@@ -145,9 +147,11 @@ func send_packet(id:String,packet:Dictionary):
    for peer in body.a:
     body.a[peer]=body.a[peer].duplicate()
     body.a[peer].erase("c")
+    body.a[peer].erase("badge")
   else:
    packet.shore=body
    body.erase("c")
+   body.erase("badge")
   raw=JSON.stringify(packet).to_utf8_buffer()
  for key in ["bio","f","y","h","r"]:
   if raw.size()<=8192:break
@@ -186,7 +190,7 @@ func register_peer(id:String,a:Dictionary,now:int):
   if k=="r" and not chunk is Dictionary:continue
   if k!="r" and not chunk is Array:continue
   if JSON.stringify(chunk).to_utf8_buffer().size()<=LIMITS[k]:row[k]=chunk
- Campus.relay(row.b,a,row,crew and id!=net.host)
+ Campus.relay(row.b,a,row,crew and id!=net.host,Campus.PassShow.group(net) if a.has("badge") else "")
  members[id]=row
 
 func elect(key:String,ids:Array,chosen:Dictionary)->String:
@@ -216,7 +220,7 @@ func route(now:int):
   for id in ids:
    var row=members[id]
    actor_rows[id]={"p":row.p,"i":row.i,"g":row.g,"w":row.w}
-   Campus.relay(berth,row,actor_rows[id])
+   Campus.relay(berth,row,actor_rows[id],false,Campus.PassShow.group(net) if row.has("badge") else "")
    if row.has("silk"):actor_rows[id].silk=row.silk
    if row.has("cut"):actor_rows[id].cut=row.cut
    if row.g:
@@ -243,11 +247,12 @@ func accept(d:Dictionary):
  var rows:Dictionary=d.a.duplicate()
  for id in d.a:
   if not id is String or id.length()>40 or not valid_input(d.a[id]):return
-  if d.a[id].has("c"):
+  if d.a[id].has("c") or d.a[id].has("badge"):
    rows[id]=d.a[id].duplicate()
    rows[id].erase("c")
+   rows[id].erase("badge")
    if net and net.members.has(id):
-    Campus.relay(site,d.a[id],rows[id],crew and id!=net.host)
+    Campus.relay(site,d.a[id],rows[id],crew and id!=net.host,Campus.PassShow.group(net) if d.a[id].has("badge") else "")
  if not d.get("g") is String or (d.g and not d.a.has(d.g)) or not Work.valid_result(d.get("w")):return
  stamp=int(d.t);last=Time.get_ticks_msec()
  var first=not lead

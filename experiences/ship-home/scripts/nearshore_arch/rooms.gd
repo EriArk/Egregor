@@ -3,6 +3,7 @@ extends "household.gd"
 ## Domestic and working bays. No ownership, interaction, apparatus or actors.
 ## The middle and the +X gallery stay open even at third-person camera height.
 const MIRROR := Vector3(3.653,0,-2.824)
+const LOCKER := Vector3(-3.574,0,-1.675)
 const Coast = preload("res://scripts/island_coast.gd")
 
 func build(kit: K) -> void:
@@ -96,26 +97,18 @@ func _clinic() -> void:
 	bench(Vector3.ZERO,1.651,k.accent)
 
 func _dorm() -> void:
+	var living := preload("living.gd").new(k)
+	field_locker(LOCKER,PI*.5,k.accent)
 	var bed := Vector3(-3.238,0,1.39)
-	k.pad(bed+Vector3.UP*.204,Vector3(1.211,.408,2.255),.116,K.OAK)
-	k.pad(bed+Vector3.UP*.491,Vector3(1.156,.172,2.156),.127,K.MILK,K.CLOTH)
-	k.pad(bed+Vector3(0,.613,.333),Vector3(1.202,.131,1.606),.099,k.paint,K.CLOTH)
-	k.box(bed+Vector3(0,.463,-1.096),Vector3(1.265,.929,.124),K.BEAM)
-	k.pad(bed+Vector3(0,.649,-.737),Vector3(.911,.164,.46),.157,K.BONE,K.CLOTH)
-	for j in 3:
-		k.box(bed+Vector3(0,.682,.491+j*.184),Vector3(1.208,.022,.084),k.accent if j != 1 else K.MILK,K.CLOTH)
+	living.berth(bed)
 	k.solid(bed+Vector3.UP*.328,Vector3(1.22,.663,2.264))
-	chest(Vector3(-3.213,0,3.136),.891,.601,.643,k.accent)
+	var bedside := Vector3(-3.213,0,3.136)
+	chest(bedside,.891,.601,.643,k.accent)
 	folio(Vector3(-3.229,.643,3.123),K.LAGOON,.189)
+	living.alarm(bedside+Vector3.UP*.643)
 	var wardrobe := Vector3(.687,0,-3.492)
 	rack(wardrobe,1.831,1,2.025,.768)
-	k.rod(wardrobe+Vector3(-.82,1.861,.016),wardrobe+Vector3(.82,1.861,.016),.032,K.GOLD)
-	var wool: Array[Color] = [K.LAGOON,K.BONE,K.RED,k.accent,K.MOSS]
-	for j in 5:
-		var p := wardrobe+Vector3(-.606+j*.284,1.81,.055)
-		k.rod(p+Vector3.UP*.053,p-Vector3.UP*.165,.027,K.CU,K.METAL,-1.,6)
-		k.box(p-Vector3.UP*.213,Vector3(.202,.138,.503),wool[j],K.CLOTH)
-		k.box(p-Vector3.UP*.637,Vector3(.217,.872+.101*(j%3),.406),wool[j],K.CLOTH)
+	living.coats(wardrobe)
 	k.box(wardrobe+Vector3(0,.241,.044),Vector3(1.501,.209,.586),k.accent,K.ENAMEL)
 	# A bevelled dressing mirror and the luggage under its peg rail.
 	k.place(MIRROR,-PI*.5)
@@ -135,53 +128,28 @@ func _dorm() -> void:
 	k.place(Vector3(3.551,0,2.817),-PI*.5)
 	table(Vector3.ZERO,1.676,.703)
 	tea(Vector3(-.524,.76,.074))
-	folio(Vector3(.153,.76,.118),K.RED,-.15)
+	living.desk()
 
 func _cafe() -> void:
-	# The broad oven mouth, cracked-open damper and chimney share an axis.
+	var living := preload("living.gd").new(k)
 	var oven := Vector3(-1.867,0,-3.271)
-	k.pad(oven+Vector3.UP*.521,Vector3(1.718,1.042,1.209),.189,K.ROCK,K.STONE)
-	k.drum(oven+Vector3.UP*1.293,.824,.551,k.paint,K.TILE,.643,12)
-	k.drum(oven+Vector3.UP*1.796,.708,.476,K.CU,K.METAL,.311,12)
-	k.drum(oven+Vector3.UP*3.613,.278,3.251,K.PLATE,K.METAL)
-	var mouth := oven+Vector3(0,1.118,.841)
-	k.box(mouth,Vector3(1.094,.708,.414),K.BEAM,K.STONE)
-	k.box(mouth+Vector3.BACK*.224,Vector3(.948,.583,.055),K.INK,K.METAL)
-	k.box(mouth+Vector3(0,-.172,.26),Vector3(.853,.18,.031),Color("ff8025"),K.LIT)
-	k.box(mouth+Vector3(0,.174,.303),Vector3(.892,.358,.088),K.PLATE,K.METAL,Basis(Vector3.RIGHT,.209))
-	k.rod(mouth+Vector3(-.298,.161,.381),mouth+Vector3(.298,.161,.381),.036,K.GOLD)
+	living.oven(oven)
 	k.solid(oven+Vector3(0,.967,.184),Vector3(1.671,1.934,1.638))
 	k.solid(oven+Vector3.UP*3.593,Vector3(.519,3.246,.519))
 	var stove := Vector3(.879,0,-3.37)
-	chest(stove,3.418,.996,.833,k.paint)
-	for j in 2:
-		var pot := stove+Vector3(-1.118+.768*j,.832,.021)
-		k.drum(pot+Vector3.UP*.162,.226,.317,K.CU,K.METAL,.314,10)
-		k.drum(pot+Vector3.UP*.356,.339,.111,K.GOLD,K.METAL,.143,10)
-		k.drum(pot+Vector3.UP*.437,.064,.077,K.BEAM)
-		for dx: float in K.SIDES:
-			k.hoop(pot+Vector3(dx*.318,.224,0),Vector3.BACK,.086,.028,.046,K.BEAM,K.METAL,8)
-	var tray := stove+Vector3(.913,.862,.14)
-	k.pad(tray,Vector3(1.024,.074,.606),.111,K.BEAM)
-	for i in 6:
-		var bun := tray+Vector3((i%3-1)*.298,.039,-.121 if i<3 else .122)
-		k.drum(bun+Vector3.UP*.061,.122,.126,K.HONEY,K.TILE,.089,7)
-		k.box(bun+Vector3.UP*.129,Vector3(.135,.014,.032),K.BONE,K.CLOTH,Basis(Vector3.UP,.46))
-	k.rod(Vector3(-.738,2.534,-3.773),Vector3(1.652,2.534,-3.773),.046,K.GOLD)
-	for j in 4:
-		var p := Vector3(-.427+.574*j,2.022,-3.743)
-		k.rod(p,p+Vector3.UP*.57,.03,K.INK)
-		k.rod(p,p+Vector3.BACK*.116,.182+.053*(j%2),K.CU,K.METAL,.216,10)
+	living.range_top(stove)
+	k.solid(stove+Vector3.UP*.833*.5,Vector3(3.418,.833,.996))
+	living.rolls(stove+Vector3(.913,.862,.14))
+	living.pans()
 	pendant(Vector3(-2.731,3.984,2.56),1.864,K.RED)
 	k.place(Vector3(-2.807,0,.711),PI*.5)
 	table(Vector3.ZERO,2.576,.952,.711)
 	bench(Vector3(0,0,-.816),2.179,k.accent)
 	bench(Vector3(0,0,.786),1.914,k.paint,false)
+	living.runner()
 	for i in 4:
 		var spot := Vector3(-.858+.566*i,.711,.216 if i%2 else -.227)
-		k.drum(spot+Vector3.UP*.047,.104,.096,K.MILK,K.ENAMEL,.185,10)
-		k.drum(spot+Vector3.UP*.099,.145,.013,K.HONEY,K.TILE)
-		tea(spot+Vector3(.225,0,-.081),k.accent)
+		living.lunch(spot,i)
 	k.place(Vector3(3.545,0,2.81),-PI*.5)
 	bench(Vector3.ZERO,1.587,K.RED)
 

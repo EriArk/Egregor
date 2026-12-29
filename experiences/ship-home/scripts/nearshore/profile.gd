@@ -245,7 +245,7 @@ func _pay(receipt: Dictionary) -> bool:
 	if receipt.has("work"):
 		return bank.grant(world,actor,receipt.work)
 	if receipt.has("authority"):
-		return bank.import_accepted(world,actor,receipt.authority)
+		return link != null and link.import_accepted(world,actor,receipt.authority)
 	if receipt.has("general"):
 		return bank.general(world,actor,receipt.general,receipt.op)
 	return bank.special(world,actor,receipt.career,receipt.rank,receipt.effect,receipt.op)

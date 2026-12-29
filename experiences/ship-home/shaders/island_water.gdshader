@@ -56,6 +56,21 @@ void fragment() {
     float swash=1.-smoothstep(.002,.023,abs(tide-.004));
     strand=swash*(.43+.25*comb+.11*wave)*(1.-smoothstep(.16,1.4,fwidth(phase)));
     strand+=.27*(1.-smoothstep(.001,.009,abs(tide)));
+    // UV.y carries actual bed depth in the surveyed shallows. Carry
+    // the colour of the submerged fan through the first wavelet.
+    if(UV.y<.056 && light_detail>0){
+        float near_bed=1.-smoothstep(.003,.048,max(UV.y,0.));
+        float resolved=1.-smoothstep(.07,.51,fwidth(p.x)+fwidth(p.y));
+        float lacy=texture(eddies,p*vec2(.29,.49)+vec2(flow_time*.042,-flow_time*.031)).r;
+        float grains=smoothstep(.34,.69,lacy+.1*wave);
+        vec3 wet=mix(vec3(.356,.338,.261),vec3(.526,.478,.306),current);
+        water=mix(water,wet*(.85+.3*lacy),near_bed*.71);
+        float front=.005+.0035*wave+.0027*comb+.004*(lacy-.5);
+        float edge=abs(UV.y-front);
+        float froth=1.-smoothstep(.0006,.0035,edge);
+        strand*=1.-resolved*.46;
+        strand+=resolved*near_bed*(.16+.98*grains)*froth;
+    }
  }
  vec3 surface=water*light_filter;
  float foam=(UV.x<0.0?0.0:strand*.53)+glint*.31+lip*.66+whitecap*.18;

@@ -172,7 +172,7 @@ func _commute(place: String, number: int, speed: float, returning: bool) -> Walk
 		_move(path,HOME,street)
 		home.append(seat)
 		_move(path,HOME,home)
-		path.stay(HOME,seat,seat-basis.x*side,"meal",66.+4.*(number%8))
+		path.stay(HOME,seat,seat-basis.x*side,"meal",66.+4.*(number%8),true)
 		_visit(path,HOME,[centre,table],table+basis.x*side,"unpack",28.)
 	else:
 		path.stay(HOME,table,table+basis.x*side,"read",27.+3.*(number%7))
@@ -242,14 +242,20 @@ func _terraces(path: Walk, job: int) -> void:
 static func _school(path: Walk, place: String, job: int) -> void:
 	var crossing := Vector3(59,6,-18)
 	var trees := Vector3(59,6,-35.5)
+	var id: String = DUTIES[place][job][0]
 	if place == "college":
-		var x: float = [59.,74.5,89.7][job]
-		var north := Vector3(x,6,-35.5)
-		var stand := Vector3(x+1.09,6,-46.+2.*job)
-		_visit(path,place,[crossing,trees,north,stand],stand + X,
-				["study","measure","fit"][job],58.+job*6.)
+		var back := []
+		if id == "coil":
+			_service_round(path,crossing)
+		else:
+			var x: float = [59.,74.5][job]
+			var north := Vector3(x,6,-35.5)
+			var stand := Vector3(x+1.09,6,-46.+2.*job)
+			_visit(path,place,[crossing,trees,north,stand],stand + X,
+					["study","measure"][job],58.+job*6.)
+			back = [north,trees,crossing]
 		var ledge := Vector3(47.+job*14.,6,-16.44)
-		_visit(path,place,[north,trees,crossing,Vector3(ledge.x,6,-18),ledge],
+		_visit(path,place,back + [Vector3(ledge.x,6,-18),ledge],
 				ledge+Z,["file","inspect","report"][job],49.)
 		_move(path,place,PackedVector3Array([Vector3(ledge.x,6,-18),Site.at(place)]))
 	else:
@@ -259,7 +265,40 @@ static func _school(path: Walk, place: String, job: int) -> void:
 		var glass := Vector3(65.+job*9.,6,-19.57)
 		_visit(path,place,[crossing,Vector3(glass.x,6,-18),glass],glass-Z,
 				["measure","study","inspect"][job],57.)
-		_move(path,place,PackedVector3Array([Vector3(glass.x,6,-18),crossing,Site.at(place)]))
+		if id == "chime":
+			_course_table(path,crossing)
+		else:
+			_move(path,place,PackedVector3Array([Vector3(glass.x,6,-18),crossing,Site.at(place)]))
+
+# The north pier closes the direct route from the arch. Turn at the east
+# avenue, then at the chart fork. Work on the exhibit side of both aisles,
+# leaving the compass, the boarding marks and the waiting bench clear.
+static func _service_round(path: Walk, crossing: Vector3) -> void:
+	var fork := Site.at("studios")
+	var east := Vector3(crossing.x,fork.y,fork.z)
+	var flight := fork + Vector3(1.68,0,2.63)
+	var rack := fork + Vector3(1.68,0,-2.63)
+	path.walk("studios",PackedVector3Array([path.end,Site.at("colonnade"),crossing,east,fork,
+			fork+Z*2.63,flight]))
+	path.stay("studios",flight,flight+Z,"fit",70.)
+	path.walk("studios",PackedVector3Array([flight,fork+Z*2.63,fork-Z*2.63,rack]))
+	path.stay("studios",rack,rack-Z,"check",56.)
+	path.walk("college",PackedVector3Array([rack,fork-Z*2.63,fork,east,crossing]))
+
+# Chime comes from the practice wing display, keeps to the opposite end
+# of the table and sketches the model's approach before heading back.
+static func _course_table(path: Walk, crossing: Vector3) -> void:
+	var fork := Site.at("studios")
+	var corner := crossing + X*.84
+	var east := Vector3(corner.x,fork.y,fork.z+.82)
+	var table := fork + Vector3(2.94,0,2.63)
+	var turn := Vector3(table.x,table.y,east.z)
+	path.walk("studios",PackedVector3Array([path.end,Vector3(path.end.x,6,crossing.z),
+			corner,east,turn,table]))
+	path.stay("studios",table,table+Z,"study",42.)
+	path.stay("studios",table,table-X,"salute",2.4)
+	path.stay("studios",table,table+Z-X*.46,"sketch",56.)
+	path.walk("campus",PackedVector3Array([table,turn,east,corner,Site.at("campus")]))
 
 static func _gates(path: Walk, job: int) -> void:
 	# Approach the live loading apron from the marked pedestrian aisle.

@@ -10,6 +10,7 @@ const Field=preload("field_expedition.gd")
 const Rescue=preload("derelict_rescue.gd")
 const Office=preload("transit_office.gd")
 const Case=preload("search_party/case.gd")
+const Lifeline=preload("lifeline/routes.gd")
 const HISTORY:=12
 const TRACKS:={
  "freight":["Freight","cargo","units delivered"],
@@ -119,6 +120,8 @@ static func number(value:Variant,lo:int,hi:int) -> bool:
  return Line.whole(value) and value>=lo and value<=hi
 
 static func valid_stream(key:String) -> bool:
+ if key.begins_with(Lifeline.PREFIX):return Lifeline.valid_stream(key)
+ if key.begins_with("watch/"):return preload("port_watch/orders.gd").valid_stream(key)
  if key in ["field","lark","orchard"]:return true
  if key.begins_with("linden/"):return key.trim_prefix("linden/") in Office.JOBS
  var parts:=key.split("/")
@@ -142,6 +145,7 @@ static func valid(data:Variant,now:int) -> bool:
  if not Post.valid(data.get("post",{}),now,data.memories):return false
  for key in data.marks:
   if not key is String or not valid_stream(key) or not number(data.marks[key],0,now):return false
+ if not Lifeline.ordered(data.marks):return false
  for key in data.calls:
   if not key is String or str(int(key))!=key or int(key) not in R.PORT_CONTACT or not is_same(data.calls[key],true):return false
  var size:=0

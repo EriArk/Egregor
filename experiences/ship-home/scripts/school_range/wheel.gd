@@ -4,6 +4,7 @@ extends Control
 ## returned to its issuing Loadout on every exit, including focus loss.
 const Ring = preload("../action_ring.gd")
 const Drill = preload("drill.gd")
+const Comparison = Drill.Comparison
 const Controls = preload("controls.gd")
 const Catalog = preload("../armory/catalog.gd")
 const L = preload("../game_language.gd")
@@ -25,6 +26,8 @@ var _title := ""
 var _detail := ""
 var _hint := ""
 var _at := ""
+var _count := Drill.RACKS.size()
+var _trial_reason := ""
 var page := 0
 var selected := -1
 
@@ -71,6 +74,15 @@ func begin(h, e: InputEvent, at: String, rack: int, controls: Controls) -> bool:
 	_revision = _kit.generation()
 	_slots = _kit.slots()
 	_at = at
+	_count = Drill.RACKS.size()
+	_trial_reason = ""
+	# Keep the course and the ring at five racks. A graduate can inspect
+	# the pairings and the reason for a locked trial before releasing.
+	if at == "range":
+		var world = h.day.pilot.get("world")
+		if Comparison.Duty.rank(world) >= 0 and h.day.pilot.course.graduated:
+			_count += 1
+			_trial_reason = Comparison.Duty.why(world, Comparison.KEY)
 	_age = 0.
 	_axis = Vector2.ZERO
 	_keys = false
@@ -85,21 +97,31 @@ func begin(h, e: InputEvent, at: String, rack: int, controls: Controls) -> bool:
 
 
 func _make_rows(rack: int) -> void:
-	page = posmod(rack,Drill.RACKS.size())
+	page = posmod(rack,_count)
+	var trial := page == Drill.RACKS.size()
+	var models: Array = Comparison.RACK if trial else Drill.RACKS[page]
 	selected = -1
 	_axis = Vector2.ZERO
 	_rows.clear()
-	_title = L.t("Gear","field-tools") if _at.is_empty() else L.t("Loan rack","school-range")+(" %d/%d" % [page+1,Drill.RACKS.size()])
+	_title = L.t("Gear","field-tools") if _at.is_empty() else L.t("Loan rack","school-range")+(" %d/%d" % [page+1,_count])
 	_detail = Catalog.card(_kit.current().sku).name
+	if trial:
+		_title = Comparison.t("B · Paired trials")
+		_detail = Comparison.t("Hits · Peak heat")
 	for i in _slots.size():
-		var sku: String = Drill.RACKS[page][i] if _at != "" else _kit.item(_slots[i]).get("sku","")
+		var sku: String = models[i] if _at != "" else _kit.item(_slots[i]).get("sku","")
 		if sku == "":
 			_rows.append({"label":"—","icon":"modules","reason":L.t("Empty slot","school-range")})
 			continue
 		var icon: String = {"melee":"shield","ranged":"focus","tool":"scan"}[Catalog.profile(sku).family]
 		if sku in ["pulse","prism","wand","ion","beam","plasma","rail"]:
 			icon = "charge"
-		_rows.append({"label":Catalog.card(sku).name,"icon":icon,"sku":sku})
+		var row := {"label":Catalog.card(sku).name,"icon":icon,"sku":sku}
+		if trial:
+			row.label = Comparison.side(i) + " · " + Comparison.t(Comparison.SHORT[sku])
+			row.reason = _trial_reason
+			row.icon = "modules" if i % 2 else "focus"
+		_rows.append(row)
 	queue_redraw()
 
 
@@ -107,7 +129,10 @@ func _point(axis: Vector2) -> void:
 	var index := Ring.sector(axis,_rows.size(),selected)
 	if index != selected:
 		selected = index
-		if selected >= 0 and _rows[selected].has("sku"):
+		if page == Drill.RACKS.size():
+			_detail = Comparison.t("Hits · Peak heat") if selected < 0 else \
+					Comparison.t("Balance + cooling" if selected % 2 else "Stock model")
+		elif selected >= 0 and _rows[selected].has("sku"):
 			_detail = Catalog.card(_rows[selected].sku).maker
 		else:
 			_detail = Catalog.card(_kit.current().sku).name
@@ -164,6 +189,8 @@ func finish(cancelled: bool, select_personal := false) -> Dictionary:
 	if not tap and _dial.source >= 0 and Ring.sector(_stick(_dial.source == 1),_rows.size(),selected) < 0:
 		cancelled = true
 	var slot := -1 if cancelled or tap else selected
+	if slot >= 0 and _rows[slot].get("reason", "") != "":
+		slot = -1
 	if visible and is_instance_valid(_walker):
 		_walker.gear_open = false
 		_walker.pad_overlay = false

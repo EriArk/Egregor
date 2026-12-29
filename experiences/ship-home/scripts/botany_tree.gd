@@ -117,7 +117,8 @@ func grow(id:String,level:int,form:int,dyes:Array,close_fruit:=false,solid:Shade
  if wet and lod==0:foot=-U*(1.8/14.)
  if lod==0:
   trunk=Collar.new()
-  _timber([foot,U*.023,U*.14-bow*.38,U*.268+bow*.065+U.cross(bow)*.47,fork,upper,top],
+  var waist:=U*(.128+.014*hand)-bow*(.42-.12*hand)
+  _timber([foot,U*.023,waist,U*.268+bow*.065+U.cross(bow)*.47,fork,upper,top],
    [.092,.078,.059,.05,.046,.032,.009],8,false,trunk)
   _buttresses()
   if id=="fen":_brackets()
@@ -158,7 +159,7 @@ func grow(id:String,level:int,form:int,dyes:Array,close_fruit:=false,solid:Shade
 # stems keep their three original rings. UV2.x=-5 marks the root fans.
 func _timber(path:Array,radii:Array,n:int,buttress:=false,skin:Collar=null)->void:
  var wrap:=n>=4 or buttress or (lod<2 and float(radii[0])>.01)
- var columns:=n+int(wrap)
+ var previous:=n
  var pitch:=maxf(.126,float(radii[0])*6.2)
  var length:=.0
  var side:=Vector3.RIGHT
@@ -177,29 +178,44 @@ func _timber(path:Array,radii:Array,n:int,buttress:=false,skin:Collar=null)->voi
   var rise:=smoothstep(-.064,.47,p.y)
   var pigment:=wood.lerp(ROOT,.314*(1.-rise)).lightened(.061+.102*rise)
   if skin:skin.section(p,front,side,radii[row],length/pitch)
+  # Round the exposed shoulder only. Transport the original frame all
+  # the way to the buried ring, which is also the terrain probe.
+  var heel:=buttress and n==4 and row==1
+  var sides:=5 if heel else n
+  var columns:=sides+int(wrap)
+  var start:=count
+  if heel and not wet:
+   var anchor:Vector3=path[0]
+   p-=(p-anchor).slide(U)*.14
   for j in columns:
-   var u:=float(j)/n
-   var a:=0. if j==n else TAU*u
+   var u:=float(j)/sides
+   var a:=0. if j==sides else TAU*u
    var radial:=front*cos(a)+side*sin(a)
    var r:float=radii[row]*(1.+.066*sin(3.*a+row*.54))
    var tint:=pigment.darkened(.11+.086*sin(a+.6)+.058*cos(3.*a))
    tint.a=.5+.41*cos(a+.37)+.06*sin(2.*a)
    var tex:=Vector2((-5. if buttress else -1.)-u,length/pitch) if wrap else Vector2.ZERO
    var point:=p+radial*r
-   if buttress and n==4 and row in [1,2]:
-    # A broad lateral foot with one high ridge and a buried underside.
-    # On a wet bank the gap beneath an arch is intentional.
+   if heel:
+    # A low oval flows into the toe. Keep daylight under the wet arches.
+    var height:=1. if wet else .74
+    var width:=1.13
+    point=p+front*(r*height*cos(a))+side*(r*width*sin(a))
+    radial=front*(cos(a)/height)+side*(sin(a)/width)
+    if wet:point+=U*(r*.224*cos(a))
+   elif buttress and n==4 and row==2:
     var spread:=1.11 if wet else 1.29
     point+=side*(r*(spread-1.)*sin(a))
     if j==2:point.y-=r*(.145 if wet else .62)
-    if row==1 and j!=2:point+=U*(r*.224*cos(a))
    if skin and j<n:skin.store(point,(radial+tangent*taper).normalized(),tint)
    if buttress and row==path.size()-1 and j<n:toes.append(point)
    _vertex(point,radial+tangent*taper,tint,0.,tex)
-   if row and j<n:
+   if row and not buttress and j<n:
     var k:=count-1
     var next:=k+1 if j+1<columns else k+1-n
     _tri(k-columns,k,next);_tri(next,next-columns,k-columns)
+  if buttress and row:_join_wood(start-previous-1,previous,sides)
+  previous=sides
 
 # Spread roots along the local side of the trunk. Their ridges follow the
 # outgoing wood instead of the same world axis on every side of the tree.
@@ -292,10 +308,17 @@ func _limb(i:int,base:Vector3,p:Vector3,edge:Array)->void:
   # Snags have little sail area and grow a tighter fork.
   var weight:=clampf(.36*size+p.slide(U).length()-.27+(.23 if bearing_fruit else 0.)
    +(.19 if wet else 0.)-(.24 if snag else 0.),.08,1.)
+  # Ease the shoulder and the tip in opposite directions around the
+  # fixed fruit seat. One form rises, the other spreads under load.
+  var wave:=sin(2.47*i+.73*hand)
+  var flex:=minf(.034,knee.distance_to(p)*.20)
+  lower+=(U*(.21*weight-.35*hand)-side*(.23+.12*wave))*flex
+  upper+=(side*(.64+.31*wave)+U*(.52*hand-.35*weight)-d*.24*hand)*flex
   var bough:=Collar.new()
   bough.grow(trunk.rings,4,[base,lower,knee,upper,p],sides,weight,wood)
   _branch(bough)
   var spur:=knee-side*.083+d*.075+U*(.164 if dry else .117)
+  spur+=U*(.019*hand+.019*wave)-side*(.012*wave-.012*hand)
   var shoot:=Collar.new()
   shoot.grow(bough.rings,2,[knee,knee.lerp(spur,.51)+d*.012,spur],3,weight*.65,wood)
   _branch(shoot)
@@ -330,12 +353,29 @@ func _limb(i:int,base:Vector3,p:Vector3,edge:Array)->void:
   if solid_pen:
    pen=solid_pen
    count=solid_count
-  _fruit(knee,bearing,side,d,i)
+  var joint:=_fruit(knee,bearing,side,d,i)
   if solid_pen:
    solid_count=count
    pen=crown
    count=before
+  if lod==0:_fruit_shoot(knee,joint,side,d,i,tint)
  if wet:_weeping(p,d,side,i,tint)
+
+# Grow on the crown surface even when the fruit has its own material.
+# The folded blade shares the stalk's actual leaf joint at either detail.
+func _fruit_shoot(knee:Vector3,joint:Vector3,side:Vector3,d:Vector3,i:int,tint:Color)->void:
+ var roll:=sin(i*2.13+hand)
+ var ray:=d*.55-side*.84
+ var lift:=-.021 if species=="ember" else .024+.01*roll
+ _fold(joint,ray*(.047+.009*roll)+U*lift,ray.cross(U)*.014+U*.006*hand,tint)
+ if species!="orchard":return
+ # Branch off inside the long first internode, clear of the hanging fruit.
+ var seat:=knee.lerp(joint,.47)+U*.001
+ var bud:=seat+d*.017+side*.024+U*(.035+.011*roll)
+ _timber([seat,bud],[.0039,.0012],3)
+ var tip:=bud+d*(.044+.012*hand)+side*.036+U*(.019+.024*roll)
+ var span:=(d-side)*.024+U*.014*hand
+ _shoot(bud,tip-span,tip+span,Vector3.ZERO,d*.55+side*.39+U*.71,tint,.19)
 
 # UV2 selects the cutout stencil. Opaque leaves use UV.y=1, wood uses
 # zero, seed coats have their own low warmth and keep the authored colour.
@@ -513,9 +553,10 @@ func _sprays(p:Vector3,d:Vector3,i:int,size:float,tint:Color,layers:int)->void:
    reach=axis*w*.72+U*h*(.25+.58*t)
    span*=.57
    roll=U*h*.038
-  # Straight inner shoots spend two triangles instead of four. Keep
-  # the curve on the outer silhouette and the drooping underleaf.
-  if size<.7 or (j%3==1 and t>.12):roll=Vector3.ZERO
+  # Spend the middle rows of overlapping fans on roots and fruit shoots.
+  # Preserve every tip, the drooping underleaf and the uppermost folds.
+  var inner:=absf(t-.48)<(.27 if species=="orchard" else .14)
+  if size<.7 or (j%3==1 and t>.12) or (lod==0 and not wet and inner):roll=Vector3.ZERO
   _shoot(p,p+reach-span,p+reach+span,roll,axis*.78+U*(.3+t),tint.lerp(sun,.57*t),.88)
 
 # The outer sprays start at the end of the wood. Their free corners frame
@@ -526,6 +567,7 @@ func _fringe(p:Vector3,d:Vector3,i:int,edge:Array,tint:Color)->void:
   var lift:=.48*sin(phase)-.21
   if species=="prism":lift=.52+.33*cos(phase)
   if wet:lift-=.36
+  if lod==0:lift+=.14*hand+.115*sin(1.83*i+hand)
   var end:=Vector3(edge[j],p.y+lift*depth,edge[j+1])
   var across:=d.cross(U)*radius*(.68 if j%4==0 else -.68)
   var mate:=p.lerp(end,.48)+across+U*depth*(.32+.21*sin(phase))
@@ -687,7 +729,7 @@ func _skin_vertex(p:Vector3,n:Vector3,tint:Color,light:float,mark:float)->void:
  tint.a=clampf(mark,0.,1.)
  _vertex(p,n,tint,light)
 
-func _fruit(knee:Vector3,node:Vector3,side:Vector3,d:Vector3,i:int)->void:
+func _fruit(knee:Vector3,node:Vector3,side:Vector3,d:Vector3,i:int)->Vector3:
  var fruit:Array=FRUIT[species]
  var size:=1.+.112*cos(i*3.7+hand)
  var up:=species=="ember"
@@ -698,8 +740,7 @@ func _fruit(knee:Vector3,node:Vector3,side:Vector3,d:Vector3,i:int)->void:
  var h:=float(fruit[2])*size
  if lod==0:sockets.append(neck+axis*h*.43)
  if species!="orchard":
-  _pod(knee,node,neck,side,d,i,w,h)
-  return
+  return _pod(knee,node,neck,side,d,i,w,h)
  var root:=Color(fruit[3])
  var tip:=Color(fruit[4])
  var rings:Array=RIND.orchard[1] if detailed else fruit[5]
@@ -761,6 +802,7 @@ func _fruit(knee:Vector3,node:Vector3,side:Vector3,d:Vector3,i:int)->void:
   _apple_cheeks(start,rings)
   _apple_leaf(joint,d*.57+side*.82,w)
  else:_coat_faces(start,4,2)
+ return joint
 
 # Join neighbours in angular order. There are exactly m+n triangles
 # between rings of m and n sides. Each rim closes without a T-junction.
@@ -805,7 +847,7 @@ func _coat_faces(start:int,facets:int,rows:int,skin:=PackedVector3Array())->void
     _tri(a-facets,a,b);_tri(b,b-facets,a-facets)
    if j==rows-1:_tri(start+1+rows*facets,b,a)
 
-func _pod(knee:Vector3,node:Vector3,neck:Vector3,side:Vector3,d:Vector3,i:int,w:float,h:float)->void:
+func _pod(knee:Vector3,node:Vector3,neck:Vector3,side:Vector3,d:Vector3,i:int,w:float,h:float)->Vector3:
  var fruit:Array=FRUIT[species]
  var root:=Color(fruit[3])
  var tip:=Color(fruit[4])
@@ -818,7 +860,7 @@ func _pod(knee:Vector3,node:Vector3,neck:Vector3,side:Vector3,d:Vector3,i:int,w:
  var bend:=side*w*turn.x
  var bow:=(side*turn.y+d*(.66+.39*phase))*w
  var insertion:=neck+axis*h*.17+(bend*.17+bow*.83)*.17
- _stalk(knee,node,insertion,neck,w)
+ var joint:=_stalk(knee,node,insertion,neck,w)
  var across_axis:=axis.cross(d)
  var points:=PackedVector3Array([neck])
  root.a=.19
@@ -934,8 +976,8 @@ func _pod(knee:Vector3,node:Vector3,neck:Vector3,side:Vector3,d:Vector3,i:int,w:
    var reach:=out*3.22-U*(3.58+.45*s*phase)+d*.46
    _bract(neck,reach*w,(d*.61+out*.77+U*.63)*w,(out*.76+U*.47-d*.32)*w,
     Color("ac3821"),Color("ffda62"),light)
-  return
- if lod>0:return
+  return joint
+ if lod>0:return joint
  match species:
   "steppe":
    _bract(neck,(-side*2.38+d*.65-U*1.72)*w,(d*.56+U*.29)*w,-U*w*.66,
@@ -978,6 +1020,7 @@ func _pod(knee:Vector3,node:Vector3,neck:Vector3,side:Vector3,d:Vector3,i:int,w:
     var reach:=ray*w*1.46+U*h*(.54+.14*cos(i+j))
     _bract(neck,reach,ray.cross(U)*w*.61,(ray*.63+ray.cross(U)*.34)*w,
      Color("41182e"),Color("ff6924"),light)
+ return joint
 
 # Roll both edges around a raised midrib. Only the autumn samaras keep
 # their wings at middle range, with a single cross-section as before.

@@ -3,7 +3,7 @@ extends RefCounted
 ## Local commissions only. No dispatch data, manifest selectors or world totals
 ## ever enter this path. Capture the outstanding obligation before settlement.
 const Receipts = preload("receipts.gd")
-const SCOPES := ["arrival", "orbit", "field", "lot", "pier", "launch", "company", "search", "connection"]
+const SCOPES := ["arrival", "passenger", "orbit", "field", "lot", "pier", "launch", "company", "search", "connection"]
 
 
 static func berth(h) -> int:
@@ -16,29 +16,27 @@ static func berth(h) -> int:
 static func sample(h, scope: String, subject: Variant) -> Dictionary:
 	var w = h.flight.avionics.world
 	match scope:
+		"passenger":
+			return w.Service.Terms.observe(h, berth(h), subject)
 		"arrival":
 			var site := berth(h)
 			if site < 0 or not h.store.recall.is_empty():
 				return {}
 			var tickets := {}
-			var prior := {}
-			for receipt: Dictionary in w.deliveries:
-				prior[receipt.id] = true
 			for id: String in w.guest_parties:
 				var party: Dictionary = w.guest_parties[id]
 				var ticket: Dictionary = party.get("ticket", {})
 				if ticket.get("dest", -1) != site or not ticket.has("fare") or ticket.origin == site \
-						or id != "line-%d-%d" % [ticket.origin, ticket.slot] or prior.has(id) \
-						or w.record.marks.get("line/%d" % ticket.origin, -1) >= ticket.slot \
-						or w.departures.get(str(int(ticket.origin)), -1) < ticket.slot:
+						or not w.Service.Order.aboard(w, id, ticket):
 					continue
 				var start: int = ticket.slot * w.Service.SHIFT
 				var run: Dictionary = w.Service.departure(ticket.origin, start)
 				if run.get("id") == id and run.dest == site and run.seats == party.seats \
-						and ticket.fare == w.Service.fare(run) and ticket.due >= start + run.duration \
+						and w.Service.valid_ticket(ticket, run, w.now) and ticket.due >= start + run.duration \
 						and ticket.due < start + w.Service.SHIFT + run.duration:
 					tickets[id] = ticket.duplicate()
 					tickets[id].seats = party.seats
+					tickets[id].prior = w.Service.Order.cursor(w.record.marks, ticket.origin)
 			var repeats := []
 			if site == w.record.Rescue.INFIRMARY and w.replays.has(w.Replay.LARK) and w.lark_phase() == "aboard":
 				repeats.append(w.Replay.LARK)
@@ -55,6 +53,8 @@ static func sample(h, scope: String, subject: Variant) -> Dictionary:
 			return _orbit(w)
 		"field":
 			var team: Dictionary = w.expedition
+			if team.has("duty") and not w.Trip.Orders.can_report(h, w):
+				return {}
 			if team.get("phase") == "lab" and team.samples == team.need and team.need in w.Trip.MASKS:
 				if w.record.marks.get("field", -1) < team.slot and h.passage_site() == w.Trip.LAB:
 					return {"team": team.duplicate(true), "cash": w.captain_credits}
@@ -90,6 +90,10 @@ static func collect(h, scope: String, _subject: Variant, old: Dictionary, out: R
 		return
 	var w = h.flight.avionics.world
 	match scope:
+		"passenger":
+			var trip: Dictionary = old.trip
+			if berth(h) == trip.origin and w.Service.Terms.refunded(w, old):
+				out.close("line/%d" % trip.origin, old.order, w.Service.Terms.outcome(w, trip))
 		"arrival":
 			if old.site == berth(h) and old.clock == w.now:
 				_arrival(w, old, out)
@@ -146,17 +150,16 @@ static func _arrival(w, old: Dictionary, out: Receipts) -> void:
 		if w.guest_parties.has(id) or t.fare <= 0 or t.seats <= 0:
 			continue
 		var line := "line/%d" % t.origin
-		if w.record.marks.get(line, -1) < t.slot:
-			continue
 		var prompt: bool = w.now <= t.due
 		var status := "on time" if prompt else "late"
 		for receipt: Dictionary in w.deliveries:
 			if receipt.id != id or receipt.at != w.now or receipt.family != "passengers" \
 					or receipt.source != t.origin or receipt.dest != t.dest or receipt.units != t.seats \
-					or receipt.outcome != status or receipt.get("paid") != t.fare:
+					or receipt.outcome != status or receipt.get("paid") != t.fare \
+					or not w.Service.Order.witnessed(w.record, receipt, t.prior):
 				continue
 			out.earn("passengers_arrived", id)
-			out.close(line, t.slot + 1, "completed" if prompt else "failed")
+			out.close(line, receipt.order, "completed" if prompt else "failed")
 			if prompt:
 				out.earn("transfer_kept", id)
 				var shift: Dictionary = w.duty.get(str(t.dest), {})
@@ -259,6 +262,8 @@ static func _field(w, old: Dictionary, out: Receipts) -> void:
 			or team.samples != done.samples or done.role != team.role or done.carrier != team.carrier \
 			or w.captain_credits != old.cash + w.Trip.reward(team) or w.record.marks.get("field") != team.slot:
 		return
+	if not w.Trip.Orders.same_report(w, team, done):
+		return
 	var repeated := true
 	for i in w.Trip.KEYS.size():
 		var taken := int((team.samples & (1 << i)) != 0)
@@ -269,6 +274,8 @@ static func _field(w, old: Dictionary, out: Receipts) -> void:
 	var ref: String = w.Trip.team_id(team)
 	out.earn("study_replicated" if repeated else "field_report", ref)
 	out.earn("lab_delivery", ref)
+	if team.get("duty", {}).get("kind") == "expedition":
+		out.earn("crew_assigned", ref)
 	if team.role == "traverse" and team.has("rover") and team.rover.cargo == "hangar":
 		out.earn("surface_survey", ref)
 	if team.carrier == "private" and team.role in ["pilot", "traverse"]:

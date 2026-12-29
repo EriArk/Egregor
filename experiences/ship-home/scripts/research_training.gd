@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Follow the existing ledgers. Never accept, pay or file on the player's behalf.
+const Assignment=preload("expedition_duty/text.gd")
 const LESSONS={
  "desk":["Find a quest","list","Find the local mission board, inspect an offer and open the captain’s log.",3],
  "orbital":["From offer to payout","radio","Take a spacewalk assignment. Follow its markers, return to its issuer and get paid.",5],
@@ -160,6 +161,10 @@ func expedition(w):
  var e:Dictionary=w.expedition
  if e.is_empty() or e.slot==slot:
   hint(0,"Join the field team","Visit Lantern Biostation → Research. Choose the Reed shuttle, your ship or a buggy survey.");return
+ if e.has("duty") and e.phase!="done":
+  var step:int={"ready":1,"out":1,"field":3 if e.samples==e.need else 2,"packed":4,"back":4,"lab":5}[e.phase]
+  hint(step,Assignment.title(e),Assignment.hint(e))
+  return
  match e.phase:
   "ready":hint(1,"Meet at Pier 03","Take the Reed shuttle with both researchers. The lab covers the fare.")
   "out":hint(1,"Reach Echo Orchard","Travel with the researchers and disembark. Camp is inland of Pier 03.")

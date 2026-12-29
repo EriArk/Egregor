@@ -22,10 +22,12 @@ const TRACK_SECONDS=0.55
 const Catalogue=preload("res://scripts/field_catalogue.gd")
 const Target=preload("res://scripts/scan_target.gd")
 const FieldRhythm=preload("res://addons/avatar/fauna/rhythm.gd")
+const FieldOrders=preload("expedition_duty/orders.gd")
 const WildAnimal=preload("res://addons/avatar/fauna/animal.gd")
 const RANGE=6.0
 const Tracks=preload("field_tracks.gd")
 var hunt:=preload("field_hunt.gd").new()
+var works:=preload("harbour_works/survey.gd").new()
 var home
 var slot:=0
 var last_device:=1
@@ -145,7 +147,7 @@ func stow() -> void:
 func has_wand() -> bool:
  if not home or not home.get(&"store") or not home.store.get(&"pilot"):return true
  var owner = home.store.pilot
- return owner.course.has_wand() and owner.gear.has_wand()
+ return owner.course.has_wand() and owner.gear.carries_wand()
 
 func swap() -> void:
  if not available():
@@ -369,10 +371,7 @@ func record(key:String,region:int=-1) -> void:
  var deed = preload("pilot_deeds/deeds.gd").watch(home,"scan",key)
  var previous_samples:=int(e.get("samples",0))
  var previous_region:int=stock.field_scans.get(identity,-1)
- if index>=0:
-  if not home.field_camp.visible or e.get("phase")!="field" or not (int(e.need)&(1<<index)):return
-  if home.walker.global_position.distance_to(home.field_camp.markers[index].global_position)>RANGE:return
-  e.samples=previous_samples|(1<<index)
+ if index>=0 and not FieldOrders.reading(home,index):return
  var previous_port:String=stock.scan_ports.get(identity,"")
  var previous:=stock.last_scan
  stock.last_scan=identity
@@ -407,7 +406,10 @@ func record(key:String,region:int=-1) -> void:
    home.notify("Fold online  ·  Cross to pier" if site.complete() else site.title)
    return
  var label:=scan_name(entry[1])
- if index>=0:home.notify(Shore.t(home,"Sample recorded · %s")%label+(" · "+Shore.t(home,"Return to the field desk") if e.samples==e.need else ""))
+ if index>=0 and e.has("duty"):
+  home.field_camp.sync(home)
+  home.notify(FieldOrders.Copy.hint(e))
+ elif index>=0:home.notify(Shore.t(home,"Sample recorded · %s")%label+(" · "+Shore.t(home,"Return to the field desk") if e.samples==e.need else ""))
  elif Catalogue.product(identity)!="":
   var cartridge:=Shore.t(home,"%s cartridge","voyage")%Shore.product(home,Catalogue.product(identity))
   home.notify(Shore.t(home,"Library   ·   %s")%label+"   →   "+cartridge)
@@ -420,6 +422,7 @@ func scan_name(source:String)->String:
 func present_action(station:String) -> bool:
  if home.foot.wheel or home.foot.ability_held:return false
  if home.study.prompt(station):return true
+ if works.prompt(self):return true
  if slot==1 and locked!="" and (not known(locked) or home.crew.bridge.field.rescan()):
   var caption:="Hold to read tracks" if home.hare.tracks.has(locked) or locked in Tracks.SIGNS else "Hold to scan"
   if known(locked):caption="Hold to scan for crew"
@@ -549,6 +552,7 @@ func tick(delta:float) -> void:
  if home.study.scanner(delta):return
  var key:=scan_target() if slot==1 else ""
  current_bearing(key)
+ if works.scan(self,delta,key):return
  var icon:=""
  if slot==1:survey_spoor(home.wildlife.ranges)
  var is_track:bool=home.hare.tracks.has(key)

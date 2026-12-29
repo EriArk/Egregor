@@ -65,6 +65,9 @@ func _init() -> void:
 	street("plane residential residence", 4.66)
 	street("boulevard faculty lens nave", 4.08, {"nave":[Vector3(18,6,-5)]})
 	street("faculty college colonnade", 5.12)
+	# Follow the existing paved avenue through the arch. Turning before
+	# the broad crossing would send a walker into its north pier.
+	street("colonnade studios", 3.5, {"studios":[Vector3(59,6,-18),Vector3(59,6,-40.62)]},true)
 	street("court arcade campus", 3.88, {"campus":[Vector3(51,6,20),Vector3(56,6,17)]})
 	street("campus athletics green", 4.)
 	street("alder embankment sorter depot", 4.64)
@@ -167,7 +170,7 @@ func gardens() -> Array:
 	var out := [
 		Rect2(-18.8, -.3, 9.6, 9.5), Rect2(-56, 7, 12, 14),
 		Rect2(18, -3, 27, 21), Rect2(16, 22, 17, 11), Rect2(14, 34, 49, 13),
-		Rect2(-56, 35, 53, 21), Rect2(-40, 53, 20, 20), Rect2(-19, 54, 17, 18)
+		Site.SERVICE_AREA, Rect2(-40, 53, 20, 20), Rect2(-19, 54, 17, 18)
 	]
 	for plot: Array in District.LOTS.values():
 		out.append(plot[0])

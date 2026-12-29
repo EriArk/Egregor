@@ -9,6 +9,7 @@ const Lots = preload("lots.gd")
 const Yard = preload("yard.gd")
 const FIELDS := ["version", "at", "cash", "pilot", "sales", "alder", "yard", "check"]
 const CHECK_SIZE := 75 # ,"check":"<64 hex>"
+const RECEIPTS := 16 # RegionDirector.RECEIPT_LIMIT
 
 static func snapshot(book: Dictionary) -> Dictionary:
 	if book.is_empty():
@@ -68,7 +69,7 @@ static func read(data: Variant, now: int) -> Dictionary:
 	var personal := Pilot.read(book.pilot, book.at)
 	if personal.is_empty() or not Trade.valid(book.sales, book.at) or not Lots.valid(book.alder, book.at):
 		return {}
-	if not Yard.valid(book.yard, book.at, book.pilot, book.alder):
+	if not Yard.valid(book.yard, book.at, book.pilot, book.alder) or not _allocations(book.yard, book.alder):
 		return {}
 	if not book.alder.shipment.is_empty() and (book.alder.shipment.leg + 1) * Lots.Line.LEG <= now:
 		return {}
@@ -78,6 +79,51 @@ static func read(data: Variant, now: int) -> Dictionary:
 	if book.cash != R.OPENING + book.sales.income - spent:
 		return {}
 	return book
+
+# A split lot can occur in both batches. The reserve is a copy of a finished
+# batch, not another withdrawal. Count its inputs only if latest has moved on.
+static func _allocations(y: Dictionary, q: Dictionary) -> bool:
+	if not q.has("office"):
+		return true
+	var batches := [y.run, y.latest]
+	if not y.reserve.is_empty() and y.reserve.batch != y.latest:
+		batches.append(y.reserve.batch)
+	var receipts := {}
+	var counts := {}
+	for row: Dictionary in q.office:
+		receipts[row.ref] = row
+		counts[row.ref] = row.left
+	for batch: Dictionary in batches:
+		for part: Dictionary in batch.get("inputs", []):
+			if not part.has("ref"):
+				continue
+			var receipt: Dictionary = receipts.get(part.ref, part)
+			for field: String in ["born", "at", "price", "units"]:
+				if receipt[field] != part[field]:
+					return false
+			receipts[part.ref] = receipt
+			counts[part.ref] = counts.get(part.ref, 0) + part.used
+			if counts[part.ref] > part.units:
+				return false
+	return true
+
+# Match the retained suffix in order, even for two handovers at the same tick.
+# An older receipt may already have rolled out of the shared freight log.
+static func _confirmed(rows: Array, notes: Array) -> bool:
+	var i := rows.size() - 1
+	for j in range(notes.size() - 1, -1, -1):
+		if i < 0:
+			break
+		var note: Dictionary = notes[j]
+		if not Trade.sample_import(note.source, note.dest, note.good):
+			continue
+		if note.carrier != Lots.CAPTAIN or note.units != rows[i].units or note.at != rows[i].at:
+			return false
+		i -= 1
+	return i < 0 or (notes.size() == RECEIPTS and rows[i].at <= notes.front().at)
+
+static func _slots(row: Dictionary) -> int:
+	return ((1 << int(row.left)) - 1) << int(row.ahead)
 
 # Cross-check the active batch against the physical port, the Alder counters
 # and the existing pending SupplyTrace runs. No copy of the whole save in the
@@ -96,6 +142,17 @@ static func fits(book: Dictionary, region: Dictionary) -> bool:
 		var row: Dictionary = q.queue.back()
 		if row.ahead + row.left > port.stock[R.SAMPLE]:
 			return false
+	var occupied := 0
+	if q.has("office"):
+		if not _confirmed(q.office, region.get("freight_receipts", [])):
+			return false
+		for row: Dictionary in q.office:
+			if row.ahead + row.left > port.stock[R.SAMPLE]:
+				return false
+			occupied |= _slots(row)
+		for row: Dictionary in q.queue:
+			if occupied & _slots(row):
+				return false
 	var totals: Dictionary = region.get("transit", {}).get("totals", {}).get(str(R.HOME), {})
 	if totals.get("crates", 0) < q.received:
 		return false
@@ -112,6 +169,8 @@ static func fits(book: Dictionary, region: Dictionary) -> bool:
 		if source.source != Trade.LAB:
 			pending[Vector2i(source.source, source.born)] = source
 	for lot: Dictionary in region.get("supply_lots", []):
+		if occupied and lot.dest == R.HOME and lot.good == R.SAMPLE and (occupied & _slots(lot)):
+			return false
 		if lot.dest != R.HOME or lot.runs.is_empty() or lot.runs.back().done != -1:
 			continue
 		var run: Dictionary = lot.runs.back()

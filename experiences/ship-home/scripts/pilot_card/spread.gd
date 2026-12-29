@@ -158,7 +158,9 @@ func _face(c: Control, book: Entries, portrait: Texture2D, rows: Array) -> void:
 		_stamp(c, row, Vector2(r.position.x + 36, r.position.y + 34), i)
 		_text(c, Rect2(r.position + Vector2(70, 12), Vector2(r.size.x - 88, 39)), row.name, 24, P.INK, 1000)
 		_text(c, Rect2(r.position + Vector2(17, 53), r.size - Vector2(34, 60)), row.sub, 21, P.MUTED, 850, 2)
-	if permanent:
+	if rows.size() == 3 and rows[2].sub != "":
+		_text(c, Rect2(RIGHT, 480, WIDTH, 55), rows[2].sub, 20, P.ROSE, 900, 2)
+	elif permanent:
 		_text(c, Rect2(RIGHT, 485, WIDTH, 41), Entries.t("All fields · %d upgrades left") % book.rights, 20, P.MUTED)
 	if rows.size() == 3:
 		_command(c, "row/2", rows[2].name, true)

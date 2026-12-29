@@ -224,7 +224,7 @@ func present(focus:=0):
   elif row.has("frontier"):
    var book=ship.store.frontier
    if not archive:labels.append("Untrack" if ship.store.tracked_job==row.key else "Track")
-   if row.has("project") or row.has("aquifer") or row.has("passenger") or row.has("mooring") or row.has("water") or row.has("tidal") or row.has("supper") or row.has("shift") or row.has("skyport"):
+   if row.has("project") or row.has("aquifer") or row.has("passenger") or row.has("mooring") or row.has("water") or row.has("tidal") or row.has("supper") or row.has("shift") or row.has("skyport") or row.has("terminal"):
     labels.append("Mark in atlas")
    elif book.order==row.frontier:
     if not book.towing and book.port(ship):labels.append("Collect the launch")
@@ -303,6 +303,7 @@ func trigger(slot:int):
    if action_keys[slot]=="Mark in atlas":
     var marked:bool
     if row.has("skyport"):marked=book.berths.mark(ship,row.skyport)
+    elif row.has("terminal"):marked=book.berths.terminal.mark(ship,row.terminal)
     elif row.has("water"):marked=book.water.mark(ship,row.water)
     elif row.has("project"):marked=book.yards.mark(ship,row.project)
     elif row.has("mooring"):marked=book.moorings.records.has(row.mooring) and book.passengers.mark(ship,row.mooring)

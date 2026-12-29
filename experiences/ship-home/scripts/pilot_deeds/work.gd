@@ -4,6 +4,8 @@ extends RefCounted
 ## transaction in progress. They never select a target, roll an item or advance AI.
 const Receipts = preload("receipts.gd")
 const Contracts = preload("contracts.gd")
+const RATION_SCORE := .75
+const BATCH_SCORE := .90
 const SCOPES := ["catch", "galley", "scan", "observation", "survey", "foundry",
 		"fit", "sale", "drift", "cradle", "repair"]
 
@@ -184,9 +186,9 @@ static func _portion(h, old: Dictionary, out: Receipts) -> void:
 		return
 	if now.cash == old.cash + h.flight.avionics.world.GALLEY_FEE:
 		out.earn("meal_fulfilled", "galley/" + old.id)
-	if not old.trip.is_empty() and old.grade >= 0.75:
+	if not old.trip.is_empty() and old.grade >= RATION_SCORE:
 		out.earn("ration_prepared", old.trip + "/" + old.id)
-	if old.ready > 0 and old.grade >= 0.90:
+	if old.ready > 0 and old.grade >= BATCH_SCORE:
 		out.earn("batch_certified", "galley/" + old.id)
 
 

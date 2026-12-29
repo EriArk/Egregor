@@ -7,6 +7,7 @@ const Gate = preload("../arrival_art/gate.gd")
 const FALL := Gate.FALL_SECONDS
 const RISE := 1.25
 const CUSHION := .4525
+const AISLE := .651
 var steps: Array[Dictionary] = []
 var length := 0.
 var start := 0.
@@ -25,12 +26,15 @@ var left := 0.
 var stride := 0.
 var travel := 0.
 var seat := 0.
+var backrest := false
 var segment := -1
 
-func stay(stop: String, at: Vector3, look: Vector3, what: String, seconds: float) -> void:
+func stay(stop: String, at: Vector3, look: Vector3, what: String, seconds: float, backed := false) -> void:
 	if not steps.is_empty() and not end.is_equal_approx(at):
 		valid = false
 	steps.append({"begin":length, "duration":seconds, "place":stop, "at":at, "look":look, "action":what})
+	if backed:
+		steps[-1].backrest = true
 	length += seconds
 	end = at
 
@@ -82,6 +86,7 @@ func sample(clock: float, reduced := false) -> void:
 	stride = 0.
 	travel = 0.
 	seat = 0.
+	backrest = false
 	if action == "walk":
 		_follow(step)
 		return
@@ -96,6 +101,7 @@ func sample(clock: float, reduced := false) -> void:
 			p = step.look
 			target = p + Vector3.BACK
 	elif action == "meal":
+		backrest = step.get("backrest",false)
 		seat = smoothstep(.0, RISE, minf(age, left))
 
 func _follow(step: Dictionary) -> void:

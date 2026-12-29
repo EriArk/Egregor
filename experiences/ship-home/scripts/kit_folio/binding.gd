@@ -3,18 +3,21 @@ extends RefCounted
 ## A reading of one verified pilot. The counter can prepare a change but
 ## never holds the wallet, calls the store or mutates the equipped Loadout.
 const Loadout = preload("../armory/loadout.gd")
+const Commission = preload("../armory/commission.gd")
 const Catalog = Loadout.Catalog
 const Bench = Loadout.Bench
 const Yard = preload("../yard_catalog.gd")
 const Language = preload("../game_language.gd")
-const MODES := ["inventory", "wall", "smith"]
+const MODES := ["inventory", "wall", "locker", "smith"]
 
 var owner := ""
 var revision := -1
 var mode := ""
+var dorm := false
 var credits := 0
 var materials := {}
 var trade := false
+var gear_duty := {}
 var favorites := []
 var signature := ""
 var rental := false
@@ -50,6 +53,8 @@ func read(gear: Loadout, context: Dictionary, desk: String) -> bool:
 	owner = context.owner
 	revision = context.revision
 	mode = desk
+	dorm = mode == "locker" or (mode != "wall" and context.get("dorm",false) == true)
+	gear_duty.clear()
 	var snapshot := gear.snapshot()
 	if not kit.restore(snapshot, owner):
 		return false
@@ -73,6 +78,12 @@ func read(gear: Loadout, context: Dictionary, desk: String) -> bool:
 				return false
 			materials[key] = int(count)
 		trade = context.trade
+		# Optional display reasons. Old callers keep the original catalogue.
+		# Payment consults the acting captain independently of this reading.
+		if context.get("gear_duty") is Dictionary:
+			for key: String in Commission.SERVICES:
+				if context.gear_duty.get(key) is String:
+					gear_duty[key] = context.gear_duty[key]
 	_source = gear
 	_session = gear.session()
 	rental = gear.in_range()
@@ -115,9 +126,25 @@ func item(id: String) -> Dictionary:
 	return kit.item(id)
 
 
+func storage() -> bool:
+	return mode in ["wall", "locker"]
+
+
+func stored_label() -> String:
+	return t("In the locker") if dorm else t("On the wall")
+
+
+func store_label() -> String:
+	return t("Put in locker") if dorm else t("Hang on the wall")
+
+
+func collect_hint() -> String:
+	return t("Get it from your dorm locker.") if dorm else t("Collect it at the ship wall.")
+
+
 func can_handle(thing: Dictionary) -> bool:
 	return not rental and not thing.is_empty() and thing.source not in ["body", "loan"] \
-		and (not thing.on_wall or mode == "wall")
+		and (not thing.on_wall or storage())
 
 
 func favorite_action(sku: String) -> Dictionary:
@@ -127,6 +154,18 @@ func favorite_action(sku: String) -> Dictionary:
 func reason(kind: String, sku: String, offer: Dictionary) -> String:
 	if rental:
 		return t("Return the loan kit first.")
+	if kind in Commission.SERVICES:
+		if not gear_duty.has(kind):
+			return t("No offer for this combination.")
+		if gear_duty[kind] != "":
+			return gear_duty[kind]
+		if kind == Commission.DESIGN and sku not in plans:
+			return t("Learn this plan first.")
+		if offer.is_empty():
+			if kind != Commission.REFIT and personal.size() >= Loadout.Save.MAX_ITEMS - int(not kit.has_wand()):
+				return t("No space for another item.")
+			if parts.size() >= Loadout.Save.MAX_PARTS:
+				return t("No space for another module.")
 	if kind == "blueprint" and sku in plans:
 		return t("Plan learned. Choose Craft.")
 	if kind == "craft" and sku not in plans:
@@ -167,19 +206,27 @@ func _perform(action: Dictionary, draft: Loadout) -> Dictionary:
 	if not draft or draft == _source or draft == kit or rental or draft.in_range():
 		return {}
 	if action.kind == "trade":
+		if mode != "smith" or not trade or not action.get("offer") is Dictionary:
+			return {}
 		var offer: Dictionary = action.offer
-		if mode != "smith" or not reason(offer.kind, offer.sku, offer).is_empty():
+		if not offer.get("kind") is String or not offer.get("sku") is String or not offer.get("id") is String:
+			return {}
+		if offer.kind in Commission.SERVICES and gear_duty.get(offer.kind) != "":
 			return {}
 		if offer.id != "" and not can_handle(draft.item(offer.id)):
 			return {}
-		return draft.fulfill(offer)
+		# Use the reconstructed bill before reading any costs or material rows.
+		var result := Commission.fulfill(draft, offer) if offer.kind in Commission.SERVICES else draft.fulfill(offer)
+		if result.is_empty() or not reason(offer.kind, offer.sku, offer).is_empty():
+			return {}
+		return result
 	if mode == "smith":
 		return {}
 	match action.kind:
 		"choose": ok = draft.choose(action.id)
 		"assign": ok = draft.assign(action.slot, action.id)
-		"hang": ok = mode == "wall" and draft.hang(action.id)
-		"take": ok = mode == "wall" and draft.take(action.id)
+		"hang": ok = storage() and draft.hang(action.id)
+		"take": ok = storage() and draft.take(action.id)
 		"install", "detach":
 			for part: Dictionary in parts:
 				if part.id != action.part:

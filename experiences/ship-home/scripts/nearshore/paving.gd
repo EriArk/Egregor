@@ -45,14 +45,14 @@ func mount(parent: Node3D, plan: Plan, ground_layer: int) -> Node3D:
 	var node := Node3D.new()
 	node.name = "NearshoreStairsAndPaving"
 	parent.add_child(node)
+	preload("../city_verge/footing.gd").new().mount(node, survey)
 	for room: String in Site.BUILDINGS:
 		_sector(Site.at(room))
 		_floor(room)
 	for terrace: Array in [
 			[Vector3(-14,6,4.8), Vector2(9.2,9.7), "gate"],
 			[Vector3(-50,.4,14), Vector2(10.8,10.5), "capsules"],
-			[Vector3(-47.4,0,42), Vector2(16.2,12.8), "yard"],
-			[Vector3(-11.5,0,48), Vector2(15.,10.3), "wharf"],
+			Site.SHIPYARD, Site.FERRY,
 			[Site.Channel.PIER, Vector2(3.74,2.86), "alder"],
 			[Vector3(31.25,6,7.75), Vector2(26.1,20.), "court"],
 			[Vector3(24.5,3,27.75), Vector2(15.4,10.), "ring"],
@@ -151,7 +151,7 @@ func _foundation(size: Vector2, nominal: float) -> float:
 			depth = maxf(depth,h)
 			perimeter.append(p)
 			rise.append(h)
-	grid.footing(size,depth,rise,perimeter)
+	grid.footing(size,depth,rise,perimeter,k.frame.origin.y-Coast.SEA_Y)
 	return depth
 
 # The edge of the landing disc is a chord, not a straight front. Extend

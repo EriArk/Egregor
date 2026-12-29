@@ -2,6 +2,7 @@
 # Cooking mechanics and art adapted from Mise (see assets/mise).
 extends "instrument_panel.gd"
 const Traits = preload("res://scripts/pilot_traits/effects.gd")
+const Tasting=preload("pilot_traits/tasting.gd")
 const Counter=preload("galley_counter.gd")
 var counter:Counter
 const Table=preload("galley_table.gd")
@@ -629,6 +630,37 @@ func meter(value:float,low:float,high:float) -> void:
 func canvas_transform_reset():
  draw_set_transform_matrix(board_transform())
 
+func technique():
+ var report:=Tasting.inspect(self)
+ var rows:=Tasting.lines(report)
+ var note:bool=step==Step.RESULT and (served or practice or workshop.notice!="")
+ # Table.steps owns the score, each 41 px step and any transaction notice.
+ # Keep both quality conditions ahead of optional detail above the footer.
+ var end:int=120+41*recipe.steps.size()
+ var y:=end+(29 if note else 0)
+ var count:=clampi(floori((Table.PRIMARY.position.y-y-18.)/26.),0,rows.size())
+ var bottom:=y+26*count+9 if count else end+(49 if note else 4)
+ Deck.card(self,Rect2(612,77,333,bottom-77),PAPER,21)
+ Deck.card(self,Rect2(68,81,490,52),Deck.FERN,20)
+ table.header();table.steps()
+ var result:="Practice complete" if practice else ("Packed" if served else "Ready to serve")
+ if report.has("shift"):
+  text(Vector2(86,114),result,208,20,INK)
+  Deck.print_at(self,Vector2(302,114),Tasting.t("Plate shift · %d mm")%roundi(report.shift),238,18,Deck.ROSE,2)
+ else:
+  center(Vector2(313,116),result if step==Step.RESULT else action.label,470,23,INK)
+ if not count:return
+ if report.has("step"):
+  Deck.pill(self,Rect2(616,127+41*report.step,5,22),Deck.ROSE)
+ if not note:draw_line(Vector2(630,y+4),Vector2(927,y+4),Deck.RULE,1.)
+ for i in count:
+  var row:Array=rows[i]
+  var width:=minf(96.,ceilf(Deck.face().get_string_size(row[1],0,-1,17).x)+3.)
+  var ink:=Deck.ROSE if i==2 else (Deck.HEAD if row[2] else Deck.MUTED)
+  Deck.print_at(self,Vector2(630,y+24),row[0],289-width,17,INK)
+  Deck.print_at(self,Vector2(927-width,y+24),row[1],width,17,ink,2)
+  y+=26
+
 func _draw() -> void:
  if step==Step.MENU:
   draw_rect(Rect2(Vector2.ZERO,size),Color(Deck.DARK,.28))
@@ -638,12 +670,7 @@ func _draw() -> void:
  else:
   canvas_transform_reset()
   Deck.card(self,Rect2(18,7,923,58),PAPER,19)
-  var extra:=49 if step==Step.RESULT and (served or practice or workshop.notice!="") else 4
-  Deck.card(self,Rect2(612,77,333,43+41*recipe.steps.size()+extra),PAPER,21)
-  Deck.card(self,Rect2(68,81,490,52),Deck.FERN,20)
-  table.header();table.steps()
-  var result:="Practice complete" if practice else ("Packed" if served else "Ready to serve")
-  center(Vector2(313,116),result if step==Step.RESULT else action.label,470,23,INK)
+  technique()
  match step:
   Step.CRACK:
    box(Rect2(80,352,178,42),PAPER,Deck.LINE,15)

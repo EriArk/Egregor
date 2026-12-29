@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## SupplyTrace covers same-sector board freight. Its validator disallows a
-## foreign carrier. Keep only FIFO positions of Alder's direct sample lots;
-## no duplicate inventory, new board job or fabricated carrier.
+## SupplyTrace covers same-sector freight. Alder and paid lab imports have
+## separate receipts but share the same physical FIFO of samples at the yard.
 const R = preload("rules.gd")
 const Line = preload("../public_line.gd")
 const Trade = preload("trade.gd")
@@ -13,6 +12,7 @@ const CAPACITY := 36 # RegionDirector.MAX_STOCK + LOT
 const HOLD := Exchange.FEEDER_HOLD
 const DRAW_LANES := ["alder", "75", "77", "78"]
 const SAMPLE_PRICE := 4 # RegionDirector.GOODS_BASE_PRICE[SAMPLE]
+const CAPTAIN := -2 # RegionDirector.CAPTAIN
 
 static func fresh() -> Dictionary:
 	return {"leg": -1, "received": 0, "used": 0, "moved": 0, "queue": [], "draws": {}, "shipment": {}}
@@ -58,17 +58,44 @@ static func arrived(w, q: Dictionary, run: Dictionary, row: Dictionary) -> bool:
 	q["received"] += row.units
 	return true
 
+# The desk has paid this stop and already put the samples on the shelf.
+# The newest receipt also guards a split invoice after its lot is exhausted.
+static func received(w, q: Dictionary, order: Dictionary, receipt: Dictionary, ref: int) -> bool:
+	var rows: Array = q.get("office", [])
+	var prior: int = w.ports[str(R.HOME)].stock[SAMPLE] - receipt.units
+	if not R.whole(order.price, SAMPLE_PRICE, SAMPLE_PRICE * 2) or not R.whole(receipt.units, 1, Trade.MAX_LOT):
+		return false
+	if prior < 0 or prior + receipt.units > CAPACITY:
+		return false
+	if not q.queue.is_empty() and prior < q.queue.back().ahead + q.queue.back().left:
+		return false
+	if not rows.is_empty():
+		var last: Dictionary = rows.back()
+		if ref <= last.ref + last.ref % 2 or prior < last.ahead + last.left:
+			return false
+		if last.left == 0:
+			rows.pop_back()
+	rows.append({"ref": ref, "born": order.at, "at": receipt.at, "price": order.price,
+		"units": receipt.units, "left": receipt.units, "ahead": prior})
+	q["office"] = rows
+	return true
+
 # Called just *after* a proven stock withdrawal. A row spans an interval
 # [ahead, ahead + left) in the stock before the draw, as in SupplyTrace.
 static func draw(q: Dictionary, units: int, productive: bool) -> Array:
 	var inputs := []
-	for row: Dictionary in q.queue:
+	var rows: Array = q.get("office", [])
+	for row: Dictionary in q.queue + rows:
 		var used := clampi(units - int(row.ahead), 0, row.left)
 		row["ahead"] = maxi(0, row.ahead - units)
 		if used == 0:
 			continue
 		row["left"] -= used
-		if productive:
+		if row.has("ref"):
+			if productive:
+				inputs.append({"source": Trade.LAB, "good": SAMPLE, "born": row.born, "at": row.at,
+					"units": row.units, "used": used, "price": row.price, "ref": row.ref, "carrier": CAPTAIN})
+		elif productive:
 			q["used"] += used
 			inputs.append({"source": Trade.LAB, "good": SAMPLE, "born": row.leg * Line.LEG + Line.DWELL,
 				"at": (row.leg + 1) * Line.LEG, "units": row.units, "used": used, "price": row.price})
@@ -76,6 +103,8 @@ static func draw(q: Dictionary, units: int, productive: bool) -> Array:
 			q["moved"] += used
 	while not q.queue.is_empty() and q.queue.front().left == 0:
 		q.queue.pop_front()
+	while rows.size() > 1 and rows.front().left == 0:
+		rows.pop_front()
 	return inputs
 
 static func moved(q: Dictionary, lane: String, ref: int, units: int) -> bool:
@@ -102,15 +131,44 @@ static func describe(batch: Dictionary) -> Dictionary:
 	report["dest"] = R.HOME
 	for item: Dictionary in report.inputs:
 		item["dest"] = R.HOME
-		if item.source == Trade.LAB:
+		if item.has("ref"):
+			item["lot"] = "office-%d-%d-%d" % [item.source, R.HOME, item.ref]
+		elif item.source == Trade.LAB:
 			item["leg"] = (item.born - Line.DWELL) / Line.LEG
 			item["lot"] = "alder-%d-%d-%d-%d" % [item.source, R.HOME, item.leg, item.good]
 		else:
 			item["lot"] = Board.freight_id(item)
 	return report
 
+static func _office(rows: Variant, now: int) -> bool:
+	if not rows is Array or rows.size() > CAPACITY:
+		return false
+	var last := 0
+	var at := 0
+	var end := 0
+	for row: Variant in rows:
+		if not R.exact(row, ["ref", "born", "at", "price", "units", "left", "ahead"]):
+			return false
+		# A buyer occurs at most once per invoice, including two-stop orders.
+		if not R.whole(row.ref, last + 1, Trade.office_ref(R.LIMIT, 2)) or not R.whole(row.born, at, now) \
+				or not R.whole(row.at, row.born, now) or not R.whole(row.price, SAMPLE_PRICE, SAMPLE_PRICE * 2):
+			return false
+		if not R.whole(row.units, 1, Trade.MAX_LOT) or not R.whole(row.left, int(rows.size() > 1), row.units):
+			return false
+		if not R.whole(row.ahead, end, CAPACITY - row.left) or (row.left != row.units and row.ahead != 0):
+			return false
+		last = row.ref + row.ref % 2
+		at = row.at
+		end = row.ahead + row.left
+	return true
+
 static func valid(q: Variant, now: int) -> bool:
-	if not R.exact(q, ["leg", "received", "used", "moved", "queue", "draws", "shipment"]):
+	var fields := ["leg", "received", "used", "moved", "queue", "draws", "shipment"]
+	if q is Dictionary and q.has("office"):
+		fields.append("office")
+		if not _office(q.office, now):
+			return false
+	if not R.exact(q, fields):
 		return false
 	if not R.whole(q.leg, -1, now / Line.LEG - 1) or (q.leg != -1 and q.leg % 2 != 0):
 		return false
@@ -162,16 +220,22 @@ static func valid_inputs(parts: Variant, start: int, q: Dictionary) -> bool:
 			return false
 		if not R.whole(item.get("units"), 1, Trade.MAX_LOT) or not R.whole(item.get("used"), 1, item.units):
 			return false
-		if item.source == Trade.LAB:
+		if item.has("ref"):
+			var rows: Array = q.get("office", [])
+			if rows.is_empty() or item.size() != 9 or item.source != Trade.LAB or item.good != SAMPLE \
+					or item.get("carrier") != CAPTAIN or not R.whole(item.get("price"), SAMPLE_PRICE, SAMPLE_PRICE * 2) \
+					or not R.whole(item.ref, 1, rows.back().ref):
+				return false
+		elif item.source == Trade.LAB:
 			if item.size() != 7 or not R.whole(item.get("price"), SAMPLE_PRICE, SAMPLE_PRICE * 2) or item.good != SAMPLE or item.units > HOLD or item.at != item.born + Line.CROSSING:
 				return false
 			var leg: int = item.at / Line.LEG - 1
 			if item.at % Line.LEG or leg < 0 or leg % 2 or leg > q.leg or item.used > q.used:
 				return false
 		elif item.size() != 7 or item.source not in [R.Channel.GATE, R.HOME + 1, R.HOME + 2] \
-				or not R.whole(item.get("carrier"), -2, R.HOME + 3) or item.carrier not in [-2, R.HOME + 3]:
+				or not R.whole(item.get("carrier"), CAPTAIN, R.HOME + 3) or item.carrier not in [CAPTAIN, R.HOME + 3]:
 			return false
-		var key := Vector2i(item.source, item.born)
+		var key: Variant = item.ref if item.has("ref") else Vector2i(item.source, item.born)
 		if seen.has(key):
 			return false
 		seen[key] = true

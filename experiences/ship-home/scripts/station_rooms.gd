@@ -521,11 +521,13 @@ func sync_teams(world,force:=false) -> void:
  if port==0:Hall.refresh(self,world)
  var site:int=R.BERTH_CONTACT[port]
  sync_freight(world,site)
- var waiting:Dictionary=world.Service.candidate(world,site)
- if not world.Service.rides_public(world,waiting):waiting=world.Service.offer(world,site)
- elif not waiting.is_empty():waiting.public_pier=true
+ var waiting:Dictionary=world.Service.Terms.waiting(world,site)
+ if waiting.is_empty():
+  waiting=world.Service.candidate(world,site)
+  if not world.Service.rides_public(world,waiting):waiting=world.Service.offer(world,site)
+  elif not waiting.is_empty():waiting.public_pier=true
  if concourse:concourse.show_departure(world,waiting)
- set_team("waiting",waiting if concourse or waiting.get("shift",false) else {})
+ set_team("waiting",waiting if concourse or waiting.get("shift",false) or waiting.has("due") else {})
  var assigned:Dictionary=world.duty.get(str(site),{})
  var visitor:Dictionary=world.transit.present(site)
  if assigned.is_empty() and visitor.is_empty():

@@ -5,6 +5,8 @@ extends RefCounted
 const Rules = preload("../keel_book/rules.gd")
 const Identity = preload("../pilot_deeds/identity.gd")
 const Binding = preload("../kit_folio/binding.gd")
+const Commission = Binding.Commission
+const Duty = preload("../registry/duty.gd")
 const Loadout = Binding.Loadout
 const Lang = Binding.Language
 const KIND := "armory"
@@ -96,6 +98,18 @@ func poll(wallet) -> void:
 		feed.poll(h.profile, 0, feed.site)
 
 
+static func _access(p, offer: Dictionary) -> String:
+	var kind: Variant = offer.get("kind")
+	if kind not in Commission.SERVICES:
+		return ""
+	var why := Duty.why(p.world, kind)
+	if why != "":
+		return why
+	if Duty.current(p.world) != p.career or p.world.captain_duty.get_ref() != p:
+		return Binding.t("The counter is closed. Try again later.")
+	return ""
+
+
 static func _draft(h, offer: Dictionary) -> Loadout:
 	var p = h.store.pilot
 	if p.gear.in_range() or not Rules.whole(offer.get("price"), 0, 500):
@@ -105,7 +119,8 @@ static func _draft(h, offer: Dictionary) -> Loadout:
 		return null
 	# fulfill re-quotes the exact instance, its next order, options, materials,
 	# magazine/condition and capacity. Never publish a UI-supplied object.
-	if draft.fulfill(offer).is_empty():
+	var receipt := Commission.fulfill(draft, offer) if offer.get("kind") in Commission.SERVICES else draft.fulfill(offer)
+	if receipt.is_empty():
 		return null
 	for sku: String in offer.materials:
 		if not Rules.whole(h.store.drift.stock.get(sku), int(offer.materials[sku]), Rules.LIMIT):
@@ -122,6 +137,9 @@ func buy(wallet, offer: Dictionary, at_counter: Callable) -> String:
 		return Binding.t("The counter is closed. Try again later.")
 	if wallet.pending():
 		return Lang.t(wallet.PENDING, "devices")
+	var why := _access(h.store.pilot, offer)
+	if why != "":
+		return why
 	var draft := _draft(h, offer)
 	if not draft:
 		return Binding.t("Gear changed. Check it before retrying.")
@@ -166,7 +184,7 @@ func buy(wallet, offer: Dictionary, at_counter: Callable) -> String:
 
 
 func _current(h, order: Dictionary, stamp: Array) -> Loadout:
-	if _live.is_empty() or _live.order != order or _live.stamp != stamp:
+	if _live.is_empty() or _live.order != order or _live.stamp != stamp or _live.offer.price != order.price:
 		return null
 	var p = h.store.pilot
 	var gear: Loadout = p.gear
@@ -184,7 +202,7 @@ static func _owner(wallet, order: Dictionary) -> Array:
 	if not valid_debit(order) or not wallet.linked() or wallet.pc.captain_freight.account_id != order.pilot:
 		return []
 	var stamp := Identity.local(wallet.pc.ship)
-	if stamp.is_empty() or stamp[0] != order.pilot:
+	if stamp.is_empty() or stamp[0] != order.pilot or wallet.pc.ship.store.pilot.world.pending_debit != order:
 		return []
 	return stamp
 
@@ -204,6 +222,12 @@ func before_send(wallet, order: Dictionary) -> bool:
 		if _live.is_empty() or _live.stamp != stamp or not _live.guard.is_valid() or not _live.guard.call():
 			return false
 		_live.order = order.duplicate()
+		# A save listener can change the acting pilot or the hold between
+		# reservation and first send. Retries settle the existing obligation.
+		if _live.offer.kind in Commission.SERVICES:
+			var h = wallet.pc.ship
+			if _access(h.store.pilot, _live.offer) != "" or not _current(h, order, stamp):
+				return false
 	_attempt = {"stamp":stamp, "order":order.duplicate()}
 	return true
 
@@ -239,17 +263,20 @@ static func _receipt(order: Dictionary, data: Dictionary) -> bool:
 
 
 func settle(wallet, order: Dictionary, data: Dictionary, issue: String) -> void:
+	# A delayed callback for an earlier debit cannot cancel a newer attempt.
+	if _attempt.get("order") != order:
+		return
 	var stamp := _owner(wallet, order)
 	if stamp.is_empty():
 		# A write lock may have arrived while dispatch was answering. Even
 		# then a matched refusal is final. Do not touch the inactive save.
-		if issue in DECLINED and _attempt.get("order") == order and wallet.linked() \
+		if issue in DECLINED and wallet.linked() \
 				and wallet.pc.captain_freight.account_id == order.pilot:
 			_declined[order.operation_id] = issue
 		cancel()
 		_attempt = {}
 		return
-	if _attempt.get("stamp") != stamp or _attempt.order != order:
+	if _attempt.get("stamp") != stamp:
 		return
 	_attempt = {}
 	wallet.retry_at = Time.get_ticks_msec() + 5000

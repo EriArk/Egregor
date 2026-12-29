@@ -30,6 +30,29 @@ const BARK_CUT:={
  "prism":Vector3(.53,.57,.31),"steppe":Vector3(1.23,1.04,.16),
  "ember":Vector3(1.02,1.21,.05)}
 
+# The street nurseries and the native woodland use the same per-instance
+# pose, anchor and root pressure, including the compatibility renderer.
+static func planted_batch(label:String,model:Mesh,frames:Array[Transform3D],material:ShaderMaterial,
+ drops:=PackedFloat32Array())->MultiMeshInstance3D:
+ var group:=MultiMesh.new()
+ group.transform_format=MultiMesh.TRANSFORM_3D
+ group.use_custom_data=true
+ group.use_colors=RenderingServer.get_current_rendering_method()=="gl_compatibility"
+ group.mesh=model
+ group.instance_count=frames.size()
+ for i in frames.size():
+  var f:=frames[i]
+  var p:=f.origin
+  group.set_instance_transform(i,f)
+  if group.use_colors:group.set_instance_color(i,Color.WHITE)
+  group.set_instance_custom_data(i,Color(p.x,p.y if drops.is_empty() else drops[i],p.z,atan2(f.basis.z.x,f.basis.z.z)))
+ var draw:=MultiMeshInstance3D.new()
+ draw.name=label
+ draw.multimesh=group
+ draw.material_override=material
+ draw.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ return draw
+
 static func timber(material:ShaderMaterial,climate:String)->void:
  material.set_shader_parameter("bark_cut",BARK_CUT[climate])
  material.set_shader_parameter("bast",load("res://assets/frontier/botany/bast.res"))

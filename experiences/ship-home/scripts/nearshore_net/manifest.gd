@@ -77,9 +77,13 @@ static func enqueue(state: Dictionary, entries: Dictionary, career: Career) -> b
 	for row: Array in state.rows:
 		if row[0] == "w":
 			already[row[2]] = true
+			# An earlier selector already has first claim to the remaining
+			# room. This is a capacity estimate only, including on restart.
+			book.record_proof(row[1], row[2], rules)
 		elif row[0] == "held":
 			held[row[2]] = row
 	var accepted := []
+	var careers := {}
 	for ref: String in entries:
 		var row: Array = entries[ref]
 		if already.has(ref) or book.seen.has(Ledger.token(ref)):
@@ -90,12 +94,21 @@ static func enqueue(state: Dictionary, entries: Dictionary, career: Career) -> b
 			if held.has(ref):
 				state.rows.erase(held[ref])
 			accepted.append(row)
+			careers[rules.evidence[row[1]].career] = true
 	if accepted.is_empty():
 		return false
 	var offset := 0
 	if not state.pending.is_empty() and state.pending.order.action not in ["lesson", "issue"]:
 		offset = 1
-	while offset < state.rows.size() and state.rows[offset][0] == "w":
-		offset += 1
+	# Protect the sealed request and the order used in the capacity check.
+	# An earlier trial can be what makes a new specimen admissible at 1000.
+	# Unrelated drafts need not make a selector miss its 12-receipt window.
+	for i in range(offset, state.rows.size()):
+		var prior: Array = state.rows[i]
+		if prior[0] in ["w", "general", "special", "title"] \
+				or (prior[0] == "p" and careers.has(rules.evidence[prior[1]].career)):
+			offset = i + 1
+		elif prior[0] == "trial" and (prior[2] == "mixed" or careers.has(prior[2])):
+			offset = i + 1
 	state.rows = state.rows.slice(0, offset) + accepted + state.rows.slice(offset)
 	return true

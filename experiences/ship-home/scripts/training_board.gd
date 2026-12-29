@@ -6,6 +6,8 @@ const Paper=preload("res://scripts/world_paper.gd")
 const L=preload("res://scripts/game_language.gd")
 const Art=preload("training_art.gd")
 const Card=preload("res://scripts/conversations/lesson_card.gd")
+const Studios=preload("campus_arch/syllabus.gd")
+var studio:=""
 const BASE:=Vector2(1152,642)
 const PAINT:=[Paper.SOFT,Paper.SUN,Paper.BLUE,Paper.PEACH,Paper.LILAC,Paper.SELECTED]
 var menu
@@ -33,8 +35,9 @@ func fit() -> void:
  scale=Vector2.ONE*minf((screen.x-32.)/size.x,(screen.y-24.)/size.y)
  position=((screen-size*scale)*.5).round()
 
-func open(owner) -> void:
+func open(owner,pod:="") -> void:
  menu=owner;coach=menu.ship.training;page=menu.page;tab=menu.training_tab
+ studio=pod if page=="training" and Studios.PROGRAMS.has(pod) else ""
  accent=PAINT[tab]
  size=BASE if page=="training" else Vector2(1152,514 if page=="voyage_end" else 440)
  fit()
@@ -53,7 +56,13 @@ func open(owner) -> void:
   choice("continue","Continue","play",menu.back)
   row(0,cards.size(),382,103)
  var focus_index:=0
- if page=="training":
+ if not studio.is_empty():
+  for i in main_count:
+   if cards[i].id not in coach.done:
+    focus_index=i
+    break
+  last_lesson=focus_index
+ elif page=="training":
   focus_index=coach.suggested(tab)
   if tab==0 and coach.trip.story.available():
    if coach.voyage or (coach.lesson=="" and coach.trip.progress.decision not in ["skip","complete"]):focus_index=0
@@ -77,10 +86,12 @@ func t(value:String)->String:
  return L.t(value,"pointer-options") if caption==value else caption
 
 func _curriculum() -> void:
- for i in coach.TABS.size():
-  tabs.append(hit(tab_rect(i),coach.TABS[i][0],menu.switch_training.bind(i),false))
+ if studio.is_empty():
+  for i in coach.TABS.size():
+   tabs.append(hit(tab_rect(i),coach.TABS[i][0],menu.switch_training.bind(i),false))
  if tab==0 and coach.trip.story.available():choice("voyage",coach.trip.caption(),"course",menu.begin_voyage)
- for id in coach.section(tab):
+ var exercises:Array=coach.section(tab) if studio.is_empty() else Studios.PROGRAMS[studio]
+ for id in exercises:
   var info:Array=coach.LESSONS[id]
   choice(id,info[0],info[1],menu.begin_lesson.bind(id),info[2])
  var main:=cards.size()
@@ -92,13 +103,21 @@ func _curriculum() -> void:
   choice("survey",coach.trip.text(coach.trip.SURVEY),"scan",menu.survey,coach.trip.text("Fly to an island and scan a specimen. No shipment or compression module needed."))
  if tab==0 and coach.trip.can_finish_scan():
   choice("reading",coach.trip.text(coach.trip.READING),"assigned",menu.finish_scan,coach.trip.text("Use your recorded discovery. Return aboard for the report."))
- if coach.lesson in coach.GOALS and not coach.voyage:
-  choice("goal",t("Resume")+" · "+t(coach.GOALS[coach.lesson][0]),coach.GOALS[coach.lesson][1],menu.begin_lesson.bind(coach.lesson))
- choice("wiki","Encyclopedia","search",menu.open_wiki,"Look up a topic or launch a related exercise.")
- if coach.lesson!="":choice("stop","Stop training","clear",menu.stop_training,"Keep your voyage checkpoint. Resume in Journal when ready.")
- choice("back","Back","back",menu.back,"Return to the pause menu.")
+ if studio.is_empty():
+  if coach.lesson in coach.GOALS and not coach.voyage:
+   choice("goal",t("Resume")+" · "+t(coach.GOALS[coach.lesson][0]),coach.GOALS[coach.lesson][1],menu.begin_lesson.bind(coach.lesson))
+  choice("wiki","Encyclopedia","search",menu.open_wiki,"Look up a topic or launch a related exercise.")
+  if coach.lesson!="":choice("stop","Stop training","clear",menu.stop_training,"Keep your voyage checkpoint. Resume in Journal when ready.")
+  choice("back","Back","back",menu.back,"Return to the pause menu.")
+ else:
+  choice("back","Back","back",menu.back,L.t("Step out of the simulator.","nearshore-rooms"))
  row(main,cards.size()-main,570,50)
  header=hit(Rect2(52,287,265,46),"Start selected activity",activate,false)
+
+func slot_for(id:String) -> int:
+ for i in main_count:
+  if cards[i].id==id:return i
+ return -1
 
 func activate() -> void:
  if menu.highlighted<0 or menu.highlighted>=main_count:return
@@ -164,7 +183,7 @@ func navigate(event:InputEvent) -> bool:
    pos=next[0]
    for n in next:
     if absf(cards[n].box.get_center().x-x)<absf(cards[pos].box.get_center().x-x):pos=n
-  elif page=="training" and (i+dx<0 or i+dx>=rows[r].size()):
+  elif page=="training" and studio.is_empty() and (i+dx<0 or i+dx>=rows[r].size()):
    menu.switch_training(tab+dx);return true
   else:pos=rows[r][posmod(i+dx,rows[r].size())]
   menu.items[pos].grab_focus()
@@ -200,7 +219,14 @@ func _draw() -> void:
    var ink:=Paper.tab_pill(self,box,active,hover)
    symbol(coach.TABS[i][1],box.position+Vector2(22,23),21,ink)
    label(box.position+Vector2(39,30),coach.TABS[i][0],box.size.x-48,19,ink,true,true)
-  if not menu.ship.prompts.touch:
+  if not studio.is_empty():
+   symbol("ship" if studio=="flight_pod" else "sos",Vector2(53,40),36,Paper.HEAD)
+   label(Vector2(88,51),L.t(Studios.NAMES[studio],"nearshore-rooms"),650,29,Paper.HEAD,false,true)
+   var count:=0
+   for id in Studios.PROGRAMS[studio]:
+    if id in coach.done:count+=1
+   label(Vector2(782,48),t("Completed")+"   %d / %d"%[count,main_count],339,22,Paper.HEAD,true,true)
+  elif not menu.ship.prompts.touch:
    var pair:PackedStringArray=menu.ship.prompts.glyph("tab_pair").split(" ",false)
    for i in mini(2,pair.size()):
     var key:=Rect2(16.+i*1074.,23.,46.,32.)

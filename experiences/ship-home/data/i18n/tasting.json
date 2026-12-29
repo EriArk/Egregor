@@ -1,0 +1,11 @@
+[
+ ["Expedition ≥%d", "Поход ≥%d", "远征口粮 ≥%d", "Expedición ≥%d", "Expedição ≥%d", "遠征用 ≥%d"],
+ ["Expedition ≥%d · no team", "Поход ≥%d · нет группы", "远征 ≥%d · 暂无队伍", "Exped. ≥%d · sin grupo", "Exped. ≥%d · sem equipe", "遠征用 ≥%d・隊なし"],
+ ["Batch ≥%d · %d stored", "Партия ≥%d · в запасе %d", "批次 ≥%d · 库存 %d 份", "Lote ≥%d · reserva %d", "Lote ≥%d · estoque %d", "ロット ≥%d・在庫%d食"],
+ ["Batch ≥%d · need 1 more", "Партия ≥%d · нужна ещё", "批次 ≥%d · 还差1份", "Lote ≥%d · falta 1", "Lote ≥%d · falta 1", "ロット ≥%d・あと1食"],
+ ["On target", "Ровно", "恰好达标", "En el límite", "No limite", "基準どおり"],
+ ["Just above", "Чуть выше", "略高", "Algo más", "Logo acima", "少し上"],
+ ["Just below", "Чуть ниже", "略低", "Algo menos", "Logo abaixo", "少し下"],
+ ["Loss at step %d", "Потеря на шаге %d", "第%d步扣分", "Pérdida en el paso %d", "Perda na etapa %d", "手順%dの減点"],
+ ["Plate shift · %d mm", "Сдвиг выкладки · %d мм", "摆盘偏移 %d 毫米", "Desvío al servir · %d mm", "Desvio no prato · %d mm", "盛り付けのずれ %d mm"]
+]

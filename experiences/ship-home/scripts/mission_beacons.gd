@@ -272,7 +272,7 @@ func shore(job:Dictionary)->Vector3:
   if job.goal==w.Trip.LAB:return path.toward(path.station("field_office"),"loading_bay")
   var camp=ship.field_camp
   for i in camp.SITES.size():
-   if e.phase=="field" and (int(e.need)&~int(e.samples))&(1<<i):return path.toward(camp.to_global(camp.SITES[i]+Vector3.UP*.25))
+   if e.phase=="field" and (w.Trip.open_samples(e)&~int(e.samples))&(1<<i):return path.toward(camp.to_global(camp.SITES[i]+Vector3.UP*.25))
   return path.toward(path.station("field_desk"))
  if job.key.begins_with("chart/"):
   if not w.survey.ready():return path.boarding()

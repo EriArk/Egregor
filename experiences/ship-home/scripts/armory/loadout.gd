@@ -123,6 +123,15 @@ func has_wand() -> bool:
 	return _items.has("ship-field-wand")
 
 
+# Ownership survives storage. Field actions may only use the actual focus
+# the pilot is carrying, including between a belt event and the next tick.
+func carries_wand() -> bool:
+	const ID := "ship-field-wand"
+	if in_range() or not has_wand() or ID in _wall: return false
+	var focus: Dictionary = _items[ID]
+	return focus.sku == "wand" and focus.source == "course" and focus.condition > 0
+
+
 func grant_wand(graduated: bool) -> bool:
 	# Called only with the course's confirmed voluntary issue event.
 	if not graduated or _owner.is_empty() or has_wand(): return false
@@ -174,8 +183,12 @@ func item(id: String) -> Dictionary:
 	else:
 		return {}
 	var mods: Array = []
-	for part: Dictionary in _parts.values():
-		if part.mounted == id: mods.append(part.sku)
+	if result.source == "loan":
+		if result.has("mods"):
+			mods = result.mods.duplicate()
+	else:
+		for part: Dictionary in _parts.values():
+			if part.mounted == id: mods.append(part.sku)
 	result.mods = mods
 	result.ammo_source = Bench.restriction(result.sku)
 	if result.source == "loan" and result.ammo_source == "reserve":
@@ -267,8 +280,17 @@ func wheel_close(ticket: int, index := -1) -> bool:
 
 
 func begin_range(skus: Array = ["carbine", "sword"]) -> bool:
+	return _begin_range(skus, {})
+
+
+# Drill checks the optional rack's authority. Its temporary modules live
+# only on borrowed entries, never in the personal collection or record.
+func _begin_range(skus: Array, fittings: Dictionary) -> bool:
 	if _owner.is_empty() or in_range() or skus.is_empty() or skus.size() > SLOTS.size():
 		return false
+	for index in fittings:
+		if not index is int or index < 0 or index >= skus.size() or not fittings[index] is Array:
+			return false
 	var row: Array = ["", "", "", "", "", "", "", ""]
 	var loans: Dictionary = {}
 	var primary := ""
@@ -284,6 +306,10 @@ func begin_range(skus: Array = ["carbine", "sword"]) -> bool:
 		if row[place] != "": place = row.find("")
 		row[place] = id
 		loans[id] = _new_item(id, sku, "loan")
+		if fittings.has(i):
+			if not Catalog.profile(sku, fittings[i]):
+				return false
+			loans[id].mods = fittings[i].duplicate()
 		if primary == "": primary = id
 	_changed()
 	_serial += 1

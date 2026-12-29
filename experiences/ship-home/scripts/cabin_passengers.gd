@@ -49,8 +49,9 @@ func setup(ship) -> void:
 func clear_trip() -> void:
  traveller="";path.clear();returning=false;wait=0;cup.hide();pot.hide()
 
-func sync(current,rescue:Dictionary={}) -> void:
+func sync(current,rescue:Dictionary={},observers:Array=[]) -> void:
  var roster:Array=current.travellers()
+ roster.append_array(observers)
  if current!=world:
   end_chat()
   world=current;clear_trip();clock=0;trip=0;exchange=0;reply_at=-1;next_trip=28
@@ -158,7 +159,7 @@ func walk(g:Dictionary,start:Vector3,end:Vector3) -> bool:
  return true
 
 func begin_trip() -> void:
- var ids:=guests.keys().filter(func(id):return not str(id).begins_with("evac-"))
+ var ids:=guests.keys().filter(func(id):return not str(id).begins_with("evac-") and not str(id).begins_with("watch-"))
  if ids.is_empty():next_trip=clock+28;return
  var id:String=ids[trip%ids.size()]
  stop=STOPS[(floori(float(trip)/ids.size())+trip%ids.size())%STOPS.size()];trip+=1
@@ -176,6 +177,9 @@ func speak(g:Dictionary,line:String) -> void:
 
 # Passenger jobs come from the manifest. Multiplayer stations are for real pilots.
 func role(id:String) -> Array:
+ if id.begins_with("watch-") and home.flight.deeds.watch.job!="":
+  var duty=home.flight.deeds.watch
+  return [duty.Orders.title(duty.job),duty.Orders.t(duty.order().task)]
  var a=home.flight.avionics
  if id.begins_with("lark/"):
   return [Aboard.t("Survivor"),Aboard.t("The clinic at %s is expecting us.")%a.CATALOG[world.Rescue.INFIRMARY].name]

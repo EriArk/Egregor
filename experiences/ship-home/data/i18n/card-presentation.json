@@ -1,0 +1,22 @@
+[
+  ["Group · %s","Группе · %s","小组 · %s","Grupo · %s","Grupo · %s","グループ · %s"],
+  ["Other players here · %d","Игроков рядом · %d","此处其他玩家 · %d","Otros jugadores aquí · %d","Outros jogadores aqui · %d","ほかの参加者 · %d 人"],
+  ["Visible to all here for 4 s","Все здесь увидят на 4 с","在场所有人可见 4 秒","Visible para todos aquí 4 s","Visível a todos aqui por 4 s","ここにいる全員に4秒間表示"],
+  ["Show group","Показать группе","向小组出示","Mostrar al grupo","Mostrar ao grupo","グループに見せる"],
+  ["Group changed. Nothing shared.","Состав изменился. Показ отменён.","小组成员变动，已取消出示。","El grupo cambió. No se mostró nada.","O grupo mudou. Nada foi exibido.","参加者が変わったため表示を中止しました。"],
+  ["Show Idra…","Показать Идре…","出示给伊德拉…","Mostrar a Idra…","Mostrar à Idra…","イドラに見せる…"],
+  ["Choose details","Выбрать сведения","选择信息","Elegir datos","Escolher dados","内容を選ぶ"],
+  ["Idra will see this once","Идра увидит в этот раз","本次向伊德拉展示","Idra verá esto solo esta vez","Idra verá estes dados só desta vez","今回イドラに見せる内容"],
+  ["Present to Idra","Предъявить Идре","向伊德拉出示","Presentar a Idra","Apresentar à Idra","イドラに提示する"],
+  ["Stand up and free your hands first.","Сначала встаньте и освободите руки.","请先起身，腾出双手。","Ponte de pie y deja las manos libres.","Fique de pé e libere as mãos.","立ち上がって、手を空けてください。"],
+  ["You can't show your card in this pose.","В этой позе карточку не показать.","当前姿势无法出示证件。","Así no puedes mostrar la credencial.","Nessa posição não dá para mostrar a credencial.","この姿勢では身分証を見せられません。"],
+  ["Nothing shown. Reopen your card.","Показ отменён. Откройте карточку заново.","未出示。请重新打开证件。","No se mostró nada. Abre la credencial de nuevo.","Nada foi mostrado. Reabra a credencial.","提示を中止しました。身分証を開き直してください。"],
+  ["Idra couldn't see the card. Please try again.","Идра не увидела карточку. Попробуйте ещё раз.","伊德拉没看到证件，请再试一次。","Idra no vio la credencial. Vuelve a intentarlo.","Idra não viu a credencial. Tente de novo.","イドラに見せられませんでした。もう一度お試しください。"],
+  ["The timetable is unavailable just now.","Сейчас расписание недоступно.","暂时无法查看班次。","El horario no está disponible ahora.","Os horários estão indisponíveis no momento.","今は時刻表を確認できません。"],
+  ["I see your pass. Shall we find the boat to Alder 06 together?","Вижу пропуск. Давай вместе найдём рейс до Alder 06?","看到你的通行证了。一起找去 Alder 06 的班船吧？","Veo tu pase. ¿Buscamos el barco a Alder 06?","Vi seu passe. Vamos procurar o barco para Alder 06?","通行証を確認したよ。Alder 06 行きの船を一緒に探そうか？"],
+  ["Meeting a team at the pier? Let's check boarding for Alder 06.","У вас сбор на причале? Сверим время посадки на катер до Alder 06?","在码头和队友会合吗？看看去 Alder 06 的船几点登船吧。","¿Has quedado con tu equipo en el muelle? Veamos cuándo se embarca para Alder 06.","Vai encontrar a equipe no cais? Vamos conferir o embarque para Alder 06.","桟橋で仲間と合流するの？ Alder 06 行きの乗船時刻を確認しようか。"],
+  ["Travelling together? Let's see how many seats are left to Alder 06.","Едете вместе? Покажу, сколько свободных мест до Alder 06.","结伴出行？我可以帮你查查去 Alder 06 还有几个空位。","¿Viajáis en grupo? Te enseño cuántas plazas quedan para Alder 06.","Vão viajar juntos? Posso mostrar quantos lugares restam para Alder 06.","みんなで行くの？ Alder 06 行きの空席を見てみようか。"],
+  ["Heading out on fieldwork? Let's check the crossing time to Alder 06.","В экспедицию? Давай посмотрим, сколько идти до Alder 06 на катере.","要去考察吗？看看坐船去 Alder 06 要多久吧。","¿Sales de expedición? Veamos cuánto dura el viaje a Alder 06.","Vai a uma expedição? Vamos ver quanto dura a viagem até Alder 06.","調査に出かけるの？ 船で Alder 06 までどのくらいかかるか見てみよう。"],
+  ["Leaving your ship here? I can show you the passenger run to Alder 06.","Корабль оставишь здесь? Покажу пассажирский рейс до Alder 06.","把船留在这儿吗？我给你看看去 Alder 06 的客船班次。","¿Dejas tu nave aquí? Te enseño el servicio de pasajeros a Alder 06.","Vai deixar a nave aqui? Posso mostrar a linha de passageiros para Alder 06.","船はここに置いていくの？ Alder 06 行きの連絡船を案内するよ。"],
+  ["Thanks! Would you like the timetable for Alder 06?","Спасибо! Показать расписание катера до Alder 06?","谢谢！要看看去 Alder 06 的班船时刻表吗？","¡Gracias! ¿Quieres ver el horario del barco a Alder 06?","Obrigada! Quer ver os horários do barco para Alder 06?","ありがとう！ Alder 06 行きの船の時刻表を見る？"]
+]

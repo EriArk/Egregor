@@ -1,0 +1,23 @@
+[
+  ["No room for the payment.","Платёж превысит лимит счёта.","收款将超过余额上限。","El pago superaría el límite de tu saldo.","O pagamento excederia o limite do saldo.","受け取ると残高の上限を超えます。"],
+  ["Hand over the relays","Сдать реле","交接中继器","Entregar los relés","Entregar os relés","中継器の引き渡し"],
+  ["Camp handed over","Лагерь передан","营地已交接","Campamento entregado","Acampamento entregue","キャンプ引き渡し済み"],
+  ["Relay handover · +%d cr","Сдать реле · +%d кр.","交接中继器 · +%d 信用点","Entregar relés · +%d cr","Entregar relés · +%d cr","中継器の引き渡し · +%d cr"],
+  ["Hand over without pay","Сдать без оплаты","无偿交接","Entregar sin cobrar","Entregar sem cobrar","無償で引き渡す"],
+  ["Finish relay work. The camp stays open for supplies.","Работа с реле завершится. В лагерь можно и дальше возить припасы.","完成中继器工作。营地仍可接收补给。","Termina el trabajo de los relés. Puedes seguir llevando suministros.","Conclua o trabalho nos relés. O acampamento continuará recebendo suprimentos.","中継器の作業を完了します。補給は引き続き可能です。"],
+  ["Camp supplies","Снабжение лагеря","营地补给","Suministros del campamento","Suprimentos do acampamento","キャンプへの補給"],
+  ["1 %s · +%d cr","1 %s · +%d кр.","1 %s · +%d 信用点","1 %s · +%d cr","1 %s · +%d cr","%s ×1 · +%d cr"],
+  ["One unit from your hold. Paid on delivery.","Одна единица из трюма. Оплата при сдаче.","从货舱交付一件，交货时结算。","Una unidad de tu bodega. Cobras al entregar.","Uma unidade do porão. Pagamento na entrega.","船倉から1個納品すると報酬が支払われます。"],
+  ["Resettlement post","Пункт переселения","安置站","Puesto de acogida","Posto de acolhimento","移住者の受け入れ所"],
+  ["Organise reception","Организовать приём","安排接待","Organizar la acogida","Organizar a recepção","受け入れを手配"],
+  ["Arrange reception in the village. Supply work is open to all.","Оформите приём в посёлке. Припасы может привезти каждый.","在村里安排接待。任何人都能运送补给。","Organiza la acogida en la aldea. Cualquiera puede traer suministros.","Organize a recepção na vila. Todos podem trazer suprimentos.","村で受け入れを手配します。補給は誰でもできます。"],
+  ["Arrange reception for %s. Bring supplies to the quay.","Приём специалиста · %s. Доставьте припасы на причал.","安排接待%s。把补给送到码头。","Prepara la llegada de %s. Lleva suministros al muelle.","Organize a recepção de %s. Leve suprimentos ao cais.","%sの受け入れを手配し、埠頭に補給品を届けます。"],
+  ["Take supplies to the quay.","Доставьте припасы на причал.","将补给送到码头。","Lleva suministros al muelle.","Leve suprimentos ao cais.","埠頭に補給品を届けよう。"],
+  ["Deliver one supply to the quay first.","Сначала сдайте на причале одну партию припасов.","先向码头交付一件补给。","Entrega primero una unidad en el muelle.","Entregue uma unidade no cais primeiro.","先に埠頭に補給品を1個届けよう。"],
+  ["Finish the current passenger trip first.","Сначала завершите текущий пассажирский рейс.","请先完成当前的客运任务。","Completa primero el traslado en curso.","Conclua a viagem de passageiros em curso.","先に今の旅客輸送を終えよう。"],
+  ["Meet %s at %s","Встреча с пассажиром · %s · %s","与%s会合 · %s","Busca a %s en %s","Encontre %s em %s","%sと合流 · %s"],
+  ["Open the post at the quay.","Откройте пункт у причала.","在码头开设安置站。","Abre el puesto en el muelle.","Abra o posto no cais.","埠頭で受け入れ所を開設しよう。"],
+  ["Open the post","Открыть пункт","开设安置站","Abrir el puesto","Abrir o posto","受け入れ所を開設"],
+  ["Resettlement post open","Пункт переселения открыт","安置站已开放","Puesto de acogida abierto","Posto de acolhimento aberto","受け入れ所を開設しました"],
+  ["Reverse the line","Развернуть грузопоток","反转货运方向","Invertir el flujo de carga","Inverter o fluxo de carga","輸送方向を反転"]
+]

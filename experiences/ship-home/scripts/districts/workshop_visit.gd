@@ -3,6 +3,7 @@ extends RefCounted
 ## Crossing the real street door changes neither the orbit nor the landing.
 ## The roof stays in the district. Only its occupied room and audio are local.
 const Ledger=preload("civic_ledger.gd")
+const Reserve=preload("../strategic_line/desk.gd")
 const LINES:={
  "fishery":"The ice melts before the catch comes in.",
  "nursery":"One night of frost can take a season’s seedlings.",
@@ -124,6 +125,7 @@ static func counter(v)->void:
   var delay:int=book.waiting(v.ship,id)
   if delay>0:rows.append(["kit_wait",v.t("Next shipment in %d s")%delay,id])
   else:rows.append(["workshop_trade",exchange(v),id])
+  Reserve.attach(v,rows,false)
  elif yards.ready(id):
   rows.append(["kit_manual",Ledger.t("Connect the pipes myself"),id])
   rows.append(["kit_start",Ledger.t("Ask the crew to start it"),id])
@@ -148,6 +150,7 @@ static func exchange(v)->String:
  return v.t(book.Hold.GOODS[pair[0]][0])+" ×1   →   "+v.t(book.Hold.GOODS[pair[1]][0])+" ×1"
 
 static func station(v,rows:Array)->void:
+ Reserve.attach(v,rows,true)
  var book=v.ship.store.frontier
  var jobs=book.yards
  if jobs.office!=v.id or jobs.order<0:return
@@ -158,6 +161,7 @@ static func station(v,rows:Array)->void:
   rows.append(["kit_decline",Ledger.t("Cancel the request"),jobs.order])
 
 static func choose(v,item:Array)->void:
+ if item[0]==Reserve.ACTION:Reserve.choose(v,item);return
  var action:String=item[0]
  var id:int=item[2]
  var book=v.ship.store.frontier
@@ -193,6 +197,7 @@ static func choose(v,item:Array)->void:
   "workshop_trade":v.notify(exchange(v))
 
 static func hint(v,item:Array)->String:
+ if item[0]==Reserve.ACTION:return item[4]
  var book=v.ship.store.frontier
  var jobs=book.yards
  var id:int=item[2]

@@ -3,7 +3,7 @@ extends RefCounted
 ## One current Atlas address. None of these probes enumerate the Atlas, create
 ## a plan, move a marker or grant rights in a settlement.
 const Receipts = preload("receipts.gd")
-const SCOPES := ["island", "study", "water", "shift", "lighter", "ferry", "exchange"]
+const SCOPES := ["island", "study", "water", "shift", "lighter", "ferry", "exchange", "ward"]
 
 
 static func _here(h, id: int) -> bool:
@@ -26,6 +26,10 @@ static func sample(h, scope: String, subject: Variant) -> Dictionary:
 	var book = h.store.frontier
 	var v = h.frontier
 	var entry: Dictionary = v.entry
+	if scope == "ward":
+		if not subject is int or entry.kind != "island" or not book.Council.Watch.allowed(h.store.pilot.career, subject):
+			return {}
+		return _ward(h, id, subject)
 	if scope == "shift":
 		if not subject is int or subject < 0 or subject > 2 or entry.kind != "island":
 			return {}
@@ -91,6 +95,8 @@ static func collect(h, scope: String, subject: Variant, old: Dictionary, out: Re
 			_water(h, old, now, out)
 		"shift":
 			_served(h, id, subject, old, now, out)
+		"ward":
+			_commissioned(h, id, subject, old, now, out)
 		"lighter":
 			if old.phase == book.Moorings.EXPECTED and now.phase == book.Moorings.LANDED \
 					and old.secured and old.manual and is_equal_approx(old.stroke, 1.0):
@@ -112,6 +118,61 @@ static func collect(h, scope: String, subject: Variant, old: Dictionary, out: Re
 			_exchange(h, old, now, ref, out)
 		"island":
 			_island(h, id, old, now, ref, out)
+
+
+# The final walk ends at the home office. A cancellation also clears pending,
+# but cannot produce even one of the new service words.
+static func _ward(h, id: int, job: int) -> Dictionary:
+	var v = h.frontier
+	var book = h.store.frontier
+	var logbook = book.council
+	var watch = book.Council.Watch
+	var clock: int = h.flight.avionics.world.now
+	if h.paused or not v.confirm or v.contact != "town" or v.nearby() != "town" \
+			or not logbook.valid_for(h.store.pilot, clock) or not book.Yards.valid_site(book, book.sites, id):
+		return {}
+	var local: int = logbook.word(id)
+	var order: Dictionary = logbook.pending
+	var peer := -1
+	if not order.is_empty():
+		if order.home != id or order.job != job or order.step + 1 != watch.ROUTES[job].size() \
+				or watch.goal(order) != id or watch.contact(order) != v.contact or watch.has(local, job) \
+				or not v.ward.walk or not v.ward.walk.done() or not v.ward.walk.matches(v) \
+				or not watch.backed(job, order.here, order.there) \
+				or order.here & ~watch.reports(book, id, local, order.started):
+			return {}
+		peer = order.peer
+	elif job in watch.TWIN:
+		peer = watch.peer(id, local, job)
+	var remote: int = logbook.word(peer)
+	if job in watch.TWIN:
+		if not logbook.pair(book, id, peer):
+			return {}
+		if not order.is_empty() and (watch.has(remote, job) \
+				or order.there & ~watch.reports(book, peer, remote, order.started)):
+			return {}
+	elif peer != -1:
+		return {}
+	return {"site": id, "order": order.duplicate(true), "peer": peer, "words": Vector2i(local, remote),
+			"last": logbook.last, "clock": clock, "owner": logbook.owner}
+
+
+static func _commissioned(h, id: int, job: int, old: Dictionary, now: Dictionary, out: Receipts) -> void:
+	var order: Dictionary = old.order
+	var watch = h.store.frontier.Council.Watch
+	if order.is_empty() or not now.order.is_empty() or old.site != id or old.peer != now.peer \
+			or now.last != old.clock or now.clock != old.clock or old.owner != now.owner \
+			or now.words != watch.installed(order, old.words.x, old.words.y) \
+			or not watch.improved(h.frontier.entry, order.here, old.words.x, now.words.x):
+		return
+	var ref := "ward/%d" % id
+	if job in watch.TWIN:
+		var partner: Dictionary = h.flight.expedition.plan.echoes[old.peer % 6]
+		if not watch.improved(partner, order.there, old.words.y, now.words.y):
+			return
+		# The two ends of one service are one proof, in either direction.
+		ref = "ward/%d/%d" % [mini(id, old.peer), maxi(id, old.peer)]
+	out.earn(watch.EVENTS[job], ref)
 
 
 static func _study(relic, entry: Dictionary, old: Dictionary, now: Dictionary, ref: String, out: Receipts) -> void:
@@ -185,18 +246,23 @@ static func _island(h, id: int, old: Dictionary, now: Dictionary, ref: String, o
 		out.earn("workshop_supplied", ref)
 		if not entry.has("district") and now.site == 8:
 			out.earn("camp_supplied", ref + "/kit")
-	if old.yard == book.Yards.DELIVERED and now.yard == book.Yards.OPEN:
-		# Only a personally transported kit. Sponsorship alone has no result.
+	var delivered: bool = old.yard == book.Yards.DELIVERED and now.yard == book.Yards.OPEN
+	var courier: bool = old.yard == book.Yards.SPONSORED and now.yard == book.Yards.CHARTERED
+	if delivered or courier:
 		var family: String = book.Yards.family(entry.get("district", book.Yards.Survey.COLONIES[biome]))
-		out.earn("plant_commissioned", ref)
-		if family in ["mill", "kiln"]:
-			out.earn("plant_restarted", ref)
-		elif family == "conservatory":
-			out.earn("nursery_restored", ref)
-		elif family == "condenser":
-			out.earn("utilities_restored", ref)
-		elif family == "derrick":
-			out.earn("dock_drive", ref)
+		if family == "derrick":
+			# One repair at this Atlas address, whoever brought the drum.
+			# Do not count the same pressure test as a second engineering job.
+			if h.frontier.get("commission") and h.frontier.commission.claim_drive_repair(id):
+				out.earn("dock_drive", ref)
+		elif delivered:
+			out.earn("plant_commissioned", ref)
+			if family in ["mill", "kiln"]:
+				out.earn("plant_restarted", ref)
+			elif family == "conservatory":
+				out.earn("nursery_restored", ref)
+			elif family == "condenser":
+				out.earn("utilities_restored", ref)
 	if old.to == id and old.arrived and old.from_id >= 24 and old.from_id != id and old.guest == -1 \
 			and now.guest == old.from_id and now.to == -1 and not now.arrived:
 		out.earn("transfer_kept", ref + "/guest")

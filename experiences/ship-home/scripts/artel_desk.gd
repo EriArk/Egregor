@@ -158,7 +158,9 @@ static func fleet_rows(pc,w,shop):
    status="Your ship"
    detail="Fly the order yourself. Your pilot needs a second ship."
    if shop.aboard():link="deliver"
-   elif b.order.get("stage")=="ready" and shop.reserved()=="":link="carry"
+   elif b.order.get("stage")=="ready" and shop.reserved()=="":
+    if w.get("trade_office") and w.trade_office.aboard():detail=w.trade_office.hint()
+    else:link="carry"
   elif shop.reserved()==id:
    link="flight" if shop.assigned()==id else "stop"
    status=PHASES[b.flight.phase] if link=="flight" else "Reserved"
@@ -182,8 +184,15 @@ static func fleet_rows(pc,w,shop):
 static func select(pc,r:Dictionary) -> void:
  pc.action.visible=r.cta!=""
  pc.action.text=r.cta
- pc.action.disabled=r.why!="" or pc.ship.crew.bridge.guest
- pc.notice.text=r.why
+ var why:String=r.why
+ if pc.action.visible:
+  for privilege:String in A.mandates(r.id.get_slice("/",0),r.data.get("hull","")):
+   var reason:=A.Duty.why(pc.ship.flight.avionics.world,privilege)
+   if reason!="":
+    why=reason
+    break
+ pc.action.disabled=why!="" or pc.ship.crew.bridge.guest
+ pc.notice.text=why
  if r.data.has("choices"):
   var n:int=r.data.amount
   if r.id=="cap":
@@ -227,7 +236,9 @@ static func activate(pc,r:Dictionary) -> void:
   "dispatch":changed=shop.dispatch(w,h.store,r.data)
   "flight":changed=shop.recall(w)
  if not changed:
-  pc.business.refresh_selection();pc.notice.text="Availability changed · Check the current offer.";return
+  pc.business.refresh_selection()
+  if pc.notice.text=="":pc.notice.text="Availability changed · Check the current offer."
+  return
  if not deed.save():
   w.restore(before);h.store.region_state=before;pc.business.refresh_selection();pc.notice.text="Save failed · No changes made.";return
  if key in ["hand","pilot","Deposit","Withdraw","cap"]:

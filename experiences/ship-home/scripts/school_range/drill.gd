@@ -3,6 +3,7 @@ extends RefCounted
 ## Local, physical evidence only. Ownership and durable, idempotent acceptance
 ## stay in Day.note. The course may be replaced by every successful note.
 const Loadout = preload("../armory/loadout.gd")
+const Comparison = preload("comparison.gd")
 const Layout = preload("../practice_art/layout.gd")
 const Contact = preload("../practice_art/contact.gd")
 const BOOM = preload("../practice_art/ring.gd")
@@ -19,6 +20,7 @@ const RACKS := [
 ]
 
 var page := 0
+var comparison: Comparison
 var _kit: Loadout
 var _ticket := -1
 var _prior_slot := 0
@@ -59,9 +61,16 @@ func here(gear: Loadout, isle, at: String) -> bool:
 	return owns(gear) and isle != null and isle == _isle and _place == at
 
 
-func borrow(gear: Loadout, isle, at: String, row: int, index: int, prior_slot: int) -> bool:
-	if not isle or at not in ["ring","range"] or row < 0 or row >= RACKS.size() \
-			or index < 0 or index >= RACKS[row].size():
+func borrow(gear: Loadout, isle, at: String, row: int, index: int, prior_slot: int, world = null) -> bool:
+	if not gear or not isle or at not in ["ring","range"] or row < 0 or row > RACKS.size():
+		return false
+	var trial := row == RACKS.size()
+	var models: Array = Comparison.RACK if trial else RACKS[row]
+	if index < 0 or index >= models.size():
+		return false
+	# A locked preview, stale selection or different captain cannot replace
+	# even an ordinary loan. Six-argument calls only admit the original racks.
+	if trial and (at != "range" or not Comparison.available(world, gear)):
 		return false
 	if gear.in_range():
 		if not here(gear,isle,at):
@@ -70,14 +79,19 @@ func borrow(gear: Loadout, isle, at: String, row: int, index: int, prior_slot: i
 		gear.end_range()
 	else:
 		_prior_slot = prior_slot
-	if not gear.begin_range(RACKS[row]):
+	comparison = null
+	var issued := gear._begin_range(models, Comparison.fittings()) if trial else gear.begin_range(models)
+	if not issued:
 		return false
 	_kit = gear
 	_ticket = gear.session()
 	_isle = isle
 	_place = at
 	page = row
-	if index != 0:
+	if trial:
+		comparison = Comparison.new(gear.slots())
+		gear.select_slot(index ^ 1)
+	if trial or index != 0:
 		gear.select_slot(index)
 	_presented = ""
 	expect()
@@ -95,6 +109,7 @@ func stop() -> void:
 
 func leave() -> int:
 	stop()
+	comparison = null
 	var restore := -1
 	if owns(_kit):
 		_kit.end_range()
@@ -114,6 +129,11 @@ func expect() -> void:
 
 func _live(day, feet: Vector3) -> bool:
 	return day.ready() and day.ashore() and here(day.pilot.gear,day.grounds(),place(feet))
+
+
+func fired(day, feet: Vector3, e: Dictionary) -> void:
+	if comparison and Comparison.at_mark(feet) and _live(day, feet) and e.id == _kit.hand():
+		comparison.fired(e)
 
 
 # One attempt for a deliberate draw, including the two halves of a real
@@ -168,7 +188,9 @@ func landed(day, feet: Vector3, e: Dictionary, result: Dictionary, hit: Dictiona
 	if not (plate or dummy) or hit.get("swing",-1) != e.swing or hit.get("instance","") != e.id \
 			or not _isle.practice.shot(result,hit):
 		return false
-	if plate and result.aiming and e.sku in GUN and result.power > 0.:
+	if comparison:
+		comparison.landed(e, target)
+	elif plate and result.aiming and e.sku in GUN and result.power > 0.:
 		day.note("aim_hit","range","aimed_target")
 	elif dummy and e.kind == "sweep" and e.sku in STEEL and result.power > 0.:
 		day.note("strike","ring","dummy_hit")

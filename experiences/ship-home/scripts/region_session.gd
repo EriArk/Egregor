@@ -232,6 +232,7 @@ func _visitor(peer:String,sample:Array,dt:float) -> void:
  var a=link.visuals.get(peer,[0,16 if sample[6] else 0,people.Activity.EMPTY])
  if a.size() not in [3,4]:a=[0,0,people.Activity.EMPTY]
  actor.school=pupil.get("place","")
+ actor.badge=pupil.get("badge",{})
  actor.weapon_pose=people.weapon_view(peer,a[3]) if a.size()==4 and not inside else []
  people._animate(actor,int(pupil.get("sit",0)),a[1]*.1,dt,bool(a[0]),a[2])
 

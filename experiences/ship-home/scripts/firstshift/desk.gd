@@ -7,6 +7,7 @@ const Ticket = preload("ticket.gd")
 const Paper = preload("res://scripts/world_paper.gd")
 const Sheet = preload("../fares/choice_sheet.gd")
 const Trial = Ticket.Trial
+const Duty = Ticket.Orders.Duty
 const Jobs = Trial.Jobs
 const ALTERNATE := ["Use millet flour","Draw on canvas","Grow from seed"]
 const BLOCKED := ["Flour has run out.","No chart paper left.","No cuttings left."]
@@ -33,13 +34,22 @@ static func _show(v, g, slot: int, rows: Array, safe := false, back_at := -1, sp
 	g.room.lens(v,slot,g.goods,speaking)
 
 
+static func worker_rows(world, card: Dictionary) -> Array:
+	var why := Duty.why(world, "hire")
+	var council := ["shift_pick",t("Let the council decide"),card.id,card.slot,card.council,true]
+	var worker := ["shift_workers",t("Choose a worker"),card.id,card.slot]
+	if why.is_empty():
+		return [worker,council]
+	worker[1]+="  ·  "+why
+	return [council,worker]
+
+
 static func open(v, g, slot: int, safe := false) -> void:
 	g.shut()
 	var card: Dictionary = g.room.offers[slot]
 	var rows := []
 	if card.can_enlist:
-		rows.append(["shift_workers",t("Choose a worker"),v.id,slot])
-		rows.append(["shift_pick",t("Let the council decide"),v.id,slot,card.council,true])
+		rows=worker_rows(v.ship.flight.avionics.world,card)
 	elif card.can_supply:
 		var method := t("Use the new delivery") if card.supply_recipe==Trial.REGULAR else t(ALTERNATE[slot])
 		rows.append(["shift_offer",method,v.id,slot,Ticket.intent(card,"supply")])
@@ -110,7 +120,10 @@ static func _method(v, g, slot: int, pick: int, delegated: bool) -> void:
 		var offer := Ticket.intent(card,"hire",pick,recipe,delegated)
 		var method := t(["Wait for a delivery","Start the shift",ALTERNATE[slot]][recipe])
 		rows.append(["shift_offer",method,v.id,slot,offer])
-	rows.append(["shift_workers",t("Change worker"),v.id,slot])
+	if Duty.allows(v.ship.flight.avionics.world, "hire"):
+		rows.append(["shift_workers",t("Change worker"),v.id,slot])
+	else:
+		rows.append(["shift_counter",t("Back to the counter"),v.id,slot])
 	_show(v,g,slot,rows)
 
 
@@ -154,6 +167,14 @@ static func choose(v, g, row: Array) -> void:
 	if slot<0 or row.size()<4 or row[3]!=slot or g.nearby(v)!=v.contact:
 		return
 	var card: Dictionary=g.room.offers[slot]
+	# A mandate can change between the counter, the shortlist and the quote.
+	if cmd=="shift_workers" or (cmd=="shift_pick" and not row[5]) \
+			or (cmd=="shift_offer" and row[4].get("operation")=="hire" and not row[4].council):
+		var why := Duty.why(v.ship.flight.avionics.world, "hire")
+		if not why.is_empty():
+			open(v,g,slot)
+			v.notify(why)
+			return
 	match cmd:
 		"shift_counter":
 			if v.confirm:

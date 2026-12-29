@@ -3,6 +3,7 @@ extends RefCounted
 ## One commitment per island counter. Only the transitions are persistent.
 ## Trial owns the stock, household and sponsor statement for that commitment.
 const Trial = preload("trial.gd")
+const Duty = preload("res://scripts/registry/duty.gd")
 const Needs = Trial.Needs
 const Plan = Trial.Guests.Plan
 const LAST_START := Trial.FOREVER - 90
@@ -197,7 +198,11 @@ func offer(book, id: int, slot: int, clock: int) -> Dictionary:
 	return result
 
 
-func enlist(book, id: int, slot: int, pick: int, recipe: int, delegated: bool, clock: int) -> bool:
+func enlist(book, id: int, slot: int, pick: int, recipe: int, delegated: bool, clock: int, world = null) -> bool:
+	# Council orders always use the district's own pick below. Only an
+	# appointment by the captain needs authority, and only at acceptance.
+	if not delegated and not Duty.allows(world, "hire"):
+		return false
 	var state := offer(book, id, slot, clock)
 	if state.is_empty() or not state.can_enlist or recipe not in state.recipes or not valid_at(clock):
 		return false

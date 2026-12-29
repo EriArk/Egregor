@@ -2,6 +2,7 @@
 extends RefCounted
 ## Three physical stations. Spare inventory, wall trophies and SDK tools never
 ## become attached meshes. An unsheathed blade leaves its empty case behind.
+const Suspension = preload("suspension.gd")
 const Art = preload("../armory_art/model.gd")
 const Gear = Art.Workshop
 const Loadout = preload("../armory/loadout.gd")
@@ -134,6 +135,15 @@ static func dress(root: Node3D, models: Dictionary, rack: Dictionary, held: Dict
 			var pose := "case" if empty_case else ("back" if place == "back" else "sheathed")
 			var model := ensure(root, models, label, item, pose, "L" if i == 1 else "R")
 			var frame := dock(place, model, hip, back, size, i == 1, height)
+			if not model.has_node("Suspension"):
+				var mount := back if place == "back" else hip
+				var sockets := mount.affine_inverse() * frame
+				var support := MeshInstance3D.new()
+				support.name = "Suspension"
+				support.mesh = Suspension.new().build(place, sockets, model, size, i == 1)
+				support.transform = sockets.affine_inverse()
+				support.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				model.add_child(support)
 			# Keep the heel clear in crouch, using the actual rigid body extent.
 			# A mounted item remains full size, including on a smaller avatar.
 			if model.has_meta("bounds"):

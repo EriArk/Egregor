@@ -6,6 +6,7 @@ const Course = preload("../academy_day/course.gd")
 const Career = preload("../registry/career.gd")
 const KeelBook = preload("../keel_book/fund.gd")
 const Language = preload("../game_language.gd")
+const Presentation = preload("presentation.gd")
 const TABS := ["card", "careers", "permits", "history"]
 const CAPTIONS := {
 	"card": "Card", "careers": "Careers", "permits": "Clearances", "history": "Record",
@@ -32,6 +33,8 @@ var rank := -1
 var applied := 0
 var title := ""
 var pinned := ""
+var at_idra := false
+var audience := 0
 var best := ""
 var rights := 0
 var general := ""
@@ -260,7 +263,11 @@ func _front() -> Array:
 		rows.append(_row("summary", SYMBOLS[id], "%s · %d" % [p.name, p.score],
 			allowance(id) if rank >= 0 else next_step(p), [], "page", id, "View career"))
 	if form != "":
-		rows.append(_row("share", "ticket", t("Show card"), "", [], "page", "share", "Show card"))
+		var share := _row("share", "ticket", t("Show card"), "", [], "page", "share", "Show card")
+		if at_idra:
+			share.name = Presentation.t("Show Idra…")
+			share.verb = Presentation.t("Choose details")
+		rows.append(share)
 	return rows
 
 
@@ -493,18 +500,28 @@ func _sharing() -> Array:
 			choices.append("both")
 	var rows := []
 	for mode: String in choices:
-		var visible_fields := PackedStringArray([heading()])
-		if mode in ["rank", "both"]:
-			visible_fields.append(rank_text(rank))
-		if mode in ["title", "both"]:
-			visible_fields.append(title)
 		var label := t({"form": "Card only", "rank": "With rank", "title": "With title",
 			"both": "With rank and title"}[mode])
-		var summary := " · ".join(visible_fields)
-		rows.append(_row(mode, "ticket", label, summary, [
-			[t("Visible this time"), summary],
+		var summary := Presentation.visible_fields(projection(mode))
+		var row := _row(mode, "ticket", label, summary, [
+			[Presentation.t("Idra will see this once") if at_idra else t("Visible this time"), summary],
 			[t("Kept private"), t("Portrait, name, call sign, numbers and personal records stay hidden.")]
-		], "show", mode, "Show in hand"))
+		], "show", mode, "Show in hand")
+		if at_idra:
+			row.verb = Presentation.t("Present to Idra")
+		rows.append(row)
+	if audience > 0 and not at_idra:
+		# Keep the first action private. Each network action names both
+		# the recipients and the few fields the observer can read.
+		for local: Dictionary in rows.duplicate():
+			var public_row: Dictionary = local.duplicate(true)
+			public_row.key = "party/" + local.key
+			public_row.action = "present"
+			public_row.name = Presentation.t("Group · %s") % local.name
+			public_row.sub = Presentation.t("Other players here · %d") % audience
+			public_row.facts[0][0] = Presentation.t("Visible to all here for 4 s")
+			public_row.verb = Presentation.t("Show group")
+			rows.append(public_row)
 	return rows
 
 

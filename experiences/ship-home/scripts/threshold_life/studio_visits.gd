@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Optional conversations at real work stops. Day owns the single prompt
+## and checks equipment first. The cast owns identity and the live shift.
+const Company = preload("company.gd")
+const Lang = preload("../game_language.gd")
+const Site = Company.Rounds.Site
+const PREFIX := "resident/"
+const REACH := 1.8
+const VISITS := {
+	"coil": {
+		"place":"studios", "actions":["fit","check"], "name":"Coil",
+		"title":"Coil · Simulator technician",
+		"reverse_on":"check",
+		"pages":[
+			"Both cabins are free. One bar marks flight. After the second ring, hold the brake until you're below 1 m/s.",
+			"Two bars mark the emergency cabin. In the storm drill, set shields to 3. After the storm, set engines to 3."
+		]
+	},
+	"chime": {
+		"place":"studios", "actions":["study","sketch"], "name":"Chime",
+		"title":"Chime · Field student",
+		"pages":[
+			"I kept missing the rings in the one-bar cabin. Short bursts towards the diamond did the trick.",
+			"Both cabins are free. Try rescue under the two bars. Start braking about 35 m from the escape pod."
+		]
+	}
+}
+
+static func _text(source: String) -> String:
+	return Lang.t(source,"studio-visits")
+
+static func owns(key: String) -> bool:
+	return key.begins_with(PREFIX) and VISITS.has(key.trim_prefix(PREFIX))
+
+static func _speaker(company: Company, id: String) -> Company.Wanderer:
+	var visit: Dictionary = VISITS[id]
+	return company.resident_at(id,visit.place,visit.actions)
+
+static func _distance(body: Node3D, feet: Vector3, place: String) -> float:
+	var local := body.get_parent_node_3d().to_local(feet)
+	if absf(local.y-body.position.y) >= .76:
+		return INF
+	if place == "studios":
+		# Keep the long boarding aisle free of prompts, and never reach
+		# through the model table or the back of the emergency bench.
+		var fork := Site.at(place)
+		if local.x < fork.x or absf(local.z-fork.z) > 3.04:
+			return INF
+	return local.distance_squared_to(body.position)
+
+static func nearby(company: Company, feet: Vector3) -> String:
+	var best := REACH*REACH
+	var key := ""
+	for id: String in VISITS:
+		var body := _speaker(company,id)
+		if not body or body.listening:
+			continue
+		var distance := _distance(body,feet,VISITS[id].place)
+		if distance < best:
+			best = distance
+			key = PREFIX+id
+	return key
+
+static func target(company: Company, key: String) -> Variant:
+	if not owns(key):
+		return null
+	var body := _speaker(company,key.trim_prefix(PREFIX))
+	return body.global_position + Vector3.UP*.86 if body else null
+
+static func caption(key: String) -> String:
+	return _text(VISITS[key.trim_prefix(PREFIX)].title) if owns(key) else ""
+
+static func _present(company: Company, id: String, body: Node3D, walker: Node3D) -> bool:
+	return is_instance_valid(walker) and is_instance_valid(body) and _speaker(company,id) == body \
+			and _distance(body,walker.global_position,VISITS[id].place) < REACH*REACH
+
+static func begin(company: Company, key: String, walker: Node3D, speech) -> bool:
+	if not owns(key) or not is_instance_valid(walker) or nearby(company,walker.global_position) != key:
+		return false
+	var id := key.trim_prefix(PREFIX)
+	var body := _speaker(company,id)
+	var visit: Dictionary = VISITS[id]
+	var pages: Array[String] = []
+	for line: String in visit.pages:
+		pages.append(_text(line))
+	if body.activity == visit.get("reverse_on",""):
+		pages.reverse()
+	var options := {"species":"Citizen", "mood":"warm", "height":body.portrait_height(),
+			"range":REACH, "alive":_present.bind(company,id,body,walker)}
+	return speech.begin(body.identity,_text(visit.name),pages,body,options)

@@ -5,6 +5,7 @@ extends RefCounted
 const Book=preload("ledger.gd")
 const P=Book.Lights
 const Plate=preload("plate.gd")
+const Branch=preload("terminal_desk.gd")
 const PAGE:=5
 
 static func t(text:String)->String:return Book.t(text)
@@ -43,8 +44,11 @@ static func open(v,h,key:String)->void:
   rows.append(["sky_show",t("Go to the signal desk"),v.id,"sky_signal"])
   if Book.stops(v.ship.store.frontier,v.id).size()>1:rows.append(["sky_list",t("Choose another village"),v.id,0])
   talk=t("The village can trade again after three minutes.")
+  if orders.terminal.phase(v.id)==Book.Terminal.RUNNING:
+   talk=Branch.t("Your terminal keeps supplies moving to %s.")%addr(v,orders.terminal.stop(v.id))
  else:
   rows.append(["sky_list",t("Choose a village"),v.id,0])
+ Branch.entry(v,h,rows)
  if key=="sky_officer":
   rows.append(["sky_show",h.label("sky_map"),v.id,"sky_map"])
  else:rows.append(["sky_show",h.label("sky_officer"),v.id,"sky_officer"])
@@ -134,6 +138,8 @@ static func clear_leg(v,h,lane:int)->bool:
  return true
 
 static func choose(v,h,row:Array)->void:
+ if not row.is_empty() and row[0].begins_with("sky_terminal_"):
+  Branch.choose(v,h,row);return
  if row.size()<3 or row[2]!=v.id or v.ship.paused:return
  var action:String=row[0]
  if action=="sky_show":
@@ -183,6 +189,7 @@ static func choose(v,h,row:Array)->void:
    if not craft.moving():h.detail=not h.detail;signal_view(v,h)
 
 static func hint(v,h,row:Array)->String:
+ if row[0].begins_with("sky_terminal_"):return Branch.hint(v,h,row)
  if h.error!="":return h.error
  var orders:Book=h.book(v)
  var regular:=orders.line(v.id)
@@ -196,6 +203,10 @@ static func hint(v,h,row:Array)->String:
   "sky_hold","sky_skip","sky_watch":
    if pending>=0:return t("Incoming from %s")%addr(v,pending)
   "sky_berth":
+   if orders.terminal.phase(v.id)==Book.Terminal.RUNNING:
+    var island:=orders.terminal.stop(v.id)
+    if island==regular:return Branch.t("Your terminal keeps supplies moving to %s.")%addr(v,island)
+    if island==pending:return t("Replace the line to %s")%addr(v,regular)+"  ·  "+Book.Terminal.t("Barter every 120 s")
    if regular>=0:return t("Replace the line to %s")%addr(v,regular)
    return t("Ordinary barter every 180 s")
   "sky_release":

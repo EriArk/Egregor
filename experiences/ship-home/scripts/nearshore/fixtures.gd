@@ -3,12 +3,19 @@ extends RefCounted
 ## Contact points are in the same island space as the walker and the builders.
 ## Keep the foot target separate from the raised prompt on the object.
 const Site = preload("site.gd")
+const Landing = preload("../arrival_art/landing.gd")
 const Rooms = preload("../nearshore_arch/rooms.gd")
+const Walls = preload("../nearshore_arch/walls.gd")
 const Language = preload("../game_language.gd")
 const Foundry = preload("../city_works/works.gd")
 const Energy = preload("../city_power/park.gd")
 const Loft = preload("../slipway_art/loft.gd")
-const CONTACTS := {"load_meter":Energy.PANEL_FACE, "press":Foundry.REPORT_FACE,
+const Pods = preload("../campus_arch/pods.gd")
+const Studios = preload("../campus_arch/syllabus.gd")
+# Centre of the slot in Walls._pass_tray(), on the outside of the main sill.
+const PASS_SLOT := Vector3(2.926,.794+.193,Walls.DEPTH+.369+.309)
+const CONTACTS := {"old_mat":Site.LANDING+Landing.SHORE_BIRD,
+	"load_meter":Energy.PANEL_FACE, "press":Foundry.REPORT_FACE,
 	"collar":Loft.JOINT, "fastener":Foundry.JOINT_FACE}
 var objects := {}
 
@@ -17,6 +24,12 @@ func add(id: String, at: Vector3, radius: float, title: String, lift := 1.12) ->
 
 func bind(isle) -> void:
 	objects.clear()
+	for id: String in Studios.PROGRAMS:
+		add(id,Pods.STOPS[id],1.24,Studios.NAMES[id])
+	add("old_mat",CONTACTS.old_mat+Vector3.BACK*.53,1.26,"Inspect the old boards")
+	# Stand on the street. Keep the entire reach in front of the slot.
+	var street := Vector3(PASS_SLOT.x,0,PASS_SLOT.z+1.16)
+	add("pass_tray",Site.frame("reception") * street,1.15,"Check the pass tray")
 	add("load_meter",Energy.PANEL,1.33,"Read the load meter")
 	add("press",Foundry.REPORT,1.24,"Assembly line")
 	add("collar",Loft.JOINT*Vector3(1,0,1)+Vector3.BACK*1.31,1.23,"Study the old joint")
@@ -39,6 +52,10 @@ func reaches(id: String, feet: Vector3) -> bool:
 func nearest(feet: Vector3, course, best: float) -> String:
 	var found := ""
 	for id: String in objects:
+		if id == "old_mat" and not course.completed("rise"):
+			continue
+		if id == "pass_tray" and not (course.completed("register") and course.completed("stabilize")):
+			continue
 		if id == "reader" and not course.completed("register"):
 			continue
 		if id == "mirror" and not course.completed("badge"):
@@ -59,6 +76,8 @@ func nearest(feet: Vector3, course, best: float) -> String:
 func focus(id: String) -> Vector3:
 	if CONTACTS.has(id):
 		return CONTACTS[id]
+	if id == "pass_tray":
+		return Site.frame("reception") * PASS_SLOT
 	var target: Vector3 = objects[id].at + Vector3.UP * objects[id].lift
 	if id == "timetable":
 		target.x += .51

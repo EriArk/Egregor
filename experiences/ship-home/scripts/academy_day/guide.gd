@@ -44,7 +44,7 @@ const ERRORS = {
 # Short objective in the world, then the explanation available in Training.
 const NOTES = {
 	"fall": ["Land on the soft mat.",
-		"The mat catches every arrival. Look for the old boards along its edge."],
+		"Look for the stone bird between the old boards at the edge of the mat."],
 	"rise": ["Get up beside Ves.",
 		"Take your time. From the mat you can see the crane and the Academy sail."],
 	"register": ["Confirm your name and appearance.",
@@ -52,7 +52,7 @@ const NOTES = {
 	"stabilize": ["Complete the stability check.",
 		"Step into the ring for a steady reading. This is where you can return for enhancements."],
 	"badge": ["Collect your uniform, pass and room key.",
-		"Check the tray at reception. This same pass becomes your pilot card."],
+		"Use the tray to the right of the front door or ask Orri. This pass becomes your pilot card."],
 	"harbor": ["Find the passenger line by the scales.",
 		"Trace the line to Alder 06. It brings you home even without your ship."],
 	"contracts": ["Check one job and its requirements.",
@@ -203,7 +203,8 @@ static func page(event: String, step: Dictionary, serial: String) -> Dictionary:
 		hint = hint % serial
 	return {
 		"id": event, "chapter": step.chapter, "place": step.place, "proof": step.proof,
-		"title": text(CHAPTERS[step.chapter]), "landmark": text(LANDMARKS[step.place]),
+		"title": text(CHAPTERS[step.chapter]),
+		"landmark": text("Reception · tray by the door" if event == "badge" else LANDMARKS[step.place]),
 		"hint": hint, "explanation": text(lines[1]),
 	}
 

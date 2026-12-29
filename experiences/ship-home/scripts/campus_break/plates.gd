@@ -7,6 +7,7 @@ const SAUCER := Vector2(486,155)
 const HALF := SAUCER-Vector2(32,0)
 const BROTH := 95.
 const Survey = preload("survey.gd")
+const Visit = Survey.Story.Visit
 const P = preload("../world_paper.gd")
 const SHADE := Color("643b3444")
 const BLUE := Color("22677b")
@@ -63,7 +64,7 @@ static func _table(c: Control, s: Dictionary) -> void:
 		_stitch(c,Vector2(x+6,2),Vector2(x+6,290),TOAST)
 	var quiet: bool = s.scene == "still" or (s.scene == "tray" and s.index == 1)
 	if quiet:
-		_sun(c,s.scene == "still")
+		_sun(c,s)
 		return
 	var eaten: bool = s.scene in ["dipped","crust"]
 	var p := BOWL
@@ -150,7 +151,8 @@ static func _spoon(c: Control, a: Vector2, b: Vector2) -> void:
 	_dot(c,a-Vector2(6,10),4.,LIGHT)
 
 
-static func _sun(c: Control, rested: bool) -> void:
+static func _sun(c: Control, s: Dictionary) -> void:
+	var rested: bool = s.scene == "still"
 	_poly(c,[Vector2(46,1),Vector2(191,1),Vector2(459,291),Vector2(315,291)],Color("ffeec466"))
 	var p := Vector2(218,150)
 	_dot(c,p+Vector2(7,11),107.,SHADE)
@@ -162,13 +164,15 @@ static func _sun(c: Control, rested: bool) -> void:
 		_dot(c,p,layer[0],layer[1])
 	c.draw_arc(p,45.,.43,2.35,21,GOLD,4.,true)
 	_spoon(c,Vector2(308,88) if rested else Vector2(370,88),Vector2(397,235))
-	if rested:
-		for i in 3:
-			c.draw_arc(Vector2(309,85),32.+i*8.,3.96,5.45,12,LIGHT,2.,true)
-	else:
+	if not rested:
 		_oval(c,Vector2(470,84),33,14,LIGHT)
 		_poly(c,[Vector2(491,84),Vector2(518,68),Vector2(518,100)],LIGHT)
 		_dot(c,Vector2(451,82),2.5,TOAST)
+	elif s.traffic in [Visit.Traffic.FERRY_IN,Visit.Traffic.FERRY_OUT]:
+		for i in 2:
+			c.draw_arc(Vector2(309,85),32.+i*10.,3.96,5.45,12,LIGHT,2.,true)
+	elif s.traffic in [Visit.Traffic.FREIGHT_IN,Visit.Traffic.FREIGHT_OUT]:
+		c.draw_arc(Vector2(309,85),39.,3.74,5.67,16,LIGHT,4.,true)
 
 
 static func _quilt(c: Control, s: Dictionary) -> void:
@@ -182,7 +186,18 @@ static func _quilt(c: Control, s: Dictionary) -> void:
 			var at := Vector2(x,y)
 			_poly(c,[at+Vector2(-8,0),at+Vector2(0,-5),at+Vector2(8,0),at+Vector2(0,5)],TOAST)
 	var p := Vector2(291,145)
-	if s.scene == "letter":
+	if s.scene == "rested" or (s.scene == "letter" and s.index == 2):
+		var pillow := Rect2(116,52,350,184)
+		c.draw_style_box(P.frame(SHADE,Color.TRANSPARENT,0,0,42),Rect2(125,64,350,184))
+		c.draw_style_box(P.frame(FLOUR,JADE,0,0,42,4),pillow)
+		c.draw_style_box(P.frame(LIGHT,Color("e4ceb0"),0,0,32,2),pillow.grow(-14))
+		for side in [-1.,1.]:
+			var seam := p+Vector2(side*130,0)
+			_stitch(c,seam-Vector2(0,76),seam+Vector2(0,74),JADE)
+		if s.scene == "rested":
+			_oval(c,p,94,47,Color("f1e4cf"))
+			c.draw_arc(p,66.,.48,2.66,24,LIGHT,5.,true)
+	elif s.scene == "letter":
 		c.draw_style_box(P.frame(SHADE,Color.TRANSPARENT,0,0,7,0),Rect2(156,63,289,187))
 		c.draw_rect(Rect2(146,49,289,187),FLOUR)
 		c.draw_rect(Rect2(180,49,38,187),JADE)

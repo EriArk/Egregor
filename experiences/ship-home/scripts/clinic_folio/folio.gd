@@ -8,6 +8,7 @@ const Profile = Visit.Profile
 const Card = Pages.Card
 const Sheet = preload("spread.gd")
 const Practical = Sheet.Practical
+const Retest = Sheet.Retest
 const Paper = Sheet.P
 const Pointer = preload("../menu_pointer.gd")
 const PilotCard = preload("../pilot_card/folio.gd")
@@ -32,6 +33,8 @@ var _parents := []
 var _marks := {}
 var _targets := {}
 var _bench: Practical
+var _retest: Retest
+var _grip: Pages.Grip
 var _review := {}
 var _offer := {}
 var _passed := {}
@@ -59,6 +62,10 @@ func _init() -> void:
 	visibility_changed.connect(_visibility)
 
 
+func _ready() -> void:
+	set_process(_retest != null and not _retest.done())
+
+
 func _visibility() -> void:
 	_cancel_pointer()
 	if _visit and not is_visible_in_tree() and not _pending:
@@ -72,6 +79,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_cancel_pointer()
 		_positive = false
+		_finish_retest()
 		queue_redraw()
 
 
@@ -102,6 +110,9 @@ func pending_id() -> int:
 
 func clear_profile() -> void:
 	_cancel_pointer()
+	_finish_retest()
+	_retest = null
+	_grip = null
 	_visit = null
 	_pages = null
 	_bench = null
@@ -142,17 +153,21 @@ func bind_pilot(pilot: Profile, mode: String, revision: int, equipment: Dictiona
 		return true
 	_remember()
 	var resume := _visit != null and _visit.mode == mode
-	var changed := resume and _step in ["bench", "review"]
+	var changed := resume and _step in ["bench", "review", "retest", "grip"]
 	_visit = next
 	_pages = Pages.new(next)
 	_passed = {}
-	if not resume:
+	if not next.deferred.is_empty():
+		_parents.clear()
+		_tab = 0
+		_page = _pages.tabs[_tab]
+	elif not resume:
 		_parents.clear()
 		_tab = 0
 		if mode == "capsules":
 			_tab = 2 if next.gate.general.is_empty() and next.rights > 0 else 1
 		_page = _pages.tabs[_tab]
-	_browse()
+	_browse("sync" if not next.deferred.is_empty() else "")
 	if changed:
 		_message = Pages.reason("stale")
 	return true
@@ -221,20 +236,23 @@ func _restore(preferred := "") -> void:
 	_arrange(true)
 
 
-func _browse() -> void:
+func _browse(preferred := "") -> void:
+	_finish_retest()
+	_retest = null
+	_grip = null
 	_bench = null
 	_review = {}
 	_offer = {}
 	_positive = false
 	_step = "browse"
-	_restore()
+	_restore(preferred)
 
 
 func _arrange(new_surface := false) -> void:
 	if new_surface:
 		_surface += 1
 		_cancel_pointer()
-	_targets = Sheet.targets(_pages, _step, _rows.size(), _first, _bench)
+	_targets = Sheet.targets(_pages, _step, _rows.size(), _first, _bench, _result_route())
 	queue_redraw()
 
 
@@ -355,14 +373,93 @@ func _send() -> void:
 
 
 func _result_route() -> bool:
-	return _step == "result" and _review.kind == "trial"
+	return _step == "result" and _review.has("next")
+
+
+func _try_grip() -> void:
+	if not Pages.Grip.available(_visit) or not _visit.current():
+		_stale()
+		return
+	_remember()
+	_grip = Pages.Grip.new(_visit)
+	_step = "grip"
+	_positive = false
+	_review = {}
+	_arrange(true)
+
+
+func _handle_grip(cmd: String) -> void:
+	if not _visit.current():
+		_stale()
+		return
+	match cmd:
+		"left", "down": _grip.adjust(-1)
+		"right", "up": _grip.adjust(1)
+		"enter": _grip.measured = not _grip.measured
+	queue_redraw()
+
+
+func _start_retest() -> void:
+	if not _pages.has_stand or not _visit.current():
+		_stale()
+		return
+	_remember()
+	# Home mounts this book directly in Start. An isolated paper (tests)
+	# still has a complete, silent instrument without a sound mixer.
+	var home = get_parent().get("ship") if is_inside_tree() else null
+	_retest = Retest.new()
+	_retest.begin(_visit.pilot.career, self, home.sound if is_instance_valid(home) else null)
+	_step = "retest"
+	_positive = false
+	_review = {}
+	_arrange(true)
+	set_process(true)
+
+
+func _finish_retest() -> void:
+	if _retest:
+		_retest.finish()
+		set_process(false)
+
+
+func _process(dt: float) -> void:
+	if not _retest:
+		return
+	var phase := _retest.phase()
+	var frame := floori(_retest.elapsed * 60.0)
+	_retest.advance(dt)
+	var changed := phase != _retest.phase()
+	if (changed or _retest.done()) and not _visit.current():
+		_stale()
+		return
+	if _retest.done():
+		set_process(false)
+		_arrange(true)
+	elif changed or (not _retest.reduced and frame != floori(_retest.elapsed * 60.0)):
+		queue_redraw()
 
 
 func _activate() -> void:
+	if _step == "grip":
+		_handle_grip("enter")
+		return
+	if _step == "retest":
+		if _retest.done():
+			_start_retest()
+		elif not _visit.current():
+			_stale()
+		else:
+			_finish_retest()
+			_arrange(true)
+		return
 	if _step == "result":
 		if _result_route() and _positive:
-			if _visit.current():
-				route_requested.emit("capsules", _visit.revision)
+			if _review.next == "retest":
+				_start_retest()
+			elif _review.next == "grip":
+				_try_grip()
+			elif _visit.current():
+				route_requested.emit(_review.next, _visit.revision)
 			else:
 				_stale()
 		else:
@@ -384,6 +481,18 @@ func _activate() -> void:
 	var item: Dictionary = _rows[_index]
 	match item.op:
 		"open": _open(item.value)
+		"retry_sync":
+			# Home polls the outbox only when the book is closed. Never go
+			# through action_requested, the capsule or a new local payment.
+			if _visit.retry_sync():
+				_remember()
+				_closed = true
+				close_requested.emit()
+			else:
+				_message = Pages.t("Reconnect and try again.")
+				queue_redraw()
+		"retest": _start_retest()
+		"grip": _try_grip()
 		"route":
 			_remember()
 			route_requested.emit(item.value, _visit.revision)
@@ -420,6 +529,8 @@ func _navigate(cmd: String) -> void:
 	_cancel_pointer()
 	if cmd == "back":
 		_back()
+	elif _step == "grip":
+		_handle_grip(cmd)
 	elif _step == "bench":
 		_exercise(cmd)
 	elif cmd == "enter":
@@ -498,6 +609,8 @@ func _hit(at: Vector2) -> String:
 func _click(key: String) -> void:
 	if key in ["back", "cancel"]:
 		_back()
+	elif _step == "grip" and key in ["left", "right"]:
+		_handle_grip(key)
 	elif _step == "bench":
 		_exercise("", key)
 	elif key == "action":
@@ -609,6 +722,7 @@ func _focus() -> String:
 		"review": return "action" if _positive else "cancel"
 		"result": return "cancel" if _result_route() and not _positive else "action"
 		"bench": return _bench.key()
+		"retest", "grip": return "action"
 	return "tab/" + str(_tab) if _on_tab else "row/" + str(_index)
 
 
@@ -616,8 +730,21 @@ func _verb() -> String:
 	match _step:
 		"waiting": return Pages.t("Please wait…")
 		"review": return Pages.t("Submit") if _review.kind == "trial" else Pages.t("Confirm")
-		"result": return Pages.t("To the capsules") if _result_route() else Card.t("Back")
+		"result":
+			if not _result_route():
+				return Card.t("Back")
+			match _review.next:
+				"grip": return Pages.t("Try the crate")
+				"lab": return Pages.t("To the lab")
+				"range": return Pages.t("To the range")
+				"retest": return Pages.t("Test the rotors")
+			return Pages.t("To the capsules")
 		"bench": return _bench.verb()
+		"retest": return Pages.t("Run again") if _retest.done() else Pages.t("Show result")
+		"grip":
+			if not _grip.measured:
+				return Pages.t("Catch handle")
+			return Pages.t("Release handle") if _grip.caught(1) else Pages.t("Run again")
 	return _rows[_index].verb
 
 
@@ -655,6 +782,7 @@ func _hints() -> Array:
 	var choose := Card.t("Choose")
 	match _step:
 		"browse": items.append_array([["↕", choose, false], [pair, Card.t("Tabs"), false]])
+		"grip": items.append(["↔", Pages.t("Angle"), false])
 		"review", "result":
 			if _step == "review" or _result_route():
 				items.append(["↔", choose, false])
@@ -680,4 +808,4 @@ func layout() -> Dictionary:
 
 func _draw() -> void:
 	if _visit:
-		_sheet.paint(self, _pages, layout(), _rows, _bench, _review)
+		_sheet.paint(self, _pages, layout(), _rows, _bench, _review, _retest, _grip)

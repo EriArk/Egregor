@@ -13,7 +13,8 @@ func present():
  var e:Dictionary=pc.ship.flight.avionics.world.expedition
  if e.get("phase")=="field":
   var pos:Vector3=camp.to_local(pc.ship.walker.global_position) if camp.visible else Camp.DESK
-  for step:Array in Camp.survey_plan(pos,need,collected):
+  var next_need:=Camp.Trip.open_samples(e)|collected
+  for step:Array in Camp.survey_plan(pos,next_need,collected):
    if step[0]=="scan":order.append(step[1])
 
 func _draw():
@@ -46,6 +47,8 @@ func survey():
  var rect:=Rect2(99,341,587,252)
  box(rect,P.PAPER,P.RULE,23);dots(rect.grow(-18),P.SEA,19)
  var camp=pc.ship.field_camp
+ var e:Dictionary=pc.ship.flight.avionics.world.expedition
+ var duty:=e.has("duty")
  var project:=func(p:Vector3)->Vector2:return Vector2(416+p.x*48,417+p.z*17)
  var desk:Vector2=project.call(Camp.DESK)
  var pos:Vector3=camp.to_local(pc.ship.walker.global_position) if camp.visible else Camp.DESK
@@ -57,10 +60,15 @@ func survey():
  for i in 4:
   var p:Vector2=project.call(Camp.SITES[i]) if i<3 else desk
   var fill:Color=P.SUN if i==3 else (SAMPLE_TONES[i] if need&(1<<i) else P.RULE)
+  if duty and i<3 and i not in order and not (collected&(1<<i)):fill=fill.lerp(P.PAPER,.63)
   draw_circle(p,21,fill,true,-1,true)
-  if i in order:centered(p.x,p.y+7,str(order.find(i)+1),39,22,INK)
+  if i in order:
+   var number:=2 if duty and e.duty.handed else order.find(i)+1
+   centered(p.x,p.y+7,str(number),39,22,INK)
   else:S.Icons.draw(self,"bag" if i==3 else ("assigned" if collected&(1<<i) else "scan"),p,23,INK)
-  P.print_at(self,p+Vector2(26,7) if i!=3 else p+Vector2(-57,-33),SHORT[i] if i<3 else "Camp",113,18,INK,0 if i!=3 else 1)
+  var caption:String=SHORT[i] if i<3 else "Camp"
+  if duty:caption=FieldText.sample(i) if i<3 else FieldText.t("Camp")
+  P.print_at(self,p+Vector2(26,7) if i!=3 else p+Vector2(-57,-33),caption,113,18,INK,0 if i!=3 else 1)
  if camp.visible and rect.grow(-9).has_point(here):
   draw_circle(here,8,P.CREAM)
   draw_circle(here,6,P.HEAD)

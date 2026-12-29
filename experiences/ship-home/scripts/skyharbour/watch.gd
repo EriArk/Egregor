@@ -5,6 +5,7 @@ extends Node3D
 const Port=preload("../anchorages/port.gd")
 const Keeper=preload("../lantern/performer.gd")
 const Pilotage=preload("pilotage.gd")
+const Branch=preload("terminal_desk.gd")
 const KITS:=["loft/gallery","skiff/ferry","clamps/cradle","switchboard/lamps","siren/watch"]
 const SEAT:=Vector3(-3.25,0.,3.20)
 const SPAWN:=Vector3(0.,.055,5.91)
@@ -186,6 +187,7 @@ func preview(v,flight:Pilotage)->void:
  if not v.menu.is_empty() and v.cursor>=0 and v.cursor<v.menu.size():
   var row:Array=v.menu[v.cursor]
   if row[0]=="sky_call":stop=row[3]
+  elif Branch.visible(v):stop=Branch.destination(v)
  loft.select_island(stop)
 
 func tick(v,flight:Pilotage,dt:float)->void:

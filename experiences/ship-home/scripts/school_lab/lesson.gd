@@ -80,10 +80,7 @@ func wand_available() -> bool:
 	if not _owned():
 		return false
 	var p = h.day.pilot
-	if not p.course.has_wand() or not p.gear.has_wand() or p.gear.in_range():
-		return false
-	var item: Dictionary = p.gear.item(h.kit.IDS[h.kit.WAND])
-	return item.get("sku") == "wand" and item.source == "course" and not item.on_wall and item.condition > 0
+	return p.course.has_wand() and p.gear.carries_wand()
 
 
 func _shore() -> bool:

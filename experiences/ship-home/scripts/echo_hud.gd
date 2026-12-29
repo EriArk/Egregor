@@ -72,6 +72,9 @@ func _draw() -> void:
    mark(at,FX.GOLD)
    label(at-Vector2(0,17),"%s  %d m"%[trail.nodes[trail.destination].name,ceili(trail.remaining)],FX.GOLD,16)
  if not rift.gate:return
+ if rift.watch.draw(self,rift):
+  threats(center)
+  return
  if not rift.started:
   if rift.rest>0 or home.kit.slot in [1,2] or home.foot.visible:return
   var distance:float=home.walker.global_position.distance_to(rift.global_position)

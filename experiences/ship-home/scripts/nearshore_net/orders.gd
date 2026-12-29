@@ -61,7 +61,8 @@ static func _confirmed(state: Dictionary, data: Dictionary, seen: Dictionary) ->
 			return data.issued
 	return _recorded(state.rows[0], data, seen)
 
-static func reconcile(state: Dictionary, data: Dictionary, seen: Dictionary, refusal: String) -> String:
+static func reconcile(state: Dictionary, data: Dictionary, seen: Dictionary, refusal: String,
+		capped: Dictionary = {}, displaced: Array = []) -> String:
 	if not state.pending.is_empty():
 		var action: String = state.pending.order.action
 		if refusal in ["practice_unconfirmed", "practice_complete"] and action == "practice" and state.rows[0][0] == "w":
@@ -81,7 +82,7 @@ static func reconcile(state: Dictionary, data: Dictionary, seen: Dictionary, ref
 			# operation ID. Only a read proving the exact prior result can clear it.
 			if state.pending.order.action in ["issue", "lesson"] or not _recorded(state.rows[0], data, seen):
 				return refusal
-		elif state.pending.order.action in ["general", "special"]:
+		elif action in ["general", "special"] and state.rows[0] not in displaced:
 			# The old CAS was rejected. A new body needs a different nonce.
 			state.rows[0][-1] = ""
 		if action == "title":
@@ -96,10 +97,18 @@ static func reconcile(state: Dictionary, data: Dictionary, seen: Dictionary, ref
 		state.pending = {}
 	var remaining := []
 	for row: Array in state.rows:
+		# A different effect is never an ACK for our sealed operation. Only
+		# retire this exact draft after the checks above, on the proposed copy.
+		if row[0] == "special" and row in displaced:
+			continue
 		if row[0] in ["p", "w", "held"]:
 			var key: String = seen.get(Ledger.token(row[2]), "")
 			if key != "" and key != row[1]:
 				return "practice_source_conflict"
+			# A saturated local draft is distinct from a recorded action.
+			# Check the sealed operation above against only authenticated facts.
+			if row[0] == "p" and capped.get(row[2]) == row[1] and key == "":
+				continue
 		if not _recorded(row, data, seen):
 			remaining.append(row)
 	state.rows = remaining

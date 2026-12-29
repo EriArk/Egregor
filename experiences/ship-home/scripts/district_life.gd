@@ -2,6 +2,7 @@
 extends RefCounted
 ## Campaign only. Stock earmarked for freight is never used by the galley.
 const PRODUCE={"nursery":"greens","range":"milk","fishery":"fillet"}
+const ShoreRoutes=preload("lifeline/routes.gd")
 const MENU=[
  ["fillet","Line-caught fish","steak",{"health":30,"energy":15},"Reserve a fresh catch"],
  ["greens","Garden salad","salad",{"mana":20,"energy":25},"Visit a plant nursery"],
@@ -96,6 +97,8 @@ func shift(w,site:int,info:Dictionary,stock:Array,held:int):
   w.supply.draw(site,info.need,inputs-stock[info.need],w.now if active else -1,team)
   if active:w.supply.finish(w,site,info.output,stock[info.output]-prior)
  var pressure:=4 if industrial else (2 if info.id in ["lodge","range","fishery"] else 0)
+ if active and site==ShoreRoutes.CONTACT[9] and info.id=="fishery":
+  pressure-=ShoreRoutes.buffer(w.record.marks,w.now,info.period)
  t.habitat=clampi(t.habitat+care+(1-pressure if active else 4),0,100)
  if not idle or upkeep:
   t.comfort=clampi(t.comfort+(3 if supplied else -6)+int(active and supplied)-int(t.habitat<40)*3,0,100)

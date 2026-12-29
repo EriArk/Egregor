@@ -3,7 +3,7 @@ extends RefCounted
 ## Opaque cut blades, no alpha cards. Every tuft shares one indexed mesh.
 ## The climate owns a material per visit. Small planters share a neutral one.
 const CELL := 18.
-const END := 56.
+const END := 44.
 const BLADES := 15
 const TRIANGLES := BLADES + 2 * 4
 const MAX_LAWN := 1200
@@ -39,9 +39,9 @@ static func prototype() -> ArrayMesh:
 		var ray := Vector3.BACK.rotated(Vector3.UP, 2.39996 * j)
 		var root := ray * (.032 + .155 * sqrt(float(j) / BLADES)) - Vector3.UP * .13
 		var edge := ray.cross(Vector3.UP).rotated(Vector3.UP, .74 * sin(2.71 * j))
-		var half := edge * (.021 + .009 * cos(1.25 * j))
-		var high := .94 + .23 * sin(1.72 * j)
-		var tip := root + Vector3.UP * high + ray * (.065 + .035 * cos(j * 4.61))
+		var half := edge * (.018 + .008 * cos(1.25 * j))
+		var high := .94 + .29 * sin(1.72 * j)
+		var tip := root + Vector3.UP * high + ray * (.094 + .054 * cos(j * 4.61))
 		var normal := (Vector3.UP * .65 + ray * .71).normalized()
 		var tint := Color("d8f4c6").lerp(Color.WHITE, .25 * (j % 5))
 		pen.set_normal(normal)
@@ -97,10 +97,11 @@ static func mix_rows(cells: Dictionary, rng: RandomNumberGenerator) -> void:
 			rows[i] = rows[j]
 			rows[j] = last
 
-static func draw(parent: Node3D, rows: Array, ink: ShaderMaterial, uv_scale: float) -> void:
+static func draw(parent: Node3D, rows: Array, ink: ShaderMaterial, uv_scale: float,
+		bank_mesh: ArrayMesh = null) -> void:
 	var data := MultiMesh.new()
 	data.transform_format = MultiMesh.TRANSFORM_3D
-	data.mesh = prototype()
+	data.mesh = bank_mesh if bank_mesh else prototype()
 	data.use_colors = true
 	data.use_custom_data = true
 	data.instance_count = rows.size()
@@ -116,7 +117,7 @@ static func draw(parent: Node3D, rows: Array, ink: ShaderMaterial, uv_scale: flo
 	node.multimesh = data
 	node.material_override = ink
 	node.extra_cull_margin = .21
-	node.visibility_range_end = END
+	node.visibility_range_end = 77. if bank_mesh else END
 	node.visibility_range_end_margin = 2.
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_to_group(&"ground_cover")

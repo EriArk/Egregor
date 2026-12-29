@@ -4,6 +4,13 @@ extends Node3D
 ## Conversation and route anchor. Only this root faces the visitor. The
 ## ground and the chair stay in the shore frame. Neither blocks a doorway.
 const Walk = preload("../walk.gd")
+const Work = preload("shift_hands.gd")
+const WardrobeLOD = preload("wardrobe_lod.gd")
+var far_outfit: WardrobeLOD.Outfit
+const Contact = preload("footprint.gd")
+var stock: Work.Stock
+var tools: Work
+var footing: Contact
 var rig: Skeleton3D
 var player: AnimationPlayer
 var identity := ""
@@ -24,6 +31,14 @@ var _ack := 0.
 var _seated := false
 var _clip := &""
 
+# Both local variants call Art.present and then bind the very same IK
+# instance. The ferry guest has a different skeleton and no wardrobe.
+func fit_hands(ik: Work.IK) -> Work:
+	if stock and rig == ik.rig:
+		tools = Work.new(ik,stock)
+		footing = Contact.new(rig,stock)
+	return tools
+
 func identify(person: Dictionary) -> void:
 	identity = person.identity
 	role = person.role
@@ -33,7 +48,12 @@ func identify(person: Dictionary) -> void:
 	hide()
 
 func park() -> void:
+	if far_outfit:
+		far_outfit.restore()
 	holding_chat(false)
+	if tools:
+		tools.stow()
+		footing.hide()
 	hide()
 	player.active = false
 	_elapsed = 0.
@@ -51,8 +71,16 @@ func rest(_seconds := 0.) -> void:
 	_strength = 0.
 
 func holding_chat(active: bool) -> void:
+	if active and far_outfit:
+		far_outfit.restore()
 	if active and not listening:
 		player.active = true
+		if tools and not tools.kind.is_empty():
+			# The portrait can open before the next scheduled stage call.
+			# Drop the working overlay and sample the bare hands immediately.
+			tools.stow()
+			if not _clip.is_empty():
+				player.seek(player.current_animation_position,true)
 		_ack = .56
 		# Introductory speech deliberately keeps the landing camera.
 		_focus = _observer
@@ -95,8 +123,10 @@ func stage(path: Walk, aim: Vector3, what: String, clock: float, dt: float, deta
 		var yaw := atan2(ray.x,ray.z)
 		rotation.y = yaw if fresh or listening else rotate_toward(rotation.y,yaw,dt*5.8)
 	if activity == "meal":
-		# Aisle to the centre of the actual bench in nearshore_arch/rooms.
-		position += path.seat * .651 * (path.target-path.p).normalized()
+		# A backed bench is approached from the front. Keep the shift in
+		# the shore frame through the pose, hand and sole passes.
+		var offset := -Walk.AISLE if path.backrest else Walk.AISLE
+		position += path.seat * offset * (path.target-path.p).normalized()
 	if fresh:
 		show()
 	_speech = maxf(0.,_speech-dt)
@@ -108,6 +138,9 @@ func stage(path: Walk, aim: Vector3, what: String, clock: float, dt: float, deta
 	_beat = phase + clock * cadence
 	player.active = true
 	_pose(path,target,_elapsed,fresh,reduced)
+	if tools:
+		tools.attend()
+		footing.follow(self,path,detail,what)
 	_elapsed = 0.
 	if fresh:
 		reset_physics_interpolation()

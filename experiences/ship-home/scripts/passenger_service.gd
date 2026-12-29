@@ -2,6 +2,10 @@
 extends RefCounted
 ## Station timetable, in seconds of the captain's regional simulation.
 const R:=preload("res://scripts/egregore_regions.gd")
+const Yard:=preload("yard_production.gd")
+const Terms:=preload("passenger_lines/terms.gd")
+const Lines:=preload("passenger_lines/desk.gd")
+const Order:=preload("passenger_lines/order.gd")
 const SHIFT:=600
 
 static func station(site:int) -> bool:
@@ -38,14 +42,20 @@ static func member(party:String,title:String,index:int) -> Dictionary:
  return {"id":id,"label":"%s · %d"%[title,index+1],"model":model,
   "uniform":Color("6b918f") if index%2==0 else Color("ae785a")}
 
+static func signed_at(world,site:int) -> bool:
+ return world.fare_offers.get(str(site),{}).has("slot")
+
 static func shift_en_route(world,site:int) -> bool:
  if not world.commuters.is_empty() and world.commuters.dest==site:return true
+ for hold:Dictionary in world.fare_offers.values():
+  if hold.get("shift",false) and hold.dest==site:return true
  for party:Dictionary in world.guest_parties.values():
   var ticket:Dictionary=party.get("ticket",{})
   if ticket.get("shift",false) and ticket.dest==site:return true
  return false
 
 static func candidate(world,origin:int) -> Dictionary:
+ if signed_at(world,origin):return {}
  var run:=departure(origin,world.now)
  if run.is_empty() or world.departures.get(str(origin),-1)>=run.slot:return {}
  var service:Dictionary=world.port_service(run.dest)
@@ -87,9 +97,8 @@ static func tick_public(world) -> void:
  if not run.get("shift",false) or run.dest!=ferry.dest or run.seats>line.CAPACITY-1-ferry.riders:return
  var buyer:Dictionary=world.ports[str(int(run.dest))]
  var hold:Dictionary=world.fare_offers.get(str(int(run.origin)),{})
- var order:Dictionary=world.jobs.get(str(int(run.dest)),{})
  var cost:int=line.FARE*run.seats
- if buyer.credits+int(hold.get("fare",0))-(0 if order.is_empty() else world.purchase_total(order))<cost:return
+ if world.available_credits(run.dest)+int(hold.get("fare",0))<cost:return
  release_offers(world,run.dest)
  buyer.credits-=cost;world.ports[str(int(run.origin))].credits+=cost
  world.departures[str(int(run.origin))]=run.slot
@@ -99,22 +108,20 @@ static func tick_public(world) -> void:
 static func offer(world,origin:int) -> Dictionary:
  var run:=candidate(world,origin)
  if run.is_empty() or rides_public(world,run):return {}
+ var quote:=Terms.quote(world,run)
+ if quote.is_empty():return {}
  var key:=str(origin)
  if not world.fare_offers.has(key):
-  var dest:=str(int(run.dest))
-  var buyer:Dictionary=world.ports[dest]
-  var freight:Dictionary=world.jobs.get(dest,{})
-  var committed:int=0 if freight.is_empty() else world.purchase_total(freight)
-  var price:=fare(run)
-  if buyer.credits-committed<price:return {}
-  buyer.credits-=price
-  world.fare_offers[key]={"dest":int(run.dest),"fare":price}
- run.fare=world.fare_offers[key].fare
- return run
+  if world.available_credits(run.dest)<quote.base_fare:return {}
+  world.ports[str(int(run.dest))].credits-=quote.base_fare
+  world.fare_offers[key]={"dest":int(run.dest),"fare":quote.base_fare}
+ if world.fare_offers[key]!={"dest":run.dest,"fare":quote.base_fare}:return {}
+ return quote
 
 static func release_offers(world,destination:=-1) -> void:
  for origin:String in world.fare_offers.keys():
   var hold:Dictionary=world.fare_offers[origin]
+  if hold.has("slot"):continue
   if destination>=0 and hold.dest!=destination:continue
   world.ports[str(int(hold.dest))].credits+=int(hold.fare)
   world.fare_offers.erase(origin)
@@ -128,29 +135,67 @@ static func held_at(world,site:int) -> int:
   if ticket.get("dest",-1)==site:total+=int(ticket.get("fare",0))
  return total
 
-static func board(world,site:int,advert:String) -> bool:
- var scheduled:=candidate(world,site)
- if scheduled.is_empty() or scheduled.id!=advert or scheduled.seats>world.seat_limit-world.passengers():return false
- var run:=offer(world,site)
- if run.is_empty():return false
- if not world.embark_party(run.id,run.title,run.seats):return false
- world.guest_parties[run.id].ticket={"origin":site,"dest":run.dest,"slot":run.slot,"due":world.now+run.duration,"shift":run.get("shift",false),"fare":run.fare}
- world.fare_offers.erase(str(site))
- if run.get("shift",false):release_offers(world,run.dest)
- world.departures[str(site)]=run.slot
- return true
+static func board(world,site:int,advert:String,shown:Dictionary={}) -> bool:
+ return Terms.accept(world,site,advert,shown,false)
+
+static func valid_ticket(ticket:Dictionary,booked:Dictionary,now:int) -> bool:
+ if booked.is_empty():return false
+ return Terms.valid(ticket,booked,now,fare(booked),SHIFT,Yard.recipe_at(R.CONTACTS[booked.dest]))
+
+# Called after duty and Willow, before the cabin. Reserve a signed shift in
+# the very same set, and count the buyer's net liability once.
+static func valid_offers(v:Dictionary,shifts:Dictionary) -> int:
+ var offers:Variant=v.get("fare_offers")
+ if not offers is Dictionary or offers.size()>R.BERTH_CONTACT.size():return -1
+ var slot:=floori(float(v.now)/SHIFT)
+ var logbook:Dictionary=v.get("departures",{})
+ var signed:Dictionary={}
+ var total:=0
+ for key in offers:
+  var hold:Variant=offers[key]
+  if not key is String or str(int(key))!=key or not station(int(key)) or not hold is Dictionary:return -1
+  if not hold.has("slot"):
+   var run:=departure(int(key),int(v.now))
+   if run.is_empty() or hold.size()!=2 or hold.get("dest")!=run.dest or logbook.get(key,-1)>=slot:return -1
+   var base:=fare(run)
+   if not Terms.whole(hold.get("fare"),base,base):return -1
+   total+=base
+   continue
+  if not signed.is_empty() or hold.has("origin") or not hold.has("tier") or not Terms.whole(hold.slot,0,slot):return -1
+  signed=departure(int(key),int(hold.slot)*SHIFT)
+  if logbook.get(key)!=hold.slot or not valid_ticket(hold,signed,int(v.now)):return -1
+  if not Order.open(hold,int(key),v.get("record",{}).get("marks",{})):return -1
+  if hold.shift:
+   var site:=str(int(hold.dest))
+   if shifts.has(site):return -1
+   shifts[site]=true
+  total+=int(hold.fare)
+ var parties:Dictionary=v.get("guest_parties",{})
+ if not Order.valid_book(v,parties,signed):return -1
+ if not signed.is_empty():
+  if parties.has(signed.id):return -1
+  for hold:Dictionary in offers.values():
+   if not hold.has("slot") and hold.dest==signed.dest and shifts.has(str(int(signed.dest))):return -1
+  for party in parties.values():
+   if not party is Dictionary or not party.get("ticket",{}) is Dictionary:return -1
+   if party.get("ticket",{}).get("origin")==signed.origin:return -1
+ return total
+
+static func restore_numbers(world) -> void:
+ Terms.normalize(world)
 
 static func arrive(world,site:int) -> String:
  var receipts:=PackedStringArray()
- for id:String in world.guest_parties.keys():
+ var arrivals:=Order.queue(world,site)
+ if arrivals.is_empty():return ""
+ for id:String in arrivals:
   var party:Dictionary=world.guest_parties[id]
-  var ticket:Dictionary=party.get("ticket",{})
-  if ticket.is_empty() or ticket.dest!=site:continue
+  var ticket:Dictionary=party.ticket
   var status:="on time" if world.now<=ticket.due else "late"
   var text:="%s from %s · %d arrived %s."%[party.title,R.CONTACTS[int(ticket.origin)].name,party.seats,status]
   if ticket.get("shift",false):
    world.duty[str(site)]={"origin":int(ticket.origin),"slot":int(ticket.slot),"seats":int(party.seats),"until":world.now+SHIFT}
-  world.record_delivery(id,"passengers",int(ticket.origin),site,int(party.seats),status,int(ticket.get("fare",0)))
+  Order.land(world,id,ticket,party.seats,status)
   if ticket.has("fare"):
    var payment:=int(ticket.fare)
    world.captain_credits+=payment

@@ -7,13 +7,16 @@ const Deck = preload("../school_deck/inspection.gd")
 const Trial = preload("../school_flight/trial.gd")
 const Grounds = preload("grounds.gd")
 const Recess = preload("../campus_break/recess.gd")
+const Visits = preload("../threshold_life/studio_visits.gd")
 const Channel = Pilot.Channel
 const Site = Grounds.Site
 const Link = preload("../nearshore_net/link.gd")
 const Desk = preload("desk.gd")
+const Presentation = preload("../pilot_card/presentation.gd")
 const Opening = preload("opening.gd")
 const Traits = preload("../pilot_traits/effects.gd")
 const PREFIX := "academy/"
+const TALK_RANGE := 2.22
 
 var h
 var pilot: Pilot
@@ -94,6 +97,8 @@ func detach() -> void:
 	_restore_watch = false
 	trial.leave()
 	deck.detach()
+	if is_instance_valid(h) and h.get("kit") and h.kit.get("works"):
+		h.kit.works.clear()
 	if not pilot:
 		return
 	var isle := grounds()
@@ -552,7 +557,7 @@ func nearby() -> String:
 		if not gate.is_empty() or isle.tram.riding():
 			return PREFIX + gate if not gate.is_empty() else ""
 	var feet: Vector3 = h.walker.global_position
-	var best := 2.22 * 2.22
+	var best := TALK_RANGE * TALK_RANGE
 	var name := ""
 	for id: String in _cast:
 		var who: Node3D = _cast[id]
@@ -574,10 +579,15 @@ func nearby() -> String:
 			var cargo := isle.freight.nearby(h.walker)
 			if not cargo.is_empty():
 				return PREFIX + cargo
+			var resident := Visits.nearby(isle.company,feet)
+			if not resident.is_empty():
+				return PREFIX + resident
 	return name
 
 func target(station: String) -> Variant:
 	var id := station.trim_prefix(PREFIX)
+	if Visits.owns(id) and grounds():
+		return Visits.target(grounds().company,id)
 	if id.begins_with(Deck.PREFIX):
 		return deck.target(id)
 	if Recess.owns(id) and grounds():
@@ -595,6 +605,8 @@ func target(station: String) -> Variant:
 
 func caption(station: String) -> String:
 	var id := station.trim_prefix(PREFIX)
+	if Visits.owns(id):
+		return Visits.caption(id)
 	if id.begins_with(Deck.PREFIX):
 		return deck.caption(id)
 	if Recess.owns(id):
@@ -614,6 +626,10 @@ func use(id: String) -> void:
 	if id.is_empty() or id != nearby():
 		return
 	var key := id.trim_prefix(PREFIX)
+	if Visits.owns(key):
+		if grounds():
+			Visits.begin(grounds().company,key,h.walker,h.speech)
+		return
 	if Recess.use(self,key):
 		return
 	if key.begins_with(Deck.PREFIX):
@@ -623,10 +639,13 @@ func use(id: String) -> void:
 		grounds().tram.use(key,h.walker,pilot.actor)
 		return
 	if key.begins_with("freight/"):
-		grounds().freight.use(key,h.walker)
+		if grounds().freight.use(key,h.walker):
+			h.kit.works.manifest(h,key)
 		return
 	match key:
 		"frame","plate": _read_plate(key)
+		"old_mat","pass_tray": _inspect(key)
+		"flight_pod","service_pod": h.menu.open_studio(key)
 		"mirror": desk.open("mirror")
 		"reader":
 			if pilot.course.completed("stabilize"):
@@ -644,6 +663,128 @@ func use(id: String) -> void:
 			desk.open_map("tour","forge")
 		"offers": desk.open_map("work")
 		_: _talk(key,false)
+
+# Talk hides the station while the player reads. Check reach then, and
+# resolve the live station again when Talk releases it on the last reply.
+func _at_object(visit: Dictionary) -> bool:
+	if visit.is_empty() or not ready() or not ashore() or opening.busy() or h.riding or h.walker.seated \
+			or h.paused or h.closing or h.transit_locked or h.suspended_for_focus or h.comms.visible \
+			or pilot.get_instance_id() != visit.pilot or pilot.course.get_instance_id() != visit.course:
+		return false
+	var isle := grounds()
+	return isle != null and isle.get_instance_id() == visit.ward and _ward == visit.ward \
+			and not isle.tram.riding() and fixtures.reaches(visit.key,isle.origin.to_local(h.walker.global_position))
+
+func _inspect(key: String) -> void:
+	var visit := {"key":key,"ward":_ward,"pilot":pilot.get_instance_id(),"course":pilot.course.get_instance_id()}
+	if not _at_object(visit):
+		return
+	if key == "pass_tray" and pilot.course.completed("badge"):
+		_pass_at_reception()
+		return
+	var options := {"camera":false,"blocked":true,"alive":_at_object.bind(visit),"done":_object_answer.bind(visit)}
+	var pages: Array[String] = []
+	var action := "Collect my things"
+	if key == "old_mat":
+		pages.append(fixtures.text("The boards stop short. A stone bird shows through the gap."))
+		if pilot.course.completed("sketch"):
+			pages.append(fixtures.text("The path ends here. Ves might know why the sketch mentions a dry blanket."))
+		else:
+			pages.append(fixtures.text("Olin keeps the first sketch of this shore in the archive."))
+		action = "Note the find" if not pilot.course.examined("old_mat") else ""
+	else:
+		pages.append(fixtures.text("A folded uniform, a room key and a temporary pass are ready for you."))
+	if not action.is_empty():
+		options.choices = [
+			{"id":"accept","title":fixtures.text(action)},
+			{"id":"later","title":fixtures.text("Come back later")},
+		]
+	h.speech.begin("academy_day/"+key,fixtures.caption(key),pages,null,options)
+
+func _object_answer(answer: String, visit: Dictionary) -> void:
+	var key: String = visit.get("key","")
+	var accepted := answer == "accept" and _at_object(visit) and nearby() == PREFIX + key
+	visit.clear()
+	if not accepted:
+		return
+	if key == "pass_tray":
+		_pass_at_reception()
+	elif key == "old_mat" and not pilot.course.examined(key):
+		if pilot.visit("portal",key):
+			h.notify(fixtures.text("Noted the stone bird at the first landing."))
+		elif h.store.error.is_empty():
+			h.notify(fixtures.text("Couldn’t save the note. Inspect the boards again."))
+
+func _pass_at_reception() -> void:
+	if not pilot.course.completed("register") or not pilot.course.completed("stabilize"):
+		return
+	if not pilot.course.completed("badge") and not note("badge","reception","kit_issued"):
+		if h.store.error.is_empty():
+			h.notify(fixtures.text("Couldn’t issue the pass. Try the tray again or ask Orri."))
+		return
+	desk.open("card")
+
+# The address belongs to this opening of the card. The same post in a new
+# island, a replacement actor or a rebound pilot is a different recipient.
+func card_counter() -> Dictionary:
+	if not ready() or not ashore() or h.closing or h.transit_locked or h.suspended_for_focus \
+			or h.riding or h.walker.seated or opening.busy() or h.comms.visible:
+		return {}
+	var isle := grounds()
+	var officer: Node3D = _cast.get("quay")
+	if not isle or isle.get_instance_id() != _ward or not is_instance_valid(officer) \
+			or officer.is_queued_for_deletion() or not officer.is_visible_in_tree() \
+			or isle.company.actor("quay") != officer or not _in(isle,"quay"):
+		return {}
+	# Talk owns station input while the portrait is up. Keep testing the
+	# real distance then, and resolve the full station again on reply.
+	if h.speech.visible:
+		var gap: Vector3 = h.walker.global_position - officer.global_position
+		if h.speech.actor != officer or absf(gap.y) >= 1. or gap.length_squared() >= TALK_RANGE * TALK_RANGE:
+			return {}
+	elif h._station() != PREFIX + "quay":
+		return {}
+	return {"ward":_ward, "officer":officer.get_instance_id(), "pilot":pilot.get_instance_id(),
+			"owner":pilot.actor, "revision":_revision}
+
+
+func _same_counter(address: Dictionary) -> bool:
+	return not address.is_empty() and address == card_counter()
+
+
+func present_card(address: Dictionary, hand: int) -> bool:
+	if h.paused or h.speech.visible or not _same_counter(address):
+		return false
+	var packet := desk.take_presentation(hand)
+	var receipt := Presentation.visible_fields(packet)
+	if receipt.is_empty():
+		return false
+	var chat := pilot.course.conversation("quay")
+	if chat.is_empty():
+		return false
+	# No visit, school proof or automatic map action. Only the rendered
+	# receipt lives in Talk, and neither callback captures the card.
+	var officer = _cast.quay
+	chat.options.height = officer.portrait_height()
+	chat.options.note = receipt
+	chat.options.choices = [
+		{"id":"later", "title":Pilot.Course.Voices._text("Another time")},
+		{"id":"timetable", "title":Desk.Lang.t("Read the timetable","school-map")}
+	]
+	chat.options.alive = _same_counter.bind(address)
+	chat.options.done = _card_answer.bind(address,hand)
+	return h.speech.begin(chat.identity,chat.name_tag,[Presentation.invitation(packet)],officer,chat.options)
+
+
+func _card_answer(answer: String, address: Dictionary, hand: int) -> void:
+	desk.put_away(hand)
+	var requested := answer == "timetable" and _same_counter(address)
+	address.clear()
+	if not requested:
+		return
+	if not desk.open_timetable():
+		h.notify(Presentation.t("The timetable is unavailable just now."))
+
 
 func _talk(id: String, greeting: bool) -> bool:
 	if not ready() or not _cast.has(id):
@@ -680,6 +821,14 @@ func _answer(answer: String, id: String, owner: String, ward: int, greeting: boo
 	if not pilot.course.met(id):
 		pilot.visit(id)
 	match id:
+		"portal":
+			if answer == "blanket" and pilot.course.examined("old_mat") and pilot.course.completed("sketch") \
+					and nearby() == PREFIX + id:
+				var chat := pilot.course.conversation(id)
+				chat.options.erase("choices")
+				chat.options.height = _cast[id].portrait_height()
+				var line := Pilot.Course.Voices._text(Pilot.Course.Voices.PEOPLE.portal.blanket)
+				h.speech.begin(chat.identity,chat.name_tag,[line],_cast[id],chat.options)
 		"yard":
 			if answer == "sign" and not serial.is_empty():
 				_sign(serial)
@@ -703,5 +852,4 @@ func _answer(answer: String, id: String, owner: String, ward: int, greeting: boo
 			if not pilot.course.completed("register"):
 				desk.open("intake")
 			elif pilot.course.completed("stabilize"):
-				if pilot.course.completed("badge") or note("badge","reception","kit_issued"):
-					desk.open("card")
+				_pass_at_reception()

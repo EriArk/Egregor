@@ -37,6 +37,9 @@ func mount(layer:CanvasLayer,key:String,tone:Color)->void:
  gauge.show_percentage=false
  gauge.hide()
  for label in [caption,detail]:
+  # The card owns height. A wrapped Label's minimum uses its previous
+  # width (zero on first presentation) until the next layout pass.
+  label.clip_text=true
   label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
   label.add_theme_constant_override("line_spacing",0)
@@ -61,12 +64,13 @@ func present(title:String,note:String,count:="",alert:=false,items:Array=[],focu
  queue_redraw()
 
 func _label(label:Label,at:Vector2,width:float,px:int,min_height:float)->float:
- var font:=label.get_theme_font("font")
- var height:=maxf(min_height,ceilf(font.get_multiline_string_size(label.text,0,width,px).y)+4.)
  label.add_theme_font_size_override("font_size",px)
- label.position=at;label.size=Vector2(width,height)
- # The fallback font or a forced break can increase the effective line count.
- return maxf(height,label.size.y)
+ label.position=at;label.size=Vector2(width,min_height)
+ # Measure with the same shaped lines, including smart breaks and fallbacks.
+ var height:=0.
+ for i in label.get_line_count():height+=label.get_line_height(i)
+ label.size.y=maxf(min_height,ceilf(height)+4.)
+ return label.size.y
 
 func layout()->void:
  if not is_inside_tree() or locale=="":return

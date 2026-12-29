@@ -6,6 +6,7 @@ signal saved
 const Relics=preload("res://scripts/relic_catalog.gd")
 const AtlasArchive=preload("atlas_archive.gd")
 const LaunchFund=preload("fares/launch_fund.gd")
+const Strategic=preload("strategic_line/ledger.gd")
 enum Origin { NONE, NEW, REGIONAL, MATCHED }
 var _origin:=Origin.NONE
 var _launch_log:Dictionary={}
@@ -242,7 +243,7 @@ func load_home(profile: String,verified: String="") -> Array:
  else:
   _origin=Origin.REGIONAL
   _before_fund_path=path()
- if not frontier.shifts.valid_at(region_state.get("now",0)):
+ if not frontier.shifts.valid_at(region_state.get("now",0)) or not frontier.berths.terminal.valid_for(pilot,region_state.get("now",0)):
   error="Outpost record could not be read. Your save has been kept.";writable=false;return value.items
  var survey:Variant=value.get("observations",{})
  if not survey is Dictionary or not value.get("survey_started",false) is bool or not value.get("hare_started",false) is bool:
@@ -264,7 +265,7 @@ func load_home(profile: String,verified: String="") -> Array:
   error="Could not read the botanical samples. Your save has been kept.";writable=false;return value.items
  if not drift.restore(value.get("drift",{})):
   error="Could not read orbital cargo. Your save has been kept.";writable=false;return value.items
- if not frontier.freight.valid_region(region_state,drift.deadlines,owner):
+ if not frontier.freight.valid_region(region_state,drift.deadlines,owner) or not Strategic.linked(region_state,frontier,pilot.actor if pilot else "") or not Director.TradeOffice.linked(region_state,pilot.actor if pilot else ""):
   error="The pier freight ledger does not match the district. Your save has been kept.";writable=false;return value.items
  var saved_ore:Variant=value.get("ore",{})
  if not preload("res://scripts/botanical_garden.gd").valid_samples(saved_ore,preload("res://scripts/ore_outcrop.gd").ORES):
@@ -374,9 +375,9 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
- if not frontier.freight.valid_region(region_state,drift.deadlines,owner):
+ if not frontier.freight.valid_region(region_state,drift.deadlines,owner) or not Strategic.linked(region_state,frontier,pilot.actor if pilot else "") or not Director.TradeOffice.linked(region_state,pilot.actor if pilot else ""):
   error="The pier freight ledger does not match the district. Your save has been kept.";return false
- if not frontier.shifts.valid_at(region_state.get("now",0)):
+ if not frontier.shifts.valid_at(region_state.get("now",0)) or not frontier.berths.terminal.valid_for(pilot,region_state.get("now",0)):
   error="Outpost record could not be read. Your save has been kept.";return false
  if not valid_assignment(change.get("parked",parked)):
   error="A dispatched ship must keep its home berth.";return false

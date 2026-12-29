@@ -1,11 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "structure.gd"
-## The factory's workpiece is the documented reserve, never the player's
-## numbered ship. Only an actual job can advance the tool or feed the mill.
+## Only a live production run drives the press. The separately documented
+## yard spare is never the player's numbered vessel.
 ## No independent stock, money or timers persist in this presentation.
 const HOME := preload("../nearshore/channel.gd").HOME
+const Stock = preload("wayfarer_stock.gd")
+const Tools = preload("line_tools.gd")
+const Work = preload("pressings.gd")
 const BED := Vector3(-110,0,40)
 const CEILING := 14.7
+const LOAD_Z := -23.
+const STOP_Z := -12.55
+const TIP := CEILING-.62-4.959
+var surround: Node3D
+var insert: Node3D
+var yoke: Node3D
 var output: Node3D
 var feeder: Node3D
 var travelling: Node3D
@@ -17,6 +26,7 @@ var lamps: Array[Node3D] = []
 var active := false
 var casting := false
 var _time := 0.
+var _subsecond := 0.
 var _start := 0
 var _duration := 1.
 var _fraction := .0
@@ -29,13 +39,33 @@ func mount(parent: Node3D, mask: int) -> void:
 	begin("forming_jig",BED,mask,ACROSS)
 	_support()
 	_table()
-	var stage := end(parent)
+	# _table has sealed the original collision and flight volumes. Further
+	# pieces share its drawing sheets, but must not change those volumes.
+	hulls.append_array(k.hulls)
+	var tools := Tools.new()
+	tools.fixed(k)
+	for i in 5:
+		k.box(Vector3(-10.1,3.415+.33*i,9.764),Vector3(.677,.125,.113),GASKET,K.METAL)
+	var stage := end(parent,false)
 	begin("reserve_shell",Vector3(0,5.87,0),0)
-	_shell()
+	Stock.new().draw(k)
 	output = end(stage,false)
 	output.visible = false
-	begin("feedstock",Vector3(0,1.82,-23.),0)
-	_feed()
+	var work := Work.new()
+	begin("forming_strakes",Vector3.ZERO,0)
+	work.surround(k)
+	surround = end(stage,false)
+	surround.hide()
+	begin("keel_insert",Vector3(0,Work.SEAT,LOAD_Z),0)
+	work.insert(k)
+	insert = end(stage,false)
+	insert.hide()
+	begin("bearing_seats",Vector3.ZERO,0)
+	work.yoke(k)
+	yoke = end(stage,false)
+	yoke.hide()
+	begin("feedstock",Vector3(0,1.82,LOAD_Z),0)
+	tools.trolley(k)
 	feeder = end(stage,false)
 	feeder.visible = false
 	begin("cross_travel",Y*CEILING,0)
@@ -46,22 +76,26 @@ func mount(parent: Node3D, mask: int) -> void:
 	head = end(travelling,false)
 	begin("piston",Vector3.ZERO,0)
 	k.drum(Vector3.ZERO,.47,1.,NICKEL,K.METAL,.47,12)
+	for s: float in K.SIDES:
+		k.drum(X*s*.584,.083,1.,BRONZE,K.METAL,.083,6)
 	shaft = end(head,false)
 	begin("collet",Vector3.ZERO,0)
 	_spindle()
 	spindle = end(head,false)
-	begin("torch",Vector3(0,-5.13,0),0)
-	k.drum(Vector3.ZERO,.262,.576,COOL,K.LIT,.092)
-	k.drum(-Y*.31,.105,.524,AMBER,K.LIT,.039)
+	begin("torch",Vector3(0,-5.068,0),0)
+	k.drum(Vector3.ZERO,.102,.28,COOL,K.LIT,.163)
+	k.drum(-Y*.154,.064,.19,AMBER,K.LIT,.103)
 	arc = end(spindle,false)
 	arc.visible = false
-	for i in 6:
-		begin("bill_"+str(i),Vector3(-10.1,3.25+i*.33,9.72),0)
-		k.box(Vector3.ZERO,Vector3(.624,.198,.128),MINT if i<4 else GLOW,K.LIT)
+	# Two banks behind five opaque dividers retain six readings.
+	for i in 2:
+		begin("bill_"+str(i),Vector3(-10.1,3.151+i*1.32,9.72),0)
+		k.box(Y*.5,Vector3(.624,1.,.087),MINT if i==0 else GLOW,K.LIT)
 		var lamp := end(stage,false)
 		lamp.visible = false
 		lamps.append(lamp)
 	_time = 0.
+	_subsecond = 0.
 	_last = -1
 	_fraction = 0.
 	_shown = false
@@ -119,7 +153,7 @@ func _table() -> void:
 		k.use(K.FRAME)
 	k.seal()
 
-# Split backing plates, concentric induction tracks and six radial slides.
+# Split backing plates, concentric induction tracks and eight radial slides.
 # Bottom of a completed hull clears this nest; no phantom extra keel.
 func _die(center: Vector3) -> void:
 	var bed := center+Y*.277
@@ -156,41 +190,6 @@ func _spindle() -> void:
 		k.box(Vector3(s*.536,-4.27,0),Vector3(.345,.605,.712),PAINT,K.ENAMEL)
 		k.box(Vector3(s*.536,-4.588,0),Vector3(.276,.056,.458),COOL,K.LIT)
 
-func _shell() -> void:
-	# Replacement pressure hull from Yard.reserve, shown without a captain,
-	# registration or lights. Crown and keel are lofts of shell.py in metres.
-	var skin := []
-	for r: float in [.18,1.85,2.4,3.45,4.98,5.8,6.285]:
-		var base: float = -2.675+1.96*pow(smoothstep(2.34,6.61,r),.89)
-		skin.append([r,r*1.025,-1.,base,JADE if r<3. else TEAL,K.ENAMEL])
-	for row: Array in [[6.31,-.53,BRONZE],[6.31,-.382,SHADOW],[6.22,-.299,IVORY]]:
-		skin.append([row[0],row[0]*1.025,-1.,row[1],row[2],K.ENAMEL])
-	for r: float in [5.88,4.17,2.59,.22]:
-		skin.append([r,r*1.025,-1.,.47-.013*r*r-.000146*pow(r,4),IVORY,K.ENAMEL])
-	form(Vector3.ZERO,DECK,skin,9)
-	var p := Vector3(0,.17,1.5)
-	form(p,DECK,[[3.18,2.58,-1.,0.,TEAL,K.ENAMEL],[3.11,2.45,-1.,.38,LENS,K.GLASS],
-		[2.73,2.18,-1.,1.41,JADE,K.METAL],[2.66,2.127,-1.,1.55,IVORY,K.ENAMEL],
-		[1.82,1.38,-1.,1.89,PEARL,K.ENAMEL],[.27,.18,-1.,2.,PEARL,K.ENAMEL]],7)
-	for side: float in K.SIDES:
-		var loc := Vector3(side*5.24,-.26,-.47)
-		var cyl := Basis(Vector3.UP,side*.057)
-		form(loc,cyl,[[.73,.71,-1.,-4.65,JADE,K.ENAMEL],[.93,.928,-1.,-4.19,BRONZE,K.METAL],
-			[.95,.966,-1.,-3.87,IVORY,K.ENAMEL],[.95,.97,-1.,-.76,TEAL,K.ENAMEL],
-			[.82,.879,-1.,1.91,IVORY,K.ENAMEL],[.61,.68,-1.,2.42,JADE,K.METAL],
-			[.46,.47,-1.,2.564,GASKET,K.METAL]],4)
-		k.beam(p+X*side*1.63+Z*2.069,p+X*side*1.47+Z*1.806+Y*1.5,.094,.13,TEAL,K.METAL)
-		k.beam(p+X*side*2.83+Z*.924,p+X*side*2.41+Z*.795+Y*1.51,.137,.125,TEAL,K.METAL)
-
-func _feed() -> void:
-	for j in 3:
-		for i in 2:
-			var at := Vector3((i-.5)*4.45,.51,(j-1)*3.03)
-			k.pad(at,Vector3(4.28,1.,2.85),.274,SAND,K.ENAMEL)
-			k.pad(at+Y*.38,Vector3(4.31,.139,2.88),.264,TEAL,K.ENAMEL)
-			for s: float in K.SIDES:
-				k.box(at+X*s*1.39,Vector3(.234,1.09,2.93),SHADOW,K.METAL)
-
 func _bridge() -> void:
 	for s: float in K.SIDES:
 		k.box(Vector3(s*12.24,.072,0),Vector3(1.64,.669,4.89),PAINT,K.ENAMEL)
@@ -215,9 +214,26 @@ func _tool() -> void:
 	for s: float in K.SIDES:
 		pipe(PackedVector3Array([Vector3(s*1.384,-.823,0),Vector3(s*1.651,-1.85,0),
 			Vector3(s*1.719,-2.78,0),Vector3(s*1.423,-3.31,0),Vector3(s*.74,-3.61,0)]),.131,PAINT)
+		# A captive slide above each beam carries the reduction drum.
+		k.box(Vector3(0,.571,s*.601),Vector3(2.854,.697,.63),TEAL,K.ENAMEL)
+		k.box(Vector3(0,1.718,s*1.233),Vector3(3.29,.274,.938),SAFETY,K.ENAMEL)
+		var side := X*s*1.314
+		k.beam(side+Y*.7,side+Y*2.116,.515,.684,TEAL,K.ENAMEL)
+		k.rod(side+Y*2.073-X*s*.192,side+Y*2.073+X*s*.315,.697,PAINT,K.ENAMEL,.681,12)
+		k.rod(side+Y*2.073+X*s*.292,side+Y*2.073+X*s*.407,.416,NICKEL,K.METAL,.381,10)
+		for z: float in K.SIDES:
+			k.beam(side+Vector3(0,1.876,z*1.277),side+Y*2.083,.348,.417,PAINT,K.ENAMEL,X)
 		k.box(Vector3(s*.83,-1.17,1.448),Vector3(.572,.24,.194),AMBER,K.LIT)
 
+	k.rod(Vector3(-1.237,2.073,0),Vector3(1.237,2.073,0),.475,STEEL,K.METAL,.475,12)
+	for j in 4:
+		var run := Y*2.073+X*(j-1.5)*.472
+		k.rod(run-X*.157,run+X*.157,.519,BRONZE,K.METAL,.519,10)
+
 func sync(record: Dictionary, tick: int) -> void:
+	var was_stocked := output.visible
+	var was_active := active
+	var prior_start := _start
 	var batch: Dictionary = record.get("production",{})
 	var act: Dictionary = record.get("reserve_act",{})
 	output.visible = act.get("kind") == "replacement" and act.get("origin") == HOME and act.get("owner") == "yard"
@@ -227,34 +243,68 @@ func sync(record: Dictionary, tick: int) -> void:
 	casting = active and batch.get("cast",false) == true
 	_fraction = clampf((tick-_start)/_duration,.0,1.) if active else 0.
 	feeder.visible = active
+	insert.visible = active
+	surround.visible = active and not output.visible
+	# As in Yard.production, an empty trace can still be a local parts
+	# run. Never infer a replacement, delivery or cast from it.
+	var material: Dictionary = record.get("material",{})
+	yoke.visible = surround.visible and not casting and _fraction>=.63 and material.get("kind")=="founding" \
+			and not batch.get("inputs",[]).is_empty()
 	var n := clampi(ceili(_fraction*6.),1,6) if active else (6 if output.visible else 0)
 	for i in lamps.size():
-		lamps[i].visible = i < n
+		var count := clampi(n-4*i,0,4 if i==0 else 2)
+		lamps[i].visible = count>0
+		lamps[i].scale.y = .198+.33*maxi(0,count-1)
 	if _last < 0 or tick < _last or tick > _last+2:
 		_time = float(posmod(tick,72))
+	if _last!=tick or not was_active:
+		_subsecond = 0.
 	_last = tick
+	# Clear a previous stroke immediately, even when outside the step radius.
+	if not active or not was_active or not _shown or prior_start!=_start or was_stocked!=output.visible:
+		_pose(true)
+	elif not casting or output.visible:
+		arc.hide()
 
 func _pose(quiet: bool) -> void:
-	var t := _time if not quiet else 0.
-	# Travel on the feed side when a reserve hull already occupies the
-	# table. Move over the ring only during a live order. The telescoping
-	# post stays seated in the bridge for the full stroke.
-	var orbit := t*TAU/16.
+	head.position.y = -.62 if active else 0.
+	var firing := false
 	var reach := 0.
-	if active and not output.visible:
-		var radius := 4.02+.328*sin(orbit*4.)
-		travelling.position.z = radius*cos(orbit)
-		head.position.x = radius*sin(orbit)
+	if active:
+		# Only interpolate inside the current second of the order. Time
+		# spent viewing the model cannot start or complete a new batch.
+		var f := _fraction+_subsecond/_duration
+		if quiet:
+			f = .75 if _fraction>=.43 and not output.visible else 0.
+		var feed := smoothstep(0.,.165,f)-smoothstep(.56,.945,f)
+		feeder.position.z = lerpf(LOAD_Z,STOP_Z,feed)
+		var across := smoothstep(.247,.36,f) if not output.visible else 0.
+		var lift := smoothstep(.17,.247,f)-smoothstep(.36,.43,f) if not output.visible else 0.
+		insert.position = Vector3(0,Work.SEAT+3.25*lift,lerpf(feeder.position.z,0.,across))
+		# Cut around the central thrust ring. An occupied jig moves the
+		# whole stroke to the incoming carriage instead of the stock ship.
+		var sweep := smoothstep(.43,.486,f) if not output.visible else smoothstep(.055,.17,f)
+		var angle := 0. if quiet else _time*TAU/12.
+		travelling.position.z = insert.position.z+Work.TRACK*cos(angle)*sweep
+		head.position.x = Work.TRACK*sin(angle)*sweep
+		var locked := smoothstep(.466,.50,f) if not output.visible else smoothstep(.181,.244,f)
+		var grip := insert.position.y+Work.PICKUP
+		var above := Work.SEAT+1.161
+		var height := lerpf(grip,above,smoothstep(.43,.454,f)) if not output.visible else above
+		var welding := casting and not output.visible
+		height = lerpf(height,Work.SEAT+Work.TRACK_TOP+(.33 if welding else .012),locked)
 		if not quiet:
-			reach = 5.32*smoothstep(.075,.235,_fraction)*(1.-smoothstep(.835,.976,_fraction))
+			reach = (TIP-height)*smoothstep(.041,.156,f)*(1.-smoothstep(.9,.982,f))
+			firing = welding and locked>.998 and f<.9
 	else:
-		travelling.position.z = -18. + 6.1*cos(t*TAU/24.) if active else -17.
-		head.position.x = 3.71*sin(t*TAU/12.) if active else -8.45
-	head.position.y = -.62 if active else .0
+		travelling.position.z = -17.
+		head.position.x = -8.45
+		feeder.position.z = LOAD_Z
+		insert.position = Vector3(0,Work.SEAT,LOAD_Z)
+	arc.visible = firing
 	spindle.position.y = -reach
 	shaft.position.y = -3.61-reach*.5
 	shaft.scale.y = reach+.44
-	arc.visible = not quiet and active and casting and not output.visible and reach>5.27
 
 func step(dt: float, p: Vector3, reduced: bool) -> void:
 	if not p.is_finite() or p.distance_squared_to(BED)>164.*164.:
@@ -263,5 +313,6 @@ func step(dt: float, p: Vector3, reduced: bool) -> void:
 	if _shown and not active and is_zero_approx(head.position.y):
 		return
 	_time = fmod(_time+dt,72.)
+	_subsecond = minf(.999,_subsecond+dt)
 	_pose(reduced)
 	_shown = true

@@ -1,0 +1,12 @@
+[
+  ["Previous quote","Цена при прошлом осмотре","上次查看的报价","Oferta anterior","Oferta anterior","前回の見積もり"],
+  ["Left aboard","Останется на борту","船上剩余","Queda a bordo","Restante a bordo","船内に残る数"],
+  ["Balance after sale","Баланс после продажи","出售后余额","Saldo tras la venta","Saldo após a venda","売却後の残高"],
+ ["Average per unit", "В среднем за шт.", "平均单价", "Precio medio", "Média por unidade", "平均単価"],
+ ["≈ %s cr", "≈ %s кр.", "≈ %s 信用点", "≈ %s cr", "≈ %s cr", "≈ %s Cr"],
+ ["Premium share", "Доля надбавки", "材料加价占比", "Prima en el precio", "Adicional no preço", "素材加算の割合"],
+ ["First to last", "За 1-ю и последнюю", "首件和末件单价", "Primera a última", "Primeira à última", "最初と最後の単価"],
+ ["%d → %d cr", "%d → %d кр.", "%d → %d 信用点", "%d → %d cr", "%d → %d cr", "%d → %d Cr"],
+ ["Lot fill (≤%d)", "Партия в трюме (≤%d)", "本批装载率（上限 %d）", "Lote a bordo (≤%d)", "Lote a bordo (≤%d)", "積載率（上限%d個）"],
+ ["Last of %d lots (≤%d)", "Последняя из %d (≤%d)", "共 %d 批，末批（≤%d）", "Último de %d lotes (≤%d)", "Último de %d lotes (≤%d)", "全%dロットの最後（≤%d）"]
+]

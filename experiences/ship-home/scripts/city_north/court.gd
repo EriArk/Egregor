@@ -113,12 +113,13 @@ func _arbour(row: Array, index: int) -> void:
 	for side: float in K.SIDES:
 		var q := p+Z*side*(half.y-.77)
 		if half.y > 4.:
-			preload("../city_gardens/botany_street.gd").underplant(k,q+Y*.48,1.57,yaw+side,MALACHITE,10)
-			preload("../city_gardens/botany_street.gd").underplant(k,q+Y*.63,.98,side,LIME)
+			Street.underplant(k,q+Y*.48,1.57,yaw+side,MALACHITE,10)
+			Street.underplant(k,q+Y*.63,.98,side,LIME)
 		k.use(K.CARVING)
 		for i in 4:
 			var foot := q+X*(half.x-.65)*(i-1.5)*.64+Y*.48
-			preload("../city_gardens/botany_street.gd").underplant(k,foot,.51+.13*(i%2),yaw-i,K.MOSS,5)
+			var open := i == (index + (2 if side < 0. else 0)) % 4 and (side > 0. or half.y <= 4.)
+			Street.underplant(k,foot,.51+.13*(i%2),yaw-i,K.MOSS,5,blossom if open else Color.TRANSPARENT)
 		k.use(K.FRAME)
 	# A pair of low wooden sitting ledges on the garden side of the paths.
 	if index in [0,1,4,5,6,7,11]:
@@ -150,8 +151,7 @@ func _pool() -> void:
 		var head := at+ray*(1.21+i*.33)+Y*(4.7-i*1.32)
 		pipe(PackedVector3Array([foot,foot.lerp(head,.28)-ray*.41,head-Y*.74,head]),
 				.115,BRONZE,K.METAL,6)
-		spray(head,1.44-i*.16,i*.86,MALACHITE,8)
-		spray(head+Y*.09,1.-i*.09,i*.51,IVORY,7)
+		Street.Beds.new(k).lily(head,1.44-i*.16,1.-i*.09,i*.86,IVORY)
 		k.drum(head+Y*.37,.26,.68,GLOW,K.LIT,.135,8)
 		var elbow := head-Y*.53
 		k.solid(elbow,Vector3(.58,2.38,.58))

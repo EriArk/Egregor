@@ -9,6 +9,7 @@ const Islands = preload("islands.gd")
 const Work = preload("work.gd")
 const Sortie = preload("sortie.gd")
 const Rift = preload("rift.gd")
+const Lifeline = preload("../lifeline/proof.gd")
 const RANGE_WORK := ["blade", "firearm", "aim_hit", "reload", "close", "strike",
 		"block", "evade", "parry", "switch_back"]
 const MAX_PROBES := 16
@@ -59,12 +60,16 @@ func also(scope: String, subject: Variant = null) -> void:
 		reader = Work
 	elif scope == "rift":
 		reader = Rift
+	elif scope == "lifeline":
+		reader = Lifeline
 	else:
 		_invalid = true
 		return
 	var before: Dictionary = reader.sample(_home, scope, subject)
 	if not before.is_empty():
 		_probes.append([reader, scope, subject, before])
+	elif reader == Lifeline:
+		_invalid = true
 
 
 func watching() -> bool:
@@ -85,6 +90,10 @@ func save() -> bool:
 	var facts := Receipts.new()
 	var arrival := false
 	for probe: Array in _probes:
+		if probe[0] == Lifeline:
+			if not Lifeline.collect(_home, probe[1], probe[2], probe[3], facts):
+				return false
+			continue
 		probe[0].collect(_home, probe[1], probe[2], probe[3], facts)
 		if probe[1] == "arrival":
 			arrival = true

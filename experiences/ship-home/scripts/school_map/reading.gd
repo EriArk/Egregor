@@ -39,6 +39,8 @@ var gardens: Array = []
 var terrain: Mesh
 var alder := Vector3.INF
 var moored := false
+var board := Board.new()
+var _shown_yard := {}
 
 
 func read(h, source: Vector3) -> bool:
@@ -260,10 +262,90 @@ func port_body(row: Dictionary) -> Array[Dictionary]:
 	return body
 
 
+func _hull_hint(report: Dictionary) -> String:
+	if not report.booked:
+		return W.t("No hull reservation on file" if course.completed("register") else "Get your pass at reception first.")
+	if report.stage == "issued":
+		return W.t("Your Wayfarer · %s") % course.serial()
+	if report.stage == "reserved" and not course.completed("hull"):
+		return course.lesson("hull").hint
+	var label: String = {
+		"reserved":"Hull reserved", "framed":"Frame assembled", "painted":"Hull painted",
+		"trial":"Cleared for training"
+	}[report.stage]
+	return W.book(label) + " · " + course.serial()
+
+
+static func _last_work(last: Dictionary) -> String:
+	if last.is_empty():
+		return W.t("No yard entries yet")
+	var entry := ""
+	match last.kind:
+		"production": entry = W.t("Made %d parts · Wages %s") % [last.units, W.credits(last.credits)]
+		"repair": entry = W.t("Hull repair · %s") % W.credits(last.credits)
+		"replacement": entry = W.t("Replacement kit · %s") % W.credits(last.credits)
+		"export": entry = W.t("Export · Fund received %s") % W.credits(last.credits)
+		"import": entry = W.t("Delivery · %d units") % last.units
+	return W.t("Latest · %s") % entry
+
+
+static func _fund_line(fund: Dictionary) -> String:
+	var totals := W.t("Income %s · Spent %s") % [W.credits(fund.income), W.credits(fund.spent)]
+	# The balance already carries the currency. Keep both lifetime totals
+	# exact even if their labels would push the second line out of the strip.
+	if Card.Paper.face(950).get_string_size(totals, 0, -1, 16).x > Card.Paper.INSPECTOR.size.x - 24:
+		return "+%d  −%d" % [fund.income, fund.spent]
+	return totals
+
+
+# Refresh just these two readings. A dispatch update must not move the
+# selection, cancel a works confirmation or replay an inspection.
+func update_yard(rows: Array, force := false) -> bool:
+	var report := board.confirmed(pilot)
+	if not force and _shown_yard == report:
+		return false
+	_shown_yard = report
+	var online := not report.is_empty()
+	var source := W.t("Dispatch log" if online else "Local log")
+	if not online:
+		report = pilot.world.keel.display(actor)
+	for row: Dictionary in rows:
+		if row.key not in ["yard", "forge"] or row.kind != "tour":
+			continue
+		if row.key == "forge":
+			row.summary = W.t("The old collar was a single casting. New pins let the crew replace either half."
+				if course.completed("casting") else "Compare the old gravity collar by the crane with the model on the gallery.")
+		if report.is_empty():
+			row.status = source + " · " + W.t("Unavailable")
+			row.measure = W.landmark(row.key)
+			continue
+		if row.key == "yard":
+			var fund: Dictionary = report.fund
+			row.status = source + " · " + W.t("Fund %s") % W.credits(fund.cash)
+			row.status += "\n" + _fund_line(fund)
+			row.measure = _hull_hint(report)
+			continue
+		if online:
+			row.status = source + " · " + W.t("Spare kits · %d") % report.reserve
+			if report.booked:
+				row.status += "\n" + W.t("Wear %d · Repairs %d") % [report.wear, report.repairs]
+				var material: String = {"founding":"Kit from opening stock", "market":"Kit from the market",
+					"production":"Kit made at the yard", "delivery":"Kit from a shipment",
+					"refit":"Training hull · Kit pending"}[report.part]
+				row.summary += "\n" + W.t(material)
+			row.measure = _last_work(report.last)
+		else:
+			row.status = source + "\n" + W.t("Shifts completed · %d") % int(report.batches)
+			if not report.production.is_empty():
+				row.measure = W.t("Casting components" if report.production.cast else "Production in progress")
+			else:
+				row.measure = W.t("Hull in reserve" if not report.reserve_act.is_empty() else "Between shifts")
+	return true
+
+
 func _tour() -> Array:
-	var report: Dictionary = pilot.world.keel.display(actor)
 	var tour := []
-	var order := ["portal", "quay", "council", "atlas", "yard", "forge", "utility", "academy", "magic", "archive", "clinic", "lab"]
+	var order := ["portal", "quay", "council", "atlas", "yard", "forge", "utility", "academy", "studios", "magic", "archive", "clinic", "lab"]
 	for key: String in order:
 		var place := "council" if key == "atlas" else key
 		var event: String = EVENTS.get(key, "")
@@ -295,22 +377,6 @@ func _tour() -> Array:
 				body = W.t("Follow the lane from Nearshore to Lantern Reach. Alder calls at the biostation on the other side.")
 			"yard":
 				body = W.t("Suppliers share export income with the community. The fund pays for training and the first hull. You owe nothing.")
-				if not report.is_empty():
-					status = W.t("Community fund · %s") % W.credits(report.fund.cash)
-					status += "\n" + W.t("Income %s · Spent %s") % [W.credits(report.fund.income), W.credits(report.fund.spent)]
-			"forge":
-				var batch: Dictionary = report.get("production", {})
-				var spare: Dictionary = report.get("reserve_act", {})
-				if not report.is_empty():
-					status = W.t("Shifts completed · %d") % int(report.batches)
-					if not batch.is_empty():
-						reading = W.t("Casting components" if batch.cast else "Production in progress")
-					elif not spare.is_empty():
-						reading = W.t("Hull in reserve · %s") % spare.serial
-					else:
-						reading = W.t("Between shifts")
-				body = W.t("The old collar was a single casting. New pins let the crew replace either half."
-					if course.completed("casting") else "Compare the old gravity collar by the crane with the model on the gallery.")
 			"utility":
 				var shore = home.get_ref().day.grounds()
 				if shore and shore.get("grid") and not shore.grid.state.is_empty():
@@ -332,13 +398,12 @@ func _tour() -> Array:
 					focus = "lamp"
 					body = W.t(W.USES.lamp)
 		var hint: String = reading if not reading.is_empty() else step.get("hint", W.landmark(place))
-		if key == "yard" and not report.get("booked", false):
-			hint = W.t("Get your pass at reception first.")
 		if key == "magic" and not course.graduated:
 			hint = W.landmark(place)
 		tour.append({"key":key, "kind":"tour", "title":W.t("Atlas") if key == "atlas" else W.place(place),
 			"symbol":"chart" if key == "atlas" else W.SYMBOLS[place], "summary":body, "measure":hint,
 			"status":status, "done":step.get("completed", false), "page":tab, "focus":focus})
+	update_yard(tour, true)
 	return tour
 
 

@@ -8,6 +8,11 @@ const RADIUS := Channel.RADIUS
 const ANGLE := Channel.ANGLE
 const KEY = "threshold-isle"
 const LAST_FLOOR = Vector3(-30, .002, 48)
+# The ship, cranes and corridors need the whole manoeuvring envelope.
+# The low ground cover follows the actual slabs and circular landing pad.
+const SERVICE_AREA := Rect2(-56, 35, 53, 21)
+const SHIPYARD := [Vector3(-47.4,0,42), Vector2(16.2,12.8), "yard"]
+const FERRY := [Vector3(-11.5,0,48), Vector2(15.,10.3), "wharf"]
 # The wayfinding mark belongs at the foot of the bay, beyond the moving
 # carriage. The landing pad centre itself is under the occupied hull.
 const WALK_IN = Vector3(-30, 0, 60.65)

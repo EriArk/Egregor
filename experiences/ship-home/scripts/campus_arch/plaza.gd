@@ -8,11 +8,8 @@ const STONE := Color("d7c3a3")
 const SLATE := Color("66838a")
 
 func build(lots: Dictionary, gardens: Array, soil: float) -> void:
-	var plot: Rect2 = lots.college[0]
-	# Leave even the underside of the northbound stop to the boulevard.
-	_slab(Rect2(40.,plot.position.y,plot.end.x-40.,plot.size.y))
-	_slab(Rect2(plot.position.x,plot.position.y,40.-plot.position.x,-46.-plot.position.y))
-	_slab(Rect2(plot.position.x,-14.,40.-plot.position.x,plot.end.y+14.))
+	for part in preload("../nearshore/district.gd").college_slabs(lots):
+		_slab(part)
 	_slab(lots.campus[0])
 	k.place(Y*FLOOR)
 	# The west street runs into the demonstration basin. The south portico

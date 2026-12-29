@@ -4,6 +4,8 @@ extends Control
 ## estimate stays visible. Only the original desk may execute the order.
 const P=preload("res://scripts/world_paper.gd")
 const L=preload("res://scripts/game_language.gd")
+const LotManifest=preload("pilot_traits/manifest.gd")
+var manifest:=LotManifest.new()
 const CANCEL:=Rect2(107,447,171,65)
 const ACCEPT:=Rect2(294,447,384,65)
 var pc
@@ -88,6 +90,10 @@ func current_terms()->Dictionary:
  for key in ["price","data","loaf","bid","op","fare","stages","leg","site","dest","service","step","key","choice","lot","fee","attempt","station_pickup","operation","freight_op","works","item"]:
   if row.has(key):data[key]=row[key]
  if pc.page==pc.WORKS:data["reservation"]=pc.captain_freight.office.mine()
+ if pc.page==pc.YARD_SALES and row.has("bid"):
+  if not pc.exchange.quoted_lot(row):return {}
+  data["aboard"]=row.aboard
+  data["cash"]=world.captain_credits
  if pc.page in [pc.WORKS,pc.SHARED_FREIGHT]:data["account"]=pc.captain_freight.account_id
  if pc.page==pc.PASSAGE:
   if pc.waybill.review!="" or pc.waybill.changed(row):return {}
@@ -104,11 +110,17 @@ func begin():
  var source:=current_terms()
  if source.is_empty():return
  terms=source.duplicate(true)
+ if terms.has("aboard"):
+  var row:Dictionary=pc.items[pc.index]
+  var detail:Dictionary=pc.exchange.appraisal(row)
+  detail.readings=pc.exchange.assessment_lines(detail.measurements)
+  manifest.begin(self,row,detail)
  proceed=false;outdated=false;press=-1;epoch+=1
  show();queue_redraw()
 
 func reset():
  hide()
+ manifest.reset()
  terms.clear();press=-1;proceed=false;outdated=false
  mouse_default_cursor_shape=CURSOR_ARROW
 
@@ -137,6 +149,9 @@ func handle(e:InputEvent):
  press=-1
  check_terms()
  if e.is_action_pressed("ui_cancel") or e.is_action_pressed("cancel_ship"):cancel()
+ elif terms.has("aboard") and (e.is_action_pressed("ui_up") or e.is_action_pressed("ui_down")):
+  proceed=not outdated and e.is_action_pressed("ui_down")
+  queue_redraw()
  elif e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right"):
   proceed=not outdated and e.is_action_pressed("ui_right")
   queue_redraw()
@@ -152,7 +167,8 @@ func _gui_input(e:InputEvent):
  if not (e is InputEventMouseButton or e is InputEventMouseMotion or e is InputEventScreenTouch or e is InputEventScreenDrag):return
  if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT:return
  var at:Vector2=e.position
- var hit:=0 if CANCEL.has_point(at) or P.BACK.has_point(at) else 1 if ACCEPT.has_point(at) and not outdated else -1
+ var positive:=LotManifest.ACCEPT if terms.has("aboard") else ACCEPT
+ var hit:=0 if P.BACK.has_point(at) or (not terms.has("aboard") and CANCEL.has_point(at)) else 1 if positive.has_point(at) and not outdated else -1
  var finger:=Vector2i(e.device,e.index if e is InputEventScreenTouch or e is InputEventScreenDrag else -1)
  accept_event()
  if press>=0 and contact!=finger:return
@@ -172,6 +188,10 @@ func _gui_input(e:InputEvent):
 
 func _draw():
  if terms.is_empty():return
+ if terms.has("aboard"):
+  manifest.paint(self)
+  _legend("vertical")
+  return
  draw_rect(Rect2(Vector2.ZERO,size),Color(P.DARK,.22))
  P.card(self,Rect2(72,149,642,397))
  P.badge(self,Vector2(132,204),"list")
@@ -189,6 +209,9 @@ func _draw():
  P.Icons.draw(self,"back",CANCEL.position+Vector2(29,33),23,a)
  P.print_at(self,CANCEL.position+Vector2(48,40),t("Back"),107,22,a,1)
  P.print_at(self,ACCEPT.position+Vector2(12,40),terms.action,360,22,b,1)
+ _legend("horizontal")
+
+func _legend(axis:String):
  P.pill(self,P.FOOTER,P.HEAD)
- var hints:=P.decision_hints(pc.ship.prompts,proceed,"horizontal",preload("menu_pointer.gd").steering())
+ var hints:=P.decision_hints(pc.ship.prompts,proceed,axis,preload("menu_pointer.gd").steering())
  P.legend(self,hints,P.FOOTER.grow_individual(-21.,0.,-21.,0.))

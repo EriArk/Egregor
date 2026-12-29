@@ -19,8 +19,17 @@ static func from_buyer(lot: Dictionary, at: int) -> bool:
 static func available(world, source: int, at: int) -> bool:
 	return (source >= 0 and at == source) or remote(world)
 
-# The substitute is just a map action, never a hidden reservation. Reject
-# a stale press if custody changed while the pilot was reading the offer.
+# A map pin has no custody or payment. An empty socket blocks accepting,
+# never viewing the supplier. Both activation and drawing use this test.
+static func needs_hold(row: Dictionary) -> bool:
+	if row.get("mark_only",false):
+		return false
+	if row.get("operation","") in ["load","reserve"] or row.get("freight_op","") in ["load","reserve"]:
+		return true
+	if row.get("freight_op")=="accept" and row.get("station_pickup",{}).get("kind") in ["transship","tanker"]:
+		return true
+	return row.get("id")=="native-freight" and row.has("shipment") and row.shipment.stage in [0,1]
+
 static func inspect_order(pc, row: Dictionary) -> void:
 	var lot: Dictionary = row.shipment
 	var w = pc.ship.flight.avionics.world

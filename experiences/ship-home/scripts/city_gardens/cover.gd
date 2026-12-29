@@ -6,6 +6,7 @@ const Survey = preload("survey.gd")
 const Green = preload("green.gd")
 const Sward = preload("sward.gd")
 const Scrub = preload("garrigue.gd")
+const Swales = preload("swales.gd")
 const EDGE_LIMIT := 4600
 const PARK_LIMIT := 4700
 const TOWN_LIMIT := 4300
@@ -17,6 +18,7 @@ const PORTIONS := 12
 const WILD_CELL := 32.
 const UP := Vector3.UP
 var thicket := Scrub.new()
+var drifts := preload("hillside.gd").new()
 var _lanes: Array
 var _rng := RandomNumberGenerator.new()
 var _cells := {}
@@ -48,7 +50,8 @@ func _plan(origin: Vector3, faces: PackedVector3Array, market: bool, terrain: Ar
 	_rng.seed = habitat.tile_seed + 3071
 	_park()
 	_rng.seed = habitat.tile_seed + 1501
-	_fallow(faces, land)
+	_fallow(faces, land, habitat.tile_seed)
+	drifts.sow(faces,land,habitat.tile_seed,PORTIONS)
 	thicket.plan(land, shore, terrain, trees, origin, habitat.tile_seed)
 	_distribute()
 
@@ -128,8 +131,9 @@ func _park() -> void:
 # Select drifts by projected square metres, not by triangle count. On the
 # long wedges near the sea, all members use barycentric coordinates on the
 # same face. Neither a vertical cliff nor the underside can sprout a tuft.
-func _fallow(faces: PackedVector3Array, land: Survey) -> void:
+func _fallow(faces: PackedVector3Array, land: Survey, tile: int) -> void:
 	var sites := PackedInt32Array()
+	var strips := Swales.new()
 	for i in range(0, faces.size(), 3):
 		var a := faces[i]
 		var b := faces[i + 1]
@@ -137,10 +141,14 @@ func _fallow(faces: PackedVector3Array, land: Survey) -> void:
 		if maxf(a.y, maxf(b.y, c.y)) < -.54:
 			continue
 		var face := (c - a).cross(b - a)
-		if face.y <= .001 or face.y * face.y < .76 * face.length_squared():
+		if face.y <= .001:
 			continue
 		var middle := Survey.xz((a + b + c) / 3.)
 		var town := Survey.CENTRE.grow(4.).has_point(middle)
+		if town:
+			strips.candidate(i,middle,face)
+		if face.y * face.y < .76 * face.length_squared():
+			continue
 		var expected := (.68 if town else .0052) * face.y
 		var count := mini(14, floori(expected + _rng.randf()))
 		for j in count:
@@ -162,13 +170,14 @@ func _fallow(faces: PackedVector3Array, land: Survey) -> void:
 		if at.y < -.54 or not land.open(p, .47):
 			continue
 		if Survey.CENTRE.has_point(p):
-			if counts.town < TOWN_LIMIT and n.y > .93:
+			if counts.town < TOWN_LIMIT / 4. and n.y > .93:
 				var wave := .5 + .5 * sin(.42 * p.x + .18 * p.y)
 				_tuft(at, n, 1.12, _rng.randf_range(.14, .24) + wave * .06, "town")
 		elif counts.wild < WILD_LIMIT:
 			_drift(land, at, n, a, b, c, r - t, t)
-		if counts.town >= TOWN_LIMIT and counts.wild >= WILD_LIMIT:
+		if counts.town >= TOWN_LIMIT / 4. and counts.wild >= WILD_LIMIT:
 			break
+	counts.town += strips.sow(faces,land,tile,_cells,TOWN_LIMIT-counts.town,CELL_LIMIT)
 
 func _drift(land: Survey, at: Vector3, n: Vector3, a: Vector3, b: Vector3,
 		c: Vector3, s: float, t: float) -> void:
@@ -250,6 +259,7 @@ func _upload(slot: int, shore: Node3D, climate) -> void:
 	for rows: Array in _portions[slot]:
 		Sward.draw(_field, rows, _ink, _uv_scale)
 	_portions[slot].clear()
+	drifts.upload(shore,slot,_ink,_uv_scale)
 	if slot < thicket.families.size():
 		thicket.mount(shore,slot)
 	if _bank_cells[slot].is_empty():

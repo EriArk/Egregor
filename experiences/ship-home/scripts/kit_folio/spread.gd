@@ -16,6 +16,7 @@ static func location(mode: String) -> String:
 	match mode:
 		"smith": return t("Rusk")
 		"wall": return t("Wayfarer")
+		"locker": return t("Dormitory")
 	return t("Gear")
 
 
@@ -60,7 +61,8 @@ static func _tabs(c: Control, pages: Entries, state: Dictionary) -> void:
 		var ink := P.tab_pill(c, area, state.tab == i, state.hot == key, state.focus == key)
 		if area.size.x >= 160:
 			P.Icons.draw(c, Entries.ICONS[tab], area.position + Vector2(23, 23), 23, ink)
-		centered(c, tab_text_box(area), t(Entries.TITLES[tab]), 21, ink)
+		var label := t("Locker") if tab == "rack" and pages.book.dorm else t(Entries.TITLES[tab])
+		centered(c, tab_text_box(area), label, 21, ink)
 
 
 static func _row(c: Control, entry: Dictionary, state: Dictionary, index: int) -> void:
@@ -126,7 +128,10 @@ static func _list(c: Control, pages: Entries, state: Dictionary, rows: Array) ->
 			if row.get("reason", "") != "" or row.get("disabled", false):
 				tint = P.ROSE
 		if line == "" and state.page == "rack":
-			line = t("Return to bag") if row.thing.on_wall else t("Hang on the wall")
+			if pages.book.dorm:
+				line = t("Stored gear moves to your ship at graduation.")
+			else:
+				line = t("Return to bag") if row.thing.on_wall else pages.book.store_label()
 		if line == "" and state.page == "style":
 			var offer: Dictionary = rows.back()
 			line = offer.label + "  ·  " + offer.get("badge", offer.note)
@@ -164,7 +169,7 @@ static func _decision(c: Control, pages: Entries, state: Dictionary, entry: Dict
 	var why: String = entry.get("reason", "")
 	if action.kind == "trade":
 		var offer: Dictionary = action.offer
-		P.page_heading(c, P.CATALOGUE, "work", t(Entries.KINDS[offer.kind]))
+		P.page_heading(c, P.CATALOGUE, "work", Entries.offer_name(offer.kind))
 		words(c, Rect2(LEFT, 190, 310, 36), t("Payment"), 20, P.MUTED)
 		centered(c, Rect2(LEFT + 320, 190, 126, 36), t("In stock"), 19, P.MUTED)
 		centered(c, Rect2(LEFT + 451, 190, 132, 36), t("Needed"), 19, P.MUTED)
@@ -174,7 +179,11 @@ static func _decision(c: Control, pages: Entries, state: Dictionary, entry: Dict
 			_cost(c, y, Entries.material_name(key), pages.book.materials.get(key, 0),
 				offer.materials[key], Entries.Binding.Yard.COLORS[key])
 			y += 42.0
-		if offer.materials.is_empty():
+		if offer.kind in Entries.Orders.SERVICES and offer.materials.is_empty():
+			words(c, Rect2(LEFT, y + 22, WIDTH, 83), entry.sub, 23, P.HEAD, 950, 3)
+			if offer.kind == Entries.Orders.REFIT:
+				words(c, Rect2(LEFT, y + 109, WIDTH, 44), pages.condition(entry.before) + "  →  100%", 21, P.INK)
+		elif offer.materials.is_empty():
 			var detail: String = entry.sub
 			if offer.kind == "mod":
 				detail = entry.effect
@@ -189,6 +198,39 @@ static func _decision(c: Control, pages: Entries, state: Dictionary, entry: Dict
 	if state.pending:
 		why = t("Saving…")
 	centered(c, Rect2(LEFT, 483, WIDTH, 50), why, 21, P.ROSE if entry.get("reason", "") != "" else P.HEAD, 2)
+
+
+# The left sheet still shows credits and every material, including the
+# five-row light recipe. Spell out each charge and loose serial on the right.
+static func _invoice(c: Control, pages: Entries, entry: Dictionary, texture: Texture2D) -> void:
+	var offer: Dictionary = entry.command.offer
+	var thing: Dictionary = entry.thing
+	words(c, Rect2(X, 124, W, 36), pages.title(thing), 25, P.HEAD, 1000)
+	var caption: String = entry.note
+	if offer.kind == Entries.Orders.DESIGN and offer.id != "":
+		caption = Entries.duty_text("Use %s as a pattern") % pages.title(pages.book.item(offer.id))
+	elif offer.kind == Entries.Orders.DESIGN:
+		caption = t("Uses your own materials")
+	words(c, Rect2(X, 161, W, 32), caption, 19, P.MUTED)
+	_art(c, Rect2(X, P.LIST_TOP, W, 99), texture, thing.sku, entry.icon)
+	var y := 302.0
+	for line: Dictionary in offer.lines:
+		var label: String
+		match line.kind:
+			"mod": label = pages.card(line.options.part).name
+			"install": label = pages.card(line.sku).name + "  №" + line.part.get_slice("-", 1)
+			_: label = Entries.offer_name(line.kind)
+		c.draw_line(Vector2(X, y), Vector2(X + W, y), P.LINE, 1.2)
+		words(c, Rect2(X, y, W - 98, 32), label, 19, P.INK)
+		centered(c, Rect2(X + W - 96, y, 96, 32), Entries.money(line.price), 19, P.HEAD)
+		y += 32.0
+	if offer.kind == Entries.Orders.DESIGN:
+		var style := PackedStringArray()
+		for field: String in ["grip", "sheath", "color", "finish"]:
+			style.append(Entries.style_value(field, thing[field]))
+		words(c, Rect2(X, y, W, 54), "  ·  ".join(style), 18, P.MUTED, 850, 2)
+		words(c, Rect2(X, y + 54, W, 36), thing.engraving, 20, P.HEAD)
+
 
 static func key_label(index: int, keyboard: Dictionary, signature: String) -> String:
 	if index < 33:
@@ -235,7 +277,10 @@ static func paint(c: Control, pages: Entries, state: Dictionary, rows: Array, te
 		_list(c, pages, state, rows)
 	if state.decision or state.editing:
 		_button(c, state, "cancel", t("Cancel"), state.pending)
-	inspect(c, pages, entry, texture, state.decision)
+	if state.decision and entry.command.kind == "trade" and entry.command.offer.kind in Entries.Orders.SERVICES:
+		_invoice(c, pages, entry, texture)
+	else:
+		inspect(c, pages, entry, texture, state.decision)
 	_button(c, state, "action", state.verb, state.disabled or state.pending)
 	P.pill(c, P.FOOTER, P.HEAD)
 	P.legend(c, state.hints, STRIP)

@@ -120,6 +120,7 @@ func blocked(ship,id:String=CARGO) -> String:
  if feed.writing or ship.instruments.radio.pending!="":return "Wait for dispatch"
  var w=ship.flight.avionics.world
  if w.expedition.get("carrier")=="private" and w.Trip.aboard(w.expedition):return "Unload the field case first"
+ if w.get("trade_office") and w.trade_office.aboard():return w.trade_office.hint()
  if w.cargo_contract()!="":return "Finish or release the freight order first"
  if pc.use_shared_freight():
   if feed.profile!=ship.profile or not feed.ready_manifest:return "Waiting for the freight manifest"

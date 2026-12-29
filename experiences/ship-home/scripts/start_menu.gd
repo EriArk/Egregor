@@ -36,6 +36,7 @@ var hud_hidden:=false
 var setting_buttons:Dictionary={}
 var desktop_settings
 var training_tab:=0
+const Studios=preload("campus_arch/syllabus.gd")
 var courses:Control
 var course
 var wiki
@@ -144,7 +145,7 @@ func topic_step(e:InputEvent)->int:
   return -1 if e.keycode==KEY_COMMA else 1
  return 0
 
-func build(section:String) -> void:
+func build(section:String,studio:="") -> void:
  if is_instance_valid(courses):
   remove_child(courses);courses.queue_free();courses=null
  book.reset();pockets.close();journal.close();strip.hide()
@@ -197,7 +198,7 @@ func build(section:String) -> void:
   "training","voyage_invite","voyage_end":
    card.hide()
    courses=load("res://scripts/training_board.gd").new()
-   add_child(courses);courses.open(self)
+   add_child(courses);courses.open(self,studio)
    return
   "settings","optics","audio":
    var optics:=["Frame limit","Full flight hints","Field brightness","Nearby field fibres","Effect intensity"]
@@ -303,7 +304,18 @@ func open_training() -> void:
  training_tab=coach.active_tab()
  build("training")
 
+func open_studio(id:String) -> void:
+ if ship.paused or not Studios.available(ship,id):return
+ ship._pause(true)
+ if not ship.paused:return
+ training_tab=ship.training.SCHOOL_TAB
+ build("training",id)
+
+func _studio() -> String:
+ return courses.studio if is_instance_valid(courses) else ""
+
 func switch_training(tab:int) -> void:
+ if not _studio().is_empty():return
  if page!="training" or training_tab==tab:return
  training_tab=posmod(tab,ship.training.TABS.size());build("training")
 
@@ -315,8 +327,12 @@ func close_course(return_to_list:=true) -> void:
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  if return_to_list:
   get_viewport().disable_3d=false
-  build("training")
-  items[ship.training.section(training_tab).find(id)].grab_focus()
+  var studio:=_studio()
+  if not studio.is_empty() and not Studios.available(ship,studio):
+   ship._pause(false);return
+  build("training",studio)
+  var slot:int=courses.slot_for(id)
+  if slot>=0:items[slot].grab_focus()
 
 func decline_voyage(answer:String) -> void:
  ship.training.trip.progress.mark(answer)
@@ -339,6 +355,9 @@ func begin_voyage() -> void:
  ship._pause(false)
 
 func begin_lesson(id:String) -> void:
+ var studio:=_studio()
+ if page=="training" and not studio.is_empty():
+  if id not in Studios.PROGRAMS[studio] or not Studios.available(ship,studio):return
  if id in ship.training.DRILLS or id in ship.training.SCHOOL:
   if is_instance_valid(courses):courses.hide()
   page="course";card.hide();board.hide();get_viewport().disable_3d=true
@@ -483,6 +502,7 @@ func update_guide() -> void:
 
 func back() -> void:
  if photo.rendering:return
+ if page=="training" and not _studio().is_empty():ship._pause(false);return
  if page=="campus":ship.day.desk.back();return
  if page=="voyage_invite":decline_voyage("later");return
  if page=="inventory" and pockets.dismiss():return

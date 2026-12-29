@@ -4,6 +4,7 @@ extends "station_counter.gd"
 const SAMPLE_TONES:=[Color("41abc6"),Color("e8ae61"),Color("b589cf")]
 const SHORT:=["Water","Sand","Pollen"]
 const PORTRAITS=preload("res://assets/fabricator/field_wildlife.res")
+const FieldText=preload("expedition_duty/text.gd")
 var pictures:=Control.new()
 var need:=0
 var collected:=0
@@ -39,6 +40,8 @@ func requests():
    var active:bool=pc.ship.flight.avionics.world.survey.active==item.id.trim_prefix("sounding-").to_int()
    tile(i,item.name.get_slice(" · ",0),item.name.get_slice(" · ",1),"radar",P.BLUE,OCEAN,item.measure if active else "Survey")
   elif item.has("biology"):tile(i,item.name,"Dr. Neri",item.symbol,P.SOFT,P.HEAD,"Active" if item.active else "Echo Orchard")
+  elif item.has("field_plan"):
+   tile(i,item.name,item.field_pair,"scan",P.LILAC,PLUM,item.get("field_pay",""))
   elif item.has("samples_needed"):
    var op:String=item.field_op
    var icon:String={"pilot":"ship","traverse":"manual","researcher":"scan"}[op]
@@ -102,7 +105,7 @@ func field_case(row:Dictionary):
   P.lines(self,Rect2(780,215,401,174),row.body,22)
   return
  var finished:bool=row.id=="field-status" and pc.ship.flight.avionics.world.expedition.get("phase")=="done"
- heading("Filed samples" if finished else "Sample case","bag",P.LILAC,PLUM)
+ heading(row.get("field_title","Filed samples" if finished else "Sample case"),"bag",P.LILAC,PLUM)
  for i in 3:specimen(i)
  divider(364)
  var body:String=row.body
@@ -110,7 +113,7 @@ func field_case(row:Dictionary):
  if row.id=="field-status" and "Still needed" in body:
   body=body.get_slice("\n",0)
   if "Suggested next stop" in row.body:body+="\nNext · "+row.body.get_slice("Suggested next stop · ",1)
- P.lines(self,Rect2(780,381,401,139 if message=="" else 90),body,20)
+ P.lines(self,Rect2(780,381,401,139 if message=="" else 90),body,18 if row.has("field_title") else 20)
  note()
 
 func specimen(i:int):
@@ -131,5 +134,14 @@ func specimen(i:int):
  if done:
   draw_circle(Vector2(x+32,272),14,P.SEA)
   S.Icons.draw(self,"assigned",Vector2(x+32,272),19,P.CREAM)
+ var row:Dictionary=pc.items[pc.index]
+ if row.has("field_title"):
+  centered(x,312,FieldText.sample(i),119,19,INK)
+  if row.has("samples_needed"):
+   centered(x,335,FieldText.t("Archive · %d")%int(row.field_archive[i]),119,16,P.HEAD)
+  else:
+   var caption:=FieldText.t("Collected") if done else FieldText.t("Required") if wanted else "—"
+   centered(x,335,caption,119,16,P.HEAD if wanted else P.MUTED)
+  return
  centered(x,312,SHORT[i],119,19,INK)
  centered(x,335,"Collected" if done else ("Required" if wanted else "Unused"),119,16,P.HEAD if wanted else P.MUTED)

@@ -4,6 +4,7 @@ extends "launch_cash.gd"
 ## The captain's log carries the matching contract, stamps and closing receipt.
 ## Only the caller's synchronous home write may publish a transition.
 const Fares = preload("frontier_fares.gd")
+const Duty = preload("res://scripts/registry/duty.gd")
 const ESCORT := "escort"
 const PERSONAL := "personal"
 const CHARTER := "charter"
@@ -233,6 +234,10 @@ func _confirm(ship, id: Variant, mode: String, shown: Dictionary) -> Dictionary:
 		return {}
 	var book = ship.store.frontier
 	var a = ship.flight.avionics
+	# Only a new charter commissions the move. Keep the agreed escort,
+	# including its funded passage, independent of later changes of duty.
+	if mode == CHARTER and not Duty.allows(a.world, "resettlement"):
+		return {}
 	var current := quote(ship.profile, book, a, id, mode)
 	if current.is_empty() or not current.funded or shown != current:
 		return {}

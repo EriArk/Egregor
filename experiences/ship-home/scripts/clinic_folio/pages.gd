@@ -3,6 +3,8 @@ extends RefCounted
 ## Local choices and wording. No raw receipt, actor or campaign state is
 ## copied into a row. A proof index is valid only during this Visit.
 const Visit = preload("visit.gd")
+const Retest = preload("retest.gd")
+const Grip = preload("grip.gd")
 const Card = preload("../pilot_card/entries.gd")
 const Career = Visit.Career
 const Rules = Visit.Rules
@@ -16,10 +18,13 @@ var tabs: Array
 var selected := {}
 var order := []
 var leaders := ""
+var has_stand := false
 
 
 func _init(source: Visit) -> void:
 	visit = source
+	has_stand = visit.mode in ["clinic", "capsules"] and visit.stabilized \
+		and visit.pilot.career.has("engineering", "rhythm")
 	tabs = COUNCIL if visit.mode == "council" else CENTRE
 	order = Career.Catalog.IDS.duplicate()
 	order.sort_custom(_priority)
@@ -135,6 +140,22 @@ func _body(item: Dictionary, before: Dictionary, after: Dictionary) -> void:
 	item.after = after
 
 
+func _deferred() -> Dictionary:
+	var notice := visit.deferred
+	var general: bool = notice.kind == "general"
+	var title := t("Server fund too low") if notice.issue == "campaign_fund_empty" else t("Sync paused")
+	var field := label("general") if general else Career.career_name(notice.career)
+	var choice := Card.t("Rank %s") % rank(notice.rank) if general else Career.effect_name(notice.career, notice.effect)
+	var item := _row("sync", "shield" if general else Card.SYMBOLS[notice.career], title, field)
+	item.facts = [[t("Applied locally"), choice], [t("Procedure right"), t("Still unused on the server.")]]
+	var cash: int = visit.clinic_info().get("cash", -1)
+	if cash >= 0:
+		item.facts.append([t("Latest server report"), t("Fund · %d credits") % cash])
+	item.note = t("Retry later. No second local charge.")
+	_link(item, "retry_sync", t("Retry sync"))
+	return item
+
+
 func _scan() -> Array:
 	var scan := _row("scan", "scan", t("Voluntary check-up"), status())
 	_body(scan, visit.body, visit.body)
@@ -160,7 +181,28 @@ func _scan() -> Array:
 		t("Each level gives one choice in that field. You can decide later.")]]
 	fields.note = status()
 	_link(fields, "open", t("Compare"), "fields")
-	return [scan, general, fields]
+	var entries := [scan, general, fields]
+	if not visit.deferred.is_empty():
+		entries.push_front(_deferred())
+	if has_stand:
+		var stand := _row("rotors", Card.SYMBOLS.engineering, t("Rotor stand"),
+			Career.effect_name("engineering", "rhythm"))
+		stand.facts = [[t("Port rotor"), t("%d rpm") % int(Retest.RPM.x)],
+			[t("Starboard rotor"), t("%d rpm") % int(Retest.RPM.y)]]
+		stand.note = t("Compare the same two rotors before and after the procedure.")
+		stand.cost = price(0, 0)
+		_link(stand, "retest", t("Test the rotors"))
+		entries.append(stand)
+	return entries
+
+
+func _fund_hint(cost: int) -> String:
+	if cost <= 0:
+		return ""
+	var cash: int = visit.clinic_info().get("cash", -1)
+	if cash >= 0 and cash < cost:
+		return t("Server fund %d · Sync may be delayed.") % cash
+	return ""
 
 
 func _offer(item: Dictionary, action: Dictionary) -> void:
@@ -173,6 +215,9 @@ func _offer(item: Dictionary, action: Dictionary) -> void:
 		_link(item, "route", t("To the capsules"), "capsules")
 	else:
 		_link(item, action.kind, t("Review procedure"))
+	var hint := _fund_hint(cost)
+	if item.op != "" and hint != "":
+		item.note = hint
 
 
 func _general() -> Array:
@@ -197,6 +242,15 @@ func _general() -> Array:
 			next.medal = target
 			_link(next, "route", Card.t("To the council"), "council")
 		result.append(next)
+	if Grip.available(visit):
+		var pair := Grip.new(visit)
+		var lift := _row("grip", "cargo", t("Training crate"), t("Free grip check"))
+		lift.note = t("Move the crate sideways and try to catch the handle.")
+		lift.facts = [[t("Same load"), t("One metre away")],
+			[t("Body limits"), t("Body %s → %s") % [rank(pair.before), rank(pair.now)]]]
+		lift.cost = price(0, 0)
+		_link(lift, "grip", t("Try the crate"))
+		result.append(lift)
 	var previous := 0
 	var history := []
 	for receipt: Dictionary in visit.receipts:
@@ -211,6 +265,9 @@ func _general() -> Array:
 		entry.cost = price(0, receipt.credits)
 		entry.verb = Card.t("Applied")
 		entry.note = t("Already recorded elsewhere. No local charge.") if receipt.remote else t("Already included in your body limits.")
+		if visit.deferred.get("kind") == "general" and visit.deferred.rank == receipt.rank:
+			entry.verb = t("Applied locally")
+			entry.note = t("Sync paused. Retry under Check-up.")
 		_body(entry, visit.forecast({"kind": "general", "target": previous}),
 			visit.forecast({"kind": "general", "target": receipt.rank}))
 		history.push_front(entry)
@@ -290,6 +347,11 @@ func _effects(id: String) -> Array:
 			var receipt := visit.paid(id, choice.effect)
 			item.cost = price(0, receipt.credits)
 			item.note = t("Already recorded elsewhere. No local charge.") if receipt.remote else t("Already active. Choose another effect.")
+			if id == "engineering" and choice.effect == "rhythm":
+				item.note = t("Free retest under Check-up → Rotor stand.")
+			if visit.deferred.get("career") == id and visit.deferred.effect == choice.effect:
+				item.sub = t("Applied locally")
+				item.note = t("Sync paused. Retry under Check-up.")
 		elif not choice.available:
 			item.cost = price(0, visit.procedure_cost(action))
 			if visit.rank < 0:
@@ -427,6 +489,9 @@ func slip(row: Dictionary, offer: Dictionary) -> Dictionary:
 			lines = [t("A reading only. No treatment or refill."), t("No materials required.")]
 	if action.kind != "trial":
 		item.cost = amount
+	var hint := _fund_hint(offer.fund)
+	if hint != "":
+		lines[-1] += " " + hint
 	return {"item": item, "kind": action.kind, "title": title, "detail": detail,
 		"lines": lines, "medal": seal, "amount": amount}
 
@@ -438,16 +503,29 @@ func receipt(slip_data: Dictionary) -> void:
 		"trial":
 			slip_data.title = Card.t("Rank %s") % rank(visit.rank)
 			item.facts = [[status(), due()], [Card.t("Clearances"), privileges(visit.rank)]]
+			slip_data.next = "capsules"
 		"effect":
 			item.available = visit.fields[item.id].available
 			if item.has("mana"):
 				item.mana[1] = visit.body.max_mana
 			slip_data.lines = [Card.t("Applied"), due(), t("Try the same exercise again.")]
+			if has_stand and item.id == "engineering" and item.key == "rhythm":
+				slip_data.lines[2] = t("Free retest under Check-up → Rotor stand.")
+				slip_data.next = "retest"
+			elif item.id == "research" and item.key == "distortion_threshold":
+				slip_data.lines[2] = t("Try the reference slit in the lab without a scanner.")
+				slip_data.next = "lab"
+			elif item.id == "ground" and item.key in ["aim_sway", "recoil_time"]:
+				slip_data.lines[2] = t("Use the same weapon and target at the range.")
+				slip_data.next = "range"
 		"general":
 			item.after = visit.body
 			slip_data.detail = status()
 			slip_data.lines = [Card.t("Applied"), Card.t("All fields · %d upgrades left") % visit.rights,
 				t("Try the same exercise again.")]
+			if Grip.available(visit):
+				slip_data.next = "grip"
+				slip_data.lines[2] = t("Free grip check")
 		"scan":
 			item.before = visit.body
 			item.after = visit.body

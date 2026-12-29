@@ -26,6 +26,12 @@ const Relay=Connections.Relay
 const Service:=preload("res://scripts/passenger_service.gd")
 const Life=preload("district_life.gd")
 var life:=Life.new()
+const Strategic=preload("strategic_line/ledger.gd")
+var strategic:=Strategic.new()
+const TradeOffice=preload("trade_office/office.gd")
+var trade_office:=TradeOffice.new()
+const HarbourWorks=preload("harbour_works/settings.gd")
+var harbour_works:=HarbourWorks.new()
 var cooperative:Array=[]
 var departures:Dictionary={}
 var fare_offers:Dictionary={}
@@ -132,7 +138,7 @@ func workshop_held(site:int) -> int:
 # posted invoice intact. Only the board may replace its own open order.
 func available_credits(site:int,replace_order:=false) -> int:
  var order:Dictionary=jobs.get(str(site),{})
- var budget:=int(ports[str(site)].credits)-workshop_held(site)
+ var budget:=int(ports[str(site)].credits)-workshop_held(site)-trade_office.held(site)
  return budget if replace_order or order.is_empty() else budget-purchase_total(order)
 
 # Campaign work draws from the commissioning port. Even an unaccepted
@@ -212,7 +218,7 @@ func reserved_exports(site:int,good:int) -> int:
  var units:int=ports[str(site)].get("food_crates",{}).size() if good==Food.FOOD else 0
  for job:Dictionary in jobs.values():
   if job.source==site and job.good==good and job.phase!="aboard" and not job.has("lines"):units+=int(job.units)
- return units
+ return units+trade_office.outgoing(site,good)
 
 # Places promised outside the normal order, ferry and company books.
 func workshop_incoming(site:int,good:int) -> int:
@@ -223,6 +229,7 @@ func workshop_incoming(site:int,good:int) -> int:
 func stock_room(site:int,good:int) -> int:
  var order:Dictionary=jobs.get(str(site),{})
  var booked:=int(order.units) if order.get("good",-1)==good and not order.has("lines") else 0
+ booked+=trade_office.incoming(site,good)
  if good==Board.FUEL:return (DEPOT_CAPACITY-int(ports[str(site)].fuel))/Board.CANISTER-booked
  booked+=company.incoming(site,good,PORTS)+transit.incoming(site,good)+workshop_incoming(site,good)
  return MAX_STOCK-int(ports[str(site)].stock[good])-booked
@@ -232,6 +239,7 @@ func supply_gap(site:int,good:int,review_open:=false) -> int:
  var incoming:Dictionary=jobs.get(str(site),{})
  var booked:=int(incoming.units) if incoming.get("good",-1)==good and not incoming.has("lines") else 0
  if review_open and incoming.get("phase")=="open":booked=0
+ booked+=trade_office.incoming(site,good)
  if good==Board.FUEL:
   return maxi(0,floori(float(DEPOT_CAPACITY-port.fuel)/Board.CANISTER)-booked) if port.fuel<=REORDER_FUEL else 0
  booked+=company.incoming(site,good,PORTS)
@@ -459,6 +467,7 @@ func buy_flight_fuel(id:int,s:Dictionary,units:int,reason:String) -> void:
  var cost:=units*int(depot.pump_price)
  depot.fuel-=units;depot.credits+=cost
  s.fuel+=units;s.credits-=cost
+ trade_office.fueled(s.site,id)
  report(id,"%s bought %d fuel for %d cr at %s · %s"%[R.CONTACTS[id].name,units,cost,R.CONTACTS[s.site].name,reason])
 
 # Keep the platform as the usual stop. A remote port's tariff can make
@@ -503,6 +512,7 @@ func try_stop(id:int,s:Dictionary,stop:int) -> bool:
    if net+margin<=hop*price:continue
   buy_flight_fuel(id,s,topup,"Fuel stop")
   s.fuel-=hop;s.to=stop;s.start=now;s.phase="fuel_stop"
+  trade_office.flew(s.site,id)
   s.until=now+maxi(12,ceili(distance_between(s.site,stop)/float(FLEET[id][2])))
   return true
  return false
@@ -515,6 +525,7 @@ func next_step(id:int,s:Dictionary) -> void:
  if op[0]=="fly":
   s.fuel-=leg_fuel(s.site,s.to)
   s.phase="flight";s.until=now+maxi(12,ceili(distance_between(s.site,s.to)/float(FLEET[id][2])))
+  trade_office.flew(s.site,id)
  else:
   s.phase="queue";ports[str(s.site)].queue.append(id)
 
@@ -604,7 +615,10 @@ func advance(dt:float,_observer:int) -> void:
        transit.stats(site).batches+=1
      var batches:int=port.batches
      var due:int=port.batch_due
-     Yard.tick(port,now,MAX_STOCK,recipe,relief,held)
+     var fitted:=site==Line.Channel.HOME and harbour_works.prepared(port,now,relief)
+     Yard.tick(port,now,MAX_STOCK,recipe,relief or fitted,held)
+     if fitted:harbour_works.started(port,now,due)
+     trade_office.production(self,site,batches,due)
      if port.batches>batches:supply.finish(self,site,recipe.good,recipe["yield"])
      # Completion and the next start can happen on the same tick. Scrap
      # casting consumes provisions at the foundry, never ordinary samples.
@@ -618,7 +632,9 @@ func advance(dt:float,_observer:int) -> void:
      if site==Connections.GARDEN or site==Connections.TOWN:
       Connections.shift(self,site)
      else:
+      var prior_stock:int=stock[goods[1]]
       life.shift(self,site,districts[site],stock,reserved_exports(site,goods[1]))
+      strategic.after_shift(self,site,prior_stock)
      continue
     stock[goods[0]]=mini(MAX_STOCK,int(stock[goods[0]])+2)
     if int(stock[goods[1]])>reserved_exports(site,goods[1]):stock[goods[1]]-=1
@@ -832,6 +848,7 @@ func embark_party(id:String,title:String,seats:int) -> bool:
 func disembark_party(id:String) -> bool:
  if not guest_parties.has(id):return false
  var ticket:Dictionary=guest_parties[id].get("ticket",{})
+ if ticket.has("tier") and ticket.has("fare"):return false
  if ticket.has("fare"):ports[str(int(ticket.dest))].credits+=int(ticket.fare)
  for i in int(guest_parties[id].seats):eaten.erase("%s/%d"%[id,i])
  return guest_parties.erase(id)
@@ -847,6 +864,12 @@ func snapshot() -> Dictionary:
  if not launches.is_empty():
   result.schema=11
   result.launch_fund=launches
+ var cover:=strategic.snapshot()
+ if not cover.is_empty():result.strategic=cover
+ var consignment:=trade_office.snapshot()
+ if not consignment.is_empty():result.trade_office=consignment
+ var equipment:=harbour_works.snapshot()
+ if not equipment.is_empty():result.harbour_works=equipment
  return result
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
@@ -862,6 +885,7 @@ func manifest() -> String:
  return key if key!="" and jobs[key].phase=="aboard" else ""
 
 func claim_freight(job:Dictionary,carrier:int,at:=-1) -> bool:
+ if carrier==CAPTAIN and trade_office.aboard():return false
  if not is_same(jobs.get(str(job.dest)),job):return false
  if carrier==CAPTAIN and (not devices.online() or not Forwarding.available(self,job.source,at)):return false
  if job.has("manifest") or (job.has("lines") and carrier not in FLEET):return false
@@ -875,7 +899,7 @@ func collect_lot(job:Dictionary,carrier:int,site:int) -> bool:
 func _collect_lot(job:Dictionary,carrier:int,site:int) -> bool:
  if not is_same(jobs.get(str(job.dest)),job) or job.source!=site:return false
  if available_credits(job.dest,true)<purchase_total(job):return false
- if carrier==CAPTAIN and not devices.online():return false
+ if carrier==CAPTAIN and (trade_office.aboard() or not devices.online()):return false
  if job.good==Food.FOOD and reserved_exports(site,Food.FOOD)>ports[str(site)].stock[Food.FOOD]:return false
  if not Board.pick_up(job,carrier,site,ports[str(site)],job.units):return false
  supply.draw(site,job.good,job.units)
@@ -1053,6 +1077,7 @@ static func valid_save(v:Variant) -> bool:
 # Keep the verified dictionaries for restore, including their integer IDs.
 static func _verify(v:Variant,verified:Dictionary) -> bool:
  if not v is Dictionary or (v.get("schema")!=10 and v.get("schema")!=11) or not whole(v.get("now"),0,2147483647):return false
+ if not Strategic.valid(v,districts):return false
  if (v.schema==11)!=v.has("launch_fund"):return false
  if not preload("beacon_lore.gd").valid(v.get("beacons",{})):return false
  if v.has("life") and not Life.valid(v.life,PORTS,int(v.now)):return false
@@ -1127,16 +1152,6 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
  for origin in departures_log:
   if not origin is String or str(int(origin))!=origin or not Service.station(int(origin)):return false
   if not whole(departures_log[origin],0,current_slot):return false
- var offers:Variant=v.get("fare_offers")
- if not offers is Dictionary or offers.size()>R.BERTH_CONTACT.size():return false
- for origin in offers:
-  var hold:Variant=offers[origin]
-  if not origin is String or str(int(origin))!=origin or not hold is Dictionary:return false
-  var run:=Service.departure(int(origin),int(v.now))
-  if run.is_empty() or run.dest!=hold.get("dest") or departures_log.get(origin,-1)>=current_slot:return false
-  var price:=Service.fare(run)
-  if not whole(hold.get("fare"),price,price):return false
-  balances+=price
  var assigned:Variant=v.get("duty")
  if not assigned is Dictionary or assigned.size()>PORTS.size():return false
  var shifts:Dictionary={}
@@ -1158,6 +1173,9 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
   if int(ferry.leave/Service.SHIFT)!=crew.slot or int(v.now)<ferry.leave or int(v.now)>=ferry.arrive or run.seats>Line.CAPACITY-1-ferry.riders:return false
   if port_service(ferry.dest).is_empty() or shifts.has(str(int(ferry.dest))) or departures_log.get(str(int(ferry.origin)),-1)!=crew.slot:return false
   shifts[str(int(ferry.dest))]=true
+ var held:=Service.valid_offers(v,shifts)
+ if held<0:return false
+ balances+=held
  var rescued:bool=v.get("replays",{}).get(Replay.LARK,{}).get("phase",v.rescue_story)=="aboard"
  var occupied:=Deck.LARK_CREW if rescued else 0
  for id in parties:
@@ -1175,9 +1193,9 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
    if ticket.has("fare"):
     var booked:=Service.departure(int(ticket.origin),int(ticket.slot)*Service.SHIFT)
     if booked.is_empty() or booked.dest!=ticket.dest or booked.seats!=party.seats:return false
-    var price:=Service.fare(booked)
-    if not whole(ticket.fare,price,price):return false
-    balances+=price
+    if not Service.valid_ticket(ticket,booked,int(v.now)):return false
+    balances+=int(ticket.fare)
+   elif ticket.has("tier"):return false
    if not ticket.get("shift",false) is bool:return false
    if ticket.get("shift",false):
     var site:=str(int(ticket.dest))
@@ -1331,11 +1349,14 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
  if debit.get("purpose")==ArmoryPayment.KIND:
   if not v.has("keel_book") or v.keel_book.pilot.id!=debit.pilot:return false
   if int(v.get("bank_inflow",0))+int(debit.amount)>2147483647:return false
- if extra:
+ if not HarbourWorks.valid(v):return false
+ if not TradeOffice.valid(v,PORTS):return false
+ if extra or not v.get("trade_office",{}).get("order",{}).is_empty():
   var candidate:=new(false)
   candidate._restore_base(v)
   var accounts:=Connections.restore(candidate)
   if accounts<0:return false
+  if not candidate.trade_office.fits(candidate):return false
   balances+=accounts
   if balances!=supply:return false
   verified.ports=candidate.ports
@@ -1359,6 +1380,9 @@ func _restore_base(v:Dictionary,verified:Dictionary={}) -> void:
  _launch_cash=v.get("launch_fund",{}).duplicate(true)
  pier_freight=v.get("pier_freight",{}).duplicate(true)
  life.restore(v.get("life",{}));cooperative=[]
+ strategic.restore(v,districts)
+ trade_office.restore(v)
+ harbour_works.restore(v)
  transit.restore(v.get("transit",{}))
  company.restore(v.get("company",{}))
  fare_offers=v.fare_offers.duplicate(true)
@@ -1396,6 +1420,7 @@ func _restore_base(v:Dictionary,verified:Dictionary={}) -> void:
  departures=v.get("departures",{}).duplicate()
  eaten=v.get("eaten",{}).duplicate()
  guest_parties=v.get("guest_parties",{}).duplicate(true)
+ Service.restore_numbers(self)
  survey.restore(v.survey)
  lumi=v.get("lumi",false)
  lumi_market=v.get("lumi_market",{}).duplicate()

@@ -11,7 +11,7 @@ const HEADING := Rect2(P.INSPECTOR.position,Vector2(P.INSPECTOR.size.x,98))
 const BODY := Rect2(P.INSPECTOR.position.x,252,P.INSPECTOR.size.x,190)
 const VERB := Rect2(P.ACTION.position+Vector2(19,3),P.ACTION.size-Vector2(38,6))
 const TAB_ICONS := {
-	"tray":["tea","clock"], "bread":["tea","work"], "letter":["course","ship"],
+	"tray":["tea","clock"], "bread":["tea","work"], "letter":["course","ship","clock"],
 	"trace":["ticket","globe","work"],
 }
 

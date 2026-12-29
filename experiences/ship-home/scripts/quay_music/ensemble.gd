@@ -23,6 +23,7 @@ const AIR_ROLES := ["bed", "detail"]
 var _mix
 var _players := Players.new()
 var _harbour := Harbour.new()
+var _city := preload("city_air.gd").new()
 var _arms := Articulation.new()
 var _coda := Coda.new()
 var _shore_id := 0
@@ -40,6 +41,7 @@ func bind(ship_sound: Node) -> void:
 	_mix = ship_sound
 	_profile = _mix.home.profile
 	_mix.tree_exiting.connect(drop, CONNECT_ONE_SHOT)
+	_players.bank = _city.bank
 	_players.bind(_mix, _mix.spatial.ears)
 	# The game can still be loading here. Only prime the three opening
 	# transients, never a full district, instrument set or score on startup.
@@ -189,6 +191,7 @@ func skip() -> void:
 func _hush() -> void:
 	_pull = -1
 	_players.bank.forget_requests()
+	_city.reset()
 	_arms.clear()
 	if not _idle:
 		_players.silence()
@@ -212,6 +215,7 @@ func tick(dt: float, shore: Node3D = null, working := false, yard_seconds := -1.
 		_coda.drop(_mix)
 		_arms.clear()
 		_harbour.reset()
+		_city.reset()
 		_profile = _mix.home.profile
 		_shore_id = 0
 		_phase = ""
@@ -229,6 +233,7 @@ func tick(dt: float, shore: Node3D = null, working := false, yard_seconds := -1.
 			_coda.hush(_mix)
 			_phase = ""
 		_harbour.reset()
+		_city.reset()
 		_shore_id = id
 	if not on_shore and _idle and not _players.bank.waiting():
 		return
@@ -241,9 +246,13 @@ func tick(dt: float, shore: Node3D = null, working := false, yard_seconds := -1.
 		_arms.clear()
 	if not air:
 		_players.silence(AIR_ROLES)
+		_city.reset()
 	if on_shore:
 		_harbour.tick(_players, shore, _mix.spatial.ears.global_position, frame, fx, air,
 				working, yard_seconds)
+		if air:
+			_city.tick(_players, _mix.home.flight.get("nearshore"), shore, _mix.spatial.ears.global_position,
+					_harbour.lift, Engine.get_physics_frames())
 	var danger: bool = _mix.danger > 0. or _mix.score.program in ["alert", "rift"]
 	var busy := _priority()
 	var goal := .127 if danger else (.246 if busy else 1.)
@@ -273,6 +282,7 @@ func drop() -> void:
 		_mix.tree_exiting.disconnect(drop)
 	_coda.drop(_mix)
 	_players.drop()
+	_city.reset()
 	_arms.clear()
 	_harbour.reset()
 	_harbour.locate({}, {})

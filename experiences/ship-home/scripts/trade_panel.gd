@@ -12,6 +12,7 @@ const MARKS:=["tea","modules","scan","fuel"]
 const TINTS:=[P.SOFT,P.PEACH,P.LILAC,P.BLUE]
 const INKS:=[P.HEAD,HONEY,PLUM,OCEAN]
 const SECONDARY:=Rect2(780,474,401,49)
+const LOT_AREA:=Rect2(880,190,301,120)
 var line:Dictionary={}
 var lot:Dictionary={}
 var links:Array[Button]=[]
@@ -43,7 +44,7 @@ func setup(computer):
  for i in capacity:
   var stamp:=Plate.new()
   add_child(stamp);miniatures.append(stamp)
- add_child(art);art.size=Vector2(115,115);art.position=Vector2(923,194)
+ add_child(art)
 
 func locate(i:int):
  if i<pinned.size() and pinned[i]>=0:pc.select(pinned[i])
@@ -88,6 +89,8 @@ func present():
  art.visible=row.has("bid") or row.id=="foundry"
  if art.visible:
   art.sku=row.id if row.has("bid") else "hull_scrap"
+  art.position=Vector2(780,207) if row.has("bid") else Vector2(923,194)
+  art.size=Vector2(88,88) if row.has("bid") else Vector2(115,115)
   art.queue_redraw()
  var b:Button=pc.parts_button if pc.parts_button.visible else pc.collection_button if pc.collection_button.visible else null
  if auxiliary!=b:
@@ -371,25 +374,69 @@ func production(row:Dictionary):
   if parts.size()>3:detail+="\n"+parts[-1]
  note(detail)
 
+static func lot_text(source:String)->String:
+ return Words.t(source,"lot-assessment")
+
+static func percent_range(bounds:Vector2i)->String:
+ return ("%d"%bounds.x if bounds.x==bounds.y else "%d–%d"%[bounds.x,bounds.y])+"%"
+
+static func assessment_lines(reading:Dictionary)->Array:
+ if reading.is_empty():return []
+ var rows:=[]
+ if reading.has("average"):
+  var price:String="%.2f"%reading.average
+  if Words.current() in ["ru","es","pt_BR"]:price=price.replace(".",",")
+  rows.append([lot_text("Average per unit"),lot_text("≈ %s cr")%price,OCEAN])
+ if reading.has("premium"):
+  rows.append([lot_text("Premium share"),percent_range(reading.premium),OCEAN])
+ if reading.has("taper"):
+  rows.append([lot_text("First to last"),lot_text("%d → %d cr")%[reading.taper.x,reading.taper.y],RUST])
+ var label:String=lot_text("Lot fill (≤%d)")%reading.capacity
+ if reading.loads>1:label=lot_text("Last of %d lots (≤%d)")%[reading.loads,reading.capacity]
+ rows.append([label,percent_range(reading.fill),OCEAN])
+ return rows
+
+static func assessment_columns(value:String)->Vector2:
+ var width:=minf(128.,ceilf(P.face().get_string_size(value,0,-1,18).x)+3.)
+ return Vector2(LOT_AREA.size.x-8.-width,width)
+
+# Keep the 88 px plate left of the readings. Four baselines at most,
+# between the existing heading and the two exact settlement rows.
+func draw_assessment(reading:Dictionary):
+ var rows:=assessment_lines(reading)
+ var y:=LOT_AREA.get_center().y+6-15*(rows.size()-1)
+ for entry:Array in rows:
+  var widths:=assessment_columns(entry[1])
+  P.print_at(self,Vector2(LOT_AREA.position.x,y),entry[0],widths.x,18,INK)
+  P.print_at(self,Vector2(LOT_AREA.end.x-widths.y,y),entry[1],widths.y,18,entry[2],2)
+  y+=30
+
+func quoted_lot(row:Dictionary)->bool:
+ return row.has("bid") and Parts.eligible(pc) and row.bid==Parts.lot(pc,row.id) and not pc.wallet.pending() and row.aboard==pc.ship.store.drift.stock.get(row.id,0)
+
+func appraisal(row:Dictionary)->Dictionary:
+ var detail:={"measurements":{},"previous":{}}
+ var book:=Traits.current(pc.ship) if Parts.eligible(pc) else null
+ var store=pc.ship.store
+ if book:
+  detail.measurements=Appraisal.at_yard(book,pc,row)
+  var a=pc.ship.flight.avionics
+  var old:=Appraisal.previous(book,price_notes,store.pilot.get_instance_id(),row.bid,a.world.now,a.world.Orders.SHIFT)
+  if not old.is_empty():
+   var stamp_text:=Time.get_datetime_string_from_unix_time(old.utc,true).left(16)
+   var site_name:String=a.CATALOG[old.site].name
+   detail.previous={"at":stamp_text+"Z","port":site_name,
+    "amount":Services.t("%d cr")%old.cr+" / "+Services.t("%d units")%old.units}
+ return detail
+
 func offer(row:Dictionary):
  var bid:Dictionary=row.bid
  var review:bool=pc.confirmation.get("bid")==bid
  heading(Services.t("Confirm sale") if review else caption("Buyer’s offer"),"bag",P.SUN,HONEY)
- var book:=Traits.current(pc.ship) if Parts.eligible(pc) else null
- var store=pc.ship.store
- var assessment:=Appraisal.inspect(book,bid,row.aboard,store.Fleet.MODELS[store.model].lot)
- if assessment.has("average"):centered(847,253,"≈ %.2f / 1"%assessment.average,130,18,OCEAN)
- if assessment.has("loads"):
-  S.Icons.draw(self,"cargo",Vector2(1110,222),24,OCEAN)
-  centered(1110,253,"%d × ≤%d"%[assessment.loads,assessment.capacity],132,18,OCEAN)
- if assessment.has("shortfall"):centered(1110,286,"−%d"%assessment.shortfall,132,18,RUST)
- if book:
-  var a=pc.ship.flight.avionics
-  var old:=Appraisal.previous(book,price_notes,store.pilot.get_instance_id(),bid,a.world.now,a.world.Orders.SHIFT)
-  if not old.is_empty():
-   var stamp_text:=Time.get_datetime_string_from_unix_time(old.utc,true).left(16)
-   var site_name:String=a.CATALOG[old.site].name
-   centered(980,461,"%sZ  ·  %s  ·  %s / %d"%[stamp_text,site_name,Services.t("%d cr")%old.cr,old.units],397,16,P.MUTED)
+ var detail:=appraisal(row)
+ draw_assessment(detail.measurements)
+ if not detail.previous.is_empty():
+  centered(980,461,"%s  ·  %s  ·  %s"%[detail.previous.at,detail.previous.port,detail.previous.amount],397,16,P.MUTED)
  heading_line(321,caption("Selling"),caption("%d of %d")%[bid.units,row.aboard],P.PAPER,INK)
  heading_line(389,caption("You receive"),"+"+Services.t("%d cr")%bid.cr,P.SOFT,P.HEAD)
  note(caption("The yard has enough stock or lacks funds.") if not bid.units else caption("%d left aboard after this sale.")%(row.aboard-bid.units) if review else caption("This price covers the whole batch."))

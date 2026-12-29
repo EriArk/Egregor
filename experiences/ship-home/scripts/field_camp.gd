@@ -5,6 +5,7 @@ const Trip=preload("res://scripts/field_expedition.gd")
 const Service=preload("res://scripts/passenger_service.gd")
 const Resident=preload("res://scripts/port_resident.gd")
 const Target=preload("res://scripts/scan_target.gd")
+const Badges=preload("expedition_duty/badges.gd")
 const DESK:=Vector3(0,0.72,0.65)
 # Sand must be on the camp side of the district quay railing, clear of its scan ray.
 const SITES:=[Vector3(-1.8,0,7.4),Vector3(2.38,0,.51),Vector3(-4.7,0,-1.5)]
@@ -73,7 +74,9 @@ func sync(home) -> void:
  if markers.is_empty():build(home)
  for i in markers.size():markers[i].get_parent().visible=bool(int(e.need)&(1<<i))
  var id:=Trip.team_id(e)
- if crew==id:return
+ if crew==id:
+  Badges.refresh(self,e)
+  return
  crew=id
  for child in people.get_children():people.remove_child(child);child.queue_free()
  for i in Trip.PEOPLE:
@@ -82,6 +85,7 @@ func sync(home) -> void:
   actor.rotation.y=2.5 if i==0 else -0.8
   var person:=Service.member(id,Trip.TITLE,i)
   actor.set_meta("traveller",person.id);Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT)
+ Badges.refresh(self,e)
 
 func at_desk(home) -> bool:
  return visible and to_local(home.walker.global_position).distance_to(DESK)<1.9

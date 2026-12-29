@@ -22,6 +22,8 @@ var _key := -1
 var _running := false
 var _melt := false
 var state := {}
+var raw := {}
+var _works_revision := -1
 
 func _init() -> void:
 	var region := Biome.describe("threshold-isle","ridge")
@@ -80,7 +82,9 @@ func step(world, service, parked: bool, arrivals: int) -> bool:
 	var port: Dictionary = world.ports[str(Channel.HOME)]
 	var active: bool = port.get("batch_due",0)>now
 	var casting: bool = port.get("melt",{}).get("kind") == "assembling"
-	if now == _last and flow == _flow and parked == _dock and _running == active \
+	var works = world.get("harbour_works")
+	var revision: int = works.revision if works else -1
+	if revision == _works_revision and now == _last and flow == _flow and parked == _dock and _running == active \
 			and _melt == casting and world.get_instance_id() == _key:
 		return false
 	_key = world.get_instance_id()
@@ -89,5 +93,7 @@ func step(world, service, parked: bool, arrivals: int) -> bool:
 	_running = active
 	_melt = casting
 	_dock = parked
-	state = dispatch(now,residents,cars,active,casting,arrivals,parked)
+	_works_revision = revision
+	raw = dispatch(now,residents,cars,active,casting,arrivals,parked)
+	state = works.feed(raw,parked,arrivals) if works else raw
 	return true

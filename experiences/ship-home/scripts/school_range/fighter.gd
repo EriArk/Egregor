@@ -39,7 +39,8 @@ var _aim := false
 var _steady := 0.
 var _side := 1.
 var _holding := ""
-var _hold := -1.
+var _heavy_item := ""
+var _heavy_time := 0.
 var _quick := -1.
 var _dash := 0.
 var _stride := Vector3.ZERO
@@ -111,7 +112,7 @@ func _free(power_chord := false) -> bool:
 # owns the pad. Do not intercept the chord, shield or jet controls.
 func allows_magic() -> bool:
 	return _owned() and _free(true) and not _wheel.opened() and _h.day.pilot.course.has_wand() \
-			and _h.day.pilot.gear.has_wand() and not _h.day.pilot.gear.in_range() \
+			and _h.day.pilot.gear.carries_wand() \
 			and Trace.Field.where(_h) in ["rift","crown"]
 
 
@@ -130,7 +131,7 @@ func snapshot() -> Array:
 func _unhold() -> void:
 	_controls.cancel()
 	_guard = false
-	_hold = -1.
+	_heavy_item = ""
 	_quick = -1.
 	_holding = ""
 	_aim = false
@@ -319,7 +320,7 @@ func _selected() -> void:
 func _borrow(page: int, index: int) -> bool:
 	if _at not in PRACTICE or not _isle or not _h.walker.is_on_floor():
 		return false
-	if not _drill.borrow(_hand.gear,_isle,_at,page,index,_h.kit.slot):
+	if not _drill.borrow(_hand.gear,_isle,_at,page,index,_h.kit.slot,_pilot.get("world")):
 		return false
 	_action.set_ground(Traits.ground(_pilot.career))
 	_selected()
@@ -357,6 +358,8 @@ func _cycle(direction: int) -> void:
 		var next := posmod(current+direction*(step+1),slots.size())
 		if slots[next] == "" or slots[next] == kit.hand():
 			continue
+		# Even a round trip between two physics ticks ends the old press.
+		_heavy_item = ""
 		_action.cancel()
 		_trace.clear(false)
 		_hand.checkpoint()
@@ -374,7 +377,7 @@ func _open(e: InputEvent) -> void:
 	_h.kit.cancel_use()
 	_h.sound.quay.tension({})
 	_aim = false
-	_hold = -1.
+	_heavy_item = ""
 	_holding = ""
 	_guard = false
 	_stride_time = 0.
@@ -528,13 +531,22 @@ func _down(id: String) -> void:
 			elif _guard:
 				_start("finish")
 			else:
-				_hold = 0.
+				_heavy_item = kit.hand()
+				_heavy_time = 0.
 		"reload":
 			_start("reload" if gun else "parry")
 		"dodge":
 			_start("dodge")
 		"side":
 			_side = -_side
+
+
+# A quick blade can return to a bow before the tap/hold decision. Never
+# reinterpret the blade's button as a charge on the restored weapon.
+func _pending_heavy() -> bool:
+	if _heavy_item != "" and _heavy_item != _hand.gear.hand():
+		_heavy_item = ""
+	return _heavy_item != ""
 
 
 func _up(id: String) -> void:
@@ -545,8 +557,8 @@ func _up(id: String) -> void:
 			_action.cancel()
 	if id == "strike":
 		_quick = -1.
-	if id == "heavy" and _hold >= 0.:
-		_hold = -1.
+	if id == "heavy" and _pending_heavy():
+		_heavy_item = ""
 		_start("heavy")
 	if id == _holding:
 		_action.release()
@@ -702,10 +714,10 @@ func _feedback(result: Dictionary, at: Vector3) -> void:
 
 
 func _wind(dt: float) -> void:
-	if _hold >= 0.:
-		_hold += dt
-		if _hold >= LONG_PRESS:
-			_hold = -1.
+	if _pending_heavy():
+		_heavy_time += dt
+		if _heavy_time >= LONG_PRESS:
+			_heavy_item = ""
 			_start("charge","heavy")
 	if _quick >= 0.:
 		_quick += dt
@@ -775,6 +787,8 @@ func _events(events: Array, state: Dictionary, before: Dictionary, old_move: Dic
 					_buzz(.21 if e.effect != "breaker" else .52,.065)
 			"shot","sweep","flight":
 				if e.kind == "shot" and e.pellet == 0:
+					if _at == "range" and _drill.comparison:
+						_drill.fired(_h.day,_feet,e)
 					_buzz(e.feedback,.054)
 				var result := _trace.resolve(_h,_action,_pose,_drill,_feet,e,old_move,_isle,_at,_gain)
 				if result.get("ok",false):

@@ -131,6 +131,17 @@ func serving_point(i:int)->Vector2:
  var target:=Vector2(item[1],item[2])
  return target+(g.placed[i]-target).limit_length(24.)
 
+# Measure the finished plate in the bench's millimetres. Its pieces can be
+# closer to the recipe than the original input after serving_point clamps it.
+func plate_shift_mm()->float:
+ if g.step!=g.Step.RESULT or servings.size()!=g.recipe.items.size() or g.placed.size()!=servings.size():return 0.
+ var shift:=0.
+ for i in servings.size():
+  var item:Array=g.recipe.items[i]
+  var target:=on_plate(Vector2(item[1],item[2]))
+  shift=maxf(shift,servings[i].position.distance_to(target))
+ return shift
+
 func arrange():
  if g.step==g.Step.RESULT:return
  for i in servings.size():

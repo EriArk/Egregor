@@ -15,6 +15,144 @@ const Survey = preload("../surface_survey.gd")
 const Cargo = preload("../contract_board.gd")
 const Service = preload("../passenger_service.gd")
 const L = W.L
+const Yard = preload("../keel_book/rules.gd")
+const SHIFTS := ["production", "repair", "replacement", "import", "export"]
+const MATERIALS := ["founding", "market", "production", "delivery"]
+# AccountFreight normally renews a manifest every five seconds. Allow one
+# outstanding refresh, but never keep the last reply indefinitely.
+const FRESH_MS := 10000
+var _client: WeakRef
+var _home: WeakRef
+var _pilot: WeakRef
+var _actor := ""
+var _berth := {}
+var _report := {}
+var _until := 0
+
+
+func release() -> void:
+	var client = _client.get_ref() if _client else null
+	if client and client.dispatch_reply.is_connected(_reply):
+		client.dispatch_reply.disconnect(_reply)
+	_client = null
+	_home = null
+	_pilot = null
+	_actor = ""
+	_berth = {}
+	_report = {}
+	_until = 0
+
+
+func listen(h) -> void:
+	var feed = h.computer.get("captain_freight")
+	var client = feed.get("host") if feed else null
+	if _home and _home.get_ref() == h and _client.get_ref() == client \
+			and _pilot.get_ref() == h.store.pilot and _actor == h.store.pilot.actor:
+		return
+	release()
+	if is_instance_valid(client):
+		_home = weakref(h)
+		_client = weakref(client)
+		_pilot = weakref(h.store.pilot)
+		_actor = h.store.pilot.actor
+		# AccountFreight is connected first. It keeps the exact berth object
+		# only after matching its request and accepting the reply.
+		client.dispatch_reply.connect(_reply)
+
+
+func _matches(h, pilot, berth: Dictionary) -> bool:
+	var feed = h.computer.get("captain_freight")
+	var client = _client.get_ref()
+	return pilot and pilot == _pilot.get_ref() and pilot.actor == _actor \
+		and feed and client and feed.host == client and client.active and not client.connecting \
+		and feed.account_enabled() and feed.ready_manifest and not feed.read_required and not feed.writing \
+		and not feed.busy and feed.profile == h.profile and feed.account_id == pilot.actor \
+		and client.dispatch_player == pilot.actor and pilot.profile == h.profile and h.store.pilot == pilot \
+		and pilot.active() and is_same(berth, feed.berth) and berth.has("departed") and berth.departed == null \
+		and berth.get("port") == feed.site and feed.site == h.computer.freight_port()
+
+
+func _reply(_id: String, method: String, data: Dictionary, issue: String) -> void:
+	if method != "manifest":
+		return
+	_report = {}
+	_berth = {}
+	var h = _home.get_ref()
+	if not h or not h.store.pilot or not issue.is_empty() or not data.get("berth") is Dictionary \
+			or not _matches(h, h.store.pilot, data.berth):
+		return
+	if h.store.pilot.course.serial() != Yard.serial(_actor):
+		return
+	_report = yard_report(data, _actor)
+	if not _report.is_empty():
+		_berth = data.berth
+		_until = Time.get_ticks_msec() + FRESH_MS
+
+
+func confirmed(pilot) -> Dictionary:
+	if not _report.is_empty():
+		var h = _home.get_ref()
+		if not h or Time.get_ticks_msec() >= _until or not _matches(h, pilot, _berth):
+			_report = {}
+			_berth = {}
+	return _report
+
+
+# Only retain the figures used by the tour. No lots, names, receipts or serials
+# from the wire go into the book. A pupil can visit before taking delivery.
+static func yard_report(data: Dictionary, actor: String) -> Dictionary:
+	var yard = data.get("nearshore")
+	if actor.is_empty() or Yard.uuid(actor) != actor or not data.get("player_id") is String or data.player_id != actor \
+			or not yard is Dictionary or not yard.get("epoch") is String or yard.epoch != HomePort.EPOCH \
+			or not Yard.whole(yard.get("origin"), HomePort.HOME, HomePort.HOME) \
+			or not yard.get("serial") is String or yard.serial != Yard.serial(actor) or not yard.get("booked") is bool \
+			or not yard.get("stage") is String or not yard.get("owner") is String:
+		return {}
+	# Before the first reservation the manifest also calls the stage "reserved".
+	var stage := Yard.STAGES.find(yard.stage)
+	if stage < 1 or (not yard.booked and stage != 1) \
+			or yard.owner != ("pilot" if yard.stage == "issued" else "yard"):
+		return {}
+	var fund = yard.get("fund")
+	if not fund is Dictionary:
+		return {}
+	for key: String in ["opening", "cash", "income", "spent"]:
+		if not Yard.whole(fund.get(key), 0, Yard.MAX_TOTAL):
+			return {}
+	if int(fund.cash) + int(fund.spent) != int(fund.opening) + int(fund.income):
+		return {}
+	for key: String in ["reserve", "wear", "repairs"]:
+		if not Yard.whole(yard.get(key)):
+			return {}
+	var part := ""
+	var material = yard.get("material")
+	if yard.booked:
+		if not material is Dictionary or not material.get("refit") is bool or not material.has("kind"):
+			return {}
+		if material.kind == null and material.refit:
+			part = "refit"
+		elif material.kind is String and material.kind in MATERIALS:
+			part = material.kind
+		else:
+			return {}
+	elif material != null:
+		return {}
+	# A bounded, newest-first log includes trade and repairs. Its length is
+	# neither the number of completed production runs nor a live job status.
+	var shifts = yard.get("shifts")
+	if not shifts is Array or shifts.size() > 6:
+		return {}
+	var last := {}
+	if not shifts.is_empty():
+		var row = shifts[0]
+		if not row is Dictionary or not row.get("kind") is String or row.kind not in SHIFTS \
+				or not Yard.whole(row.get("units"), 1) \
+				or not Yard.whole(row.get("credits"), 0, Yard.MAX_TOTAL):
+			return {}
+		last = {"kind":row.kind, "units":int(row.units), "credits":int(row.credits)}
+	return {"booked":yard.booked, "stage":yard.stage, "part":part, "last":last,
+		"reserve":int(yard.reserve), "wear":int(yard.wear), "repairs":int(yard.repairs),
+		"fund":{"cash":int(fund.cash), "income":int(fund.income), "spent":int(fund.spent)}}
 
 
 static func interchange() -> int:
@@ -179,11 +317,11 @@ static func _station(a, port: int, ports: Dictionary, out: Array, graduate: bool
 	# alone can still be diverted to the public shuttle or lack funding.
 	if w.fare_offers.has(str(port)):
 		var hold: Dictionary = w.fare_offers[str(port)]
-		var run: Dictionary = Service.candidate(w, port)
-		if not run.is_empty() and hold.dest == run.dest and hold.fare == Service.fare(run) \
+		var run := Service.Terms.quote(w, Service.candidate(w, port))
+		if not run.is_empty() and hold.dest == run.dest and hold.fare == run.base_fare \
 				and ports.has(run.dest) and not Service.rides_public(w, run):
 			var data := {"kind":"charter", "id":run.id, "source":port, "dest":run.dest,
-				"fee":hold.fare, "seats":run.seats, "duration":run.duration}
+				"fee":run.fare, "seats":run.seats, "duration":run.duration}
 			out.append(_job(data, W.t("Passenger charter"), "friends",
 				W.t("Take the whole party to %s.") % W.contact(run.dest),
 				W.t("Keep %d seats free. Flight time allowed · %s") % [run.seats, Journey.clock(run.duration)],

@@ -14,6 +14,9 @@ var fields:=Spell.Fields.new()
 var traces:=preload("spell_garden_view.gd").new()
 var next_echo:=0
 var deeds = Deeds.Rift.new()
+var watch:=preload("rift_watch/watch.gd").new()
+var _paying:=false
+var _settled:=false
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const Flora=preload("res://scripts/crown_flora.gd")
 var flora:=Flora.new()
@@ -28,6 +31,7 @@ const WARNING_TIME:=1.45
 const BLAST:=1.95
 class Echo:
  var id:=0
+ var scout:=-1
  var bud:=false
  var blast:=0
  var visual:Node3D
@@ -71,6 +75,7 @@ func setup(scene) -> void:
  pilot.vitals.defeated.connect(_defeated)
 
 func _defeated() -> void:
+ if watch.active():watch.rescue(self)
  deeds.clear()
  if not shared():clear_wave()
  moves.reset();hurt_flash=0;cancel_plunge()
@@ -79,6 +84,8 @@ func cancel_plunge() -> void:
  plunge.clear();pilot.diving=false
 
 func clear_wave() -> void:
+ watch.reset()
+ _settled=false
  deeds.clear()
  local_spell=null;spell_time=0.
  fields.beds.clear();traces.clear()
@@ -88,10 +95,11 @@ func clear_wave() -> void:
  for foe in foes:
   foe.visual.queue_free();foe.warning.queue_free()
  foes.clear();started=false;wave=0;intermission=0
- if is_instance_valid(gate):gate.visible=true
+ if is_instance_valid(gate):gate.visible=rest<=0
 
 func leave() -> void:
  if not pilot:return
+ watch.leave()
  tracked=0
  if on_crown():ship.region_session.garden.pending.clear()
  clear_wave();cancel_plunge()
@@ -144,6 +152,7 @@ func find_clearing() -> void:
   for j in spots.size():spots[j]-=here
   gate=fx.sigil(self,true);gate.position=Vector3.UP*1.32
   fx.part(gate,"ring",Vector3.DOWN*1.04,Vector3(.85,.38,.85),FX.ICE)
+  watch.mount(self)
   return
 
 func close_to_gate() -> bool:
@@ -162,6 +171,8 @@ func shared()->bool:
  return gate!=null and link().site==site and not link().lead.is_empty() and not on_crown()
 
 func begin_wave():
+ if started:return
+ if watch.post and not watch.active():watch.post.hide()
  started=true;gate.hide();spawn()
  deeds.begin(self)
 
@@ -171,18 +182,34 @@ func dock_point()->Vector3:
 func active_here()->bool:
  return pilot.global_position.distance_to(global_position)<=RADIUS and pilot.global_position.distance_to(dock_point())>=9. and pilot.vitals.health>0
 
-func reward():
- var deed = Deeds.watch(ship,"rift")
+func reward() -> bool:
+ if _paying or _settled or not started or not active_here():return false
+ if not shared() and (wave!=2 or not foes.is_empty()):return false
+ var escort:=watch.active()
+ if escort and not watch.confirming(self):return false
+ _paying=true
  var v=pilot.vitals
  var prior:=[v.health,v.shield,v.energy,v.mana]
- pilot.vitals.refill();fx.veil(pilot,FX.ICE);fx.cue("clear")
+ var port:int=ship.flight.Regions.BERTH_CONTACT[site]
  var world=ship.flight.avionics.world
- var paid:int=world.pay_local(ship.flight.Regions.BERTH_CONTACT[site],world.RIFT_FEE)
- if deed.watching() and not deed.save():
-  world.undo_local_payment(ship.flight.Regions.BERTH_CONTACT[site],paid)
+ pilot.vitals.refill()
+ # Recheck the signed return after the suit's synchronous changed signal.
+ # No signals between taking the personal sample and debiting the port.
+ var deed = Deeds.watch(ship,"rift")
+ var missing:bool=escort and (not watch.confirming(self) or not deed.watching())
+ var paid:int=0 if missing else world.pay_local(port,world.RIFT_FEE)
+ if missing or (deed.watching() and not deed.save()):
+  world.undo_local_payment(port,paid)
   v.health=prior[0];v.shield=prior[1];v.energy=prior[2];v.mana=prior[3];v.changed.emit()
-  ship.notify(ship.store.error);return
- ship.notify("Rift cleared   ·   Suit restored"+("   ·   +%d cr"%paid if paid else ""))
+  _paying=false
+  if missing:ship.notify(watch.Orders.t("Report unavailable · Check your pilot record"))
+  else:ship.notify(watch.Orders.t("Save failed · Retry at the post") if escort else ship.store.error)
+  return false
+ _settled=true;_paying=false
+ fx.veil(pilot,FX.ICE);fx.cue("clear")
+ if escort:ship.notify(watch.summary(paid,deed.changes))
+ else:ship.notify("Rift cleared   ·   Suit restored"+("   ·   +%d cr"%paid if paid else ""))
+ return true
 
 func make_echo(id:int,elder:bool,at:Vector3)->Echo:
  var foe:=Echo.new()
@@ -199,9 +226,11 @@ func spawn() -> void:
  wave+=1
  for i in (2 if wave==1 else 3):
   var index:=i*2+wave-1 if spots.size()>=5 else i+wave-1
+  if watch.active():index=watch.position_index(self,i)
   next_echo+=1
   var foe:=make_echo(next_echo,wave==2 and i==0,spots[index%spots.size()]+Vector3.UP*1.1)
   foe.phase=i*TAU/3;foe.delay=1.2+i*1.25
+  if watch.active():watch.assign(self,foe,i)
 
 func _face(node:Node3D) -> void:
  var target:=pilot.global_position
@@ -219,6 +248,8 @@ func step(dt:float) -> void:
  if pilot.can_explore():
   movement(dt)
  var online=shared()
+ if watch.active():watch.check_visit(self)
+ elif online and watch.post:watch.post.hide()
  if not ship.kit.available():
   if pilot.diving:cancel_plunge()
   if not online:return
@@ -239,6 +270,7 @@ func step(dt:float) -> void:
  if not gate:return
  if not started:
   gate.visible=rest<=0
+  watch.idle(self)
   if gate.visible:
    gate.position.y=1.3+.1*sin(clock*2.1);_face(gate)
    gate.rotation.z=sin(clock)*.12
@@ -247,6 +279,9 @@ func step(dt:float) -> void:
   if link().rift.aims.is_empty():
    if link().rift.empty_time>1.25:clear_wave()
    return
+ elif watch.active():
+  watch.tick(self,dt)
+  if not started or foes.is_empty():return
  elif not active_here():
   clear_wave();ship.notify("Left the echo rift");return
  if foes.is_empty():
@@ -280,6 +315,8 @@ func step(dt:float) -> void:
   if online:
    var key=link().rift.closest(pos)
    target=link().rift.pilots[key];grounded=link().rift.aims[key]
+  elif watch.active() and foe.scout>=0:
+   target=watch.scouts[foe.scout].body.position;grounded=true
   var goal:=target+Vector3.UP*1.03
   var dir:=pos.direction_to(goal);dir.y=0
   var gap:=pos.distance_to(goal)
@@ -304,6 +341,7 @@ func detonate(foe:Echo) -> void:
  foe.warning.hide();foe.delay=2.85 if foe.elder else 4.2
  foe.blast+=1
  impact(foe)
+ if watch.active():watch.blast(self,foe)
 
 func impact(foe:Echo):
  var origin:=foe.warning.global_position
@@ -351,6 +389,7 @@ func apply(foe:Echo,effect:Dictionary) -> void:
   ship.region_session.garden.intend(foe.id,effect)
   return
  if shared():
+  if effect.move not in Deeds.Rift.WEAPON:deeds.untyped(self)
   link().rift.intend(foe.id,effect)
   return
  damage(foe,effect,true)
@@ -467,7 +506,9 @@ func cast_wand(form:int,element:int,charge:int) -> void:
   return
  if action(&"channel").is_empty():return
  if on_crown():ship.region_session.garden.request_spell(spell)
- elif shared():link().rift.request_spell(spell)
+ elif shared():
+  deeds.untyped(self)
+  link().rift.request_spell(spell)
  else:local_spell=spell;spell_time=0.
  ship.crew.bridge.activity.event(&"channel",to_global(spell.end)-pilot.global_position)
  channeled.emit(form,charge)

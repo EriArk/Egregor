@@ -6,6 +6,7 @@ const Book=preload("ledger.gd")
 const P=Book.Lights
 const Paper=preload("res://scripts/world_paper.gd")
 const Sheet=preload("../fares/choice_sheet.gd")
+const Branch=preload("terminal_paper.gd")
 const HUES:=[Color("ff9981"),Color("ffda83"),Color("69edd4")]
 const RADIUS:=66.
 
@@ -60,6 +61,8 @@ static func switches(v,h,p)->void:
 
 static func paint(v,h,p)->void:
  if v.conversation.active() or v.contact=="":return
+ if Branch.Desk.visible(v):
+  Branch.paint(v,h,p);return
  var craft:P=h.flight
  var offers:bool=v.menu[0][0]=="sky_call"
  if v.contact=="sky_signal" and not offers:switches(v,h,p)
@@ -100,7 +103,7 @@ static func paint(v,h,p)->void:
    fill=s.door if craft.phase==P.HATCH else s.lock
    detail=str(floori(fill*100.))+" %"
   if craft.phase==P.BERTH:detail="100 %"
-  if craft.phase==P.LINE:detail=Book.t("Barter every 180 s")
+  if craft.phase==P.LINE:detail=h.book(v).frequency(craft.destination)
   Sheet.words(p,Rect2(443.,608.,263.,46.),detail,20,Paper.HEAD,900,HORIZONTAL_ALIGNMENT_CENTER)
   var start:=Vector2(456.,668.)
   var tip:=start+Vector2(237.*fill,0.)

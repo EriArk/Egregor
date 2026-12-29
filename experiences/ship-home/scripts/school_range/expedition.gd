@@ -32,6 +32,8 @@ static func where(h) -> String:
 		var local: Vector3 = echoes.to_local(p)
 		return "" if Lodge.reserved(Vector2(local.x,local.z)) else "crown"
 	if echoes.started:
+		if echoes.get("watch") and echoes.watch.returned:
+			return ""
 		return "rift" if echoes.active_here() else ""
 	# Wildlife is an existing, restricted Pulse/Prism interaction. It must
 	# not turn every settlement with a loaded wildlife mesh into a combat zone.
@@ -206,6 +208,8 @@ func _response(h, foe, r: Dictionary, at: Vector3) -> void:
 			hold = maxf(hold,.24 if lift > 0. else .12)
 	if hold <= 0.:
 		return
+	if r.power > 0. and foe.warning_left > 0. and h.echoes.get("watch") and h.echoes.watch.active():
+		h.echoes.deeds.stagger(h.echoes, foe)
 	foe.state.frozen = maxf(foe.state.frozen,hold)
 	foe.warning.hide()
 	foe.warning_left = 0.
@@ -256,7 +260,7 @@ func impact(h, action, e: Dictionary, foe, hit: Dictionary) -> Dictionary:
 	# Deeds observes the same attack class as a shared clearing, only
 	# after actual pool loss. Keep the detailed armory effect for feedback.
 	encounter.apply(foe,{"move":move,"power":power,"step":result.step,
-			"armory":result.effect,"sku":result.sku})
+			"armory":result.effect,"sku":result.sku,"weapon_move":shared_move(e)})
 	result.health_loss = hp-foe.pools.health
 	result.shield_loss = shield-foe.pools.shield
 	if result.health_loss+result.shield_loss <= 0.:
@@ -268,6 +272,8 @@ func impact(h, action, e: Dictionary, foe, hit: Dictionary) -> Dictionary:
 # A sighted Pulse still goes through FieldHunt's adult, survey, pantry,
 # reservation and persistence checks, and only on a real muzzle intersection.
 static func outdoors(h, e: Dictionary, start: Vector3, end: Vector3) -> Vector3:
+	if h.echoes.get("watch") and h.echoes.watch.active():
+		return Vector3.INF
 	if e.kind != "shot" or e.effect not in ["pulse","surge","prism"] or h.wildlife.berth != h.visit_berth():
 		return Vector3.INF
 	var kit = h.kit

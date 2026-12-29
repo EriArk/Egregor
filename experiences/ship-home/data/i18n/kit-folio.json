@@ -1,4 +1,12 @@
 [
+  ["Dormitory","Общежитие","宿舍","Residencia","Alojamento","宿舎"],
+  ["Personal locker","Личный шкаф","个人储物柜","Mi taquilla","Meu armário","個人ロッカー"],
+  ["Locker","Шкаф","储物柜","Taquilla","Armário","ロッカー"],
+  ["In the locker","В шкафу","在柜中","En la taquilla","No armário","ロッカー内"],
+  ["Put in locker","Убрать в шкаф","放入柜中","Guardar en la taquilla","Guardar no armário","ロッカーにしまう"],
+  ["Get it from your dorm locker.","Забери вещь из шкафа в общежитии.","去宿舍的柜子里取回。","Recógelo en la taquilla de la residencia.","Pegue no armário do alojamento.","宿舎のロッカーから取り出そう。"],
+  ["Check your locker or visit Rusk.","Проверь шкаф или загляни к Руску.","看看储物柜，或去找拉斯克。","Mira en tu taquilla o visita a Rusk.","Olhe no armário ou visite Rusk.","ロッカーを確認するか、ラスクを訪ねよう。"],
+  ["Stored gear moves to your ship at graduation.","После выпуска вещи из шкафа перенесут на корабль.","毕业后，柜里的装备会送到你的飞船上。","Al graduarte, el equipo guardado pasará a tu nave.","Ao se formar, seu equipamento guardado vai para a nave.","卒業すると、預けた装備は船に移される。"],
   ["Gear","Снаряжение","装备","Equipo","Equipamento","装備"],
   ["Rusk","Руск","拉斯克","Rusk","Rusk","ラスク"],
   ["Wayfarer","Wayfarer","Wayfarer","Wayfarer","Wayfarer","Wayfarer"],

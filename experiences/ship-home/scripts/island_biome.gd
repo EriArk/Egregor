@@ -30,6 +30,8 @@ var boughs:ShaderMaterial
 var vapour:ShaderMaterial
 var ground:ShaderMaterial
 var foliage:ShaderMaterial
+const FruitFocus=preload("fruit_focus.gd")
+var fruit:FruitFocus
 const Rhythm=preload("res://addons/avatar/fauna/rhythm.gd")
 const Weather=preload("island_weather.gd")
 var weather:Weather
@@ -56,6 +58,9 @@ func bind_lights(place:Node) -> void:
    windows.append(batch.material_override)
 
 func clear_lights() -> void:
+ if fruit:
+  fruit.release()
+  fruit=null
  habitat_ready=false;trunks.clear();habitat_layout={}
  porches.clear()
  windows.clear()

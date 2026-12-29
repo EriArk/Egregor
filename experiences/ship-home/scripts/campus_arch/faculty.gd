@@ -2,6 +2,9 @@
 extends "arcade.gd"
 ## The western gate springs between the two halls. Beyond the gate
 ## a walk-through lobby supports a pair of cantilevered simulator drums.
+const Pods = preload("pods.gd")
+const Concourse = preload("studio_hall.gd")
+
 func build() -> void:
 	k.place(Vector3(46.82,6,-18),-PI*.5)
 	_gate()
@@ -119,12 +122,19 @@ func _studios() -> void:
 			for j in [-1.,1.]:
 				var a := root+Vector3(side*1.793,.618,3.81*j)
 				k.beam(a,a+Y*5.199,.177,.24,IVORY,K.ENAMEL)
-			settle(root-Z*end*6.243,2.788,PI if end>0. else 0.,TEAL)
+			if side>0. and end<0.:
+				settle(root-Z*end*6.243,2.788,0.,PORT)
 	k.use(K.CARVING)
 	for j in range(-3,4):
 		plate(Vector3(0,7.298,4.034*j),Vector3(4.547,.607,.224),.288,WALNUT,K.WOOD,DECK)
 		k.box(Vector3(0,7.176,4.034*j),Vector3(3.488,.058,.188),SOFT,K.LIT)
 	k.use(K.FRAME)
+	var hall := Concourse.new()
+	hall.k = k
+	hall.build()
+	var pods := Pods.new()
+	pods.k = k
+	pods.build()
 
 func _cradle() -> void:
 	form(Vector3.ZERO,DECK,[

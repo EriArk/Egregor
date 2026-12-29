@@ -8,6 +8,8 @@ const Pages = preload("pages.gd")
 const Card = Pages.Card
 const Career = Pages.Career
 const Practical = preload("practical.gd")
+const Retest = Pages.Retest
+const Instrument = preload("../repair_instrument.gd")
 const L := P.CATALOGUE.position.x
 const W := P.CATALOGUE.size.x
 const R := P.INSPECTOR.position.x
@@ -111,6 +113,61 @@ func _draw_exam(bench: Practical) -> void:
 		_line(L, 506, W)
 		_text(Rect2(L, 510, W, 29), t("Chosen result"), 19, P.MUTED)
 		_text(Rect2(L, 541, W, 54), Career.event_name(bench.event), 22, P.HEAD, 2)
+
+
+func _draw_retest(test: Retest) -> void:
+	_heading(t("Rotor stand"), Card.SYMBOLS.engineering, true)
+	_heading(t("Detection threshold"), "scan", false)
+	var pair := test.speeds()
+	for i: int in 2:
+		var row := P.list_area(i, 2)
+		var marked := test.marked() == i
+		var tint := P.GOLD if marked else P.HEAD
+		_c.draw_style_box(P.frame(P.PEACH if marked else P.SOFT, P.RULE), row)
+		var hub := Vector2(L + 72, row.get_center().y)
+		var angle := test.angle(i)
+		Instrument.rotor(_c, hub, 46, P.HONEY if marked else Color("86e4cf"), angle)
+		# A single index on each rim stays readable between identical blades.
+		_c.draw_circle(hub + Vector2.UP.rotated(angle) * 53, 5, tint, true, -1, true)
+		var y := row.position.y
+		_text(Rect2(L + 144, y + 14, W - 170, 37), t("Port rotor") if i == 0 else t("Starboard rotor"), 23)
+		_text(Rect2(L + 144, y + 51, W - 170, 50), t("%d rpm") % roundi(pair[i]), 32, tint)
+		var track := Rect2(L + 144, y + 110, W - 170, 10)
+		P.pill(_c, track, P.LINE)
+		if pair[i] > 0:
+			track.size.x *= pair[i] / Retest.RPM.x
+			P.pill(_c, track, P.GOLD if marked else P.SEA)
+		if marked:
+			var tip := Vector2(row.end.x - 51, row.get_center().y + 9)
+			_c.draw_polyline(PackedVector2Array([tip + Vector2(-15, -15), tip, tip + Vector2(15, -15)]), tint, 5, true)
+		_reading(test, i, Rect2(R, y, D, row.size.y))
+	_line(L, P.DESCRIPTION.position.y, W)
+	var difference := t("Spinning up…")
+	if test.phase() >= 0:
+		difference = t("Speed difference · %s") % Pages.percentage((pair.x - pair.y) / pair.x)
+	_text(Rect2(L, 510, W, 43), difference, 25, P.HEAD, 1, CENTER)
+	_text(Rect2(L, 553, W, 39), t("Same speeds in both runs."), 21, P.MUTED, 1, CENTER)
+	if not test.reduced and not test.done():
+		Type._meter(_c, Rect2(R, 508, D, 8), test.elapsed / Retest.END)
+	_button("action", _ui.verb, true)
+
+
+func _reading(test: Retest, i: int, box: Rect2) -> void:
+	var data: Dictionary = test.readings[i]
+	var active := test.phase() == i
+	var tone := P.PEACH if data.marked >= 0 else P.FERN
+	_c.draw_style_box(P.frame(tone if active else P.PAPER, P.RULE), box)
+	var y := box.position.y
+	_text(Rect2(R + 17, y + 12, 185, 48), t("Before") if i == 0 else t("Now"), 23, P.HEAD)
+	var threshold := String.num(data.threshold, 2)
+	if Pages.Visit.Language.current() in ["ru", "es", "pt_BR"]:
+		threshold = threshold.replace(".", ",")
+	_text(Rect2(R + 205, y + 12, D - 222, 48), threshold + "%", 30, P.INK, 1, RIGHT)
+	var cue := t("No rotor marked.")
+	if data.marked >= 0:
+		cue = t("Left rotor · lower tone") if data.marked == 0 else t("Right rotor · lower tone")
+	_text(Rect2(R + 17, y + 62, D - 34, 65), cue if test.phase() >= i else "…", 23,
+		P.GOLD if data.marked >= 0 and active else P.INK, 2)
 
 
 func _rig(bench: Practical) -> void:

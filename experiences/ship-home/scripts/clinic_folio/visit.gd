@@ -27,6 +27,8 @@ var rights := 0
 var paths := []
 var receipts := []
 var cash := 0
+var server_cash := -1
+var deferred := {}
 var _profile := ""
 var _check := ""
 var _lessons := {}
@@ -74,8 +76,14 @@ func read(who: Profile, place: String, version: int, kit: Dictionary) -> bool:
 	_outfit = info.outfit
 	cash = info.cash
 	receipts = info.procedures
+	var sync := clinic_info() if place != "council" else {}
+	server_cash = sync.get("cash", -1)
+	var notice: Dictionary = sync.get("deferred", {})
 	for item: Dictionary in receipts:
 		item.erase("operation_id")
+		if not item.remote and item.kind == notice.get("kind") and item.rank == notice.rank \
+				and item.career == notice.career and item.effect == notice.effect:
+			deferred = notice
 	revision = version
 	mode = place
 	language = Language.current()
@@ -114,7 +122,18 @@ func same_pilot(who: Profile, version: int) -> bool:
 func same_inputs(other) -> bool:
 	return other.pilot == pilot and other.mode == mode and other.revision == revision \
 		and other._check == _check and other._lessons == _lessons and other.equipment == equipment \
-		and other.language == language and other._outfit == _outfit and (mode == "council" or cash == other.cash)
+		and other.language == language and other._outfit == _outfit and (mode == "council" or cash == other.cash) \
+		and other.server_cash == server_cash and other.deferred == deferred
+
+
+# Recheck freshness when a player moves from browsing to confirmation.
+# The report is deliberately outside current() and the payment quote.
+func clinic_info() -> Dictionary:
+	return pilot.link.clinic_status(actor) if pilot.link else {}
+
+
+func retry_sync() -> bool:
+	return not deferred.is_empty() and current() and pilot.link != null and pilot.link.retry_clinic(actor, deferred)
 
 
 func current() -> bool:

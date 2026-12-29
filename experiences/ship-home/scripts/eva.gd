@@ -279,7 +279,7 @@ func refresh() -> void:
   if d>APPROACH:continue
   var alignment:float=-camera.basis.z.dot(offset.normalized())
   if d>REACH and alignment<.85:continue
-  if (entry.has("sku") or entry.has("contract")) and alignment<Traits.alignment(book,entry,.18):continue
+  if (entry.has("sku") or entry.has("contract")) and alignment<Traits.alignment(book,entry):continue
   if entry.has("id") and alignment<.22:continue
   if entry.has("id") or entry.has("sku") or entry.has("contract"):
    var end:Vector3=entry.at-offset.normalized()*(entry.radius+.28) if entry.radius>0. else entry.at

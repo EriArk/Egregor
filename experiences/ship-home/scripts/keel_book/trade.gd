@@ -5,9 +5,10 @@ extends RefCounted
 const R = preload("rules.gd")
 const Line = preload("../public_line.gd")
 const Board = preload("../contract_board.gd")
+const Regions = preload("../egregore_regions.gd")
 const LAB: int = Line.ROUTES[Line.ALDER][0]
 const CLIENTS := [R.Channel.GATE, R.HOME + 2] # Keel Exchange and Long Window buy parts.
-const SOURCES := ["board", "alder", "artel", "handling"]
+const SOURCES := ["board", "alder", "artel", "handling", "office"]
 const MAX_LOT := 4
 const MAX_UNIT := 5 * R.FOUNDING_PRICE # scarcity plus the continuity premium
 const MAX_HANDLING := 28 # RegionDirector.handling_tariff(LOT)
@@ -23,6 +24,14 @@ static func _id(kind: String, peer: int, ref: int) -> String:
 		return Board.freight_id({"source": R.HOME, "dest": peer, "born": ref})
 	return "%s-%d-%d-%d" % [kind, R.HOME, peer, ref]
 
+# One open invoice, at most two stops. A single high-water mark survives
+# history pruning, same-tick handovers and a returned second allocation.
+static func office_ref(serial: int, delivered: int) -> int:
+	return 2 * (serial - 1) + delivered
+
+static func sample_import(source: int, dest: int, good: int) -> bool:
+	return source == LAB and dest == R.HOME and good == R.SAMPLE
+
 static func _valid_sale(kind: String, peer: int, ref: int, at: int, units: int, amount: int) -> bool:
 	if kind == "handling":
 		return peer in [R.Channel.GATE, R.HOME + 1, R.HOME + 2] and ref <= at and units == 0 and amount >= 1 and amount <= MAX_HANDLING
@@ -33,6 +42,8 @@ static func _valid_sale(kind: String, peer: int, ref: int, at: int, units: int, 
 			return peer in CLIENTS and ref <= at
 		"artel":
 			return peer in CLIENTS and units <= 2
+		"office":
+			return ref > 0 and peer != R.HOME and peer in Regions.PORT_CONTACT and amount <= 2 * R.FOUNDING_PRICE * units
 		"alder":
 			return peer == LAB and ref % 2 == 1 and at == ref * Line.LEG + Line.DWELL and units <= 2
 	return false
@@ -77,6 +88,35 @@ static func freight(w, book: Dictionary, job: Dictionary) -> bool:
 	if job.get("source") != R.HOME or job.get("good") != R.COMPONENT or not _settled(w, job):
 		return false
 	return _credit(w, book, "board", job.dest, job.born, job.units, job.goods_value)
+
+# Only the just-paid stop, after releasing its hold and before closing.
+# Stage the book like a personal purchase. The desk retains the old bank
+# until the same write has committed stock, tills, fee and pilot records.
+static func office(w, stop: Dictionary) -> bool:
+	var desk = w.trade_office
+	var r: Dictionary = desk.order
+	if not desk._writing or not desk.aboard() \
+			or r.step < 1 or not is_same(r.stops[r.step - 1], stop) or w.freight_receipts.is_empty():
+		return false
+	var incoming := sample_import(r.source, stop.dest, r.good)
+	if not incoming and (r.source != R.HOME or r.good != R.COMPONENT):
+		return false
+	var receipt: Dictionary = w.freight_receipts.back()
+	if receipt.at != w.now or receipt.source != r.source or receipt.dest != stop.dest \
+			or receipt.carrier != w.CAPTAIN or receipt.good != r.good or receipt.units != stop.units:
+		return false
+	var draft = w.KeelBook.new()
+	if not w.keel._live(w) or not draft.restore(w.keel.snapshot()) or draft._book.pilot.id != desk.owner:
+		return false
+	var ref := office_ref(desk.serial, r.step)
+	if incoming:
+		if not draft.Lots.received(w, draft._book.alder, r, receipt, ref):
+			return false
+	elif not _credit(w, draft._book, "office", stop.dest, ref, stop.units, r.price * stop.units):
+		return false
+	draft._record(w, true)
+	w.keel = draft
+	return true
 
 static func handling(w, book: Dictionary, job: Dictionary, paid: int) -> bool:
 	if paid <= 0 or job.get("dest") != R.HOME or not _settled(w, job):
@@ -129,13 +169,16 @@ static func valid(s: Variant, now: int) -> bool:
 		return false
 	if not s.history is Array or s.history.size() != mini(s.orders, R.KEEP):
 		return false
-	var lanes := ["alder", "handling", "artel"]
+	var lanes := ["alder", "handling", "artel", "office"]
 	for peer: int in CLIENTS:
 		lanes.append(_lane("board", peer))
 	if s.last.size() > mini(s.orders, lanes.size()):
 		return false
 	for lane: String in s.last:
-		if lane not in lanes or not R.whole(s.last[lane], 0, R.LIMIT if lane == "artel" else now):
+		var limit := R.LIMIT if lane == "artel" else now
+		if lane == "office":
+			limit = office_ref(R.LIMIT, 2)
+		if lane not in lanes or not R.whole(s.last[lane], int(lane == "office"), limit):
 			return false
 		if lane == "alder" and (s.last[lane] % 2 != 1 or s.last[lane] * Line.LEG + Line.DWELL > now):
 			return false
@@ -147,7 +190,8 @@ static func valid(s: Variant, now: int) -> bool:
 	for row: Variant in s.history:
 		if not R.exact(row, ["kind", "peer", "ref", "tick", "units", "amount", "credits"]) or not row.kind is String or row.kind not in SOURCES:
 			return false
-		if not R.whole(row.tick, at, now) or not R.whole(row.ref) or not R.whole(row.peer):
+		var limit := office_ref(R.LIMIT, 2) if row.kind == "office" else R.LIMIT
+		if not R.whole(row.tick, at, now) or not R.whole(row.ref, 0, limit) or not R.whole(row.peer):
 			return false
 		if not R.whole(row.units, 0, MAX_LOT) or not R.whole(row.amount, 1, MAX_UNIT * MAX_LOT) or not R.whole(row.credits, 0, row.amount / R.SHARE_DIVISOR):
 			return false

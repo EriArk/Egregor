@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends "desk.gd"
+extends "grip_sheet.gd"
 ## A single spread. The review replaces the catalogue, leaving the original
 ## comparison visible. No floating confirmation, hints or status overlays.
 const VISIBLE := Type.VISIBLE
@@ -13,12 +13,15 @@ static func slots(count: int) -> int:
 	return clampi(count, 3, VISIBLE)
 
 
-static func targets(pages: Pages, step: String, count: int, first: int, bench: Practical) -> Dictionary:
+static func targets(pages: Pages, step: String, count: int, first: int, bench: Practical,
+		follow_up := false) -> Dictionary:
 	if step == "bench":
 		return exam_targets(bench)
+	if step == "grip":
+		return grip_targets()
 	var areas := {"back": P.BACK_HIT, "action": P.ACTION}
 	if step != "browse":
-		if step != "result" or pages.visit.mode == "council":
+		if step in ["review", "waiting"] or follow_up:
 			areas.cancel = P.DECISION
 		return areas
 	var tag := P.face().get_string_size(pages.location(), 0, -1, 20).x
@@ -37,7 +40,7 @@ static func targets(pages: Pages, step: String, count: int, first: int, bench: P
 
 
 func paint(canvas: Control, pages: Pages, ui: Dictionary, rows: Array, bench: Practical,
-		review: Dictionary) -> void:
+		review: Dictionary, retest: Retest = null, grip: Grip = null) -> void:
 	_ui = ui
 	_c = canvas
 	elided.clear()
@@ -45,6 +48,10 @@ func paint(canvas: Control, pages: Pages, ui: Dictionary, rows: Array, bench: Pr
 	Seal.fold(canvas)
 	if ui.step == "bench":
 		_draw_exam(bench)
+	elif ui.step == "retest":
+		_draw_retest(retest)
+	elif ui.step == "grip":
+		_draw_grip(grip)
 	else:
 		var item: Dictionary = rows[ui.index] if ui.step == "browse" else review.item
 		if ui.step == "browse":
@@ -263,7 +270,7 @@ func _review(pages: Pages, review: Dictionary) -> void:
 	_line(L, 481, W)
 	var caption: String = review.amount if trial else (pages.due() if review.kind == "scan" else pages.status())
 	_text(Rect2(L, 483, W, 43), caption, 22, P.HEAD, 1, CENTER)
-	if not done or trial:
+	if _ui.targets.has("cancel"):
 		_button("cancel", t("Later") if done else t("Cancel"), false, _ui.step == "waiting")
 	else:
 		Seal.gate(_c, P.DECISION.get_center(), 20, Seal.BRASS)

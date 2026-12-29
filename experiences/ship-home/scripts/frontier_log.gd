@@ -9,7 +9,9 @@ const Plan=preload("atlas_region_plan.gd")
 const Ports=preload("anchorages/port.gd")
 const Freight=preload("frontier_freight.gd")
 const LaunchDesk=preload("fares/launch_desk.gd")
+const Settlement=preload("fares/settlement.gd")
 const Album=preload("frontier_album.gd")
+const Editions=preload("atlas_office/ledger.gd")
 const Yards=preload("districts/civic_ledger.gd")
 const Passengers=preload("transfers/manifest.gd")
 const Moorings=preload("moorings/ledger.gd")
@@ -17,6 +19,8 @@ const Water=preload("copper/ledger.gd")
 const Suppers=preload("plaza/ledger.gd")
 const Shifts=preload("firstshift/orders.gd")
 const Ticket=preload("firstshift/ticket.gd")
+const Council=preload("ward_council/ledger.gd")
+const WardNotice=preload("ward_council/notice.gd")
 const Berths=preload("skyharbour/ledger.gd")
 const Tides=preload("tidelands/ledger.gd")
 const Springs=preload("aquifer/resonance.gd")
@@ -41,12 +45,15 @@ const SAMPLES:={
 static var _proof:Atlas
 var freight:=Freight.new()
 var album:=Album.new()
+var editions:=Editions.new()
 var yards:=Yards.new()
 var passengers:=Passengers.new()
+var settlement:=Settlement.new()
 var moorings:=Moorings.new()
 var water:=Water.new()
 var suppers:=Suppers.new()
 var shifts:=Shifts.new()
+var council:=Council.new()
 var berths:=Berths.new()
 var tides:=Tides.new()
 var springs:=Springs.new()
@@ -138,12 +145,15 @@ func read(data:Variant)->bool:
  launches=null
  freight=Freight.new()
  album=Album.new()
+ editions=Editions.new()
  yards=Yards.new()
  passengers=Passengers.new()
+ settlement=Settlement.new()
  moorings=Moorings.new()
  water=Water.new()
  suppers=Suppers.new()
  shifts=Shifts.new()
+ council=Council.new()
  berths=Berths.new()
  tides=Tides.new()
  springs=Springs.new()
@@ -216,12 +226,15 @@ func read(data:Variant)->bool:
  if not work.restore(self,found,data.get("works",[])):return false
  var routes:=Passengers.new()
  if not routes.restore(self,found,data.get("passengers",{})):return false
+ var camps:=Settlement.new()
+ if not camps.restore(self,found,routes,data.get("settlement",[])):return false
  var piers:=Moorings.new()
  if not piers.restore(self,routes,data.get("moorings",[])):return false
  var works_log:=Water.new()
  if not works_log.restore(self,data.get("waterworks",[])):return false
  var accepted:=Shifts.new()
- if data.has("shifts"):
+ var ward:=Council.new()
+ if data.has("shifts") or data.has("ward"):
   # Votes can depend on an earlier guest, a working mill or a ferry. Present
   # one coherent candidate book before publishing any of its related ledgers.
   var candidate=get_script().new()
@@ -231,15 +244,31 @@ func read(data:Variant)->bool:
   candidate.suppers=meals
   candidate.tides=pools
   candidate.berths=ferry
-  if not accepted.restore(candidate,data.shifts):return false
+  if data.has("shifts") and not accepted.restore(candidate,data.shifts):return false
+  candidate.shifts=accepted
+  candidate.moorings=piers
+  if data.has("ward") and not ward.restore(candidate,data.ward):return false
  if data.has("shift_pin"):
   for tag in ["pin","album_pin","spring_pin","tide_pin","table_pin","harbour_pin"]:
    if data.has(tag):return false
   if not number(data.shift_pin) or data.shift_pin<24 or data.shift_pin>=LIMIT:return false
   marker=int(data.shift_pin)
   if not Ticket.includes(accepted,marker):return false
+ var press:=Editions.new()
+ if data.has("editions"):
+  var sources=get_script().new()
+  sources.sites=found
+  sources.studies=visits
+  sources.album=recordings
+  sources.springs=below
+  sources.tides=pools
+  sources.suppers=meals
+  sources.passengers=routes
+  sources.berths=ferry
+  if not press.restore(sources,data.editions):return false
  if not freight.restore(self,found,data.get("freight",{})):return false
  shifts=accepted
+ council=ward
  berths=ferry
  suppers=meals
  tides=pools
@@ -247,20 +276,24 @@ func read(data:Variant)->bool:
  moorings=piers
  yards=work
  album=recordings
+ editions=press
  passengers=routes
+ settlement=camps
  springs=below
  studies=visits;prospect=lead;pin=marker
  sites=found;order=request;towing=data.get("towing",false);passage=data.get("passage",false)
  return true
 
-func empty()->bool:return sites.is_empty() and studies.is_empty() and prospect<0 and freight.empty() and album.empty() and yards.records.is_empty() and springs.records.is_empty() and passengers.empty() and water.records.is_empty() and tides.records.is_empty() and suppers.records.is_empty() and berths.records.is_empty() and shifts.empty()
+func empty()->bool:return sites.is_empty() and studies.is_empty() and prospect<0 and freight.empty() and album.empty() and yards.records.is_empty() and springs.records.is_empty() and passengers.empty() and settlement.records.is_empty() and water.records.is_empty() and tides.records.is_empty() and suppers.records.is_empty() and berths.records.is_empty() and shifts.empty() and council.empty() and editions.empty()
 
 func snapshot()->Dictionary:
  if empty() and not launches:return {}
  var records:=[]
  for id:int in sites:records.append((id<<4)|int(sites[id]))
  var result:={"chart":VERSION,"sites":records}
+ if not editions.empty():result.editions=editions.payload()
  if launches:result.launches=launches.payload()
+ if not settlement.records.is_empty():result.settlement=settlement.payload()
  if not studies.is_empty():
   var puzzles:=[]
   for id:int in studies:puzzles.append((id<<6)|int(studies[id]))
@@ -274,6 +307,7 @@ func snapshot()->Dictionary:
  if not water.records.is_empty():result.waterworks=water.payload()
  if not suppers.records.is_empty():result.kitchens=suppers.payload()
  if not shifts.empty():result.shifts=shifts.payload()
+ if not council.empty():result.ward=council.payload()
  if not berths.records.is_empty():result.harbours=berths.payload()
  if not tides.records.is_empty():result.tide_pools=tides.payload()
  if prospect>=0:result.prospect=prospect
@@ -290,6 +324,10 @@ func snapshot()->Dictionary:
  return result
 
 func bearing(region:int,echoes:Array[Dictionary],fallback:=0)->int:
+ var terminal_slot:=berths.terminal.bearing(self,region,echoes)
+ var ward_slot:=council.bearing(self,region,echoes)
+ if terminal_slot>=0:return terminal_slot
+ if ward_slot>=0:return ward_slot
  var mill:=water.bearing(region)
  if mill>=0 and mill<echoes.size():return mill
  var cargo:=freight.goal()
@@ -337,7 +375,9 @@ func mark(ship,id:int,accept:=false,release:=false)->bool:
    if not v.active or not v.visiting or v.entry.kind!="station" or v.nearby()!="desk":return false
    if id<0 or id!=discover(ship.flight.expedition):return false
    prospect=id
-  if id<0 or (not sites.has(id) and not studies.has(id) and prospect!=id and not album.includes(id) and not springs.records.has(id) and not tides.records.has(id) and not suppers.records.has(id) and not berths.records.has(id) and not Ticket.includes(shifts,id)):return false
+  if id<0:return false
+  if not sites.has(id) and not studies.has(id) and prospect!=id and not album.includes(id) and not springs.records.has(id) and not tides.records.has(id) and not suppers.records.has(id) and not berths.records.has(id) and not Ticket.includes(shifts,id):
+   return council.mark(ship,id)
   pin=id
  if store.save(ship.rows):
   if release and focus==id:focus=-1
@@ -390,6 +430,8 @@ func state(id:int)->int:return sites.get(id,0)
 func stage(id:int)->int:return state(id)>>2
 func status(id:int)->String:
  if id==order:return t("Escort the launch") if towing else t("Collect the launch")
+ if settlement.filed(id):return Settlement.t("Camp handed over")
+ if settlement.phase(id)>=Settlement.OPEN:return Settlement.t("Resettlement post")
  return t(["Survey","Field camp","Trade post"][stage(id)])
 
 static func port(ship)->bool:
@@ -412,21 +454,31 @@ func available(ship)->bool:
 # cargo, credits, assignment, selected tracker and the *previous* file intact.
 func change(ship,id:int,action:String,shown:Dictionary={})->String:
  if not available(ship):return t("Solo flight required")
+ var world=ship.flight.avionics.world
+ var error:=t("Check the current assignment")
+ var refusal:=Settlement.why(world,action)
+ if refusal!="":return refusal
+ if action in ["charter","connect"] or action in Settlement.ACTIONS:
+  if not Settlement.present(self,ship,id):return error
+ var terms:={}
+ if action in Settlement.ACTIONS:
+  terms=settlement.offer(self,ship,id,action,str(shown.get("good","")))
+  if not Settlement.matches(terms,shown):return LaunchDesk.t("Terms changed. Check the new offer.")
+  if not terms.funded:return terms.settlement_hint
  if launches and action in ["request","escort","charter","load","cancel","land"]:
   return _launch_change(ship,id,action,shown)
  var v=ship.frontier
  var here:=at_site(ship,id)
- var world=ship.flight.avionics.world
  var store=ship.store
  var stock:Dictionary=store.drift.stock
  var depot:Dictionary=world.ports[str(TARIFF)]
  var old:=[state(id),order,towing,world.captain_credits,depot.credits,store.region_state,store.systems,store.tracked_job,pin,prospect,passage]
- var trading:=action in ["trade","workshop_trade","guest_trade","quay_trade"]
+ var phase:=settlement.phase(id)
+ var trading:=action in ["trade","workshop_trade","guest_trade","quay_trade","branch_trade"]
  var deed = preload("pilot_deeds/deeds.gd").watch(ship,"exchange" if trading else "island",id)
- var goods:Dictionary=stock.duplicate() if trading else {}
+ var goods:Dictionary=stock.duplicate() if trading or action=="camp_supply" else {}
  var timers:Dictionary=store.drift.deadlines.duplicate()
  var value:=state(id)
- var error:=t("Check the current assignment")
  # Boarding and cancellation can also be issued in the ship's journal.
  if action=="load" or action=="cancel":
   if order!=id or value!=3 or (towing and action=="load"):return error
@@ -450,11 +502,14 @@ func change(ship,id:int,action:String,shown:Dictionary={})->String:
     if v.nearby()!="partner" or not v.waterfront.on_deck():return error
    elif action=="guest_trade":
     if not passengers.records.has(id) or not here or v.nearby()!="town" or ship.paused:return error
+   elif action=="branch_trade":
+    if not terminal or phase<Settlement.OPEN or not passengers.records.has(id):return error
    elif not exchange_here and (v.nearby() not in ["town","desk"] or not (value==8 or v.entry.has("district"))):return error
    if not world.devices.online():return Freight.t("Install the compression module on the lower deck first.")
    if waiting(ship,id)>0:return t("Next shipment in %d s")%waiting(ship,id)
    var pair:=Yards.service(self,v.entry,v.shop.craft) if special else goods_for(v.entry)
    if action=="guest_trade":pair=Passengers.exchange(self,v.entry,id)
+   if action=="branch_trade":pair=settlement.pair(self,v.entry,id)
    if action=="quay_trade":pair=Moorings.exchange(self,v.entry,id)
    if stock.get(pair[0],0)<1:return t("Bring 1 %s in the hold")%t(Hold.GOODS[pair[0]][0])
    if stock.get(pair[1],0)>=2147483647 or world.now>2147483647-PERIOD:return t("Hold full")
@@ -466,6 +521,20 @@ func change(ship,id:int,action:String,shown:Dictionary={})->String:
    # deadlines, special contracts and exchanges keep their original rates.
    var interval:int=berths.interval(id,PERIOD) if action=="trade" else PERIOD
    store.drift.deadlines[key(id)]=world.now+interval
+  elif action in Settlement.ACTIONS:
+   # The same save owns the physical delivery, the port's wages and the
+   # handover. No second launch, claim on the bank or fictitious resident.
+   if terms.pay>0 and world.pay_local(TARIFF,terms.pay)!=terms.pay:return error
+   match action:
+    "relay_report":settlement.records[id]=Settlement.HANDED_OVER
+    "resettle":settlement.records[id]=Settlement.PLANNED
+    "branch":settlement.records[id]=Settlement.OPEN
+    "reverse_line":settlement.records[id]=Settlement.RETURNING if phase==Settlement.OPEN else Settlement.OPEN
+    "camp_supply":
+     stock[terms.good]-=1
+     if stock[terms.good]==0:stock.erase(terms.good)
+     store.drift.deadlines[key(id)]=world.now+PERIOD
+     if phase==Settlement.PLANNED:settlement.records[id]=Settlement.SUPPLIED
   elif v.entry.has("district") or value>=8:return error
   elif action in ["left","right"]:
    if action!=v.nearby():return error
@@ -474,7 +543,9 @@ func change(ship,id:int,action:String,shown:Dictionary={})->String:
    sites[id]=value|mask
    if prospect==id:prospect=-1
   elif not terminal:return error
-  elif value==7 and action=="connect":sites[id]=8
+  elif value==7 and action=="connect":
+   sites[id]=8
+   settlement.records.erase(id)
   elif value!=3:return error
   elif action=="request":
    if order>=0:return t("Launch assigned to %s")%address(order)
@@ -485,10 +556,11 @@ func change(ship,id:int,action:String,shown:Dictionary={})->String:
   elif action=="charter":
    if order==id:return error
    if world.captain_credits<cost(id):return t("Short of credits? Escort the launch for free.")
+   if depot.credits>2147483647-cost(id):return error
    world.captain_credits-=cost(id);depot.credits+=cost(id)
    sites[id]=4
   else:return error
- if state(id)==8 and store.tracked_job==key(id):store.tracked_job=""
+ if (state(id)==8 or settlement.filed(id)) and store.tracked_job==key(id):store.tracked_job=""
  if deed.save():
   if action=="load":focus=id;freight.follow=false;yards.follow=-1;passengers.follow=-1;water.follow=-1
   return ""
@@ -496,7 +568,9 @@ func change(ship,id:int,action:String,shown:Dictionary={})->String:
  else:sites[id]=old[0]
  order=old[1];towing=old[2];world.captain_credits=old[3];depot.credits=old[4]
  store.region_state=old[5];store.systems=old[6];store.tracked_job=old[7];pin=old[8];prospect=old[9];passage=old[10]
- if trading:store.drift.stock=goods
+ if phase:settlement.records[id]=phase
+ else:settlement.records.erase(id)
+ if trading or action=="camp_supply":store.drift.stock=goods
  store.drift.deadlines=timers
  return t("Save failed. Nothing changed.")
 
@@ -544,15 +618,19 @@ func active_keys(ship,keys:Dictionary)->void:
  suppers.active_keys(keys)
  Ticket.keys(shifts,keys)
  berths.active_keys(keys)
+ if not council.pending.is_empty() and council.visible_to(ship):keys[council.key()]=true
  if not freight.bill.is_empty():keys[Freight.ACTIVE]=true
  if order>=0:keys[key(order)]=true
  for id:int in studies:
   if studies[id]!=63:keys[key(id)]=true
  if prospect>=0:keys[key(prospect)]=true
  for id:int in sites:
-  if sites[id]!=8:keys[key(id)]=true
+  if sites[id]!=8 and not settlement.filed(id):keys[key(id)]=true
 
 func lookup(ship,tag:String,archive:=false)->Dictionary:
+ if tag.begins_with(Council.PREFIX):
+  return WardNotice.page(self,tag,archive) if council.visible_to(ship) else {}
+ if tag.begins_with(Berths.Terminal.PREFIX):return berths.terminal.lookup(self,ship,tag,archive)
  var ferry_prefix:String=Berths.HISTORY if archive else Berths.PREFIX
  if tag.begins_with(ferry_prefix):
   if ship.crew.bridge.guest or ship.flight.remote_helm:return {}
@@ -611,6 +689,7 @@ func assignments(ship,history:bool,only:=-1,compact:=false)->Array:
   suppers.pages(self,result,history,compact)
   Ticket.pages(self,ship,result,history,compact)
   berths.pages(self,result,history,compact)
+  if council.visible_to(ship):WardNotice.pages(self,result,history,compact)
  var signals:=studies.keys() if only<0 else ([only] if studies.has(only) else [])
  for id:int in signals:
   var complete:bool=studies[id]==63
@@ -628,7 +707,8 @@ func assignments(ship,history:bool,only:=-1,compact:=false)->Array:
  if prospect>=0 and not history and only in [-1,prospect]:active.push_front(prospect)
  for id:int in active:
   var n:=state(id)
-  if history!=(n==8):continue
+  var handed:=settlement.filed(id)
+  if history!=(n==8 or handed):continue
   if compact:
    var ref:={"key":key(id),"field_card":id}
    if order==id:result.push_front(ref)
@@ -641,11 +721,13 @@ func assignments(ship,history:bool,only:=-1,compact:=false)->Array:
   var checked:=n>=3
   var title:=t("First landing") if not base else t("Freight line")
   var steps:=[[t("Check both survey stakes"),checked],[t("Charter or escort a launch"),base or issued]]
-  if base:steps.append_array([[t("Meet the settlers"),true],[t("Align both relays"),n>=7],[t("Open the freight line"),commissioned]])
+  var finish:=t("Open the freight line") if commissioned else Settlement.t("Hand over the relays")
+  if base:steps.append_array([[t("Meet the settlers"),true],[t("Align both relays"),n>=7],[finish,commissioned or handed]])
   elif issued:steps.append_array([[t("Collect the launch"),towing],[t("Land at %s")%name,false]])
   var tip:=t("Check both survey stakes")
   if n==3:tip=t("Visit the survey beacon")
-  if base:tip=t("Align both relays") if n<7 else t("Open the freight line")
+  if base:tip=t("Align both relays") if n<7 else finish
+  if handed:tip=Settlement.t("Camp handed over")
   if issued:tip=t("Escort the launch") if towing else t("Dock at any station. Collect the launch here.")
   if issued and passage:tip=t("Expedition covers the jump to %s")%name
   if commissioned:tip=t("Trade post")

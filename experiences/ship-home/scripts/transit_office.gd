@@ -67,7 +67,7 @@ func receive(feed,data:Dictionary,issue:String) -> void:
    # A public plan can also change a live commuter or cargo run's number.
    # Keep the current service moving until the next compatible publication.
    var held:bool=w.Ticket.route(w.record.memories)!="" and not w.record.memories.has("arrived")
-   if w.passage.has("plan") or w.expedition.get("prior",{}).has("plan") or held or not w.Exchange.valid(w.transit.snapshot(),w.now,state.winner,w.PORTS,w.districts):
+   if w.passage.has("plan") or w.expedition.get("prior",{}).has("plan") or held or (w.get("trade_office") and not w.trade_office.compatible(state.winner)) or not w.Exchange.valid(w.transit.snapshot(),w.now,state.winner,w.PORTS,w.districts):
     state={};message="Finish your passage to update the timetable."
    else:
     w.corridor=state.winner

@@ -41,6 +41,8 @@ static func attach(book, rows: Array) -> void:
 
 
 static func reason(offer: Dictionary) -> String:
+	if offer.has("mandate"):
+		return offer.mandate
 	match offer.get("reason",""):
 		"fund": return t("Co-op short by %d cr") % offer.shortfall
 		"credits": return t("You need %d cr more") % offer.shortfall
@@ -49,6 +51,8 @@ static func reason(offer: Dictionary) -> String:
 
 
 static func help(book, row: Array) -> String:
+	if row.size() > 2 and row[2] is Dictionary and row[2].has("settlement_hint"):
+		return row[2].settlement_hint
 	if row.size()<3 or row[0] not in ["charter","escort","request","load","land","cancel"]:
 		return ""
 	var q: Dictionary = row[2]

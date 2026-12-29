@@ -5,9 +5,10 @@ const Binding = preload("binding.gd")
 const Catalog = Binding.Catalog
 const Bench = Binding.Bench
 const SLOTS := ["Primary", "Sidearm", "Melee", "Reserve", "Tool I", "Tool II", "Utility", "Consumable"]
+const STORAGE := ["bag", "belt", "parts", "rack"]
 const TABS := {
 	"inventory": ["bag", "belt", "parts"],
-	"wall": ["bag", "belt", "parts", "rack"],
+	"wall": STORAGE, "locker": STORAGE,
 	"smith": ["melee", "ranged", "modules", "plans", "service", "favorites"]
 }
 const TITLES := {
@@ -107,7 +108,7 @@ func heading(page: Dictionary) -> String:
 		"style": return t("Made to measure")
 		"melee": return t("Melee and defence")
 		"ranged": return t("Ranged weapons")
-		"rack": return t("Armory wall")
+		"rack": return t("Personal locker") if book.dorm else t("Armory wall")
 		"service": return t("Repairs and alterations")
 		"favorites": return t("Range favorites")
 	return t(TITLES[page.page])
@@ -129,7 +130,7 @@ func named_parts(skus: Array) -> String:
 
 func place(thing: Dictionary) -> String:
 	if thing.on_wall:
-		return t("On the wall")
+		return book.stored_label()
 	var labels := PackedStringArray()
 	if thing.id == book.hand:
 		labels.append(t("In hand"))
@@ -261,7 +262,7 @@ func _assignments(page: Dictionary) -> Array:
 			if not thing.on_wall:
 				rows.append(_assignment(page.slot, thing, true))
 	if rows.is_empty():
-		rows.append(empty(t("Collect an item at the ship wall."), "ship"))
+		rows.append(empty(book.collect_hint() if book.dorm else t("Collect an item at the ship wall."), "ship"))
 	return rows
 
 
@@ -292,9 +293,9 @@ func _actions(thing: Dictionary) -> Array:
 		if id != "hands":
 			rows.append(link(row("slot", t("Put on belt"), place(thing), thing, "list"),
 				{"page": "slot", "item": thing}, t("Choose a slot")))
-	if book.mode == "wall" and book.can_handle(thing):
+	if book.storage() and book.can_handle(thing):
 		var key := "take" if thing.on_wall else "hang"
-		var label := t("Return to bag") if thing.on_wall else t("Hang on the wall")
+		var label := t("Return to bag") if thing.on_wall else book.store_label()
 		var mount := row(key, label, place(thing), thing, "ship")
 		mount.note = t("Choose a belt slot after taking it down.") if thing.on_wall \
 			else t("Removes it from your hands and belt.")
@@ -303,8 +304,8 @@ func _actions(thing: Dictionary) -> Array:
 			mount.note += "  " + t("In hand") + "  ·  " + title(book.item(last if last != "" else "hands"))
 		rows.append(command(mount, {"kind": key, "id": id}, not thing.on_wall))
 	elif thing.on_wall:
-		rows.append(blocked(row("stored", t("On the wall"), "", thing, "ship"),
-			t("Collect it at the ship wall.")))
+		rows.append(blocked(row("stored", book.stored_label(), "", thing, "ship"),
+			book.collect_hint()))
 	elif book.rental:
 		rows.append(blocked(row("rental", t("Change gear"), "", thing, "bag"),
 			t("Return the loan kit first.")))
@@ -371,7 +372,7 @@ func _parts() -> Array:
 		if book.rental:
 			rows.append(blocked(entry, t("Return the loan kit first.")))
 		elif not installed.is_empty() and not book.can_handle(installed):
-			rows.append(blocked(entry, t("Collect it at the ship wall.")))
+			rows.append(blocked(entry, book.collect_hint()))
 		else:
 			rows.append(link(entry, {"page": "mount", "part": part}, t("Choose an item")))
 	if rows.is_empty():
@@ -394,7 +395,7 @@ func change_part(thing: Dictionary, part: Dictionary, by_item: bool) -> Dictiona
 		entry.note = t("Returns the module to your bag.")
 	else:
 		if not mounted.is_empty() and not book.can_handle(mounted):
-			return blocked(entry, t("Collect it at the ship wall."))
+			return blocked(entry, book.collect_hint())
 		if not Catalog.profile(thing.sku, thing.mods + [part.sku]):
 			return blocked(entry, t("Already fitted. Remove it first."))
 		next.mods.append(part.sku)
@@ -420,7 +421,8 @@ func _mount(part: Dictionary) -> Array:
 		else:
 			rows.append(choice)
 	if rows.is_empty():
-		rows.append(empty(t("No compatible item here. Check the wall or visit Rusk."), "modules"))
+		rows.append(empty(t("Check your locker or visit Rusk.") if book.dorm \
+			else t("No compatible item here. Check the wall or visit Rusk."), "modules"))
 	return rows
 
 

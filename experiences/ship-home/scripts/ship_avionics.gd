@@ -693,6 +693,7 @@ func bypass() -> void:
 
 func intercept() -> void:
  if not permitted("defend"):return
+ if f is Node and f.get("deeds"):f.deeds.watch.defend(f,false)
  flare_at=incoming_point();flare_time=0.65;incoming=0;defence_cooldown=6
  say("Inbound neutralised")
 
@@ -714,6 +715,7 @@ func advance_ordnance(dt:float) -> void:
  if incoming>0:
   incoming=maxf(0,incoming-dt)
   if evade_point.is_finite() and f.location.distance_to(evade_point)>84.:
+   if f is Node and f.get("deeds"):f.deeds.watch.defend(f,true)
    incoming=0.;say("Clear of the incoming arc")
   elif incoming==0:
    say("Missile impact")

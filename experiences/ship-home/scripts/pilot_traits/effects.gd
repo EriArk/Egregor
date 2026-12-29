@@ -5,6 +5,7 @@ extends RefCounted
 const Career = preload("../registry/career.gd")
 const Profile = preload("../nearshore/profile.gd")
 const BASE_MANA := 40.0 # ShipWalker._ready. Shield and armor belong to the suit.
+const GRIP := 0.18 # Minimum forward component for a loose EVA hold.
 
 
 static func _profile(ship: Object) -> Profile:
@@ -125,10 +126,14 @@ static func sync(vitals: Object, book: Career, equipment: Dictionary = {}) -> bo
 
 
 ## Load and balance affect handling, not payload, armor, speed or jump arcs.
+static func loaded_grip(carry: float, base: float = GRIP) -> float:
+	return base * (float(Career.Catalog.BODY.carry[0]) / maxf(1.0, carry))
+
+
 static func strain(book: Career, base: float, equipment: Dictionary = {}) -> float:
 	if equipment.is_empty() and (not book or book.applied == 0):
 		return base
-	return base * (float(Career.Catalog.BODY.carry[0]) / float(body(book, equipment).carry))
+	return loaded_grip(body(book, equipment).carry, base)
 
 
 static func stagger(book: Career, base: float, equipment: Dictionary = {}) -> float:
@@ -197,11 +202,11 @@ static func correct(book: Career, id: String, effect: String, reading: float, ce
 
 ## A live EVA pickup and a rescue pod have different handling requirements.
 ## Never extend reach, bypass ray tests, unlock a job or change a stock limit.
-static func alignment(book: Career, entry: Dictionary, base: float) -> float:
+static func alignment(book: Career, entry: Dictionary, base: float = GRIP, equipment: Dictionary = {}) -> float:
 	if not book:
 		return base
 	if entry.has("sku"):
-		return strain(book, base)
+		return strain(book, base, equipment)
 	if entry.get("family") == "rescue":
 		return inverse(book, "rescue", "hold_strength", base)
 	return base

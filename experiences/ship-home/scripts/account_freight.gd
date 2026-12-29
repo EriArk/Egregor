@@ -86,6 +86,8 @@ func _send(method:String,args:Dictionary) -> void:
  ticket=host.send_dispatch(method,args)
 
 func submit(row:Dictionary,local_site:int) -> void:
+ if row.freight_op in ["reserve","load"] and ship and ship.flight.avionics.world.get("trade_office") and ship.flight.avionics.world.trade_office.aboard():
+  status=ship.flight.avionics.world.trade_office.hint();changed.emit();return
  if row.freight_op in ["reserve","load"] and ship and not ship.flight.avionics.world.devices.online():
   status=ship.flight.avionics.world.devices.HINT;changed.emit();return
  if row.freight_op=="reserve" and ship and not Forwarding.remote(ship.flight.avionics.world):

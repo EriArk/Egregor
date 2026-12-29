@@ -197,6 +197,9 @@ func _draw() -> void:
  elif a.hull<35:status=Orders.t("Hull low")
  elif a.fuel<a.JUMP_COST:status=Orders.t("Low fuel")
  elif a.cruise:status=Orders.t("Cruise")
+ if f.mode==f.Mode.FLYING and not landing and a.transit<=0 and not a.raid.pulling and (status=="" or (a.cruise and status==Orders.t("Cruise"))):
+  var watch_line:String=f.deeds.watch.guide(f)
+  if watch_line!="":status+=(" · " if status!="" else "")+watch_line
  if status!="" and not (f.landing.radio and f.landing.radio.visible and status==a.reply):
   fitted(self,640,125 if f.landing.radio and f.landing.radio.visible else 87,status,18,ICE,710,true,4)
  if a.optical.time>=0.:

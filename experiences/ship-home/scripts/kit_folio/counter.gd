@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends "entries.gd"
+extends "commission.gd"
 ## The catalogue describes real patterns. Only a quote from this reading of
 ## Loadout determines price, quantities, labour, or the existence of an offer.
 const KINDS := {
@@ -20,6 +20,10 @@ func _init(binding: Binding) -> void:
 
 static func money(value: int) -> String:
 	return t("%d cr") % value
+
+
+static func offer_name(kind: String) -> String:
+	return duty_text(LABELS[kind]) if kind in Orders.SERVICES else t(KINDS[kind])
 
 
 static func material_name(key: String) -> String:
@@ -140,6 +144,10 @@ func _offers(page: Dictionary) -> Array:
 		var check := row("compatibility", t("Compatible models"), card(thing.sku).purpose, thing, "modules")
 		rows.append(link(check, {"page": "compatibility", "part": thing}))
 	else:
+		if book.gear_duty.has(Orders.STANDARD):
+			rows.append(_standard(thing))
+		if book.gear_duty.has(Orders.DESIGN):
+			rows.append(_order_link(Orders.DESIGN, thing))
 		rows.append(compare_link(thing))
 		rows.append(favorite(thing))
 		rows.append(facts(thing))
@@ -168,12 +176,16 @@ func _repair(thing: Dictionary) -> Array:
 	if not Binding.market_model(thing.sku):
 		return [facts(thing), compare_link(thing)]
 	if book.rental or thing.on_wall:
-		var reason := t("Return the loan kit first.") if book.rental else t("Collect it at the ship wall.")
+		var reason := t("Return the loan kit first.") if book.rental else book.collect_hint()
 		return [blocked(row("stored", t("Service"), place(thing), thing, "work"), reason),
 			compare_link(thing), facts(thing)]
 	var rows := [offer_row("service", thing)]
 	if thing.ammo_source == "reserve":
 		rows.append(offer_row("ammo", thing))
+	if book.gear_duty.has(Orders.REFIT):
+		rows.append(_order_link(Orders.REFIT, thing))
+	if book.gear_duty.has(Orders.DESIGN):
+		rows.append(_order_link(Orders.DESIGN, thing))
 	rows.append(_styled("customize", thing))
 	for sku: String in Catalog.profile(thing.sku).compatible:
 		rows.append(offer_row("mod", thing, {"part": sku}))
@@ -184,16 +196,23 @@ func _repair(thing: Dictionary) -> Array:
 
 func _style(page: Dictionary) -> Array:
 	var rows := []
-	var preview: Dictionary = page.item.duplicate(true)
-	preview.merge(page.design, true)
+	var preview := preview_item(page)
+	if page.kind in [Orders.DESIGN, Orders.REFIT]:
+		rows.append_array(_sockets(page, preview))
+	if page.kind == Orders.REFIT:
+		rows.append(_order_row(page.kind, page.item, {"parts": page.picks}, preview))
+		return rows
 	for field: String in Bench.STYLE:
 		var entry := row(field, t(STYLE[field]), style_value(field, page.design[field]), preview, "paint")
 		var detail := page.duplicate(true)
 		detail.field = field
 		detail.page = "engraving" if field == "engraving" else "option"
 		rows.append(link(entry, detail, t("Edit")))
-	var review := offer_row(page.kind, page.item, page.design)
-	rows.append(review)
+	if page.kind == Orders.DESIGN:
+		var options := {"parts": page.picks, "style": page.design}
+		rows.append(_order_row(page.kind, page.item, options, preview))
+	else:
+		rows.append(offer_row(page.kind, page.item, page.design))
 	return rows
 
 
@@ -206,8 +225,7 @@ func _options(page: Dictionary) -> Array:
 		"finish": choices = Bench.FINISHES
 	var rows := []
 	for value: String in choices:
-		var preview: Dictionary = page.item.duplicate(true)
-		preview.merge(page.design, true)
+		var preview := preview_item(page)
 		preview[page.field] = value
 		var sub := t("Selected") if page.design[page.field] == value else ""
 		var entry := row(value, style_value(page.field, value), sub, preview, "paint")
@@ -226,6 +244,7 @@ func rows(page: Dictionary) -> Array:
 		"article": return _offers(page)
 		"repair": return _repair(page.item)
 		"style": return _style(page)
+		"socket": return _sources(page)
 		"option": return _options(page)
 		"compatibility": return _compatibility(page.part)
 	return super.rows(page)

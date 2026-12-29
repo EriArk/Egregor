@@ -30,12 +30,19 @@ func inside()->bool:return is_instance_valid(room) and not room.is_queued_for_de
 func book(v)->Logbook:return v.ship.store.frontier.berths
 
 func attach(v)->void:
+ book(v).terminal.arrived(v.ship.store.frontier,v.id)
  if v.entry.kind!="station":return
  _yard=v.shore.child.get_node_or_null("Keel")
  if not _yard:return
  _port=v.id
  Gate.install(v.shore,Room.Port.distant_style(v.entry))
- if v.ship.store.tracked_job==Logbook.key(v.id):guide(v)
+ if v.ship.store.tracked_job==Logbook.key(v.id) or tracked_return(v):guide(v)
+
+func tracked_return(v)->bool:
+ return v.ship.store.tracked_job==Logbook.Terminal.key(v.id) and book(v).terminal.phase(v.id)==Logbook.Terminal.FITTED
+
+func terminal_rows(v,rows:Array,where:String)->void:
+ Desk.Branch.island(v,rows,where)
 
 func ready(v)->bool:
  return _port==v.id and _port>=0 and is_instance_valid(_yard) and not inside() and not v.room and not v.garden.room and not v.hydro.inside()
@@ -45,6 +52,7 @@ func guide(v)->void:
  elif ready(v):v.guide=LIFT
 
 func next(v)->String:
+ if tracked_return(v):return "sky_map"
  if book(v).incoming(v.id)>=0:return "sky_signal"
  return "sky_door" if book(v).line(v.id)>=0 else "sky_officer"
 

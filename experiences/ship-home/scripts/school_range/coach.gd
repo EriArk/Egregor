@@ -253,6 +253,13 @@ func _lesson(h, at: String, p: Vector3, drill: Drill, state: Dictionary) -> Arra
 		return ["",_arrow(h,Drill.Layout.POINTS.ring)+t("Visit the ring")]
 	if not course.graduated:
 		return []
+	if at == "range" and drill.comparison:
+		if not Drill.Comparison.at_mark(p):
+			return ["", _arrow(h, Drill.Layout.POINTS.line_mid) + Drill.Comparison.t("Middle lane · 18 m")]
+		if item.ammo == 0 and item.reserve == 0:
+			return ["swap", t("Hold · Change rack")]
+		if item.ammo > 0 and state.phase != "charge":
+			return drill.comparison.hint(item, previous)
 	return _free_play(item,state)
 
 

@@ -283,24 +283,8 @@ func build(interior:ShipInterior,staged:=false) -> void:
   var id:int=Regions.BERTH_CONTACT[i]
   var spec:Dictionary=Regions.CONTACTS[id]
   if spec.kind!="relic":add_cradle(site,i)
-  var surface:=Vector3.DOWN*4.1
-  var deck=art.cylinder(site,surface,9.0,0.4,Color("535e68"))
-  walk_surface(deck)
-  if i==0:
-   # Keep the same 9 m walk surface, landing transform and obstacle below it.
-   deck.set_meta("collision_only",true);deck.hide()
-   lantern_apron=Node3D.new();lantern_apron.name="LanternApron"
-   site.add_child(lantern_apron);lantern_apron.position=Vector3.DOWN*3.9
-   LanternExterior.mount(lantern_apron,self)
-   preload("res://scripts/lantern/lead_in.gd").build(lantern_apron)
-  elif i==1:
-   deck.set_meta("collision_only",true);deck.hide()
-   Village.pad(site,surface+Vector3.UP*.20,true)
-  else:
-   for j in 20:
-    var a:=TAU*j/20.0;var b:=TAU*(j+0.72)/20.0
-    art.beam(site,surface+Vector3(cos(a)*7.7,0.23,sin(a)*7.7),surface+Vector3(cos(b)*7.7,0.23,sin(b)*7.7),0.085,Color("ffca71"),true)
-  solid(site.position+Vector3(0,-6.3,0),Vector3(17,4,17))
+  var deck:=landing_deck(site,i)
+  var surface:=deck.position
   if spec.get("style")=="excavation":
    var dig:=Dig.new()
    dig.generate(spec)
@@ -450,6 +434,27 @@ func assemble_rooms(index:int,rooms,region:int,batch:ShipInterior.StaticBatch=nu
 func open_rooms(index:int,rooms) -> void:
  rooms.mount_doors()
  station_rooms[index]=rooms
+
+func landing_deck(site:Node3D,i:int) -> MeshInstance3D:
+ var surface:=Vector3.DOWN*4.1
+ var deck=art.cylinder(site,surface,9.0,0.4,Color("535e68"))
+ walk_surface(deck)
+ if i==0:
+  # Keep the same 9 m walk surface, landing transform and obstacle below it.
+  deck.set_meta("collision_only",true);deck.hide()
+  lantern_apron=Node3D.new();lantern_apron.name="LanternApron"
+  site.add_child(lantern_apron);lantern_apron.position=Vector3.DOWN*3.9
+  LanternExterior.mount(lantern_apron,self)
+  preload("res://scripts/lantern/lead_in.gd").build(lantern_apron)
+ elif i==1:
+  deck.set_meta("collision_only",true);deck.hide()
+  Village.pad(site,surface+Vector3.UP*.20,true)
+ else:
+  for j in 20:
+   var a:=TAU*j/20.0;var b:=TAU*(j+0.72)/20.0
+   art.beam(site,surface+Vector3(cos(a)*7.7,0.23,sin(a)*7.7),surface+Vector3(cos(b)*7.7,0.23,sin(b)*7.7),0.085,Color("ffca71"),true)
+ solid(site.position+Vector3(0,-6.3,0),Vector3(17,4,17))
+ return deck
 
 func add_cradle(site:Node3D,i:int) -> void:
  var mooring:Vector3=BERTHS[i]+avionics.Director.MOORING
@@ -863,8 +868,7 @@ func dress_groves(shore:Node3D,terrain:Array,trees:Array,climate:Biome,layout:Di
   var patches:=coast.shore_patches(terrain[0],terrain[1],terrain[2],func(p:Vector2):return Plan.occupied(layout,p,.65))
   for model:String in patches:coast.plant_batch(shore,model,patches[model],climate.understory)
  if climate.recipe.trees=="orchard":
-  climate.foliage=coast.plant_batch(parent,"tree_detailed",trees)
-  if climate.foliage:climate.foliage.set_shader_parameter("canopy",Color(climate.recipe.leaf))
+  climate.foliage=preload("shore_woodland.gd").plant(shore,coast,terrain,trees,climate)
  else:
   var outcrop:=Groves.new()
   outcrop.outcrops(parent,trees,climate.recipe.trees)
@@ -986,6 +990,8 @@ func update_air(observer:=location,observer_region:=-1) -> void:
   var fraction:float=planar.length()/(landform[0]*coast.headland(planar.angle(),landform[1]))
   clearance=local.y-(coast.relief(flat,landform[0],landform[1],fraction,landform[2]) if fraction<1. else 0.)
  var detail:int=shafts.detail
+ if contact>=0 and climates[contact].fruit:
+  climates[contact].fruit.tick(get_process_delta_time(),to_global(observer))
  var crossing:=contact>=0 and local.y>60. and local.distance_squared_to(cloud_eye)>.25
  # Camera parallax must not be quantized by the slower weather clock.
  if contact>=0 and (contact!=air_contact or local.distance_squared_to(cloud_eye)>.0625):
@@ -997,6 +1003,7 @@ func update_air(observer:=location,observer_region:=-1) -> void:
  last_height=clearance
  if air_contact>=0 and contact!=air_contact:
   var old:=climates[air_contact]
+  if old.fruit:old.fruit.tick(.13,to_global(observer))
   if old.key=="orchard":orchard_weather.set_weather(false)
   old.shade(old.lighting(avionics.orbit_time),0.)
  air_contact=contact;light_tick=tick
@@ -1311,6 +1318,7 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   if hits_island(next) or hits_structure(location,next):
    avionics.impact(velocity.length());avionics.cruise=false
    velocity=Vector3.ZERO;throttle=0;next=location
+  if deeds.watch.job!="":deeds.watch.fly(self,location,next)
   var complete:=avionics.world.survey.update_pass(self,location,next)
   location=next
   if complete:

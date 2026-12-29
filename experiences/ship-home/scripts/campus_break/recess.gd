@@ -5,6 +5,8 @@ extends RefCounted
 const Site = preload("../nearshore/site.gd")
 const Roster = preload("../threshold_life/roster.gd")
 const Lang = preload("../game_language.gd")
+const Line = Roster.Line
+enum Traffic { QUIET, FERRY_IN, FERRY_OUT, FREIGHT_IN, FREIGHT_OUT }
 
 # Local feet are in the aisle. The prompt sits on the object, not the feet.
 # Keep the south end of the canteen table clear of Folio and Kite. Chalk
@@ -12,9 +14,13 @@ const Lang = preload("../game_language.gd")
 const TABLE := "break_table"
 const BED := "break_bunk"
 const RAIL := "break_rail"
+const LOCKER := "break_locker"
+const CABINET := preload("../nearshore_arch/rooms.gd").LOCKER
 const CHART := "break_chart"
 const STUDENTS := ["dorm","cafe"]
 const SPOTS := {
+	LOCKER: {"place":"dorm", "feet":CABINET+Vector3.RIGHT*1.168, "reach":1.16,
+		"aim":CABINET+Vector3(.498,1.024,-.296), "title":"Open personal locker"},
 	TABLE: {"place":"cafe", "feet":Vector3(-1.64,0,1.98), "reach":1.28,
 		"aim":Vector3(-2.57,.85,1.54), "title":"Take a seat"},
 	BED: {"place":"dorm", "feet":Vector3(-2.01,0,1.43), "reach":1.21,
@@ -56,7 +62,7 @@ static func focus(id: String) -> Vector3:
 static func _open(id: String, course) -> bool:
 	if not course.completed("rise"):
 		return false
-	if id == BED:
+	if id in [BED, LOCKER]:
 		return course.completed("badge") and not course.graduated
 	return id != RAIL or course.completed("badge")
 
@@ -96,7 +102,9 @@ static func use(day, id: String) -> bool:
 		return true
 	if not owns(id):
 		return false
-	if id == RAIL:
+	if id == LOCKER:
+		day.desk.open("locker")
+	elif id == RAIL:
 		day.desk.open("mirror")
 	else:
 		day.desk.open("recess",id)
@@ -163,15 +171,47 @@ func lunch() -> bool:
 	return fresh(_day.get_ref().pilot.world)
 
 
+# Sample only when the player listens. Alder lifts and settles over its
+# own pier during the outer 12% of the crossing (PassengerFerry.cabin_origin).
+static func traffic(world) -> Traffic:
+	var home := Site.Channel.HOME
+	var clock: float = world.now + world.fraction
+	var run := Line.service(world.now,Line.ALDER,world.corridor)
+	if not run.docked:
+		var lift: float = (run.arrive-run.leave)*.12
+		if run.dest == home and clock >= run.arrive-lift:
+			return Traffic.FERRY_IN
+		if run.origin == home and clock < run.leave+lift:
+			return Traffic.FERRY_OUT
+	# A booking or a ship waiting at the scales makes no engine noise.
+	# Use the current leg and the regional fleet's actual flight position.
+	for id: int in world.R.nearshore.fleet:
+		var ship: Dictionary = world.ships.get(str(id),{})
+		if ship.get("phase") != "flight" or ship.site == ship.to or home not in [ship.site,ship.to] \
+				or clock < ship.start or clock >= ship.until:
+			continue
+		var order: Dictionary = world.jobs.get(ship.job,{})
+		if order.get("owner") != id or order.get("phase") not in ["claimed","aboard"]:
+			continue
+		var port: Vector3 = world.port_position(home,id)
+		if port.distance_to(world.position(id)) <= Site.RADIUS:
+			return Traffic.FREIGHT_IN if ship.to == home else Traffic.FREIGHT_OUT
+	return Traffic.QUIET
+
+
+func listen() -> Traffic:
+	return traffic(_day.get_ref().pilot.world)
+
+
 func name_on_card() -> String:
 	return _day.get_ref().pilot.card.name
 
 
 func rested() -> bool:
-	if key != TABLE or not current():
+	if key not in [TABLE,BED] or not current():
 		return false
 	var day = _day.get_ref()
-	return day.pilot.course.completed("rest") or day.note("rest","cafe","break_taken")
+	return day.pilot.course.completed("rest") or day.note("rest",SPOTS[key].place,"break_taken")
 
 
 func compared() -> bool:
@@ -204,22 +244,28 @@ func _introduce() -> void:
 	var chat: Dictionary = course.conversation(key)
 	if chat.is_empty() or chat.identity != Roster.local(key).identity:
 		return
+	# The optional proofs are shared between rooms. Only a finished
+	# exchange at this post means this particular student knows us.
+	var familiar: bool = course.met(key)
 	if key == "cafe":
+		if not familiar and course.completed("rest"):
+			chat.pages = [t("I’m Nima. Want to share the window seat?")]
 		chat.options["choices"] = [
-			{"id":"hum", "title":t("What’s that humming?")},
+			{"id":"hum", "title":t("How do you tell the ships apart?")},
 			{"id":"quiet", "title":t("I’d like a quiet minute.")},
 		]
 		_say(chat,_reply.bind(self,false))
 		return
-	var boots: bool = course.completed("neighbour")
+	if not familiar and (course.completed("neighbour") or not course.completed("badge")):
+		chat.pages = [t("I’m Pip, just next door. If you hear two taps on the wall, that’s me!")]
 	chat.options["choices"] = [
-		{"id":"tap", "title":t("Tap twice in reply") if boots else t("Hi! Two knocks for hello?")},
+		{"id":"tap", "title":t("Tap twice in reply") if familiar else t("Hi! Two knocks for hello?")},
 		{"id":"wave", "title":t("Give a quiet wave")},
 	]
-	_say(chat,_reply.bind(self,boots))
+	_say(chat,_reply.bind(self,familiar))
 
 
-static func _reply(answer: String, visit, boots: bool) -> void:
+static func _reply(answer: String, visit, familiar: bool) -> void:
 	var allowed := ["tap","wave"] if visit.key == "dorm" else ["hum","quiet"]
 	if answer not in allowed or visit._answered or not visit.current():
 		return
@@ -235,7 +281,7 @@ static func _reply(answer: String, visit, boots: bool) -> void:
 		line = "Of course. The sunny end of the table is all yours."
 	elif answer == "tap":
 		line = "Two for hello. Three means the buns are out of the oven!"
-		if boots:
+		if familiar:
 			line = "Two back! That was a much softer landing."
 	chat.pages = [t(line)]
 	chat.options["mood"] = "pleased"
@@ -251,6 +297,6 @@ static func _goodbye(answer: String, visit) -> void:
 	if not day.pilot.course.met(visit.key) and not day.pilot.visit(visit.key):
 		day.h.notify(t("Couldn’t save the greeting. Say hello again."))
 		return
-	if visit.key == "dorm" and not day.pilot.course.completed("neighbour") \
-			and not day.note("neighbour","dorm","greeting_returned"):
+	if not day.pilot.course.completed("neighbour") \
+			and not day.note("neighbour",visit.key,"greeting_returned"):
 		day.h.notify(t("Couldn’t save the greeting. Say hello again."))

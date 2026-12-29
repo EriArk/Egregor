@@ -5,21 +5,31 @@ extends RefCounted
 const Lang=preload("../game_language.gd")
 const Plan=preload("../atlas_region_plan.gd")
 const Lights=preload("pilotage.gd")
+const Terminal=preload("terminal.gd")
 const PREFIX:="frontier/skyport/"
 const HISTORY:="frontier/skiff/"
 const INTERVAL:=180
 # port -> [island on the regular line or -1, requested island or -1, lights]
 var records:Dictionary[int,Array]={}
 var _routes:Dictionary[int,int]={}
+var terminal:=Terminal.new()
 
 static func t(line:String)->String:return Lang.t(line,"frontier-skyport")
 static func key(port:int,old:=false)->String:return (HISTORY if old else PREFIX)+str(port)
 func line(port:int)->int:return records[port][0] if records.has(port) else -1
 func incoming(port:int)->int:return records[port][1] if records.has(port) else -1
 func lit(port:int)->int:return records[port][2] if records.has(port) else 0
-func linked(stop:int)->int:return _routes.get(stop,-1)
+func linked(stop:int)->int:
+ return _routes[stop] if _routes.has(stop) else terminal.serving(stop)
+
 func interval(stop:int,normal:int)->int:
- return mini(normal,INTERVAL) if _routes.has(stop) else normal
+ var extra:=terminal.serving(stop)>=0
+ if extra and _routes.has(stop):return mini(normal,Terminal.EXPRESS)
+ return mini(normal,INTERVAL) if extra or _routes.has(stop) else normal
+
+func frequency(stop:int)->String:
+ if interval(stop,INTERVAL)==Terminal.EXPRESS:return Terminal.t("Barter every 120 s")
+ return t("Barter every 180 s")
 
 static func station(book,port:int)->bool:
  return port>=24 and port<book.LIMIT and port%6==0 and Plan.kind_at(book.catalogue(),floori(port/6.),0)=="station"
@@ -53,16 +63,21 @@ func _replace(port:int,regular:int,pending:int,count:int)->void:
 
 func payload()->Array:
  var data:=[]
- for port:int in records:data.append([port,line(port),incoming(port),lit(port)])
+ for port:int in records:
+  var row:=[port,line(port),incoming(port),lit(port)]
+  if terminal.phase(port)!=Terminal.VACANT:row.append(terminal.receipt(port))
+  data.append(row)
  return data
 
 func restore(book,sites:Dictionary,data:Variant)->bool:
  if not data is Array or data.size()>Plan.Atlas.SETTLED:return false
  var checked:Dictionary[int,Array]={}
  var paired:Dictionary[int,int]={}
+ var works:=Terminal.new()
  for row in data:
-  if not row is Array or row.size()!=4:return false
-  for x in row:
+  if not row is Array or row.size() not in [4,5]:return false
+  for i in 4:
+   var x:Variant=row[i]
    if not book.number(x) or x< -1 or x>=book.LIMIT:return false
   var port:=int(row[0])
   var regular:=int(row[1])
@@ -74,8 +89,9 @@ func restore(book,sites:Dictionary,data:Variant)->bool:
    if paired.has(regular) or not allows(book,sites,port,regular):return false
    paired[regular]=port
   if pending!=-1 and not allows(book,sites,port,pending):return false
+  if row.size()==5 and (regular<0 or not works.restore_order(book,sites,port,row[4])):return false
   checked[port]=[regular,pending,count]
- records=checked;_routes=paired
+ records=checked;_routes=paired;terminal=works
  return true
 
 func mark(ship,port:int)->bool:
@@ -133,6 +149,7 @@ func change(ship,action:String,port:int,stop:int,lane:=-1)->String:
  return book.t("Save failed. Nothing changed.")
 
 func active_keys(keys:Dictionary)->void:
+ terminal.active_keys(keys)
  for port:int in records:
   if incoming(port)>=0:keys[key(port)]=true
 
@@ -152,6 +169,7 @@ func card(book,port:int,archive:bool)->Dictionary:
   "pay":0,"drop":"","locked":"","origin":a,"endpoint":b}
 
 func pages(book,out:Array,archive:bool,compact:bool)->void:
+ terminal.pages(book,out,archive,compact)
  for port:int in records:
   if (line(port) if archive else incoming(port))<0:continue
   out.append({"key":key(port,archive),"field_card":port} if compact else card(book,port,archive))

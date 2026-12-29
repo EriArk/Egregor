@@ -7,6 +7,7 @@ const Catalog = Wire.Catalog
 const Ledger = Wire.Ledger
 const Course = Wire.Course
 const Career = preload("../registry/career.gd")
+const Overlap = preload("overlap.gd")
 
 static func _checked(data: Dictionary) -> Dictionary:
 	data.erase("check")
@@ -45,7 +46,7 @@ static func _audit(data: Dictionary, rules: Dictionary) -> Dictionary:
 		minimum += list.size()
 	if data.version < minimum:
 		return {}
-	return {"seen": draft.seen}
+	return {"seen": draft.seen.duplicate(), "draft": draft}
 
 static func _refs(local: Dictionary, data: Dictionary, history: Dictionary, rows: Array) -> Dictionary:
 	var refs := {}
@@ -62,7 +63,7 @@ static func _refs(local: Dictionary, data: Dictionary, history: Dictionary, rows
 	return refs
 
 static func _join_acts(local: Dictionary, remote: Dictionary, history: Dictionary, seen: Dictionary,
-		waiting: Dictionary, refs: Dictionary, rules: Dictionary) -> bool:
+		waiting: Dictionary, refs: Dictionary, rules: Dictionary, capped: Dictionary) -> bool:
 	for id: String in history.acts:
 		var incoming: String = history.acts[id]
 		var existing: String = local.acts.get(id, "")
@@ -81,6 +82,8 @@ static func _join_acts(local: Dictionary, remote: Dictionary, history: Dictionar
 				# No confirmed mark may disappear or move to another career.
 				if waiting.get(token) != key:
 					return false
+				if capped.get(refs.get(token, "")) == key:
+					continue
 				combined += existing.substr(start, Ledger.STRIDE)
 				score = mini(Catalog.STEPS[-1], score + int(rules.evidence[key].points))
 		if score < local.points.get(id, 0):
@@ -100,7 +103,51 @@ static func _join_acts(local: Dictionary, remote: Dictionary, history: Dictionar
 		local.prior[id] = recent
 	return true
 
-static func merge(course: Course, career: Career, data: Dictionary, rows: Array) -> Dictionary:
+# Keep the confirmed prefix. If its winner was also paid for later, swap
+# the two effects within the existing paid slots. Never use a spare right.
+static func _effects(local: Dictionary, reg: Dictionary, rows: Array, head: Dictionary) -> Dictionary:
+	var displaced := []
+	var replacements := []
+	var covers := true
+	for id: String in local.points:
+		var choices: Array = local.effects.get(id, [])
+		var confirmed: Array = reg.effects.get(id, [])
+		var merged := choices.duplicate()
+		for i: int in confirmed.size():
+			if i >= choices.size():
+				merged.append(confirmed[i])
+				continue
+			if merged[i] == confirmed[i]:
+				continue
+			var later := merged.find(confirmed[i], i + 1)
+			if later >= 0:
+				merged[later] = merged[i]
+			merged[i] = confirmed[i]
+		# Validate every changed slot against its original draft, including
+		# the far end of a chain of swaps. Only covered rows can be retired.
+		for i: int in choices.size():
+			if choices[i] == merged[i]:
+				continue
+			if i < head.get("choices", {}).get(id, 0):
+				return {"problem": "effect_conflict"}
+			var found := false
+			for row: Array in rows:
+				if row[0] == "special" and row[1] == id and row[3] == i + 1 and row[2] == choices[i]:
+					replacements.append({"row": row, "effect": merged[i]})
+					if i < confirmed.size():
+						displaced.append(row)
+					found = true
+					break
+			if not found:
+				return {"problem": "effect_conflict"}
+		if choices.size() > confirmed.size():
+			covers = false
+		if not merged.is_empty():
+			local.effects[id] = merged
+		local.rights[id] = int(local.stages[id]) - merged.size()
+	return {"displaced": displaced, "replacements": replacements, "covers": covers}
+
+static func merge(course: Course, career: Career, data: Dictionary, rows: Array, head: Dictionary = {}) -> Dictionary:
 	var owner: String = data.player_id
 	var before := course.snapshot()
 	var next := Course.new()
@@ -127,28 +174,24 @@ static func merge(course: Course, career: Career, data: Dictionary, rows: Array)
 		return {"problem": "invalid_history"}
 	var seen: Dictionary = audit.seen
 	var old_check: String = local.check
-	if not _join_acts(local, data, history, seen, waiting, _refs(local, data, history, rows), rules):
-		return {"problem": "practice_source_conflict"}
 	var reg: Dictionary = data.registry
 	if not Wire.prefix(local.trials, reg.trials) and not Wire.prefix(reg.trials, local.trials):
 		return {"problem": "trial_conflict"}
+	var resolution := Overlap.resolve(local, audit.draft, rows, waiting, rules)
+	if resolution.has("problem"):
+		return resolution
+	var capped: Dictionary = resolution.get("capped", {})
+	if not _join_acts(local, data, history, seen, waiting, _refs(local, data, history, rows), rules, capped):
+		return {"problem": "practice_source_conflict"}
 	if reg.rank > local.rank:
 		local.rank = reg.rank
 		local.trials = reg.trials.duplicate(true)
 	local.stabilized = local.stabilized or next.completed("stabilize")
 	local.applied = maxi(local.applied, reg.applied)
-	var covers: bool = data.stage == Wire.stage(events, next.graduated) and reg.applied == local.applied
-	for id: String in local.points:
-		var choices: Array = local.effects.get(id, [])
-		var confirmed: Array = reg.effects.get(id, [])
-		if Wire.prefix(choices, confirmed):
-			if not confirmed.is_empty():
-				local.effects[id] = confirmed.duplicate()
-		elif Wire.prefix(confirmed, choices):
-			covers = false
-		else:
-			return {"problem": "effect_conflict"}
-		local.rights[id] = int(local.stages[id]) - local.effects.get(id, []).size()
+	var effects := _effects(local, reg, rows, head)
+	if effects.has("problem"):
+		return effects
+	var covers: bool = effects.covers and data.stage == Wire.stage(events, next.graduated) and reg.applied == local.applied
 	# A slow response cannot select a different title over a later local choice.
 	if title == "" and reg.title != "":
 		local.title = reg.title
@@ -160,5 +203,6 @@ static func merge(course: Course, career: Career, data: Dictionary, rows: Array)
 	return {
 		"course": next.snapshot() if next.summary() != course.summary() else {},
 		"career": local if old_check != local.check else {},
-		"import_keel": covers, "seen": seen
+		"import_keel": covers or not effects.displaced.is_empty(), "displaced": effects.displaced,
+		"replacements": effects.replacements, "seen": seen, "capped": capped
 	}

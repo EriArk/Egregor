@@ -3,6 +3,7 @@ extends "../nearshore_arch/forming.gd"
 ## The same stations drive the pressing and the contacts. A street, porch,
 ## arch or ramp is never closed across its opening by a common bounds box.
 const Household = preload("../nearshore_arch/household.gd")
+const Street = preload("../city_gardens/botany_street.gd")
 const SOIL := Color("3d6049")
 const MALACHITE := Color("207463")
 const LIME := Color("b4d665")
@@ -83,10 +84,9 @@ func spray(p: Vector3, size: float, angle: float, dye: Color, count := 7) -> voi
 		frond(p,ray,size*(.73+f*.34),size*(.04+f*.7),size*.29,size*.27,
 				dye.lerp(LIME,.41*f))
 
-# A canopy of overlapping cups. The pale buds hang below the leaf line so
-# that the crown has a different reading from the veranda and from the air.
+# The visible fork and fruit use the bed's existing frame and flight seal.
 func tree(p: Vector3, height: float, yaw: float, bloom: Color) -> void:
-	preload("../city_gardens/botany_street.gd").tree(k,p,height,yaw,bloom)
+	Street.tree(k,p,height,yaw,bloom)
 	# The lower trunk is inside the raised bed. Keep a real camera stop
 	# beyond its rim height without making the leaves into an invisible wall.
 	k.solid(p+Y*height*.29,Vector3(height*.13,height*.58,height*.13))
@@ -100,6 +100,7 @@ func cushion_bed(p: Vector3, half: Vector2, dye: Color, light: Color) -> void:
 		[a,b,.7,.28,dye,K.TILE],
 		[a,b,.7,.43,BRONZE,K.METAL],
 		[a-.12,b-.12,.58,.49,SOIL,K.LEAF]],1)
+	Street.Beds.new(k).bank(p,half)
 	k.use(K.CARVING)
 	for side: float in K.SIDES:
 		k.box(p+Vector3(0,.34,side*b),Vector3(a,.041,.026),light,K.LIT)

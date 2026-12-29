@@ -12,6 +12,8 @@ const PEOPLE = {
 		"hunch": "I reckon the portal listens for footsteps. It hums when the yard fills up.",
 		"captain": "Home again, Captain? Mind the mat. I’ve only just straightened it.",
 		"roof": "See the old boards? The first arrivals laid them for the next ones.",
+		"survey": "The first arrivals laid those boards. Did you see the note in the margin?",
+		"blanket": "First job of every shift! Even on sunny days someone lands here soaking wet.",
 		"home": "Tumble out of this portal and you’re one of us. Even with six ears.",
 	},
 	"reception": {
@@ -46,6 +48,9 @@ const PEOPLE = {
 		"intro": "This is our first sketch of the shore. Look where the path ends.",
 		"again": "One Source. So many worlds in our memories. What do you remember?",
 		"sketch": "The portal’s older than our first roof. I wonder if it follows a shared dream.",
+		"bird": "Look between the short boards by the portal. Can you spot the bird?",
+		"tracing": "You found the bird! Hold the sketch up to the light with the tracing on top.",
+		"margin": "That bird marks the end of the path. Ask Ves about the note in the margin.",
 	},
 	"academy": {
 		"name": "Kit",
@@ -141,7 +146,7 @@ static func _topic(place: String, seen: bool, done: Dictionary, issued: bool, re
 			if done.has("stabilize"): return "stable"
 			if done.has("register"): return "registered"
 		"clinic":
-			if done.has("stabilize") and not seen: return "stable"
+			if done.has("stabilize"): return "stable"
 		"dorm":
 			if done.has("neighbour"): return "neighbour"
 		"cafe":
@@ -198,10 +203,18 @@ static func read(place: String, seen: bool, done: Dictionary, items: Dictionary,
 	if place == "yard" and topic in ["intro", "frame"]:
 		line = line % serial
 	var pages: Array[String] = [line]
-	if place == "portal" and not issued and items.has("old_mat"):
+	var landing := items.has("old_mat")
+	var compared := done.has("sketch")
+	if place == "portal" and landing and compared:
+		pages.append(_text(person.survey))
+	elif place == "portal" and not issued and landing:
 		pages.append(_text(person.roof))
 	elif place == "portal" and topic == "standing":
 		pages.append(_text(person.home))
+	elif place == "archive" and landing:
+		pages.append(_text(person.margin if compared else person.tracing))
+	elif place == "archive" and compared:
+		pages.append(_text(person.bird))
 	elif place == "clinic" and not seen:
 		pages.append(_text(person.body))
 	elif place == "lab" and topic == "intro" and (items.has("loose_glass") or items.has("lamp_glass")):
@@ -217,7 +230,12 @@ static func read(place: String, seen: bool, done: Dictionary, items: Dictionary,
 		options.mood = "pleased"
 	elif place in ["clinic", "archive", "magic"]:
 		options.mood = "quiet"
-	if topic == "invitation":
+	if place == "portal" and landing and compared:
+		options.choices = [
+			{"id": "blanket", "title": _text("“Leave a dry blanket here”?")},
+			{"id": "later", "title": _text("Another time")},
+		]
+	elif topic == "invitation":
 		options.choices = [
 			{"id": "later", "title": _text("Another time")},
 			{"id": "learn", "title": _text("Show me")},

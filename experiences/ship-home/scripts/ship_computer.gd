@@ -2,6 +2,10 @@
 extends ColorRect
 const Deeds = preload("pilot_deeds/deeds.gd")
 const Forwarding = preload("registry/freight_permit.gd")
+const FieldDuty=preload("expedition_duty/desk.gd")
+const PortWatch=preload("port_watch/desk.gd")
+const SupplyDesk=preload("trade_office/desk.gd")
+var supply_desk:=SupplyDesk.new()
 const DeckText=preload("deck_labels.gd")
 signal dismissed
 const Catalogue=preload("res://scripts/field_catalogue.gd")
@@ -65,6 +69,8 @@ const CLAN:=28
 const BUSINESS:=29
 const REPORTS:=30
 const DECK:=31
+const ATLAS_OFFICE:=32
+var atlas_office:=preload("atlas_office/desk.gd").new()
 const TABS=["Systems","Cargo","Market","Clan","Business","Reports"]
 const TAB_PAGES:=[0,1,3,CLAN,BUSINESS,REPORTS]
 const TAB_ICONS:=["ship","cargo","market","friends","work","list"]
@@ -87,7 +93,15 @@ const TEXT=Style.INK
 const MINT=Style.MUTED
 var ship:Node
 var wallet:=preload("res://scripts/credit_wallet.gd").new(self)
-var workshop
+var workshop:
+ set(client):
+  if workshop is Object and is_instance_valid(workshop) and workshop.has_signal("dispatch_reply") and workshop.is_connected("dispatch_reply",_read_shift):
+   workshop.disconnect("dispatch_reply",_read_shift)
+  workshop=client
+  _shift_snapshot={}
+  # home.gd binds this view before the freight reader consumes the ticket.
+  if client is Object and client.has_signal("dispatch_reply"):
+   client.connect("dispatch_reply",_read_shift)
 var page:=0
 const FILTERS=["All blueprints","Clothing","Consumables"]
 var category:=0
@@ -204,6 +218,7 @@ func _ready() -> void:
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
  instruments_by_page={0:bridge,CLAN:bridge,BUSINESS:bridge,REPORTS:bridge,DECK:bridge,RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
  instruments_by_page.merge({TROPHIES:gallery,SIGNALS:receiver,CONTACTS:album,LETTERS:album,REPLY:album,THROUGH:passage_story,RECORD:service_album,WORKS:interchange,PORT_MAP:wayfinder})
+ instruments_by_page[ATLAS_OFFICE]=atlas_office
  for panel in instruments_by_page.values()+[field_trip,public_yard]:
   if panel in stations:continue
   stations.append(panel)
@@ -487,6 +502,7 @@ func deck_manifest(world) -> void:
  expedition_row("Kite  /  Mini-fighter",status,reason if reason!="" else "Scout within 12 km, scan wildlife and send contacts to the helm. Automatic recovery on low charge.","scout","fighter-bay","Visit fighter cradle",not ship.outside)
 
 func close() -> void:
+ supply_desk.reset()
  service_parents.clear();desk.office_focus.clear();works_back=-1;yard.focus_slot=-1
  papers.reset()
  waybill.review=""
@@ -506,7 +522,9 @@ func close() -> void:
 
 func leave_page() -> void:
  if papers.visible:papers.cancel();return
+ if page==ATLAS_OFFICE:atlas_office.back();return
  if desk.themed and not confirmation.is_empty():confirmation.clear();draw_selection();return
+ if page==LOCAL and supply_desk.back(self):return
  wallet.cancel_shift()
  if page==SIGNALS and receiver.scanning() and receiver.tuner.back():return
  if page==SIGNALS and receiver.reviewing():select(items.size()-1);return
@@ -547,6 +565,7 @@ func leave_page() -> void:
 
 func select_page(value:int) -> void:
  if access.local_only():return
+ supply_desk.reset()
  papers.reset()
  wallet.cancel_shift()
  freight.clear_result()
@@ -611,7 +630,7 @@ func refresh() -> void:
  if page==LOCAL:
   var directory:bool=(desk_key=="sky_index" and terminal==local_port() and ship.visit_berth()==ship.flight.research_berth) or (desk_key.begins_with("delegation/") and terminal==local_port() and ship.visit_berth()==ship.flight.council_berth)
   instrument=wayfinder if directory else exchange
- desk.chrome(page in [BOARD,LOUNGE,PASSAGE,RESEARCH,COMPANY,RECORD,THROUGH,LOGBOOK,TROPHIES] or instrument in [exchange,album,public_yard,wayfinder,interchange])
+ desk.chrome(page in [BOARD,LOUNGE,PASSAGE,RESEARCH,COMPANY,RECORD,THROUGH,LOGBOOK,TROPHIES,ATLAS_OFFICE] or instrument in [exchange,album,public_yard,wayfinder,interchange])
  for panel in stations:panel.visible=panel==instrument
  desk.visible=page==BOARD
  detail.scale=Vector2.ONE;detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
@@ -659,6 +678,7 @@ func refresh() -> void:
   atlas_count.text=wallet.caption()
  match page:
   TROPHIES:gallery.populate()
+  ATLAS_OFFICE:atlas_office.populate()
   MAINTENANCE:wallet.list_services()
   LETTERS:Mail.inbox(self)
   REPLY:Mail.read_letter(self)
@@ -686,6 +706,7 @@ func refresh() -> void:
    if items.is_empty():add_entry("My business","Owner only","Return to your own ship to manage business.","company")
   REPORTS:
    add_entry("Captain’s log","Flight records","Review completed runs, payments, ship service and letters.","logbook")
+   atlas_office.offer()
    var world=a.world
    var bulletin:String=ship.flight.traffic.bulletin()
    if bulletin!="":bulletin+="\n"
@@ -734,6 +755,7 @@ func refresh() -> void:
     LOUNGE:
      add_passenger_runs(world,world.Service.offer(world,site))
      if site in world.Line.PORTS and ship.outside:add_entry("Public departures",world.Line.network(site),"Travel by scheduled shuttle with your own ship parked here.","willow")
+     PortWatch.rows(self)
     CONTACTS:
      desk.contact(self,site)
      Mail.inbox(self,true)
@@ -745,9 +767,11 @@ func refresh() -> void:
      elif desk_key.begins_with("delegation/") and terminal==site and ship.visit_berth()==ship.flight.council_berth:
       ship.flight.council.directory(self,world,desk_key.get_slice("/",1).to_int())
      else:
-      local_information(a,world,site)
-      Business.entry(self)
-      Mail.entry(self,true)
+      if not supply_desk.populate(self,world,site):
+       local_information(a,world,site)
+       Business.entry(self)
+       Mail.entry(self,true)
+       SupplyDesk.entry(self,world,site)
    if items.is_empty():add_entry("No open requests","Check back next watch","The local offices have no funded assignments right now.","empty")
   YARD_SALES:
    exchange.populate_sales()
@@ -925,6 +949,7 @@ func service_report(world,site:int,caption:Callable=Callable()) -> Dictionary:
  elif not world.transit.present(site).is_empty():
   var worker:Dictionary=world.transit.present(site)
   lines.append(caption.call("Linden shift · %s · %d s per batch")%[world.R.CONTACTS[worker.home].name,maxi(30,int(recipe.cycle)-30)])
+ elif _awaiting_pickup(world,site):lines.append(world.Service.Lines.t("Relief crew awaiting boarding"))
  elif world.Service.shift_en_route(world,site):lines.append(caption.call("Relief crew aboard · awaiting arrival"))
  elif world.fare_offers.values().any(func(hold):return hold.dest==site):lines.append(caption.call("Relief flight posted"))
  else:lines.append(workload_note(world,site,caption))
@@ -1292,9 +1317,10 @@ func add_passenger_runs(world,run:Dictionary) -> void:
    detail+="\n10 min relief shift · %s · %d batches ready now."%[recipe.title,batches]
   add_entry("Passengers to "+world.R.CONTACTS[run.dest].name,"%s · %d seats · %d cr"%[run.title,run.seats,run.fare],detail,"passenger-board")
   items.back().advert=run.id;items.back().seats=run.seats;items.back().trip=run
- elif page==LOUNGE and world.Service.station(port):
+ elif page==LOUNGE and world.Service.station(port) and not world.Service.signed_at(world,port):
   var wait:=departure_wait(world,port)
   add_entry("Passenger departures",wait.measure,wait.body,"passenger-wait")
+ if page==LOUNGE:world.Service.Lines.rows(self,world,port,run)
  for id:String in world.guest_parties:
   var party:Dictionary=world.guest_parties[id]
   if not party.has("ticket"):continue
@@ -1305,6 +1331,11 @@ func add_passenger_runs(world,run:Dictionary) -> void:
    "%s. Dock at the destination to disembark."%timing+("\nReserved for arrival: %d credits."%ticket.fare if ticket.has("fare") else ""),"passenger-run-"+id)
   items.back().dest=int(ticket.dest)
   items.back().trip=ticket.merged({"id":id,"title":party.title,"seats":party.seats})
+
+static func _awaiting_pickup(world,site:int) -> bool:
+ for hold:Dictionary in world.fare_offers.values():
+  if hold.has("slot") and hold.get("shift",false) and hold.dest==site:return true
+ return false
 
 func departure_wait(world,port:int) -> Dictionary:
  var headline:="No group waiting"
@@ -1320,7 +1351,8 @@ func departure_wait(world,port:int) -> Dictionary:
   elif not world.port_service(site).is_empty():
    var destination:String=world.R.CONTACTS[site].name
    if world.duty.has(str(site)):reason=destination+" · crew already on shift."
-   elif world.Service.shift_en_route(world,site):reason=destination+" · relief crew already aboard."
+   elif _awaiting_pickup(world,site):reason=destination+" · "+world.Service.Lines.t("Relief crew awaiting boarding")
+   elif world.Service.shift_en_route(world,site):reason=destination+" · "+world.Service.Lines.t("Relief crew in transit")
    else:
     headline="Waiting for work at destination"
     reason=destination+" · "+workload_note(world,site)+"."
@@ -1336,17 +1368,7 @@ func passenger_action(row:Dictionary) -> void:
   else:
    ship.menu.desk_journal("party/"+str(row.trip.id))
   return
- var before:Dictionary=a.world.snapshot()
- var message:="Departure changed. Check the current timetable."
- if a.world.Service.board(a.world,freight_port(),row.advert):
-  if save_order():
-   message=""
-  else:
-   a.world.restore(before);message=ship.store.error
- refresh()
- var ticket_index:=items.find_custom(func(r):return r.id=="passenger-run-"+row.advert)
- if ticket_index>=0:select(ticket_index)
- notice.text=message
+ a.world.Service.Lines.act(self,row)
 
 func add_ship_recall() -> void:
  if not ship.can_recall():return
@@ -1355,7 +1377,8 @@ func add_ship_recall() -> void:
  var text:="From %s to the landing pad at %s. Cargo and passengers stay aboard."%[ship.flight.NAMES[ship.flight.berth],ship.flight.NAMES[ship.visit_berth()]]
  var world=ship.flight.avionics.world
  var refund:int=ship.ferry.Line.escrow(world.expedition.get("prior",world.passage))
- if world.Trip.on_reed(world.expedition):text+="\nThe expedition will return aboard your ship."
+ if world.Trip.on_reed(world.expedition):
+  text+="\n"+(FieldDuty.recall_note(world,ship.flight) if world.expedition.has("duty") else "The expedition will return aboard your ship.")
  if refund:text+="\nUnused ticket fare refunded on arrival: %d cr."%refund
  add_entry("Your ship · approaching" if pending else "Call my ship","%d s to landing"%eta,text,"recall")
  if page==PORT_MAP:items.push_front(items.pop_back())
@@ -1388,7 +1411,9 @@ func add_expedition(w) -> void:
    items[i].samples_needed=requested
    if items[i].field_op in ["pilot","traverse"] and not w.devices.online():
     items[i].available=false;items[i].cta=w.devices.HINT
+  FieldDuty.offers(self,w)
   return
+ if FieldDuty.status(self,w):return
  var measure:String=w.Trip.brief(e.need)
  var detail:="";var op:="";var cta:="";var enabled:=true;var leg:=-1
  match e.phase:
@@ -1437,6 +1462,7 @@ func add_expedition(w) -> void:
      if op=="pack" and ship.rover.distance(ship.rover.clearing())>7:enabled=false;cta="Bring buggy to the clearing"
   elif e.phase=="packed":detail="Drive the sealed case back to the ship loading bay and board the team.";op="";cta=""
  expedition_row("Echo Orchard · Field expedition",measure,detail,"field-status",op,cta,enabled,leg)
+ FieldDuty.decorate(self,e)
 
 func add_public_passage(world) -> void:
  ticket_second=world.now
@@ -1594,10 +1620,7 @@ func garment_name(sku:String) -> String:
  return sku.capitalize()
 
 func cargo_required(row:Dictionary) -> bool:
- if ship.flight.avionics.world.devices.online():return false
- if row.get("operation","") in ["load","reserve"] or row.get("freight_op","") in ["load","reserve"]:return true
- if row.get("freight_op")=="accept" and row.get("station_pickup",{}).get("kind") in ["transship","tanker"]:return true
- return row.id=="native-freight" and row.has("shipment") and row.shipment.stage in [0,1]
+ return Forwarding.needs_hold(row) and not ship.flight.avionics.world.devices.online()
 
 func draw_selection() -> void:
  if items.is_empty():return
@@ -1651,6 +1674,9 @@ func fill_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if page==ATLAS_OFFICE:return
+ if row.has("office_action"):supply_desk.button(self,row);return
+ if page==LOUNGE and row.has("watch"):PortWatch.button(self,row);return
  if page==YARD_SALES:exchange.quote(row);return
  if page in [MAINTENANCE,FLEET,TROPHIES]:
   return
@@ -1700,7 +1726,7 @@ func fill_selection() -> void:
   PassageDesk.select(self,row,ship.flight.avionics.world)
   return
  if row.id in ["orbit-job","orbit-paid"]:DriftBoard.select(self,row);return
- if row.id in ["logbook","lounge","staff","transmission","office"]:
+ if row.id in ["logbook","lounge","staff","transmission","office","atlas-office"]:
   action.show();action.disabled=false
   action.text={"logbook":"Open log","lounge":"View departures"}.get(row.id,row.get("cta",""))
   return
@@ -1711,7 +1737,7 @@ func fill_selection() -> void:
  if page==SHARED_FREIGHT:
   if row.has("production"):
    notice.text=captain_freight.status
-   action.visible=exchange.supply_index(row)>=0;action.disabled=not action.visible
+   action.visible=_production_order(row)>=0;action.disabled=not action.visible
    if action.visible:action.text="View supply order"
    return
   notice.text=captain_freight.status
@@ -1721,7 +1747,10 @@ func fill_selection() -> void:
   action.show();action.disabled=false;action.text="Open freight board";return
  if row.has("field_op"):
   action.visible=row.field_op!="";action.disabled=not row.available;action.text=row.cta
-  if row.has("samples_needed"):
+  if row.field_op=="field-duty":
+   action.text=row.field_button
+   if action.disabled:notice.text=row.cta
+  elif row.has("samples_needed"):
    action.text="Accept"
    if action.disabled:notice.text=row.cta
   elif row.id=="field-status" and not row.field_op and ship.flight.avionics.world.expedition.get("phase","done")!="done":
@@ -1791,7 +1820,8 @@ func fill_selection() -> void:
   action.disabled=false;action.show()
  if row.id.begins_with("passenger-"):
   action.disabled=false;action.show()
-  if row.has("advert"):
+  if row.has("line_action"):ship.flight.avionics.world.Service.Lines.button(self,row)
+  elif row.has("advert"):
    var world=ship.flight.avionics.world
    action.disabled=world.seat_limit-world.passengers()<row.seats
    action.text="Accept"
@@ -1992,6 +2022,86 @@ func select_requested_production() -> void:
  var found:=items.find_custom(func(item):return item.id=="station-production")
  if found>=0:select(found)
 
+# The freight reader keeps only industry. Pair its exact dictionary with the
+# two public yard totals from that reply, never a previous visit or local save.
+const ShiftYard=preload("keel_book/rules.gd")
+var _shift_snapshot:Dictionary={}
+
+func _read_shift(id:String,method:String,data:Dictionary,issue:String) -> void:
+ if method!="manifest" or id!=captain_freight.ticket:return
+ _shift_snapshot={}
+ if issue!="" or not data.get("industry") is Dictionary:return
+ var berth=data.get("berth")
+ var ledger=data.get("nearshore")
+ if not berth is Dictionary or berth.get("port")!=ShiftYard.HOME or berth.get("departed")!=null:return
+ if not ledger is Dictionary or ledger.get("origin")!=ShiftYard.HOME or ledger.get("epoch")!=ShiftYard.Channel.EPOCH:return
+ if not ledger.get("fund") is Dictionary or not ledger.get("workshop_inputs") is Dictionary:return
+ _shift_snapshot={"line":data.industry,"cash":ledger.fund.get("cash"),"held":ledger.workshop_inputs}
+
+static func _shift_card(line:Dictionary,snapshot:Dictionary) -> Dictionary:
+ if not is_same(line,snapshot.get("line")):snapshot={}
+ if snapshot.is_empty() and not line.has("shift"):return line
+ var card:=line.duplicate(true)
+ # The first Nearshore manifests carried cash and bins but no shift quote.
+ var quote:Dictionary=line.shift if line.get("shift") is Dictionary else {}
+ var rate=quote.get("cost") if line.has("shift") else 4
+ var cost:=int(rate) if ShiftYard.whole(rate,1) else 0
+ var cash=snapshot.get("cash")
+ var held:Dictionary=snapshot.get("held",{})
+ var known:=ShiftYard.whole(cash,0,ShiftYard.MAX_TOTAL) and cost>0
+ for part:Dictionary in card.inputs:
+  if not ShiftYard.whole(held.get(part.good,0),0,int(part.required)):known=false
+ var missing:=PackedStringArray()
+ var staged:=PackedStringArray()
+ card.short_inputs=[]
+ for part:Dictionary in card.inputs:
+  var good:String=part.good
+  # The counter uses the local cargo names and icons. Orders use wire IDs.
+  part.good={"food":"provisions","medical":"samples"}.get(good,good)
+  if not known:continue
+  var label:=TradePanel.cargo_label(str(part.good).capitalize())
+  var saved:=int(held.get(good,0))
+  staged.append("%s %d/%d"%[label,saved,part.required])
+  # Show only what this batch still needs from the open shelf. Its stock
+  # stays sellable stock, even when the sealed delivery covers the batch.
+  part.required=int(part.required)-saved
+  if part.stock<part.required:
+   card.short_inputs.append({"good":good})
+   missing.append("%s × %d"%[label,ceili(part.required-part.stock)])
+ if known:
+  var money:="%d / %s"%[cash,Services.t("%d cr")%cost]
+  card.note=TradePanel.Words.t("Set aside","contact-signs")+" · "+" · ".join(staged)+"\n"+TradePanel.Words.t("Community fund · %s","school-map")%money
+ else:
+  card.note=TradePanel.Words.t("Stock unavailable","city-freight")
+ var space:=maxi(0,ceili(float(line.stock)+int(line.quantity)-int(line.capacity)))
+ if ShiftYard.whole(quote.get("space_needed")):space=maxi(space,int(quote.space_needed))
+ if line.state=="closed":
+  card.measure=TradePanel.Words.t("The counter is closed. Try again later.","kit-folio")
+ elif line.state=="full" or space>0:
+  card.state="full"
+  card.measure=TradePanel.Words.t("Not enough storage space","broadcast")
+  if space>0:card.measure+=" · "+TradePanel.Words.t("Shortfall · %d","frontier-shift")%space
+ elif not known:
+  card.state="unknown"
+  card.measure=TradePanel.Words.t("Workshop on hold","broadcast")
+ elif not missing.is_empty():
+  card.state="awaiting"
+  card.measure=TradePanel.Words.t("Waiting for supplies","station")+" · "+", ".join(missing)
+  if cash<cost:card.note+=" · "+TradePanel.Words.t("Short by %d cr.","kit-folio")%(cost-int(cash))
+ elif cash<cost:
+  card.state="unfunded"
+  card.measure=TradePanel.Words.t("Community fund · %s","school-map")%(TradePanel.Words.t("Short by %d cr.","kit-folio")%(cost-int(cash)))
+ else:
+  card.state="ready"
+  card.measure=TradePanel.Words.t("Ready for the next shift","station")
+ return card
+
+func _production_order(row:Dictionary) -> int:
+ var line:Dictionary=row.production
+ if not line.has("short_inputs"):return exchange.supply_index(row)
+ if line.state!="awaiting":return -1
+ return exchange.supply_index({"production":{"inputs":line.short_inputs}})
+
 func populate_shared_freight() -> void:
  var feed=captain_freight
  var at:=freight_port()
@@ -2040,13 +2150,20 @@ func populate_shared_freight() -> void:
   if items.is_empty():add_entry("No active consignment","Carrier manifest","Use local services at a port to reserve freight.","freight-status")
   return
  if not feed.industry.is_empty():
-  var line:Dictionary=feed.industry
+  var line:Dictionary=_shift_card(feed.industry,_shift_snapshot) if at==ShiftYard.HOME else feed.industry
   var details:=PackedStringArray()
   for input:Dictionary in line.inputs:
-   details.append("%s · %d on hand / %d per batch"%[str(input.good).capitalize(),floori(input.stock),int(input.required)])
+   var label:=str(input.good).capitalize()
+   var amount:="%d on hand / %d per batch"
+   if line.has("short_inputs"):
+    label=TradePanel.cargo_label(label)
+    amount=TradePanel.caption("%d stock / %d needed")
+   details.append(label+" · "+amount%[floori(input.stock),int(input.required)])
+  if line.has("note"):details.append(line.note)
   details.append("%s · %d stored / %d capacity"%[line.product,floori(line.stock),int(line.capacity)])
   details.append("%d per batch · %d s per shift"%[int(line.quantity),int(line.cycle)])
-  add_entry(line.title,{"ready":"Ready for next shift","awaiting":"Waiting for supplies","full":"Output storage full","closed":"Facility closed"}.get(line.state,""),"\n".join(details),"station-production")
+  var measure:String=line.get("measure",{"ready":"Ready for next shift","awaiting":"Waiting for supplies","full":"Output storage full","closed":"Facility closed"}.get(line.state,""))
+  add_entry(line.title,measure,"\n".join(details),"station-production")
   items.back().production=line
  if at>=0 and feed.active.is_empty() and feed.service.get("status")!="active":
   for lot:Dictionary in feed.nearby:
@@ -2181,6 +2298,8 @@ func input_surface() -> String:
  if page in [TAILOR,3]:
   return layer+"/"+str(boutique.call("input_surface")) if boutique.has_method("input_surface") else layer
  if papers.visible:return layer+"/review/"+str(papers.epoch)+"/"+str(papers.outdated)
+ if page==LOCAL:return layer+"/supply/"+str(supply_desk.epoch)+"/"+str(not confirmation.is_empty())
+ if page==ATLAS_OFFICE:return layer+"/atlas/"+str(atlas_office.epoch)
  if page==SIGNALS and receiver.scanning():
   var dial=receiver.tuner
   return "%s/tuner/%s/%s/%s"%[layer,dial.decoding,dial.showing_complete,dial.filters.retry]
@@ -2204,12 +2323,16 @@ func activate() -> void:
  if not action.visible or action.disabled or items.is_empty():return
  if cargo_required(items[index]):draw_selection();return
  if terminal>=0 and terminal!=local_port():close();return
+ if items[index].has("office_action"):supply_desk.act(self,items[index]);return
  if page==TROPHIES:
   ship.trophies.exhibit("" if items[index].id=="empty" else items[index].id);return
+ if page==ATLAS_OFFICE:atlas_office.activate();return
+ if page==REPORTS and items[index].id=="atlas-office":atlas_office.enter();return
  if items[index].has("letter"):Mail.activate(self,items[index]);return
  if items[index].has("works"):TransitDesk.activate(self,items[index]);return
  if items[index].has("orchard"):PassageDesk.activate(self,items[index]);return
  if needs_local_ship(items[index]):return
+ if page==LOUNGE and items[index].has("watch"):PortWatch.act(self,items[index]);return
  var row:Dictionary=items[index]
  if page==YARD_SALES:exchange.sell(row);return
  if row.get("mark_only",false):
@@ -2313,7 +2436,7 @@ func activate() -> void:
   return
  if page==SHARED_FREIGHT:
   if row.has("production"):
-   var order:=exchange.supply_index(row)
+   var order:=_production_order(row)
    if order>=0:select(order)
    return
   if not row.has("freight_op"):return
@@ -2343,12 +2466,12 @@ func activate() -> void:
   notice.text="Accepted  ·  Start → Journal";return
  if row.has("field_op"):
   var region=ship.flight.avionics.world
-  if row.has("samples_needed") and row.samples_needed!=region.Trip.requested(region):
+  if row.has("samples_needed") and not row.has("field_plan") and row.samples_needed!=region.Trip.requested(region):
    refresh();notice.text="Sample request changed · Check the new case.";return
   if row.id=="field-status" and not row.field_op:
    if region.expedition.get("phase","done")!="done":ship.menu.desk_journal("case/"+str(region.expedition.slot))
    return
-  var result:String=ship.expedition_action(row.field_op,row.leg)
+  var result:String=ship.expedition_action(row.field_op,row.leg,row.get("field_plan",{}))
   if visible:
    refresh()
    var active:=items.find_custom(func(r):return r.id=="field-status")
@@ -2540,6 +2663,8 @@ func _input(event:InputEvent) -> void:
  elif services_button.visible and event.is_action_pressed("quick_ship"):browse_services()
  elif page==SIGNALS and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   if items.size()>1:select(posmod(index+(1 if event.is_action_pressed("next_item") else -1),items.size()))
+ elif page==ATLAS_OFFICE and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
+  atlas_office.turn(1 if event.is_action_pressed("next_item") else -1)
  elif page==TROPHIES and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   gallery.turn(1 if event.is_action_pressed("next_item") else -1)
  elif page==PORT_MAP and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):

@@ -83,6 +83,7 @@ func open_shore() -> void:
  if home.visit_berth()==home.flight.fishery_berth:
   water_y=home.flight.fishery.parent.to_global(Vector3.UP*(home.flight.coast.SEA_Y-home.flight.fishery.DECK.y)).y
  walker.stationary=true;walker.attend(null);phase=Phase.READY
+ home.lifeline.enter(home)
  mouse_angle=0.;aim=0;specimen={};outcome="";pole.show();panel.show();refresh()
 
 func open_tank() -> void:
@@ -98,6 +99,7 @@ func set_view(eye:Vector3,target:Vector3,aboard:bool) -> void:
  view.global_position=eye;view.look_at(target);view.make_current()
 
 func close() -> void:
+ if phase not in [Phase.AWAY,Phase.AQUARIUM]:home.lifeline.close(self)
  if phase==Phase.LANDED:Input.mouse_mode=previous_mouse
  if phase!=Phase.AWAY:
   walker.show();walker.camera.make_current();walker.stationary=false
@@ -148,6 +150,7 @@ func catch_control(event:InputEvent,hook:bool)->void:
    outcome=home.fillet_catch()
    if outcome=="":kept.emit();phase=Phase.READY;specimen={};outcome="Fresh fillet · Ship galley"
   Choice.RELEASE:
+   if not home.lifeline.release(self):refresh();return
    phase=Phase.READY;specimen={};outcome="Released into the water"
  if phase==Phase.READY:
   Input.mouse_mode=previous_mouse
@@ -156,6 +159,7 @@ func catch_control(event:InputEvent,hook:bool)->void:
 
 func control(event:InputEvent) -> void:
  if phase==Phase.AQUARIUM:aquarium.control(event);return
+ if phase in [Phase.READY,Phase.MISSED] and home.lifeline.handle(self,event):return
  if event.is_action_pressed("cancel_ship"):close();return
  var hook:=event.is_action_pressed("fish_hook") or Activity.mouse(event,MOUSE_BUTTON_RIGHT)
  if phase==Phase.LANDED:
@@ -173,6 +177,7 @@ func control(event:InputEvent) -> void:
   if event.device==InputEvent.DEVICE_ID_EMULATION or event.index!=0 or event.canceled:return
   cast=event.pressed;release=not event.pressed;hook=event.pressed
  if phase in [Phase.READY,Phase.MISSED] and cast:
+  home.lifeline.windup()
   var foot:=walker.global_position;var side:=direction.cross(Vector3.UP)
   set_view(foot-direction*1.65+side*1.15+Vector3.UP*1.65,foot+direction*2.8+side*0.4+Vector3.UP*0.90,false)
   phase=Phase.WINDUP;timer=0;outcome="";refresh()
@@ -193,6 +198,7 @@ func miss(reason:String) -> void:
 func tick(dt:float) -> void:
  if phase==Phase.AWAY:return
  if phase==Phase.AQUARIUM:aquarium.track_swimmer(dt);return
+ if home.lifeline.modal():home.lifeline.tick(self,dt);return
  elapsed+=dt
  if phase==Phase.WAIT:timer-=dt
  else:timer+=dt
@@ -233,7 +239,9 @@ func tick(dt:float) -> void:
   if phase==Phase.CAST:
    var u:=minf(timer/0.66,1)
    dest=launch.lerp(dest,u)+Vector3.UP*(2.8*sin(PI*u))
-   if u>=1:phase=Phase.WAIT;timer=randf_range(1.6,4.2);cue("splash",0.1)
+   if u>=1:
+    home.lifeline.splash(self,dest)
+    phase=Phase.WAIT;timer=randf_range(1.6,4.2);cue("splash",0.1)
   elif phase==Phase.WAIT:
    if timer<=0:phase=Phase.BITE;timer=0;cue("bite",0.65)
   elif phase==Phase.BITE:
@@ -263,8 +271,9 @@ func stretch_line(tip:Vector3,end:Vector3) -> void:
 
 func hints() -> Array:
  var rows:Array=[]
+ if phase in [Phase.AWAY,Phase.AQUARIUM]:return []
+ if home.lifeline.modal():return home.lifeline.hints()
  match phase:
-  Phase.AWAY,Phase.AQUARIUM:return []
   Phase.READY,Phase.MISSED:rows=[["fish_angle","Aim"],["fish_reel","Hold to cast"]]
   Phase.WINDUP:rows=[["fish_angle","Aim"],["fish_reel","Release to cast"]]
   Phase.WAIT:rows=[["fish_hook","Hook when it dips" if home.desktop_input else "Set hook"]]
@@ -275,10 +284,14 @@ func hints() -> Array:
    if choice!=Choice.GALLEY:rows.append(["fish_hook","Galley"])
    if choice!=Choice.RELEASE:rows.append(["fish_release","Release"])
  rows.append(["cancel_ship","Leave"])
- return Shore.hints(home,rows)
+ rows=Shore.hints(home,rows)
+ if phase in [Phase.READY,Phase.MISSED] and home.lifeline.available():
+  rows.insert(2,["fish_release",home.lifeline.button()])
+ return rows
 
 func refresh() -> void:
  if phase==Phase.AWAY:return
+ if home.lifeline.modal():home.lifeline.draw(self);return
  var title:=""
  var text:=""
  var items:Array=[]
@@ -302,5 +315,10 @@ func refresh() -> void:
    title=Shore.catch_title(home,specimen);text=outcome;alert=outcome!=""
    for key:String in CATCH_OPTIONS:items.append(Shore.t(home,key))
   Phase.AQUARIUM:aquarium.refresh();return
- panel.present(title,Shore.t(home,text),"",alert,items,choice if phase==Phase.LANDED else -1,
+ text=Shore.t(home,text)
+ if home.lifeline.available():
+  if phase in [Phase.READY,Phase.MISSED]:items.append(home.lifeline.button())
+  if text=="" and phase in [Phase.READY,Phase.MISSED,Phase.WINDUP,Phase.LANDED]:
+   text=home.lifeline.note(self)
+ panel.present(title,text,"",alert,items,choice if phase==Phase.LANDED else -1,
   -1,Shore.t(home,"Leave","payday") if phase==Phase.LANDED else "")

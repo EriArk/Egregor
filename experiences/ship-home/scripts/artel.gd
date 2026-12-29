@@ -5,6 +5,7 @@ extends RefCounted
 const R=preload("egregore_regions.gd")
 const Fleet=preload("fleet.gd")
 const Yard=preload("yard_production.gd")
+const Duty=preload("res://scripts/registry/duty.gd")
 const TRIPS:=3
 const MARKS:=["Blue Heron","Amber Kite","Silver Fern"]
 const LIMITS:=[0,12,24,48,96]
@@ -38,7 +39,32 @@ func product(w) -> String:
 func storage(w) -> String:
  return ["Cold store","Parts store","Sample vault"][good(w)]
 
+# Both packing choices accept a new buyer-funded order. A separate dispatch
+# commissions a pilot for an existing lot. Flying it yourself stays available.
+static func mandates(action:String,hull:="") -> Array:
+ match action:
+  "open","self":return ["business"]
+  "hand","pilot":return ["hire"]
+  "staff":return ["business","hire"]
+  "supply","dispatch":
+   var needs:=["business"] if action=="supply" else []
+   if hull==Fleet.INDUSTRIAL:needs.append("heavy_fleet")
+   needs.append("hire")
+   return needs
+ return []
+
+# Only at the public order boundary. A signed agreement already authorized
+# its remaining shifts and flights, including after a reload.
+func _allowed(w,action:String,hull:="") -> bool:
+ if not w is Object or not is_instance_valid(w) or w.get("company")!=self:return false
+ var needed:=mandates(action,hull)
+ if needed.is_empty():return false
+ for privilege:String in needed:
+  if not Duty.allows(w,privilege):return false
+ return true
+
 func register_at(w,site:int,mark:int) -> bool:
+ if not _allowed(w,"open"):return false
  if not book.is_empty() or not office(w,site) or mark<0 or mark>=MARKS.size():return false
  book={"home":site,"mark":mark,"cash":0,"limit":24,"hand":false,"pilot":false,"shifts":0,"runs":0,"sold":0,
   "order":{},"flight":{},"journal":[]}
@@ -55,6 +81,7 @@ func person(job:String) -> Dictionary:
 
 func hire(w,site:int,job:String) -> bool:
  if book.is_empty() or site!=book.home or job not in ROLES or book[job]:return false
+ if not _allowed(w,job):return false
  book[job]=true
  note(w,person(job).name+" joined · "+("pilot" if job=="pilot" else "packing"))
  return true
@@ -113,6 +140,7 @@ func quote(w,dest:int) -> Dictionary:
  return {}
 
 func book_shift(w,site:int,offer:Dictionary,delegate:bool) -> bool:
+ if not _allowed(w,"staff" if delegate else "self"):return false
  if book.has("agreement") or offer.is_empty() or offer!=quote(w,offer.get("dest",-1)):return false
  return _pack(w,site,offer,delegate)
 
@@ -138,6 +166,7 @@ func _pack(w,site:int,offer:Dictionary,delegate:bool) -> bool:
 func carry(w,site:int) -> bool:
  if book.is_empty() or book.has("agreement") or site!=book.home or not book.flight.is_empty():return false
  if book.order.get("stage","")=="ready":
+  if w.get("trade_office") and w.trade_office.aboard():return false
   book.order.stage="aboard";note(w,"Loaded into your ship")
  elif aboard():
   book.order.stage="ready";note(w,"Returned to "+storage(w))
@@ -206,6 +235,7 @@ func terms(w,store,dest:int) -> Dictionary:
 
 func sign(w,store,proposal:Dictionary) -> bool:
  if proposal.is_empty() or proposal!=terms(w,store,proposal.get("dest",-1)) or proposal.reason!="":return false
+ if not _allowed(w,"supply",proposal.hull):return false
  book.agreement={"dest":proposal.dest,"hull":proposal.hull,"yard":proposal.yard,"ceiling":proposal.ceiling,"left":TRIPS}
  note(w,"Supply × %d · %s"%[TRIPS,R.CONTACTS[proposal.dest].name])
  _repeat(w)
@@ -238,6 +268,7 @@ func _repeat(w) -> void:
 
 func dispatch(w,store,plan:Dictionary) -> bool:
  if plan.is_empty() or plan!=estimate(w,store) or plan.reason!="":return false
+ if not _allowed(w,"dispatch",plan.hull):return false
  _launch(w,plan)
  return true
 

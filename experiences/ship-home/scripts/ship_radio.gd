@@ -86,6 +86,8 @@ func service_order(action:String,board:Dictionary={},site:int=-1) -> void:
  elif action!="accept":q=feed.service
  elif report.get("service") is Dictionary:q=report.service
  else:return
+ if action=="accept" and q.kind in ["transship","tanker"] and feed.ship.flight.avionics.world.get("trade_office") and feed.ship.flight.avionics.world.trade_office.aboard():
+  notice=feed.ship.flight.avionics.world.trade_office.hint();changed.emit();return
  if action=="accept" and q.kind in ["transship","tanker"] and not feed.ship.flight.avionics.world.devices.online():
   notice=feed.ship.flight.avionics.world.devices.HINT;changed.emit();return
  var id:String=q.ship if action!="accept" or site>=0 else contact.trim_prefix("npc/")

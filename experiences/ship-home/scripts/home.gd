@@ -58,6 +58,7 @@ var fish_retry:=Timer.new()
 var sample_retry:=Timer.new()
 var rejected_harvests:Dictionary={}
 var fishing=preload("res://scripts/shore_fishing.gd").new()
+var lifeline:=preload("lifeline/board.gd").new()
 const Catch=preload("res://scripts/shore_catch.gd")
 var riding=false
 const LanternVisit=preload("res://scripts/lantern/observatory.gd")
@@ -591,9 +592,10 @@ func _sync_service_deck() -> void:
  var j:Dictionary=shared.service if shared.profile==profile else {}
  var rescue:Dictionary=j if j.get("kind")=="evacuate" and j.get("phase")=="deliver" else {}
  studio.mission_deck.rescue_seat.visible=not rescue.is_empty()
- studio.mission_deck.sync(world.passengers())
- studio.service.consignment.visible=world.devices.online() and (world.manifest()!="" or aboard)
- passengers.sync(world,rescue)
+ var observers:Array=flight.deeds.watch.roster(self)
+ studio.mission_deck.sync(world.passengers()+observers.size())
+ studio.service.consignment.visible=world.devices.online() and (world.manifest()!="" or aboard or world.trade_office.aboard())
+ passengers.sync(world,rescue,observers)
  field_case.visible=world.devices.online() and world.Trip.aboard(world.expedition) and world.expedition.carrier=="private"
  field_camp.sync(self);rover.sync()
  orchard.sync(self)
@@ -824,10 +826,8 @@ func tick_recall() -> void:
  # Rebase the on-foot physics frame once free-standing, leaving active field cameras intact.
  if walker.stationary or riding or fishing.phase!=fishing.Phase.AWAY or mine.active or garden.active:return
  var order:Dictionary=store.recall;var old_berth:int=store.berth;var before:Dictionary=w.snapshot()
- w.Trip.recall(w)
- w.Ticket.land(w,flight.Regions.BERTH_CONTACT[destination])
- var refund:int=w.Line.escrow(w.passage)
- store.berth=destination;store.recall={};w.passage={};w.captain_credits+=refund
+ var refund:int=w.Trip.Recall.arrive(w,flight,flight.Regions.BERTH_CONTACT[destination])
+ store.berth=destination;store.recall={}
  if not store.save(rows):
   store.berth=old_berth;store.recall=order;w.restore(before)
   recall_retry_at=w.now+5;notify(store.error);return
@@ -907,10 +907,11 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
 func board_ferry() -> void:
  last_landing_attempt=-1;computer.close();ferry.last_second=-1;ferry.tick(false);_outside(true);ferry.carry_aboard()
 
-func expedition_action(op:String,number:=-1) -> String:
+func expedition_action(op:String,number:=-1,shown:Dictionary={}) -> String:
  var w=flight.avionics.world
  var site:=passage_site()
  if not store.recall.is_empty():return "Wait for your ship to land."
+ if op=="field-duty":return w.Trip.Orders.commit(self,shown)
  if op=="dispatch":return rover.dispatch()
  if op=="fighter":return fighter.deploy()
  if op in ["buggy-bay","fighter-bay"] and not outside:
@@ -1181,6 +1182,7 @@ func _pause(value:bool) -> void:
   specialist.end(self)
   _cancel_rack_use()
   if frontier.active:frontier.descent.abort_pointer()
+  if lifeline.available():fishing.panel.abort_contacts()
   instruments.panel_tap.clear()
   if instruments.page in ["Local","Chart"]:instruments.chart.release_pointer()
   if companion.is_inside_tree():companion.quiet()
@@ -1711,6 +1713,7 @@ func _process(delta:float) -> void:
  var tool_prompt:bool=exploring and kit.visible and kit.present_action(station)
  if exploring and not tool_prompt and target!=null and (not watching or station=="hare_catch"):
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
+  if station=="rift_watch":caption=echoes.watch.caption()
   if station.begins_with("ferry_"):caption=FerryText.t(caption)
   if station.begins_with(study.PREFIX):caption=study.caption(station)
   elif station.begins_with(day.PREFIX):caption=day.caption(station)
@@ -2063,6 +2066,7 @@ func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
  var a=flight.avionics
  var site:int=a.Regions.BERTH_CONTACT[flight.berth]
+ var watch_note:Dictionary=flight.deeds.watch.handover
  var deed = Deeds.watch(self,"arrival")
  var before:Dictionary=a.world.snapshot()
  var receipt:String=a.world.Service.arrive(a.world,site)
@@ -2073,7 +2077,9 @@ func receive_arrivals() -> String:
   receipt+="Field team ashore · "+(("Deploy the buggy from the lower hangar." if a.world.expedition.has("rover") else "Meet at the camp near Pier 03.") if site==1 else "File the case at the biostation.")
  if site==a.Rescue.INFIRMARY and a.world.lark_phase()=="aboard":
   if a.story_action("land",deed):return a.reply if receipt.is_empty() else receipt+"\n"+a.reply
- elif deed.save():return receipt
+ elif deed.save():
+  if watch_note.has("text"):receipt+=("\n" if receipt!="" else "")+watch_note.text
+  return receipt
  a.world.restore(before)
  return store.error
 
@@ -2089,6 +2095,7 @@ func _station() -> String:
   return "axis/"+str(point) if point>=0 else ""
  var machine:=island_trail() as Machine
  if machine and riding:return ""
+ if outside and echoes.watch.near(echoes):return "rift_watch"
  if outside and echoes.close_to_gate():return "rift"
  var p=Vector2(walker.position.x,walker.position.z)
  if ferry.Line.travelling(flight.avionics.world.passage):
@@ -2293,6 +2300,7 @@ func _fly_manual(delta:float) -> Vector2:
  return pad.grip
 
 func _physics_process(delta:float) -> void:
+ if not paused and flight.deeds.watch.check(flight):_sync_service_deck()
  if frontier.active:
   if not paused:frontier.step(delta)
   return
@@ -2561,6 +2569,7 @@ func _outside(value:bool) -> void:
  walker.reset_physics_interpolation()
 
 func _rescue_character() -> void:
+ if echoes.watch.active():echoes.watch.rescue(echoes)
  if fold_space:fold_space.close(self,false)
  walker.stop_maneuvers()
  if outside and visit_berth()!=flight.berth:
@@ -2595,6 +2604,7 @@ func _station_target(station:String) -> Variant:
   var machine:=island_trail() as Machine
   target=machine.frame.to_global(machine.nodes[machine.point(station)].p+Vector3.UP*1.35)
  elif station=="rift":target=echoes.gate.global_position
+ elif station=="rift_watch":target=echoes.watch.target()
  elif station=="field_buggy":target=rover.to_global(Vector3.UP)
  elif station.begins_with("orchard/"):target=orchard.focus(station.get_slice("/",1))
  elif station.begins_with("fruit/"):target=harvest.focus(self,station)
@@ -2873,6 +2883,7 @@ func _interact(quick_helm:=false) -> void:
  if station.begins_with("machine/"):
   var machine:=island_trail() as Machine
   kit.stow();machine.activate(self,machine.point(station));return
+ if station=="rift_watch":echoes.watch.use(echoes);return
  if station=="rift":echoes.open();return
  if outside and station!="" and not station.begins_with("hare_") and station!="fish":kit.stow()
  match station:

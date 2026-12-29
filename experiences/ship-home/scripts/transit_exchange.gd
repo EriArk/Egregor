@@ -117,6 +117,7 @@ static func capacity(line:int,plan:String) -> int:
  return Line.PLANS[plan].cargo if line==Line.LINK else FEEDER_HOLD
 
 func arrive(w,line:int,run:Dictionary) -> void:
+ if w.get("trade_office"):w.trade_office.arrive(w,line,run)
  for row:Dictionary in workers+loads:
   if not aboard(row,line,run,w.corridor):continue
   row.site=run.dest;row.leg=-1;row.ready=w.now+CHANGE
@@ -166,11 +167,14 @@ func load_hold(w,line:int,run:Dictionary) -> void:
   if lot.leg!=-1 or lot.site!=run.origin or lot.ready>w.now or next_line(lot,w.corridor)!=line:continue
   if lot.units>space:continue
   lot.leg=run.number;space-=lot.units
- if space<=0:return
+ if space<=0:
+  if w.get("trade_office"):w.trade_office.depart(w,line,run,0)
+  return
  var priority:=[2,0,1] if w.corridor=="research" else [1,0,2]
  for good:int in priority:
   space=load_product(w,line,run,space,good)
   if space==0:break
+ if w.get("trade_office"):w.trade_office.depart(w,line,run,space)
 
 func load_product(w,line:int,run:Dictionary,space:int,good:int) -> int:
  var source:int=run.origin

@@ -8,6 +8,7 @@ const CELL := 10.
 const APRON := Rect2(-48., 50., 36., 2. * Site.RADIUS)
 const CENTRE := Rect2(-61., -25., 132., 95.)
 const DECK := Vector2(Site.LAST_FLOOR.x, Site.LAST_FLOOR.z)
+const DECK_RADIUS := 9.20 # 9 m disc, edge strip and maintenance gap
 const FOREST_GAP := 7.
 const TRAM_APPROACH := Rect2(2., 59., 90., 10.)
 const TREE_LIMIT := 112
@@ -51,8 +52,11 @@ func _init(lanes: Array, layout: Dictionary, cut: Rect2) -> void:
 		var joint := maxf(1.42, width * .704) + .08
 		_index(streets, extent.grow(joint + 2.), [a, b, width * .5 + .16, joint])
 	for lot: Rect2 in layout.get("waterfront", []):
-		if not spans.has(lot):
+		if lot != Site.SERVICE_AREA and not spans.has(lot):
 			reserve(lot)
+	for platform: Array in [Site.SHIPYARD, Site.FERRY]:
+		var size: Vector2 = platform[1]
+		reserve(Rect2(xz(platform[0]) - size * .5, size).grow(.18))
 	for district: Array in District.LOTS.values():
 		reserve(district[0])
 	for id: String in Site.BUILDINGS:
@@ -65,11 +69,16 @@ func _init(lanes: Array, layout: Dictionary, cut: Rect2) -> void:
 	reserve(APRON)
 	# The ramp is a separate run between the two deeds, not a lawn.
 	reserve(Rect2(83., 56., 8., 16.))
-	reserve(Rect2(DECK - Vector2.ONE * 10., Vector2.ONE * 20.))
 	if cut.has_area():
 		reserve(cut.grow(12.))
 
 func open(p: Vector2, radius: float) -> bool:
+	# Low blades may occupy the gap behind a dock. Keep woody plants
+	# and stones clear of the entire launch and servicing envelope.
+	if p.distance_squared_to(DECK) <= (DECK_RADIUS + radius) * (DECK_RADIUS + radius):
+		return false
+	if radius > .75 and Site.SERVICE_AREA.grow(radius).has_point(p):
+		return false
 	var key := _cell(p)
 	if parcels.has(key):
 		for zone: Rect2 in parcels[key]:
@@ -109,7 +118,9 @@ static func woodland(surface, center: Vector3, terrain: Array, layout: Dictionar
 	var phase: float = terrain[1]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 73301 + roundi(phase * 100.)
-	for i in 46:
+	# Rougher cliff reservations can consume an entire grove. Extra sites
+	# are sampled only until the existing collision and canopy cap is met.
+	for i in 82:
 		var a := i * 2.399963 + phase + rng.randf_range(-.08, .08)
 		# Bring occasional windbreaks to the city shoulders. Leave the
 		# approaches, parks and the fruit garden to their own gardeners.

@@ -120,8 +120,38 @@ func proof_error(proof: Variant, rules: Dictionary, wand: bool) -> String:
 		return "wand"
 	return ""
 
+# A lost reply can put one verified delivery ahead of the local work chosen
+# for an exam. Replay without its nominal value (or its replacement slot),
+# never without an arbitrary amount. Empty means the slot needed no exam.
+# On restore all preceding slots have already been validated. The caller
+# checks the returned reference after reconstructing the actual exam list.
+static func _cap_requirement(key: String, stream: String, end: int, rules: Dictionary) -> String:
+	var last := stream.substr(end - TOKEN, TOKEN)
+	var task: Dictionary = rules.evidence[key]
+	if not task.repeat or key in [Catalog.VOYAGE, Catalog.DELIVERY]:
+		return last
+	var id: String = task.career
+	var official := ""
+	for candidate: String in [Catalog.VOYAGE, Catalog.DELIVERY]:
+		if rules.evidence[candidate].career == id:
+			official = candidate
+	if official.is_empty():
+		return last
+	var total := 0
+	var found := false
+	var previous := ""
+	for offset: int in range(0, end, STRIDE):
+		previous = rules.trials[id][stream.unicode_at(offset) - 48]
+		total += int(rules.evidence[previous].points)
+		found = found or previous == official
+	if found and total - int(rules.evidence[official].points) < Catalog.STEPS[-1]:
+		return ""
+	if previous == official and end >= STRIDE * 2:
+		return stream.substr(end - STRIDE - TOKEN, TOKEN)
+	return last
+
 # Career has already verified the evidence envelope with proof_error.
-func record_proof(key: String, source: String, rules: Dictionary) -> String:
+func record_proof(key: String, source: String, rules: Dictionary, crossed: bool = false) -> String:
 	var id: String = rules.evidence[key].career
 	var mark := token(source)
 	if seen.has(mark) or (known.has(key) and not rules.evidence[key].repeat):
@@ -130,8 +160,16 @@ func record_proof(key: String, source: String, rules: Dictionary) -> String:
 	# trial if the last one was spent. Ordinary farming can never fill the save.
 	if int(data.points.get(id, 0)) >= Catalog.STEPS[-1]:
 		var missing: bool = rules.evidence[key].major and not known.has(key)
-		if not missing and (data.rank >= Catalog.GATES.size() or not used.has(token(data.last[id].ref))):
-			return "complete"
+		if not missing:
+			if data.rank >= Catalog.GATES.size():
+				return "complete"
+			if not used.has(token(data.last[id].ref)):
+				if not crossed:
+					return "complete"
+				var stream: String = data.acts[id]
+				var need := _cap_requirement(key, stream, stream.length(), rules)
+				if not need.is_empty() and not used.has(need):
+					return "complete"
 	var slot: int = rules.trials[id].find(key)
 	if slot < 0 or slot > 9:
 		return "event"
@@ -291,8 +329,8 @@ func read(value: Variant, owner: String, rules: Dictionary) -> bool:
 			return false
 		if not certify(entry.career, entry.refs, rules).is_empty():
 			return false
-	for mark: String in consumed:
-		if not used.has(mark):
+	for pair: Array in consumed:
+		if not used.has(pair[0]) and not used.has(pair[1]):
 			return false
 	if not _read_clients(value.clients):
 		return false
@@ -309,6 +347,10 @@ func _read_acts(value: Dictionary, id: String, rules: Dictionary, consumed: Arra
 		minimum = mini(minimum, rules.evidence[key].points)
 	# The final partial payment, one of each missing distinction, six trials.
 	var limit := ceili(float(Catalog.STEPS[-1]) / minimum) + tasks.size() + Catalog.GATES.size()
+	# Each of six spent samples can be followed by an authoritative
+	# replacement racing a personal one. Only these two fields can cross.
+	if id in [rules.evidence[Catalog.VOYAGE].career, rules.evidence[Catalog.DELIVERY].career]:
+		limit += Catalog.GATES.size()
 	if stream.length() > STRIDE * limit:
 		return false
 	var final_mark := ""
@@ -327,7 +369,9 @@ func _read_acts(value: Dictionary, id: String, rules: Dictionary, consumed: Arra
 		if data.rank < 0 and (id == Catalog.MAGIC or key in [Catalog.DELIVERY, Catalog.VOYAGE]):
 			return false
 		if int(data.points.get(id, 0)) >= Catalog.STEPS[-1] and (not spec.major or known.has(key)):
-			consumed.append(final_mark)
+			var need := _cap_requirement(key, stream, offset, rules)
+			if not need.is_empty():
+				consumed.append([final_mark, need])
 		_append(id, key, mark, rules)
 		final_mark = mark
 		final_key = key

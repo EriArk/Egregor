@@ -19,6 +19,8 @@ varying vec3 stone_pos;
 varying vec3 film;
 varying float proximity;
 varying vec3 face;
+#include "res://shaders/wind_sward.gdshaderinc"
+#include "res://shaders/city_strand.gdshaderinc"
 void vertex(){
  stone_pos=VERTEX;face=NORMAL;
  proximity=1.-smoothstep(65.,225.,length((MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz));
@@ -56,32 +58,20 @@ void fragment(){
  vec3 shale=stone_tint.rgb*mix(vec3(.61,.67,.81),vec3(1.14,1.08,.96),.44*ledge+.56*bed);
  vec3 pigment=mix(COLOR.rgb,mix(turf,shale,slope),bog?.92:.88);
  vec3 rock=pigment*light*(.83+.21*bed+.16*grain);
+ float beach_cover=0.;
  // A surveyed meadow has clipped turf in the city, long grass in the
  // hollows, and exposed windward ribbons. Keep one palette as elevation
  // changes, with broad, low-contrast changes of species before fine detail.
  if(weathered>.001){
   float height=stone_pos.y-sea_level;
-  float meadow=smoothstep(4.,23.,height);
-  float lee=smoothstep(-.65,.68,dot(n,vec3(-.72,0.,.69))+.46*warp.y);
-  float cool=clamp(.41+.24*warp.x+.30*(bed-.5)+meadow*(lee-.20),.0,1.);
-  vec3 lawn=turf_tint.rgb*mix(vec3(.98,.97,.86),vec3(.51,.79,1.08),cool);
-  lawn*=.94+.075*bed+.058*grain;
-  float cliff=1.-smoothstep(.60,.87,n.y+.087*(grain-.5)+.072*warp.x);
-  // Wind-scoured exposures follow the fault rather than a stack of
-  // unbroken horizontal stripes. Fade the ledges into the grass first.
-  float run=dot(p,vec2(.872,.49));
-  float jointed=span*.092+warp.x*.87+warp.y*.64+.21*bed+.097*grain;
-  float band=.43+.16*sin(6.28318*jointed)+.20*(bed-.5);
-  float ribs=sin(.091*run+warp.y*2.6);
-  vec3 stone=stone_tint.rgb*mix(vec3(.70,.735,.86),vec3(1.03,.96,.86),band+.28*(grain-.5));
-  stone*=.87+.21*bed;
-  cliff=mix(cliff,smoothstep(.12,.78,cliff+.19*ribs+.46*(bed-.5)),.58);
-  lawn*=1.+.099*(bed-.53)+.048*ribs*meadow;
-  vec3 proper=mix(lawn,stone,cliff);
+  float cliff;
+  vec3 proper=wind_sward(turf_tint.rgb,stone_tint.rgb,n,p,height,warp,bed,grain,span,cliff);
   float foreshore=1.-smoothstep(.16,1.05,height+.18*(grain-.5)+.24*warp.x);
   vec3 grit=mix(stone_tint.rgb*vec3(.82,.88,.94),vec3(.86,.73,.48),.25+.57*bed+.18*grain);
   grit*=mix(.65,1.,smoothstep(-.11,.48,height));
   proper=mix(proper,grit,foreshore*(1.-cliff*.65));
+  proper=city_strand(proper,n,p,height,UV,warp,bed,grain,cliff,dot(VERTEX,VERTEX),beach_cover);
+  beach_cover*=weathered;
   rock=mix(rock,mix(COLOR.rgb,proper,.92)*light,weathered);
  }
  vec3 glint=vec3(0.);
@@ -104,7 +94,7 @@ void fragment(){
    vec2 r=mat2(vec2(.8,.6),vec2(-.6,.8))*rock_uv;
    float fleck=texture(eddies,r*vec2(.46,1.38)+bed*.14+grain*.03).r;
    float leaf=smoothstep(.63,.79,fleck+.14*(detail-.5));
-   rock*=1.+close*flatness*(vec3(.29,.23,.12)*leaf-.115*(1.-smoothstep(.24,.46,fleck)));
+   rock*=1.+close*flatness*(1.-beach_cover)*(vec3(.29,.23,.12)*leaf-.115*(1.-smoothstep(.24,.46,fleck)));
   }
   rock*=1.+proximity*(bog?.12:.16)*(detail-.5);
   if(bog){
@@ -146,7 +136,9 @@ void fragment(){
     vec3 slate=mix(stone_tint.rgb,vec3(.29,.28,.31),.54);
     vec3 beach=mix(sand,slate,crust)*light;
     float relief=mix(1.,.48+.55*smoothstep(.0,.26,chips),crust);
-    rock=mix(rock,beach*relief*(.4+detail*.83+bed*.45),strand);
+    // Leave the tide and its wet edge intact, without painting over a
+    // surveyed pocket of sand or adding a second layer of close pebbles.
+    rock=mix(rock,beach*relief*(.4+detail*.83+bed*.45),strand*(1.-beach_cover));
     rock*=1.-shade*strand*.64;
     salt*=1.-crust*gap*.73;
     detail=mix(detail,clamp(.47*detail+chips*1.37,0.,1.),crust);

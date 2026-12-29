@@ -43,7 +43,7 @@ func build(trail) -> void:
 			_inside("archive", Vector2(-.71,-2.19), Vector2.UP, "sketch", 38.),
 			_inside("reception", Vector2(.16,-2.38), Vector2.UP, "file", 22.),
 			_inside("council", Vector2(-1.12,-1.66), Vector2.UP, "report", 32.)])
-	if centers.has_all(["portal", "reception", "dorm"]):
+	if centers.has_all(["portal", "reception", "dorm", "cafe"]):
 		_newcomer(trail, "reed", -1.)
 		_newcomer(trail, "cinder", 1.)
 	if centers.has("quay"):
@@ -76,7 +76,8 @@ func _class(trail) -> void:
 		_inside("cafe", Vector2(-1.37,.27), Vector2.LEFT, "meal", 32.),
 		_inside("academy", Vector2(-1.93,1.83), Vector2.LEFT, "study", 27.),
 		_outside("court", "practice", 39.),
-		_inside("dorm", Vector2(.29,-2.42), Vector2.UP, "pack", 45.)])
+		# Pack at the left end of the clothes rail, clear of the fitting spot.
+		_inside("dorm", Vector2(-.51,-2.38), Vector2(.53,-1.), "pack", 45.)])
 
 func _circuit(trail, id: String, speed: float, phase: float, visits: Array) -> void:
 	var route := Walk.new()
@@ -108,6 +109,12 @@ func _connect(trail, route: Walk, first: String, last: String, to: Vector3) -> v
 	if road.size() < 2 or not road[0].is_equal_approx(centers[first]) or not road[-1].is_equal_approx(centers[last]):
 		route.valid = false
 		return
+	if first in ["dorm","cafe"]:
+		road.reverse()
+		_front_aisle(road,rooms[first],route.end)
+		road.reverse()
+	if last in ["dorm","cafe"]:
+		_front_aisle(road,rooms[last],to)
 	var path := PackedVector3Array([route.end])
 	# Pass on the right. The offset is well inside the 1.6 m shared lane,
 	# vanishes at the door centre and never changes the height of a tread.
@@ -124,6 +131,22 @@ func _connect(trail, route: Walk, first: String, last: String, to: Vector3) -> v
 		path.append(at)
 	path.append(to)
 	route.walk(last, path)
+
+# Both rooms have a straight approach along local +Z. For furniture beside
+# that door, turn *inside* the jamb instead of doubling back from the room
+# centre across the captain's bunk. Keep the surveyed lane through the sill.
+static func _front_aisle(road: PackedVector3Array, room: Transform3D, stop: Vector3) -> void:
+	var local := room.affine_inverse() * stop
+	if local.z < 2. or local.z > 3.25:
+		return
+	var turn := room.origin + room.basis.z * local.z
+	for i in range(road.size()-1,0,-1):
+		if (road[i-1]-turn).dot(room.basis.z) < 0.:
+			continue
+		if Geometry3D.get_closest_point_to_segment(turn,road[i-1],road[i]).is_equal_approx(turn):
+			road.resize(i+1)
+			road[i] = turn
+		return
 
 func _yard(trail) -> void:
 	# Keep the public approach to the boarding ramp clear.
@@ -186,9 +209,18 @@ func _newcomer(trail, id: String, side: float) -> void:
 	var desk: Vector3 = rooms.reception * Vector3(-1.88,0,.68 + .54 * side)
 	_connect(trail, route, "portal", "reception", desk)
 	route.stay("reception", desk, posts.reception, "arrive", 21.)
-	var berth: Vector3 = rooms.dorm * Vector3(-1.99,0,1.41 + .62 * side)
-	_connect(trail, route, "reception", "dorm", berth)
-	route.stay("dorm", berth, berth - rooms.dorm.basis.x, "unpack", 26.)
+	# The chest is beyond the foot of the bunk. Arrivals alternate well
+	# outside this short unpacking stop, even when both stay for a drink.
+	var chest: Vector3 = rooms.dorm * Vector3(-2.11,0,3.13)
+	_connect(trail, route, "reception", "dorm", chest)
+	route.stay("dorm", chest, chest - rooms.dorm.basis.x, "unpack", 26.)
+	# Rooms._cafe's red bench, opposite the students and the free place
+	# at the long table. Face into the room before lowering onto the seat.
+	var aisle: Vector3 = rooms.cafe * Vector3(3.545-Walk.AISLE,0,2.81+.37*side)
+	var across: Vector3 = aisle - rooms.cafe.basis.x
+	_connect(trail, route, "dorm", "cafe", aisle)
+	route.stay("cafe", aisle, across, "rest", 1.)
+	route.stay("cafe", aisle, across, "meal", 35., true)
 	if route.ready():
 		paths[id] = route
 

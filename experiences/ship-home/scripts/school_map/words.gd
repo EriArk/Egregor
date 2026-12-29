@@ -10,6 +10,7 @@ const TABS := ["island", "atlas", "work", "tour"]
 const District = preload("../nearshore/district.gd")
 const TITLES := ["Walking map", "Atlas", "Jobs & ferry", "Island tour"]
 const SYMBOLS := {
+	"studios":"ship",
 	"forge":"work", "utility":"tune", "residence":"user", "college":"course",
 	"campus":"shield", "green":"pin", "depot":"cargo", "embankment":"ticket",
 	"portal":"globe", "reception":"ticket", "clinic":"shield", "capsules":"tune",
@@ -18,10 +19,11 @@ const SYMBOLS := {
 	"lab":"scan", "lamp":"radar", "magic":"wand", "smith":"tune", "ring":"shield", "range":"radar"
 }
 const USES := {
+	"studios":"Pass under the arch, turn left at the broad avenue, then left again. Practise here for free. The yard checks a real flight.",
 	"forge":"See how the yard assembles a Wayfarer. The handover desk stands by the old crane.",
 	"utility":"Follow the island grid from its collectors to the reserve banks.",
 	"residence":"Take a walk among the homes north of the dormitory.",
-	"college":"The main court of the Academy. Return to the turquoise sail for your first class.",
+	"college":"Under the tall drums are two flight simulators. Your first class is by the turquoise sail.",
 	"campus":"Take the upper path west to the suit course.",
 	"green":"Stroll through the gardens east of the practice grounds.",
 	"depot":"Follow supplies from the waterfront to the warehouses.",

@@ -7,10 +7,12 @@ const Wire = preload("protocol.gd")
 const Journal = preload("journal.gd")
 const Orders = preload("orders.gd")
 const PilotProjection = preload("projection.gd")
+const SpecialReceipts = preload("special_receipts.gd")
 const Manifest = preload("manifest.gd")
 const Course = Wire.Course
 const Career = Journal.Career
 const REFRESH_MS := 60000
+const FUND_FRESH_MS := 10000 # Two usual manifest intervals, as in the island tour.
 const IDLE_MS := 400
 const PACE_MS := 180
 const TIMEOUT_MS := 26000 # workshop_client expires dispatch at 25 seconds
@@ -35,7 +37,11 @@ var _manifest := {}
 var _ticket := ""
 var _operation := ""
 var _refusal := ""
+var _clinic_wait := ""
+var _fund_cash := -1
+var _fund_until := 0
 var _problem := ""
+var _saturated := 0
 var _attempt := 0
 var _after := 0
 var _due := 0
@@ -87,7 +93,11 @@ func _clear_session() -> void:
 	_manifest = {}
 	_offer = {}
 	_refusal = ""
+	_clinic_wait = ""
+	_fund_cash = -1
+	_fund_until = 0
 	_problem = ""
+	_saturated = 0
 	_attempt = 0
 	_after = 0
 	_due = 0
@@ -132,12 +142,13 @@ func status() -> Dictionary:
 		if row[0] == "held":
 			held += 1
 	return {
-		"held": held,
+		"held": held, "saturated": _saturated,
 		"bound": not _state.is_empty() and not _revoked, "online": _online(),
 		"version": _state.get("head", {}).get("version", -1),
 		"queued": _state.get("rows", []).size(), "pending": not _state.get("pending", {}).is_empty(),
-		"busy": _ticket != "", "saving": not _offer.is_empty(), "issue": _problem,
-		"retry_ms": maxi(0, _after - _now()), "stopped": _stopped or _revoked
+		"busy": _ticket != "", "saving": not _offer.is_empty(),
+		"issue": _clinic_wait if _clinic_wait != "" else _problem,
+		"retry_ms": maxi(0, _after - _now()), "stopped": _stopped or _revoked or _clinic_wait != ""
 	}
 
 func retry() -> void:
@@ -146,6 +157,29 @@ func retry() -> void:
 	_after = 0
 	_due = 0
 	_stopped = false
+
+# A notice belongs to the sealed, locally paid selection. Never expose a
+# command key, grant a right, or use a world balance as payment authority.
+func clinic_status(actor: String) -> Dictionary:
+	if actor != _owner or not _bound() or not _online():
+		return {}
+	var info := {}
+	if _fund_cash >= 0 and _now() < _fund_until:
+		info.cash = _fund_cash
+	if _clinic_wait != "":
+		var row: Array = _state.rows[0]
+		var general: bool = row[0] == "general"
+		info.deferred = {"issue": _clinic_wait, "kind": row[0], "rank": row[1] if general else row[3],
+			"career": "" if general else row[1], "effect": "" if general else row[2]}
+	return info
+
+func retry_clinic(actor: String, notice: Dictionary) -> bool:
+	if notice.is_empty() or clinic_status(actor).get("deferred") != notice or not _offer.is_empty():
+		return false
+	_clinic_wait = ""
+	_problem = ""
+	retry()
+	return true
 
 func _fail(problem: String, stop := false) -> void:
 	_problem = problem
@@ -160,13 +194,29 @@ func _propose(state: Dictionary, kind: String, remote: Dictionary = {}, changes:
 		return {}
 	_sequence += 1
 	_offer = {"token": _sequence, "state": state, "kind": kind, "remote": remote}
+	# Count only reconciled personal drafts with zero remaining credit.
+	# Session diagnostic, never a server result, a receipt or a refusal.
+	if kind == "reply":
+		_offer["saturated"] = changes.capped.size()
 	var summary := remote.duplicate()
 	summary.erase("history")
+	if changes.get("import_keel", false):
+		_offer["authority"] = summary
+		_offer["replacements"] = changes.replacements
 	return {
 		"token": _sequence, "next": state.duplicate(true), "remote": summary.duplicate(true),
 		"course": changes.get("course", {}), "career": changes.get("career", {}),
 		"import_keel": changes.get("import_keel", false)
 	}
+
+# Profile calls this on its detached Fund inside the same write as Career
+# and the journal. The receipt plan never leaves the current verified offer.
+func import_accepted(world, actor: String, data: Dictionary) -> bool:
+	if not _bound() or not _online() or actor != _owner or _offer.get("authority") != data:
+		return false
+	if _offer.replacements.is_empty():
+		return world.keel.import_accepted(world, actor, data)
+	return SpecialReceipts.settle(world.keel, actor, data, _offer.replacements, world.now)
 
 func stage(course: Course, career: Career, action: Dictionary, operation_id: String = "") -> Dictionary:
 	if not _bound() or not _offer.is_empty() or course.summary().get("owner") != _owner \
@@ -186,6 +236,7 @@ func ack(token: int) -> bool:
 	_state = _offer.state
 	match _offer.kind:
 		"reply":
+			_saturated += _offer.saturated
 			_accept(_offer.remote)
 		"manifest":
 			_manifest = {}
@@ -206,7 +257,18 @@ func cancel(token: int) -> bool:
 	_offer = {}
 	return true
 
+static func _reported_cash(fund: Variant) -> int:
+	if not fund is Dictionary:
+		return -1
+	for field: String in ["opening", "cash", "income", "spent"]:
+		if not Wire.Yard.whole(fund.get(field), 0, Wire.Yard.MAX_TOTAL):
+			return -1
+	if int(fund.cash) + int(fund.spent) != int(fund.opening) + int(fund.income):
+		return -1
+	return int(fund.cash)
+
 func observe_manifest(data: Dictionary) -> bool:
+	_fund_cash = -1
 	if not _bound() or not _online():
 		return false
 	var parsed := Manifest.parse(data, _owner)
@@ -218,6 +280,8 @@ func observe_manifest(data: Dictionary) -> bool:
 	if entries.size() > Journal.MAX_ROWS:
 		return false
 	_manifest = entries
+	_fund_cash = _reported_cash(data.nearshore.get("fund"))
+	_fund_until = _now() + FUND_FRESH_MS
 	if _attempt == 0:
 		_after = 0
 	return true
@@ -240,9 +304,14 @@ func _reply(id: String, method: String, data: Dictionary, issue: String) -> void
 	if not _online():
 		_clear_session()
 		return
+	var clinic: bool = _state.pending.get("order", {}).get("action") in ["general", "special"]
 	if issue != "":
 		if issue in ["profile_changed", "identity_changed"]:
 			_revoke()
+		elif clinic and _operation != "" and issue == "campaign_fund_empty":
+			# No order was opened. Retain its exact key, version and payload.
+			_clinic_wait = issue
+			_fund_cash = -1
 		elif _operation != "" and (issue in REREAD or (issue == "practice_unconfirmed" and _attempt > 0)):
 			_refusal = issue
 			_fail(issue)
@@ -258,20 +327,39 @@ func _reply(id: String, method: String, data: Dictionary, issue: String) -> void
 		return
 	_mail = result
 	_after = 0
+	# A lost funding race can close a version without changing ANY result.
+	# Hold this verified read for the usual reconciliation on explicit retry.
+	# A real peer change (including an applied or displaced effect) still merges.
+	if clinic and _operation == "" and _refusal == "voyage_changed" and result.version > _state.head.version \
+			and Wire.digest(result.merged({"version": _state.head.version}, true)) == _state.head.stamp:
+		_clinic_wait = _refusal
+		_fund_cash = -1
 
 func _project(course: Course, career: Career) -> Dictionary:
 	var data := _mail
-	var changes := PilotProjection.merge(course, career, data, _state.rows)
+	var changes := PilotProjection.merge(course, career, data, _state.rows, _state.head)
 	if changes.has("problem"):
 		_mail = {}
 		_fail(changes.problem)
 		return {}
 	var state := _state.duplicate(true)
-	var error := Orders.reconcile(state, data, changes.seen, _refusal)
+	var error := Orders.reconcile(state, data, changes.seen, _refusal, changes.capped, changes.displaced)
 	if error != "":
 		_mail = {}
 		_fail(error, error in STOP)
 		return {}
+	# Reconcile the sealed command in its original form first. Only the
+	# unsent suffix changes body, so it needs a fresh send key on sealing.
+	for edit: Dictionary in changes.replacements:
+		if edit.row in changes.displaced:
+			continue
+		var index: int = state.rows.find(edit.row)
+		if index < 0:
+			_mail = {}
+			_fail("effect_conflict")
+			return {}
+		state.rows[index][2] = edit.effect
+		state.rows[index][4] = ""
 	# Piggyback the next durable intent on the same disk transaction. It still
 	# cannot be sent until ack, even if several batches are ready offline.
 	if changes.course.is_empty() and changes.career.is_empty():
@@ -280,6 +368,11 @@ func _project(course: Course, career: Career) -> Dictionary:
 		if state == _state:
 			_accept(data)
 			return {}
+		# Journal.newer verified the exact digest for this version. A reread
+		# can seal a pending order or park a refused selector, but it cannot
+		# import the very same authority into Keel a second time.
+		if _state.head.get("version", -1) == data.version:
+			changes.import_keel = false
 	return _propose(state, "reply", data, changes)
 
 func _send(order: Dictionary) -> void:
@@ -297,7 +390,8 @@ func poll(course: Course, career: Career) -> Dictionary:
 	if not _bound() or not _offer.is_empty():
 		return {}
 	if not _online():
-		if _ticket != "" or not _latest.is_empty() or not _mail.is_empty() or not _manifest.is_empty():
+		if _ticket != "" or not _latest.is_empty() or not _mail.is_empty() or not _manifest.is_empty() \
+				or _clinic_wait != "" or _fund_cash >= 0:
 			_clear_session()
 		return {}
 	var now := _now()
@@ -311,13 +405,15 @@ func poll(course: Course, career: Career) -> Dictionary:
 	if career.owner != _owner or course.summary().get("owner") != _owner or (career.rank >= 0) != course.graduated:
 		_fail("personal_state_mismatch")
 		return {}
-	if not _mail.is_empty():
+	if not _mail.is_empty() and _clinic_wait == "":
 		return _project(course, career)
 	if not _manifest.is_empty() and career.rank >= 0:
 		var with_entries := _state.duplicate(true)
 		if Manifest.enqueue(with_entries, _manifest, career):
 			return _propose(with_entries, "manifest")
 		_manifest = {}
+	if _clinic_wait != "":
+		return {}
 	if _refusal != "":
 		_send({})
 	elif not _state.pending.is_empty():
@@ -327,7 +423,10 @@ func poll(course: Course, career: Career) -> Dictionary:
 			_send(_state.pending.order.duplicate(true))
 	elif _latest.is_empty() or now >= _due:
 		_send({})
-	elif not _state.rows.is_empty() or not Orders.course_action(course, _latest).is_empty():
+	# A parked receipt needs a new manifest or an authoritative read. Polling
+	# it as an order would back off even after its recovery page arrives.
+	elif _state.rows.any(func(row: Array) -> bool: return row[0] != "held") \
+			or not Orders.course_action(course, _latest).is_empty():
 		if not matches(course, career):
 			_fail("journal_mismatch", true)
 			return {}

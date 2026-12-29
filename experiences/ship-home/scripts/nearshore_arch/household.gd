@@ -41,6 +41,29 @@ func chest(p: Vector3, w: float, d: float, h: float, colour: Color, drawers := 2
 		k.box(face+Vector3.BACK*.069,Vector3(.197,.053,.099),K.GOLD,K.METAL)
 	k.solid(centre,Vector3(w,h,d))
 
+# Recessed personal equipment cabinet. The pads and handle stay within
+# a single collider so a traveller can slide along a row of lockers.
+func field_locker(p: Vector3, yaw: float, dye: Color) -> void:
+	k.place(p,yaw)
+	k.pad(Vector3(0,.112,0),Vector3(1.082,.224,.665),.079,K.BEAM)
+	k.pad(Vector3(0,.959,0),Vector3(1.106,1.634,.704),.105,K.PLATE,K.METAL)
+	k.pad(Vector3(0,1.812,0),Vector3(1.164,.118,.754),.066,K.OAK)
+	k.box(Vector3(0,.972,.352),Vector3(.936,1.48,.049),K.INK,K.METAL)
+	k.pad(Vector3(0,.972,.384),Vector3(.888,1.427,.078),.036,dye,K.ENAMEL)
+	for side: float in K.SIDES:
+		k.box(Vector3(-.431,.965+side*.474,.418),Vector3(.061,.153,.082),K.CU,K.METAL)
+		k.box(Vector3(.296,1.025+side*.126,.451),Vector3(.079,.059,.097),K.CU,K.METAL)
+	k.rod(Vector3(.296,.893,.492),Vector3(.296,1.16,.492),.035,K.BONE,K.ENAMEL)
+	for i in 3:
+		k.box(Vector3(-.095,.409+.071*i,.424),Vector3(.47,.034,.018),K.INK,K.METAL)
+	# The brass fastening mirrors the personal equipment rail on the ship.
+	k.box(Vector3(-.061,1.436,.431),Vector3(.518,.18,.034),K.GOLD,K.METAL)
+	k.box(Vector3(-.061,1.436,.452),Vector3(.445,.116,.018),K.INK,K.ENAMEL)
+	k.box(Vector3(-.178,1.436,.466),Vector3(.118,.038,.017),K.GLINT,K.LIT)
+	k.box(Vector3(.051,1.436,.466),Vector3(.109,.038,.017),K.BONE,K.ENAMEL)
+	k.solid(Vector3(0,.936,.076),Vector3(1.164,1.872,.908))
+	k.place()
+
 func rack(p: Vector3, width: float, levels: int, gap: float, depth := .464) -> void:
 	var h := levels*gap+.14
 	k.box(p+Vector3(0,h*.5,-depth*.455),Vector3(width,h,.052),K.BEAM)

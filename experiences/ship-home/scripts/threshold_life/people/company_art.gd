@@ -9,7 +9,10 @@ const Palette = preload("palette.gd")
 const Insignia = preload("insignia.gd")
 const Finish = preload("../../story_finish.gd")
 const Clips = preload("clips.gd")
+const Actor = preload("actor.gd")
 const EYE_HEIGHT := ShipWalker.AVATAR_EYE_HEIGHT
+var stock := Actor.Work.Stock.new()
+var wardrobe_lod := Actor.WardrobeLOD.new()
 var clips := Clips.new()
 var palette := Palette.new()
 var _finish := Finish.new()
@@ -206,6 +209,10 @@ func present(parent: Node3D, look: Dictionary) -> Presenter:
 	_finish.pilot(model)
 	var extra := _attach(rig,"DutyKit",Insignia.new().build(rig,look),_kit_skin)
 	extra.material_override = _kit_finish
+	if parent is Actor:
+		var actor := parent as Actor
+		actor.stock = stock
+		actor.far_outfit = wardrobe_lod.bind(rig, look, EYE_HEIGHT * float(look.size))
 	parent.add_child(model)
 	model.set_expression(look.expression,.46,0.)
 	model.set_process(false)

@@ -10,7 +10,9 @@ void vertex() {
 	float tip = UV.y;
 	float wake = sin(1.86 * TIME + INSTANCE_CUSTOM.z * 6.283 + VERTEX.x);
 	float distance_to_eye = length(MODELVIEW_MATRIX[3].xyz);
-	float fade = 1. - smoothstep(13. + INSTANCE_CUSTOM.w * 7., 39., distance_to_eye);
+	// The longer blades on exposed ground carry a negative flag in UV.x.
+	float bank = step(.5, -UV.x);
+	float fade = 1. - smoothstep(13. + INSTANCE_CUSTOM.w * 7. + bank * 23., 39. + bank * 34., distance_to_eye);
 	VERTEX.xz += wind * (.024 + .049 * wake) * tip * tip * fade;
 	VERTEX.y = mix(-.055, VERTEX.y, fade);
 	float sun = textureLod(shade_map, INSTANCE_CUSTOM.xy, 0.).r;

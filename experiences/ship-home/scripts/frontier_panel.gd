@@ -138,6 +138,8 @@ func pointer(event:InputEvent)->void:
  var value:=Vector2(event.position-offset())/k
  var speaking:=dialogue_visible()
  if event is InputEventMouseButton and event.button_index!=MOUSE_BUTTON_LEFT:
+  if event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and visit.get("ward") and visit.ward.back(visit):
+   reset();return
   if speaking and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
    reset()
    if not visit.tidal.cancel(visit):visit.close_menu()
@@ -357,6 +359,8 @@ func bearing():
  if not show_bearing(target,dist):return
  if visit.entry.kind=="relic" and not target.begins_with("water_"):dist=maxf(dist,shore.relic.remaining)
  var title:String=visit.action_for(target)
+ if visit.guide=="ward_walk" and visit.ward.walk and not visit.ward.walk.done() and target in ["desk","town"]:
+  title=visit.ward.resident(visit.id)+" · %d/2"%visit.ward.walk.passed
  var walk=visit.descent.path
  var remote:bool=shore.away and not visit.supper.inside() and not visit.guild.inside() and not visit.shop and not visit.under.room and not visit.waterfront.on_deck()
  if target in [visit.tidal.SPOT,visit.tidal.HOME]:dist=visit.tidal.metres(visit,target)
@@ -413,6 +417,7 @@ func hint(book,where:String,index:=-1)->String:
  var row:Array=visit.menu.back() if visit.confirm else visit.menu[index if index>=0 else visit.cursor]
  var launch_hint:String=Log.LaunchDesk.help(book,row)
  if launch_hint!="":return launch_hint
+ if row[0].begins_with("ward_"):return visit.ward.tip(row)
  if row[0] in ["garden_request","garden_withdraw","garden_directions"]:return visit.platform.Desk.hint(visit,row)
  if row[0].begins_with("garden_"):return visit.garden.hint(visit,row)
  if row[0].begins_with("sky_"):return visit.harbour.Desk.hint(visit,visit.harbour,row)
@@ -440,7 +445,7 @@ func hint(book,where:String,index:=-1)->String:
   "trade":
    var good:String=Log.goods_for(visit.entry)[0]
    var stock:=Log.t("In the hold  ·  %d × %s")%[visit.ship.store.drift.stock.get(good,0),Log.t(Log.Hold.GOODS[good][0])]
-   if book.berths.linked(visit.id)>=0:stock+="    ·    "+visit.harbour.t("Barter every 180 s")
+   if book.berths.linked(visit.id)>=0:stock+="    ·    "+book.berths.frequency(visit.id)
    return stock
   "land":return Log.t("Meet the settlers")
   "connect":return Log.t("This island will open for trade.")
@@ -461,6 +466,7 @@ func hint(book,where:String,index:=-1)->String:
 # is open. The selected stop is only the title of the original hub.
 func option_title()->String:
  var context:=Log.t("Landing options")
+ if visit.menu[0][0].begins_with("ward_"):return visit.ward.t("Village escorts")
  if visit.contact in ["desk","town","exchange","worker","garden"]:context=visit.action_for(visit.contact)
  if visit.menu[0][0]=="ride":context=Log.t("Choose a stop")
  elif visit.contact==visit.tidal.SPOT:context=visit.tidal.t("The tide answers")
@@ -537,6 +543,8 @@ func _counter(book,where:String)->void:
   Receipt.paint_pass(self,book,order,op)
   if op=="request":help=Receipt.copy("The crew will set up camp here.")
   elif op=="load":help=Receipt.copy("The pilot is paid on landing.") if order.mode=="escort" else Log.t("Escort the launch for free")
+ elif op.begins_with("ward_"):
+  preload("ward_council/inspector.gd").paint(self,visit,row)
  else:
   # A mixed counter keeps its list and inspector in place on all rows.
   # The illustration and action both come from this row, never the last fare.
@@ -550,7 +558,8 @@ func _counter(book,where:String)->void:
  if reviewing:
   _listing(row,Paper.list_area(0),false,false,false,false)
   var decision:=sheet.area(1)
-  Paper.command(self,decision,true,focus==1,hover==1,held==1,op in ["cancel","return_case","decline"])
+  var warning:bool=op in ["cancel","return_case","decline"] or (op=="ward_apply" and row[2].cancel)
+  Paper.command(self,decision,true,focus==1,hover==1,held==1,warning)
   Paper.Icons.draw(self,"next",decision.position+Vector2(30,28),24,Paper.CREAM)
   Sheet.words(self,decision.grow_individual(-55.,0.,-55.,0.),Receipt.commit_label(row),23,Paper.CREAM,950,HORIZONTAL_ALIGNMENT_CENTER)
   if op=="escort":help=Receipt.copy("You will be paid once the settlers are ashore.")+" "+Receipt.copy("The crew will wait at the station until you collect them.")
@@ -588,6 +597,10 @@ func _listing(row:Array,area:Rect2,current:bool,blocked:bool,hot:bool,pressed:bo
  elif op in ["request","load","land"]:
   tone=Color("295f7b");tint=Paper.BLUE
  var graphic:="ship" if op=="charter" else "friends" if op=="request" else "course" if op=="escort" else Sheet.symbol(op)
+ if op.begins_with("ward_"):
+  graphic="friends" if op=="ward_open" else "clock" if op=="ward_group" else "ticket" if op=="ward_tram" else "work"
+  if op=="ward_cancel" or (op=="ward_apply" and row[2].cancel):
+   tone=Paper.ROSE;tint=Paper.PEACH;graphic="clear"
  var tile:=Paper.FOG if blocked else Paper.SOFT if current else Paper.PAPER
  if pressed:tile=Paper.SELECTED
  var line:=Paper.SEA if current and not blocked else Paper.ROSE if current else Paper.HONEY if hot else Paper.LINE

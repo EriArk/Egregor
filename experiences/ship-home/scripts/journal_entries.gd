@@ -3,6 +3,7 @@ extends RefCounted
 ## Read the same orders, passengers and receipts as the station desks.
 ## Each step carries its own proof. Players can repair modules in any order.
 const R=preload("egregore_regions.gd")
+const FieldDuty=preload("expedition_duty/text.gd")
 const Orders=preload("drift_orders.gd")
 const Through=preload("orchard_passage.gd")
 const Post=preload("personal_post.gd")
@@ -181,6 +182,13 @@ static func active(h,with_field:=true,compact:=false)->Array:
     ["File at "+place(brief[0]),false]],"survey"))
  var lot:Dictionary=h.computer.freight.manifest()
  if not lot.is_empty() and lot.stage in [1,2]:list.append(freight(h,lot))
+ var held:Dictionary=w.Service.Terms.pending(w)
+ if not held.is_empty():
+  var lines=w.Service.Lines
+  var collect:String=lines.t("Board at %s")%place(held.origin)
+  var destination:String=lines.t("Deliver to %s")%place(held.dest)
+  list.append(entry("party/"+held.id,held.title,"cabin",held.origin,held.fare,collect+"  ·  "+destination,
+   [[lines.t("Sign for later"),true],[collect,false],[destination,false]],"",lines.t("Visit the departure desk to change this charter.")))
  for id in w.guest_parties:
   var party:Dictionary=w.guest_parties[id]
   if not party.has("ticket"):continue
@@ -202,7 +210,12 @@ static func active(h,with_field:=true,compact:=false)->Array:
   for i in w.Trip.KEYS.size():
    if int(e.need)&(1<<i):steps.append([w.Trip.LABELS[i],bool(int(e.samples)&(1<<i))])
   steps.append(["Seal the sample case",phase>=3]);steps.append(["File with the biostation",false])
-  list.append(entry("case/"+str(e.slot),w.Trip.TITLE,"orchard",site,w.Trip.reward(e),hint,steps,"","The lab has committed the team and budget."))
+  var team_title:String=w.Trip.TITLE
+  if e.has("duty"):
+   team_title=FieldDuty.title(e)
+   hint=FieldDuty.hint(e)
+   steps=FieldDuty.steps(e)
+  list.append(entry("case/"+str(e.slot),team_title,"orchard",site,w.Trip.reward(e),hint,steps,"","The lab has committed the team and budget."))
  for key in h.survey.JOBS:
   if not h.survey.accepted(key):continue
   var task:Dictionary=h.survey.request(key)

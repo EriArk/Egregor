@@ -12,6 +12,9 @@ const PassBook = preload("../pilot_card/folio.gd")
 signal close_requested()
 signal route_requested(action: String, id: String, point: Vector3)
 signal inspected(kind: String, detail: Dictionary)
+const WorksCounter = preload("../harbour_works/counter.gd")
+signal works_requested(order: Dictionary)
+var _works := WorksCounter.new()
 
 var _book: Reading
 var _sheet := Sheet.new()
@@ -42,9 +45,11 @@ var _start := Vector2.ZERO
 var _drag := false
 var _aim := false
 var _pad := false
+var _yard_check := 0
 
 
 func _init() -> void:
+	set_process(false)
 	size = P.CANVAS
 	focus_mode = FOCUS_NONE
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -61,9 +66,23 @@ func _init() -> void:
 
 func _visibility() -> void:
 	_cancel()
+	set_process(is_visible_in_tree() and _page == "tour")
 	if not is_visible_in_tree():
 		_invalidate()
 	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	# The dispatch connection can go away without a final reply.
+	var now := Time.get_ticks_msec()
+	if not _book or _page != "tour" or now < _yard_check:
+		return
+	_yard_check = now + 250
+	if not _book.current():
+		clear_profile()
+		close_requested.emit()
+	elif _book.update_yard(_rows):
+		queue_redraw()
 
 
 func fit(area: Vector2) -> void:
@@ -83,11 +102,15 @@ func set_prompts(prompts) -> void:
 
 
 func _invalidate() -> void:
+	_works.cancel()
 	_version += 1
 	_report = false
 
 
 func clear_profile() -> void:
+	set_process(false)
+	if _book:
+		_book.board.release()
 	_cancel()
 	_invalidate()
 	_window.hide()
@@ -118,6 +141,9 @@ func bind_pilot(h, page: String = "", focus: String = "", marked: String = "", l
 		return false
 	if _book != null and (_book.pilot != fresh.pilot or _book.actor != fresh.actor):
 		clear_profile()
+	if _book:
+		fresh.board = _book.board
+	fresh.board.listen(h)
 	_remember()
 	_book = fresh
 	_history.clear()
@@ -146,11 +172,14 @@ func _open(page: String, focus := "", detail := false, scroll := 0) -> bool:
 	if not _book.refresh():
 		return false
 	var entries := _book.rows(page)
+	if page == "tour":
+		WorksCounter.insert(_book.home.get_ref(), entries)
 	if entries.is_empty():
 		return false
 	_cancel()
 	_invalidate()
 	_page = page
+	set_process(is_visible_in_tree() and _page == "tour")
 	_expanded = false
 	_on_tab = false
 	_notice = ""
@@ -207,6 +236,11 @@ func _link(page: String, focus: String) -> void:
 
 
 func _back() -> void:
+	if _works.cancel():
+		_cancel()
+		_notice = ""
+		_arrange()
+		return
 	_cancel()
 	_invalidate()
 	if _expanded:
@@ -224,6 +258,8 @@ func _back() -> void:
 
 func _disabled() -> bool:
 	var row: Dictionary = _rows[_index]
+	if row.get("kind") == "works":
+		return row.disabled
 	return not _book.points.has(row.key) if _page == "island" else row.kind == "empty"
 
 
@@ -238,6 +274,7 @@ func _arrange() -> void:
 
 
 func _choose(i: int) -> void:
+	_works.cancel()
 	_on_tab = false
 	_notice = ""
 	_index = clampi(i, 0, _rows.size() - 1)
@@ -269,6 +306,16 @@ func _route(row: Dictionary) -> void:
 	if version == _version and _marker != expected:
 		_notice = W.t("Marker unchanged")
 		queue_redraw()
+
+
+func works_reply(reply: Dictionary) -> void:
+	if not _book:
+		return
+	if not _book.current() or not _open("tour",reply.focus):
+		_fail()
+		return
+	_notice = reply.message
+	queue_redraw()
 
 
 func _changed() -> void:
@@ -315,6 +362,13 @@ func _activate() -> void:
 	if _disabled():
 		return
 	var row: Dictionary = _rows[_index]
+	if row.get("kind") == "works":
+		if _works.accept(row):
+			works_requested.emit(row.order.duplicate(true))
+		else:
+			_notice = WorksCounter.review_text()
+			queue_redraw()
+		return
 	match _page:
 		"island": _route(row)
 		"tour": _link(row.page, row.focus)
@@ -336,6 +390,8 @@ static func _to_pier(row: Dictionary) -> bool:
 
 func _verb() -> String:
 	var row: Dictionary = _rows[_index]
+	if row.get("kind") == "works":
+		return _works.verb(row)
 	if _disabled():
 		return W.t("Unavailable")
 	if _expanded:
@@ -357,7 +413,7 @@ func _verb() -> String:
 
 
 func input_surface() -> String:
-	return _page + ("/detail" if _expanded else "") + ("/tabs" if _on_tab else "")
+	return _page + ("/adjust" if _works.pending() else "") + ("/detail" if _expanded else "") + ("/tabs" if _on_tab else "")
 
 
 func _navigate(command: String) -> void:
@@ -559,6 +615,7 @@ func _draw() -> void:
 	if _window.visible:
 		_island.focus_on(state.focus, _hot)
 	_sheet.paint(self, state, _rows, _card, _sky)
+	_works.drawn(_rows[_index])
 	if _report:
 		_report = false
 		_inspected.call_deferred(_version)

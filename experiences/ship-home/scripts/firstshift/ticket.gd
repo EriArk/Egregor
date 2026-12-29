@@ -155,16 +155,21 @@ static func commit(v, token: Dictionary) -> String:
 	if not book.serviced(trip.plan,trip.selected) or trip.plan.echoes[trip.selected].key!=v.entry.key:
 		return wrong
 	var jobs: Orders = book.shifts
-	var now: int = ship.flight.avionics.world.now
+	var world = ship.flight.avionics.world
+	var now: int = world.now
 	var current := jobs.offer(book,v.id,slot,now)
 	if token!=intent(current,token.operation,token.pick,token.recipe,token.council):
 		return wrong
+	if token.operation=="hire" and not token.council:
+		var reason := Orders.Duty.why(world, "hire")
+		if not reason.is_empty():
+			return reason
 	var before := [store.tracked_job,store.region_state,store.systems,store.suit,store.meadows,store.territories]
 	var deed = preload("../pilot_deeds/deeds.gd").watch(ship,"shift",slot)
 	var rollback := jobs.records.duplicate()
 	var committed := false
 	match token.operation:
-		"hire": committed = jobs.enlist(book,v.id,slot,token.pick,token.recipe,token.council,now)
+		"hire": committed = jobs.enlist(book,v.id,slot,token.pick,token.recipe,token.council,now,world)
 		"supply": committed = jobs.supply(book,v.id,slot,now)
 		"deliver": committed = jobs.deliver(book,v.id,slot,now)
 	if not committed:

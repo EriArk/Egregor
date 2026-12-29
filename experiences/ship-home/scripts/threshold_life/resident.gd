@@ -157,9 +157,9 @@ func _sit(path: Walk) -> void:
 	# Pin the real animated pelvis over the cushion. Preserve the clear aisle
 	# at both ends, and step over the backless bench one boot at a time.
 	var hip := _ik.point(_ik.bones.pelvis)
-	var seat := Vector3(0.,Walk.CUSHION+SEAT_ALLOWANCE*visual.scale.y,-.028)
+	var seat := Vector3(0.,Walk.CUSHION+SEAT_ALLOWANCE*visual.scale.y,.05 if path.backrest else -.028)
 	visual.position = (seat - hip*visual.scale.y)*path.seat
-	if _detail < 2 or path.seat <= 0. or path.seat >= 1.:
+	if path.backrest or _detail < 2 or path.seat <= 0. or path.seat >= 1.:
 		return
 	var scale_y := visual.scale.y
 	for side: String in ["L","R"]:
@@ -167,7 +167,7 @@ func _sit(path: Walk) -> void:
 		var progress := smoothstep(.02,.89,path.seat+sign_x*.094)
 		var lift := sin(progress*PI)
 		var ankle := Vector3(.088*sign_x*scale_y,.071*scale_y+.466*lift,
-				.90*progress - .651*path.seat)
+				.90*progress - Walk.AISLE*path.seat)
 		var pole := global_basis*Vector3(.43*sign_x,0.,1.)
 		var shin: int = _ik.bones["shin."+side]
 		var foot: int = _ik.bones["foot."+side]

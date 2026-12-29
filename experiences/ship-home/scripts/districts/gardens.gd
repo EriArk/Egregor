@@ -63,38 +63,17 @@ func _group(kit:Atelier,kind:String,frames:Array[Transform3D]) -> void:
    bounds=bounds.merge(box.expand(box.position-Vector3.UP*extra))
   # Two batches share one centre and switch together, even with reduced
   # view distance. The resident paths and trunk colliders stay in place.
-  var full:=_batch("YardTree",near,frames,material,drops)
-  var crown:=_batch("YardCanopy",far,frames,material,drops)
+  var full:=Plants.planted_batch("YardTree",near,frames,material,drops)
+  var crown:=Plants.planted_batch("YardCanopy",far,frames,material,drops)
   Lod.band(full,bounds.grow(.24),0.,32.)
   Lod.band(crown,bounds.grow(.24),32.,128.)
   preload("../fruit_focus.gd").mark(full,frames,drops)
   kit.street.add_child(full)
   kit.street.add_child(crown)
  else:
-  var draw:=_batch("Yard"+kind.capitalize(),Plants.model(s.biome,kind),frames,material)
+  var draw:=Plants.planted_batch("Yard"+kind.capitalize(),Plants.model(s.biome,kind),frames,material)
   draw.visibility_range_end=56.
   kit.street.add_child(draw)
-
-func _batch(label:String,model:Mesh,frames:Array[Transform3D],material:ShaderMaterial,
- drops:=PackedFloat32Array())->MultiMeshInstance3D:
- var group:=MultiMesh.new()
- group.transform_format=MultiMesh.TRANSFORM_3D
- group.use_custom_data=true
- group.use_colors=RenderingServer.get_current_rendering_method()=="gl_compatibility"
- group.mesh=model
- group.instance_count=frames.size()
- for i in frames.size():
-  var f:=frames[i]
-  var p:=f.origin
-  group.set_instance_transform(i,f)
-  if group.use_colors:group.set_instance_color(i,Color.WHITE)
-  group.set_instance_custom_data(i,Color(p.x,p.y if drops.is_empty() else drops[i],p.z,atan2(f.basis.z.x,f.basis.z.z)))
- var draw:=MultiMeshInstance3D.new()
- draw.name=label
- draw.multimesh=group
- draw.material_override=material
- draw.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- return draw
 
 func _trees(kit:Atelier) -> void:
  var trees:Array[Transform3D]=[]

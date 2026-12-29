@@ -153,7 +153,7 @@ func bind_models(gear: Loadout, context: Dictionary, mode := "inventory") -> boo
 	elif same:
 		_refresh()
 	else:
-		_turn(_pages.tabs.find("rack") if mode == "wall" else 0)
+		_turn(_pages.tabs.find("rack") if _book.storage() else 0)
 	return true
 
 
@@ -178,10 +178,10 @@ func rebind(ticket: int, gear: Loadout, context: Dictionary, accepted: bool, rea
 		match kind:
 			"trade":
 				var offer: Dictionary = entry.command.offer
-				notice = Entries.t("Completed · %s") % Entries.t(Entries.KINDS[offer.kind])
+				notice = Entries.t("Completed · %s") % Entries.offer_name(offer.kind)
 			"favorite":
 				notice = Entries.t("Model pinned.") if entry.command.enabled else Entries.t("Model unpinned.")
-			"hang": notice = Entries.t("On the wall")
+			"hang": notice = _book.stored_label()
 			"take": notice = Entries.t("In the bag")
 			"assign": notice = Entries.t("Belt updated.")
 	_book = next
@@ -255,6 +255,10 @@ func _open(page: Dictionary) -> void:
 	var key := ""
 	match _page.page:
 		"option": key = _page.design[_page.field]
+		"socket":
+			key = _page.picks.get(_page.field, Entries.OMIT)
+			if key == "":
+				key = "buy"
 		"slot":
 			var slot := _book.slots.find(_page.item.id)
 			if slot >= 0:
@@ -285,6 +289,13 @@ func _restore(mark: Dictionary) -> void:
 			_turn(_tab)
 			return
 		_page.item = live
+	# A network completion refreshes the same page without a new UI ticket.
+	# Return to the serviced instance once its selected sockets have changed.
+	if _page.get("kind") in Entries.Orders.SERVICES and _page.page in ["style", "socket"]:
+		if not _book.gear_duty.has(_page.kind) or _page.item.on_wall \
+				or (_page.kind == Entries.Orders.REFIT and Entries.Orders.missing(_page.item) != _page.picks.keys()):
+			_pop()
+			return
 	if _page.has("part") and _page.part.get("id", "") != "":
 		var index := _book.parts.find_custom(func(part): return part.id == _page.part.id)
 		if index < 0:
@@ -377,8 +388,7 @@ func _end_edit() -> void:
 
 
 func _typed(value: String) -> void:
-	var thing: Dictionary = _page.item.duplicate(true)
-	thing.merge(_page.design, true)
+	var thing := Entries.preview_item(_page)
 	thing.engraving = value.strip_edges()
 	_keyboard.length = value.length()
 	var valid := Entries.Bench.valid_engraving(thing.engraving)
@@ -396,7 +406,13 @@ func _typed(value: String) -> void:
 
 func _use_value(value: String) -> void:
 	var saved: Dictionary = _stack.back()
-	saved.page.design[_page.field] = value
+	if _page.page == "socket":
+		if value == Entries.OMIT:
+			saved.page.picks.erase(_page.field)
+		else:
+			saved.page.picks[_page.field] = value
+	else:
+		saved.page.design[_page.field] = value
 	_pop()
 
 

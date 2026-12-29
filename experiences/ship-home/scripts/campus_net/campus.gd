@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## An optional three-integer cell in SharedShore. No new connection, actor,
-## claim, lesson event or save. Only an explicit offer may leave the map.
+## Optional guidance and badge cells in SharedShore. Neither one can affect
+## claims, lessons, progression or credentials. Both require explicit sharing.
+const PassShow = preload("pass_show.gd")
+var _display := PassShow.new()
 const Court = preload("court.gd")
 const Bloom = preload("../crown_bloom.gd")
 const Trail = preload("../island_trail.gd")
@@ -32,13 +34,16 @@ static func _valid(cell: Variant) -> bool:
 
 # Copy only after SharedShore has authenticated the sender, site and sequence.
 # Missing/unknown extensions must not discard the player's ordinary shore input.
-static func relay(berth: int, source: Dictionary, target: Dictionary, passenger := false) -> void:
+static func relay(berth: int, source: Dictionary, target: Dictionary, passenger := false, roster := "") -> void:
 	if berth == Channel.BERTH and _valid(source.get("c")):
 		var c: Array = source.c
 		target.c = [VERSION,Court.WALK,0] if passenger else [VERSION,int(c[1]),int(c[2])]
+		if not passenger and source.has("badge") and not PassShow.decode(source.badge, roster).is_empty():
+			target.badge = source.badge.duplicate()
 
 
 func reset() -> void:
+	_display.forget()
 	_room.clear()
 	_frames.clear()
 	_court.clear()
@@ -83,6 +88,23 @@ static func _scope(shore) -> Dictionary:
 		"pilot":pilot.get_instance_id(), "isle":isle.get_instance_id()}
 
 
+# The ordinary local gesture never creates an audience. Only a separate
+# confirmation naming the current party may enable these few shore frames.
+func audience(shore) -> Dictionary:
+	var now := Time.get_ticks_msec()
+	if _room.is_empty() or _scope(shore) != _room or now > _expires or shore.h.crew.bridge.guest \
+			or shore.net.members.size() != _frames.size() + 1 or _frames.is_empty():
+		return {}
+	for id: String in _frames:
+		if not _present(shore, id, now) or now > _frames[id].expires:
+			return {}
+	return {"scope":_room.duplicate(), "roster":PassShow.group(shore.net), "others":_frames.size()}
+
+
+func present(shore, hand: BoneAttachment3D, recipients: Dictionary, data: Dictionary) -> bool:
+	return _display.begin(hand, recipients, audience(shore), data)
+
+
 func capture(shore, packet: Dictionary) -> void:
 	var scope := _scope(shore)
 	if scope.is_empty():
@@ -93,6 +115,8 @@ func capture(shore, packet: Dictionary) -> void:
 		act = Court.activity(h,h.day.grounds().origin.to_local(h.walker.global_position))
 	var sharing: bool = scope == _room and not h.crew.bridge.guest and Time.get_ticks_msec() <= _expires
 	packet.c = [VERSION,act,STOPS.find(_offer) if sharing else 0]
+	if _display.held():
+		_display.capture(audience(shore), h.walker.skeleton, packet)
 
 
 func step(shore) -> void:
@@ -139,6 +163,11 @@ func step(shore) -> void:
 			continue
 		next[id] = {"act":int(c[1]), "offer":STOPS[int(c[2])], "feet":p, "sit":0,
 			"tilt":Basis.IDENTITY, "expires":int(shore.net.last_seen[id]) + shore.EXPIRE}
+		if shore.actors[id].has("badge") and (not shore.crew or id == shore.net.host):
+			var face := PassShow.decode(shore.actors[id].badge, PassShow.group(shore.net))
+			if not face.is_empty():
+				next[id].badge = face
+				next[id].roster = shore.actors[id].badge[5]
 	_frames = next
 	var local_mat: bool = h.day.opening.busy() and h.day.opening.mode != h.day.opening.EXAM
 	_court.project(isle,me,local_mat,_frames)
@@ -170,6 +199,10 @@ func view(net, id: String, trip := 0) -> Dictionary:
 	var now := Time.get_ticks_msec()
 	if now > _expires or now > _frames[id].expires:
 		return {}
+	if _frames[id].has("badge") and (_frames[id].roster != PassShow.group(net) or _frames.size()+1 != net.members.size()):
+		var filtered: Dictionary = _frames[id].duplicate()
+		filtered.erase("badge")
+		return filtered
 	return _frames[id]
 
 

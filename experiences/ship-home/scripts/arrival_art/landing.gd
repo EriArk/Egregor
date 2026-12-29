@@ -11,6 +11,7 @@ const OLD := .018
 const RAMP := .095
 const BOARD_BACK := -2.611
 const BOARD_NOTCH := 1.831
+const SHORE_BIRD := Vector3(-.49,.023,2.32)
 const LEFT_END := 2.513
 const RIGHT_END := 2.457
 const SLATE := Color("666071")
@@ -162,7 +163,7 @@ func _foundation() -> void:
 	contact.shape = ground
 	k.body.add_child(contact)
 	# One early version of the emblem where two short boards expose it.
-	k.frame = Transform3D(Basis(Vector3.RIGHT,-PI*.5),Vector3(-.49,.023,2.32))
+	k.frame = Transform3D(Basis(Vector3.RIGHT,-PI*.5),SHORE_BIRD)
 	k.use(K.CARVING)
 	k.hoop(Vector3.ZERO,Vector3.BACK,.352,.049,.005,VERDIGRIS,K.TILE,20)
 	tern(Vector3.ZERO,.27,K.BONE,K.STONE)

@@ -10,7 +10,7 @@ const LIMIT := 6
 const MAIN := ["academy","council","clinic","archive","capsules","yard",
 	"deck","alder","magic","lab","lamp","smith","range"]
 const WEST := ["archive","clinic","capsules","council","yard","deck","forge","utility","residence"]
-const EAST := ["magic","lab","lamp","academy","smith","range","alder","green","college","campus","depot"]
+const EAST := ["magic","lab","lamp","academy","smith","range","alder","green","college","campus","depot","studios"]
 var anchors := PackedVector2Array()
 var pins := {}
 var platforms: Array[Dictionary] = []

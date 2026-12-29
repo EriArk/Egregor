@@ -13,6 +13,8 @@ const KeelBook = preload("../keel_book/fund.gd")
 signal route_requested(place: String, revision: int)
 signal title_requested(id: String, revision: int)
 signal show_requested(projection: Dictionary, revision: int)
+signal present_requested(projection: Dictionary, revision: int)
+signal group_requested(projection: Dictionary, revision: int)
 signal close_requested()
 
 var _book: Entries
@@ -31,6 +33,7 @@ var _hot := ""
 var _aim := false
 var _pad := false
 var _pending := false
+var _present_mode := ""
 var _press := ""
 var _finger := -1
 var _pointer_device := 0
@@ -72,6 +75,7 @@ func fit(area: Vector2) -> void:
 
 func clear_profile() -> void:
 	_cancel_pointer()
+	_present_mode = ""
 	_book = null
 	_portrait = null
 	_tab = 0
@@ -88,7 +92,8 @@ func clear_profile() -> void:
 
 
 func bind_models(course: Course, career: Career, keel: KeelBook, identity: Dictionary,
-		portrait: Texture2D = null) -> bool:
+		portrait: Texture2D = null, at_idra := false, audience := 0) -> bool:
+	_present_mode = ""
 	# Require an explicit clear before accepting another owner. A delayed
 	# callback can never silently replace the open pilot or roll it back.
 	if _book != null:
@@ -103,11 +108,32 @@ func bind_models(course: Course, career: Career, keel: KeelBook, identity: Dicti
 	_remember()
 	if _page == "share":
 		_page = _parents.pop_back() if not _parents.is_empty() else "card"
+	next.at_idra = at_idra
+	next.audience = 0 if at_idra else clampi(audience, 0, 3)
 	_book = next
 	_portrait = portrait
 	_pending = false
 	_restore()
 	return true
+
+
+# A synchronous handoff, consumed at most once. Even a later call with
+# an identical revision and the same officer cannot reuse this choice.
+func take_presentation(revision: int, to_group := false) -> Dictionary:
+	var mode := _present_mode
+	_present_mode = ""
+	if mode.is_empty() or not _book or _book.at_idra == to_group or (to_group and _book.audience == 0) \
+			or _book.revision != revision or not _book.current():
+		return {}
+	return _book.projection(mode)
+
+
+func show_failed(message: String) -> void:
+	# Consent has already been consumed. Show the reason on the returned
+	# face, above the same button, even when START covers the ship HUD.
+	if _page == "card" and _rows.size() == 3 and _rows[2].key == "share":
+		_rows[2].sub = message
+		queue_redraw()
 
 
 func _remember() -> void:
@@ -221,11 +247,20 @@ func _activate() -> void:
 						_pending = true
 						queue_redraw()
 						title_requested.emit(item.value, revision)
-				"show":
+				"show", "present":
 					var projection := _book.projection(item.value)
 					if not projection.is_empty():
 						_back()
-						show_requested.emit(projection, revision)
+						if item.action == "present" and _book.audience > 0 and not _book.at_idra:
+							_present_mode = item.value
+							group_requested.emit(projection, revision)
+							_present_mode = ""
+						elif _book.at_idra:
+							_present_mode = item.value
+							present_requested.emit(projection, revision)
+							_present_mode = ""
+						else:
+							show_requested.emit(projection, revision)
 
 
 func _navigate(command: String) -> void:

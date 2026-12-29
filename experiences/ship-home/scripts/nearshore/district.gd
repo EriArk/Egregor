@@ -18,7 +18,8 @@ const ENTRIES := {
 	"forge":Vector3(-62,0,40), "utility":Vector3(-64,6,-16),
 	"residence":Vector3(-21,6,-25), "college":Vector3(32,6,-18),
 	"campus":Vector3(59,6,17), "green":Vector3(72,3,32),
-	"depot":Vector3(6,0,80), "embankment":Vector3(-2,0,56)
+	"depot":Vector3(6,0,80), "embankment":Vector3(-2,0,56),
+	"studios":Vector3(49.32,6,-40.62)
 }
 
 # Public stairways and avenues enter the same graph as the first day route.
@@ -35,7 +36,7 @@ const JUNCTIONS := {
 const PLACES := {
 	"forge":"Assembly works", "utility":"Power gardens", "residence":"North terraces",
 	"college":"Academy halls", "campus":"Practice wing", "green":"Tidal park",
-	"depot":"Freight depot", "embankment":"South embankment"
+	"depot":"Freight depot", "embankment":"South embankment", "studios":"Simulator hall"
 }
 # Corners of the gardens and the street bed that continue beyond lot edges.
 # The last two values are height at the north and south ends.
@@ -56,6 +57,16 @@ const GRADES := [
 	[Rect2(81,56,12,12.6),3.,-.08],
 	[Rect2(81,68.5,12,5),0.,0.]
 ]
+
+# Keep the northbound stop on the boulevard. The finished surface, its
+# walk contacts and the retaining course must agree about the recess.
+static func college_slabs(lots: Dictionary) -> Array[Rect2]:
+	var plot: Rect2 = lots.college[0]
+	return [
+		Rect2(40.,plot.position.y,plot.end.x-40.,plot.size.y),
+		Rect2(plot.position.x,plot.position.y,40.-plot.position.x,-46.-plot.position.y),
+		Rect2(plot.position.x,-14.,40.-plot.position.x,plot.end.y+14.),
+	]
 
 static func _fill(p: Vector2, level: float) -> float:
 	for row: Array in GRADES:

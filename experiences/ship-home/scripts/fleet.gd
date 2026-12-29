@@ -41,6 +41,7 @@ static func switch_block(pc,id:String) -> String:
  if h.crew.bridge.waiting or not h.crew.group.is_empty():return "Leave Crew before changing ships."
  if not w.passage.is_empty() or s.shore_berth>=0 or not s.recall.is_empty():return "Finish your passage or recall."
  if w.passengers()>0:return "Disembark your passengers first."
+ if w.get("trade_office") and w.trade_office.aboard():return w.trade_office.hint()
  if w.manifest()!="" or w.Trip.aboard(w.expedition) or not w.orbital.job.is_empty():return "Complete the cargo or orbital assignment first."
  var shared=pc.captain_freight
  if shared.active.get("stage",0)==2 or shared.service_cargo():return "Deliver the dispatch load first."

@@ -5,6 +5,8 @@ extends RefCounted
 ## glide, two-link reach and half-rotation cap, including the receiving arm.
 const IK = preload("res://addons/avatar/limb_ik.gd")
 const Walk = preload("../walk.gd")
+const Actor = preload("actor.gd")
+var _tools: Actor.Work
 var _ik: IK
 var _role := ""
 var _offer := 0.
@@ -13,8 +15,13 @@ var _answer := 0.
 func bind(ik: IK, role: String) -> void:
 	_ik = ik
 	_role = role
+	var avatar := ik.rig.get_parent_node_3d()
+	var actor: Actor = avatar.get_parent_node_3d() as Actor if avatar else null
+	_tools = actor.fit_hands(ik) if actor else null
 
 func release() -> void:
+	if _tools:
+		_tools.stow()
 	_offer = 0.
 	_answer = 0.
 
@@ -23,6 +30,11 @@ func apply(path: Walk, activity: String, beat: float, dt: float, listening: bool
 	var helping := float(activity == "help")
 	_offer = helping if fresh else move_toward(_offer,helping,dt*3.1)
 	_answer = move_toward(_answer,float(listening),dt*3.6)
+	if _tools:
+		if not listening and _offer <= .001 and Actor.Work.TASK.has(activity):
+			_tools.perform(path,activity,beat,reduced,1.-_answer)
+		else:
+			_tools.stow()
 	if _offer > .001:
 		_palm("L",Vector3(-.037,-.054,.213),_offer,Vector3(.04,.48,1.),.13)
 		_palm("R",Vector3(.021,-.153,.088),_offer,Vector3(0.,-.7,.26),.44)
@@ -35,25 +47,12 @@ func apply(path: Walk, activity: String, beat: float, dt: float, listening: bool
 		"duty":
 			_post(beat,soft*(1.-_answer))
 		"meal":
-			var bite := smoothstep(.1,.92,sin(beat*1.24))
-			var cup := Vector3(-.017,-.132,.153).lerp(Vector3(-.06,.047,.146),bite)
 			var seated := smoothstep(Walk.RISE,Walk.RISE+.54,minf(path.age,path.left))
-			_palm("L",cup,seated,Vector3(-.25,.43,.32),.62)
 			_palm("R",Vector3(.021,-.158,.117),seated,Vector3(.24,-.18,.7),.13)
 		"practice":
 			var jab := smoothstep(.48,.978,sin(beat*3.45))*soft
 			_palm("R",Vector3(.036,.024-.042*jab,.124+.093*jab),ready,Vector3(0.,.4,1.),.92)
 			_palm("L",Vector3(-.031,.016,.124-.028*jab),ready,Vector3(0.,.65,.2),.88)
-		"stir","taste","bake":
-			var point := Vector3(.059+.053*cos(beat*2.8)*soft,.004,.193+.029*sin(beat*2.8)*soft)
-			if activity == "taste":
-				point = point.lerp(Vector3(.074,.052,.141),smoothstep(.14,.91,sin(beat*1.8)))
-			_palm("R",point,ready,Vector3(.1,.17,.9),.54)
-		"measure","sketch","study","fit","read","inspect","file","report","pack","unpack":
-			var lift := smoothstep(.14,.95,sin(beat*1.47))
-			_palm("L",Vector3(-.093,-.073,.126),ready*.93,Vector3(-.8,.3,.33),.34)
-			_palm("R",Vector3(.075+.033*cos(beat*3.1),-.042,.11+.041*lift),
-					ready*lift*soft,Vector3(.86,-.38,.52),.18)
 		"steady":
 			_palm("R",Vector3(.034,-.041,.116),ready,Vector3(.73,.25,.18),.12)
 

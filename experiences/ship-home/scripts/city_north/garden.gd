@@ -89,14 +89,13 @@ func _plot(w: float, d: float, side: float, nursery: bool) -> void:
 	tree(level,4.14+.47*side if nursery else 3.48-.46*side,1.4+side,ICE if nursery else CORAL)
 	for sign_z: float in K.SIDES:
 		var leaf := level+Z*sign_z*(half.y-1.12)
-		preload("../city_gardens/botany_street.gd").underplant(k,leaf,1.12,side,MALACHITE,9)
-		preload("../city_gardens/botany_street.gd").underplant(k,leaf+Y*.18,.69,sign_z,LIME,6)
+		Street.underplant(k,leaf,1.12,side,MALACHITE,9)
+		Street.underplant(k,leaf+Y*.18,.69,sign_z,LIME,6)
 		k.use(K.CARVING)
 		for i in 4:
 			var ray := X.rotated(Y,i*1.57)
 			var petal := leaf+ray*.65+Y*(.78+.37*sin(i*2.1))
-			stem(leaf,petal,.027,.013,K.MOSS)
-			spray(petal,.29,i*.78,k.accent if nursery else CORAL,5)
+			Street.Beds.new(k).blossom(leaf,petal,ray,i*.78,k.accent if nursery else CORAL)
 			bud(petal+Y*.055,GLOW,K.LIT)
 		k.use(K.FRAME)
 	k.place(centre-Z*side*d*.691,-side*PI*.5)
@@ -116,7 +115,7 @@ func _plot(w: float, d: float, side: float, nursery: bool) -> void:
 		k.use(K.CARVING)
 		k.rod(pot,hanger,.031,BRONZE,K.METAL,-1.,4)
 		k.drum(pot,.276,.413,k.paint,K.TILE,.44,7)
-		preload("../city_gardens/botany_street.gd").underplant(k,pot+Y*.157,.69,side+sign_z,LIME)
+		Street.underplant(k,pot+Y*.157,.69,side+sign_z,LIME)
 		for i in 3:
 			var ray := X.rotated(Y,TAU*i/3.)
 			var top := pot+Y*.16+ray*.51

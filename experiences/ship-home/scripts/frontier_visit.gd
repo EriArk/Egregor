@@ -9,6 +9,7 @@ const Observation=preload("frontier_observation.gd")
 const Finder=preload("frontier_finder.gd")
 const Settlers=preload("frontier_settlers.gd")
 const LaunchDesk=preload("fares/launch_desk.gd")
+const SettlementDesk=preload("fares/settlement_desk.gd")
 const Exchange=preload("frontier_exchange.gd")
 const Lines=preload("frontier_lines.gd")
 const Shore=preload("frontier_field.gd")
@@ -19,6 +20,7 @@ const ARRIVAL:=5.6
 var harbour:=preload("skyharbour/visit.gd").new()
 var supper:=preload("plaza/visit.gd").new()
 var guild:=preload("firstshift/visit.gd").new()
+var ward:=preload("ward_council/desk.gd").new()
 var tidal:=preload("tidelands/visit.gd").new()
 var hydro:=preload("copper/visit.gd").new()
 var waterfront:=preload("moorings/visit.gd").new()
@@ -155,6 +157,7 @@ func land()->void:
  w.collision_mask=Shore.FLOOR
  w.walking=true;w.stationary=false;w.field_controls=true
  w.require_neutral=true;w.reset_physics_interpolation()
+ ward.attach(self)
  freight_direction()
  w.yaw=arrival_yaw()
  if w.get(&"visual"):w.visual.rotation.y=w.yaw+PI
@@ -211,6 +214,7 @@ func disembark()->void:
 
 func release_shore()->void:
  conversation.drop()
+ ward.drop()
  harbour.release(self)
  guild.release(self)
  supper.release(self)
@@ -302,6 +306,8 @@ func freight_direction(include_spring:=true)->void:
  if include_spring and under.ready(self) and ship.store.tracked_job==Log.Springs.key(id) and ship.store.frontier.springs.value(id) in [1,2]:
   guide="hollow";return
  if not shore.town:return
+ var escort:=ward.guide(self,ship.store.tracked_job)
+ if escort!="":guide=escort;return
  if Log.Ticket.tracked(id,ship.store.tracked_job)>=0 and guild.ready(self):
   guide="town";return
  if ship.store.tracked_job==Log.Moorings.key(id) and waterfront.phase(self) in [Log.Moorings.EXPECTED,Log.Moorings.LANDED]:
@@ -383,6 +389,7 @@ func step(dt:float)->void:
  if not waterfront.on_deck():platform.tick(self,dt,eye)
  if not shop and not room and not garden.room:waterfront.tick(self,dt,eye)
  if descending:return
+ if ward.street:ward.tick(self,dt,at)
  if shore.coast_life:tidal.tick(self,dt)
  if shore.relic and menu.is_empty():shore.relic.tick(dt,ship.walker)
  var cutoff:float=shore.entry.land.radius*3.1 if shore.climate else 154.
@@ -420,9 +427,11 @@ func goal()->String:
  if guide=="hollow" and under.ready(self):return "hollow"
  if guide=="watch" and Observation.ready(self):return "watch"
  if shore.away and guide=="ship":return "ship"
+ if guide==ward.GUIDE and ward.walk:return ward.walk.direction(local())
  if level()==2:return guide if guide in ["ship","town","workshop"] else "desk"
  if book.order==id and not book.towing:return "ship"
  var n:int=book.state(id)
+ if n==7 and guide=="ship" and book.settlement.filed(id):return "ship"
  if (n&3)==0:
   return "right" if local().distance_squared_to(shore.marks.right)<local().distance_squared_to(shore.marks.left) else "left"
  if not (n&1):return "left"
@@ -450,7 +459,7 @@ func location(key:String)->Vector3:
  if key=="town":return Lines.turn(shore.town,at,true,shore.town.desk)
  if key=="ship" and shore.away:return shore.gate
  if key=="ship" and guide=="ship" and shore.town:return Lines.turn(shore.town,at,false,shore.gate,true)
- if key=="desk" and guide=="desk" and shore.town:return Lines.turn(shore.town,at,false,shore.desk)
+ if key=="desk" and guide in ["desk",ward.GUIDE] and shore.town:return Lines.turn(shore.town,at,false,shore.desk)
  return shore.marks.get(key,shore.desk if key=="desk" else shore.gate)
 
 func action_for(key:String)->String:
@@ -583,8 +592,8 @@ func desk_menu(where:="desk")->void:
   trade_rows(book,rows)
   if where=="desk":Lines.options(self,rows,where)
   if shore.town:rows.append(["guide_workshop",Shops.t("Find the workshop")])
- elif state==7:rows.append(["connect",t("Open the freight line")])
- elif state>=4:notify(t("Align both relays"));return
+ elif state>=4:
+  if state<7:notify(t("Align both relays"))
  elif state<3:notify(t("Check both survey stakes"));return
  elif book.order==id:
   if book.towing:rows.append(["land",t("Welcome the settlers")])
@@ -605,6 +614,9 @@ func desk_menu(where:="desk")->void:
  if where=="desk" and rows.size()<8:tidal.options(self,rows)
  if where=="town" and rows.size()<8:supper.routes(self,rows)
  if where=="town":guild.routes(self,rows,true)
+ SettlementDesk.attach(self,rows,where)
+ harbour.terminal_rows(self,rows,where)
+ ward.rows(self,rows,where)
  rows.append(["close",t("Back")])
  open_menu(rows,where)
 
@@ -620,6 +632,7 @@ func open_menu(rows:Array,location:="",speak:=true)->void:
  panel.queue_redraw()
 
 func close_menu()->void:
+ ward.dismiss()
  if contact==tidal.SPOT:tidal.leave()
  if harbour.inside():harbour.shut(self)
  if guild.inside():guild.shut()
@@ -638,7 +651,9 @@ func choose(index:int)->void:
  if index<0 or index>=menu.size():return
  var item:Array=menu[index]
  var action:String=item[0]
+ if action=="close" and ward.back(self):return
  if action=="close":close_menu();return
+ if action.begins_with("ward_"):ward.choose(self,item);return
  if action in ["garden_request","garden_withdraw","garden_directions"]:platform.Desk.choose(self,item);return
  if action.begins_with("sky_"):harbour.Desk.choose(self,harbour,item);return
  if action.begins_with("shift_"):guild.Desk.choose(self,guild,item);return
@@ -673,6 +688,10 @@ func choose(index:int)->void:
   var f=ship.flight
   finish();f.expedition.cycle(f);return
  if contact not in ["desk","town","exchange"] or nearby()!=contact:close_menu();return
+ if action=="settlement":
+  if Log.Settlement.present(ship.store.frontier,ship,id):SettlementDesk.open(self)
+  else:close_menu()
+  return
  if action=="enter_lift":Exchange.enter(self);return
  if action=="exit_sign":
   close_menu();guide="lift";notify(action_for(guide));return
@@ -694,9 +713,14 @@ func choose(index:int)->void:
   if ship.store.frontier.mark(ship,item[2],true):notify(t("Open the atlas at the helm"))
   else:notify(t("Save failed. Nothing changed."))
   close_menu();return
+ var refusal:=Log.Settlement.why(ship.flight.avionics.world,action)
+ if refusal!="":
+  notify(refusal);ship.sound.cue("warn",-12.);return
+ if item.size()>2 and item[2] is Dictionary and item[2].has("settlement_hint") and not item[2].funded:
+  notify(item[2].settlement_hint);ship.sound.cue("warn",-12.);return
  if action in ["escort","charter"] and item.size()>2 and not item[2].funded:
   notify(LaunchDesk.reason(item[2]));ship.sound.cue("warn",-12.);return
- if action in ["escort","charter","trade","cancel","consign","decline","return_case"] and not confirm:
+ if (action in Log.Settlement.ACTIONS or action in ["escort","charter","trade","cancel","consign","decline","return_case"]) and not confirm:
   # Put the non-spending choice first. A repeated input must do nothing.
   if action=="consign" and item[2].get("funded",false):
    item=["consign",Log.Freight.rate_text("Accept freight · +%d cr")%item[2].fee,item[2]]
@@ -718,7 +742,7 @@ func choose(index:int)->void:
   ship.sound.cue(book.Freight.sound(action,book.freight.loaded),-7.)
   return
  var shown:Dictionary={}
- if action in ["charter","request","escort","load","land","cancel"] and item.size()>2 and item[2] is Dictionary:
+ if (action in Log.Settlement.ACTIONS or action in ["charter","request","escort","load","land","cancel"]) and item.size()>2 and item[2] is Dictionary:
   shown=item[2]
  commit(action,shown)
 
@@ -729,6 +753,11 @@ func commit(action:String,shown:Dictionary={})->void:
  var error:String=book.change(ship,target,action,shown)
  if error!="":
   notify(error);ship.sound.cue("warn",-12.,.9);return
+ if action in Log.Settlement.ACTIONS:
+  if action=="resettle":guide="desk"
+  if action=="relay_report":guide="ship"
+  notify(SettlementDesk.result(book,action,shown));ship.sound.cue("freight",-7.)
+  return
  if room and action=="trade":guide="lift"
  if action in ["left","right"]:
   shore.pad.set_state(book.state(id))
@@ -782,6 +811,7 @@ func input(event:InputEvent)->void:
   if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:
    panel.pointer(event);return
   if event.is_action_pressed("ui_cancel") or event.is_action_pressed("cancel_ship") or event.is_action_pressed("quick_ship"):
+   if ward.back(self):return
    if not tidal.cancel(self):close_menu()
    return
   if hydro.inside() and hydro.arrow(self,event):return

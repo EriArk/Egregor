@@ -17,6 +17,7 @@ const Grove = preload("../shore_orchard/grove.gd")
 const Campus = preload("../campus_arch/campus.gd")
 const North = preload("../city_north/residence.gd")
 const Parks = preload("../city_gardens/parks.gd")
+const Strand = preload("../city_strand/strand.gd")
 const Foundry = preload("../city_works/works.gd")
 const Park = preload("../city_power/park.gd")
 const Grid = preload("../city_power/grid.gd")
@@ -86,6 +87,9 @@ func assembly(shore: Node3D, art, layer: int, way: Plan, layout: Dictionary) -> 
 	work.append(company.warm.bind(shore))
 	work.append(_garden.bind(art, layer, layout))
 	work.append_array(Parks.assembly(origin,layer,trail,layout,hulls))
+	# The strand samples the completed banks and the last reserved beds.
+	# It contributes no hard geometry to the harbour or to the flight grid.
+	work.append_array(Strand.assembly(origin,trail,layout))
 	work.append_array(ambient.assembly(origin))
 	work.append(_complete)
 	return work

@@ -165,8 +165,11 @@ func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
   FlightSet.dress(actor.body,kit);actor.kit=kit
  var task=int(a[3])
  var school:String=actor.get("school","")
- if actor.task!=task or actor.get("last_school","")!=school:
-  var caption:String=Campus.Words.tag(school) if school else Activity.TASKS[task]
+ var shown:Dictionary=actor.get("badge",{}) if not sitting and not actor.get("weapon_pose",[]) and not actor.has("car") else {}
+ var proof:String=Campus.PassShow.equip(actor,shown) if shown or actor.has("shown_pass") else ""
+ if actor.task!=task or actor.get("last_school","")!=school or actor.get("last_pass","")!=proof:
+  var caption:String=proof if proof else (Campus.Words.tag(school) if school else Activity.TASKS[task])
+  actor.last_pass=proof
   actor.label.text=actor.name+("  ·  "+caption if caption else "")
   actor.task=task;actor.last_school=school
  if actor.get("arms"):actor.arms.begin_frame()
@@ -370,6 +373,7 @@ func step(dt:float):
   var alpha=1. if snap else 1.-exp(-dt*15.)
   node.position=node.position.lerp(pos,alpha)
   actor.school=pupil.get("place","")
+  actor.badge=pupil.get("badge",{})
   if pupil:
    var facing:Basis=h.global_basis.inverse()*pupil.tilt*Basis(Vector3.UP,yaw)
    node.basis=facing if snap else node.basis.slerp(facing,alpha).orthonormalized()

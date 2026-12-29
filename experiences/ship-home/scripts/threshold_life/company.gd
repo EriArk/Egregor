@@ -12,6 +12,7 @@ const Visitor = preload("people/visitor.gd")
 const Wardrobe = preload("people/company_art.gd")
 const Service = preload("../passenger_service.gd")
 const Dispatch = preload("../city_transit/commute/dispatch.gd")
+const Walls = preload("../nearshore_arch/walls.gd")
 const VISIBLE := 12
 const NEAR := 4
 const QUIET_VISIBLE := 8
@@ -41,22 +42,6 @@ class Colleague extends Wanderer:
 		_kit = rig.get_node("DutyKit") as MeshInstance3D
 		_blink = 1.3 + fposmod(phase,3.8)
 		_express = look.expression
-
-	# North's cushioned benches have backs. Sit down from the front, using
-	# the native foot placement, instead of stepping over the canteen bench.
-	func stage(path: Walk, aim: Vector3, what: String, clock: float, dt: float, detail: int,
-			reduced: bool, observer := Vector3.INF) -> void:
-		var fresh := not visible
-		super.stage(path, aim, what, clock, dt, detail, reduced, observer)
-		if what == "meal":
-			position = path.p - (path.target - path.p).normalized() * (.651 * path.seat)
-			if fresh:
-				reset_physics_interpolation()
-
-	func _sit(path: Walk) -> void:
-		var hip := _ik.point(_ik.bones.pelvis)
-		var seat := Vector3(0., Walk.CUSHION + SEAT_ALLOWANCE * visual.scale.y, .05)
-		visual.position = (seat - hip * visual.scale.y) * path.seat
 
 class Member:
 	var person: Dictionary
@@ -171,6 +156,21 @@ func actor(id: String) -> Node3D:
 	var person: Member = _members.get(id)
 	return person.body if person and person.shown() else null
 
+# A street conversation belongs to the resident actually on this stop.
+# Never create a rig for a prompt, claim a teaching post or borrow a rider.
+func resident_at(id: String, place: String, actions: Array) -> Wanderer:
+	var member: Member = _members.get(id)
+	if not member or member.person.post or not member.person.wanderer or not member.shown():
+		return null
+	if member.route.place != place or member.route.action not in actions or (
+			member.dispatch and member.dispatch.active):
+		return null
+	var body := member.body as Wanderer
+	if not body or body.is_queued_for_deletion() or not body.is_visible_in_tree() or (
+			body.identity != member.person.identity or body.activity != member.route.action):
+		return null
+	return body
+
 func face(id: String, look_at_position: Vector3, active: bool) -> void:
 	var who := actor(id) as Body
 	if who:
@@ -203,6 +203,8 @@ func tick(dt: float, observer: Vector3, reduced: bool) -> void:
 	var count := QUIET_VISIBLE if reduced else VISIBLE
 	var animated := QUIET_NEAR if reduced else NEAR
 	var on_stage: bool = observer.is_finite() and _root.is_visible_in_tree()
+	if on_stage and _library:
+		_library.wardrobe_lod.begin(_root)
 	for person: Member in _members.values():
 		if rewind:
 			person.asleep_until = -INF
@@ -285,6 +287,10 @@ func tick(dt: float, observer: Vector3, reduced: bool) -> void:
 		if person.speaking() or (i < animated and person.distance < 13. * 13.):
 			detail = 2
 		_stage(person, observer, clock, dt, detail, reduced)
+		if _library and person.body.far_outfit:
+			_library.wardrobe_lod.observe(person.body.far_outfit, person.body.global_position, person.speaking())
+	if on_stage and _library and created == 0 and dt > 0.:
+		_library.wardrobe_lod.advance()
 
 static func _closer(a: Member, b: Member) -> bool:
 	return a.priority < b.priority
@@ -342,7 +348,7 @@ func _sample(member: Member, clock: float, elapsed: float, observer: Vector3, re
 				_park(member)
 		var current := member.shift.sample(t, reduced)
 		if not current:
-			# Like the dorm, keep a watched homecoming at the last hall
+			# Like the cafe, keep a watched homecoming at the last hall
 			# table until the observer leaves. Never spawn a night crowd.
 			return elapsed < 1. and member.shown() and path == member.shift.blocks[-1] and path.action == "unpack" \
 					and observer.distance_squared_to(path.p) < 8.*8.
@@ -355,34 +361,43 @@ func _sample(member: Member, clock: float, elapsed: float, observer: Vector3, re
 		var cycle := INTERVAL * ARRIVALS.size()
 		var turn := floori((t - opening) / cycle)
 		if member.turn != turn:
-			member.turn = turn
-			# Skip a turn if this person is still being watched indoors.
-			# A parked body behind the dorm wall must not reserve the mat.
-			if not (member.shown() and path.action == "unpack" and _at_dorm(member, observer)):
+			# Never move a seated diner straight back to the portal in view.
+			if turn < member.turn or not _watching_meal(member,observer):
 				path.start = opening + cycle * turn
-		if t >= path.start + path.length:
-			if not member.shown() or not _at_dorm(member, observer):
-				return false
+			member.turn = turn
+		var finish := path.start + path.length
+		if t >= finish and not _watching_meal(member,observer):
+			return false
+		# The last visit ends off screen. Hold the seated part, including
+		# its cup, rather than freezing halfway through a rise in the aisle.
+		t = minf(t,finish - Walk.RISE - 1.)
 	path.sample(t, reduced)
 	if path.action in ["fall","steady","thank"]:
 		_mat = member
 	return true
 
-func _at_dorm(member: Member, observer: Vector3) -> bool:
+func _watching_meal(member: Member, observer: Vector3) -> bool:
+	if not member.shown() or member.route.action != "meal":
+		return false
 	if member.speaking():
 		return true
-	var frame: Transform3D = rounds.rooms.dorm.affine_inverse()
+	var frame: Transform3D = rounds.rooms.cafe.affine_inverse()
 	var eye := frame * observer
-	if maxf(absf(eye.x), absf(eye.z)) < 5.:
-		return true
-	# Let a captain standing at either open door keep watching. The
-	# corners and rear wall are opaque and the next terrace is below us.
 	if eye.y < -1.5 or eye.y > 4.5 or eye.length_squared() > 15. * 15.:
 		return false
-	var inside := frame * member.route.end
-	if eye.z > 4.08 and absf(lerpf(inside.x, eye.x, (4.08 - inside.z) / (eye.z - inside.z))) < 2.16:
+	if maxf(absf(eye.x), absf(eye.z)) <= Walls.DEPTH:
 		return true
-	return eye.x > 4.08 and absf(lerpf(inside.z, eye.z, (4.08 - inside.x) / (eye.x - inside.x))) < 1.85
+	# Test the sightline to the cushion, not the aisle in front of it.
+	# Only +Z and +X have doors. Each jamb is .39 m wide.
+	var inside := frame * member.body.position
+	if eye.z > Walls.DEPTH:
+		var x := lerpf(inside.x,eye.x,(Walls.DEPTH-inside.z)/(eye.z-inside.z))
+		if absf(x) < Walls.opening(0)-.195:
+			return true
+	if eye.x > Walls.DEPTH:
+		var z := lerpf(inside.z,eye.z,(Walls.DEPTH-inside.x)/(eye.x-inside.x))
+		return absf(z) < Walls.opening(1)-.195
+	return false
 
 func _stage(member: Member, observer: Vector3, clock: float, dt: float, detail: int, reduced: bool) -> void:
 	var path := member.route
@@ -431,8 +446,12 @@ func _stage(member: Member, observer: Vector3, clock: float, dt: float, detail: 
 		else:
 			what = "rest"
 	if what == "meal" and not member.shift:
-		var other: Member = _members.get("kite" if id == "folio" else "folio")
-		member.body.neighbour = other.route.p if other and other.route.seat > .99 and not other.speaking() else Vector3.INF
+		var peer_id := "kite" if id == "folio" else "folio"
+		if id in ARRIVALS:
+			peer_id = ARRIVALS[1] if id == ARRIVALS[0] else ARRIVALS[0]
+		var other: Member = _members.get(peer_id)
+		var sharing := other and other.shown() and other.route.seat > .99 and not other.speaking()
+		member.body.neighbour = other.route.p if sharing else Vector3.INF
 	if member.dispatch:
 		# Evaluate gait and soles in the local floor plane. Then bank the
 		# complete performance with the cabin, without reparenting it.

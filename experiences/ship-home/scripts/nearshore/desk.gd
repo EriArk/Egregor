@@ -4,10 +4,14 @@ extends RefCounted
 ## normalised events from MenuPad, including mouse events from MenuPointer.
 const Card = preload("../pilot_card/folio.gd")
 const Held = preload("../pilot_card/hand_card.gd")
+const Presentation = preload("../pilot_card/presentation.gd")
 const Kit = preload("../kit_folio/folio.gd")
+const Commission = preload("../armory/commission.gd")
+const Duty = preload("../registry/duty.gd")
 const Intake = preload("../intake_folio/folio.gd")
 const Clinic = preload("../clinic_folio/folio.gd")
 const BreakFolio = preload("../campus_break/folio.gd")
+const Recess = preload("../campus_break/recess.gd")
 const Atlas = preload("../school_map/folio.gd")
 const ROOMS := {"clinic":"reader","capsules":"chamber","council":"board"}
 const Portrait = preload("../inventory_portrait.gd")
@@ -20,6 +24,8 @@ var _owner := ""
 var _revision := 0
 var _current
 var _pass: Card
+var _counter := {}
+var _audience := {}
 var _kit: Kit
 var _payment_note := ""
 var _smith_dirty := false
@@ -50,6 +56,8 @@ func _init_pass() -> void:
 		_pass.route_requested.connect(_route)
 		_pass.title_requested.connect(_title)
 		_pass.show_requested.connect(_show)
+		_pass.present_requested.connect(_show.bind(true))
+		_pass.group_requested.connect(_show.bind(false,true))
 
 func _start_form(p: Pilot, mirror: bool) -> bool:
 	if not p.course.completed("rise") or p.course.completed("register") != mirror \
@@ -174,17 +182,26 @@ func _personal() -> Dictionary:
 
 func _read_pass() -> bool:
 	var p: Pilot = h.day.pilot
+	_counter = h.day.card_counter()
+	_audience = {}
+	if _counter.is_empty() and h.day.ashore():
+		var shore = h.region_session.shore
+		_audience = shore.campus.audience(shore)
 	return _pass.bind_models(p.course,p.career,p.world.keel,_personal(),
-			_portrait.texture if is_instance_valid(_portrait) else null)
+			_portrait.texture if is_instance_valid(_portrait) else null,not _counter.is_empty(),_audience.get("others",0))
 
 func _stock() -> Dictionary:
 	var p: Pilot = h.day.pilot
 	var page := _personal()
-	page.merge({"wand":p.course.has_wand(),"favorites":p.card.favorites.duplicate()})
+	page.merge({"wand":p.course.has_wand(),"favorites":p.card.favorites.duplicate(),
+		"dorm": not p.course.graduated and p.course.completed("badge")})
 	if kind == "smith":
 		page["trade"] = _at_counter() and not h.computer.wallet.pending() and not p.gear.in_range()
 		page["credits"] = h.computer.wallet.armory_total()
 		page["materials"] = h.store.drift.stock.duplicate()
+		page["gear_duty"] = {}
+		for key: String in Commission.SERVICES:
+			page.gear_duty[key] = Duty.why(p.world, key)
 	return page
 
 func _at_counter() -> bool:
@@ -194,8 +211,31 @@ func _at_counter() -> bool:
 	return isle != null and h.walker.global_position.distance_squared_to(
 			isle.origin.to_global(isle.trail.staff("smith"))) < 3.2*3.2
 
+# Both fixtures address the same owner's Loadout. Recheck physical access
+# on confirmation, including when a change of scene interrupted a modal.
+func _at_storage(page: String) -> bool:
+	if page == "wall":
+		return not h.outside and not h.walker.seated
+	if page != "locker" or not h.day.ashore() or h.riding or h.walker.seated \
+			or not Recess._open(Recess.LOCKER,h.day.pilot.course):
+		return false
+	var isle = h.day.grounds()
+	return isle != null and h.day._ward == isle.get_instance_id() and is_finite(
+		Recess.distance(Recess.LOCKER,isle.origin.to_local(h.walker.global_position)))
+
 func open_map(page := "island", focus := "") -> bool:
 	return open("map",page,focus)
+
+func open_timetable() -> bool:
+	if not open_map("work","alder"):
+		return false
+	# The board may have refreshed without a sailing. Never substitute
+	# whichever contract happens to be first or inspect a lesson for them.
+	var row := _map.layout()
+	if row.get("key") == "alder" and row.get("kind") == "ferry":
+		return true
+	back()
+	return false
 
 func _start_map(page: String, focus: String) -> bool:
 	if not h.day.ashore():
@@ -205,8 +245,21 @@ func _start_map(page: String, focus: String) -> bool:
 		_mount(_map)
 		_map.route_requested.connect(_pin)
 		_map.inspected.connect(_saw)
+		_map.works_requested.connect(_adjust_works)
 	_current = _map
 	return _map.bind_pilot(h,page,focus,h.day.chosen)
+
+func _adjust_works(order: Dictionary) -> void:
+	if _current != _map or kind != "map" or not _owned(_revision) or not h.day.ashore():
+		back()
+		return
+	var reply: Dictionary = h.kit.works.activate(h,order)
+	_revision = h.day._revision
+	if reply.close:
+		back()
+		h.notify(reply.message)
+	else:
+		_map.works_reply(reply)
 
 func _pin(command: String, id: String, point: Vector3) -> void:
 	if _current != _map or not _owned(_revision) or not h.day.ashore():
@@ -250,10 +303,10 @@ func _begin(page: String, part: String, focus: String) -> bool:
 					_portrait.free()
 					_portrait = null
 			return _read_pass()
-		"inventory","smith","wall":
+		"inventory","smith","wall","locker":
 			if page == "smith" and not _at_counter():
 				return false
-			if page == "wall" and (h.outside or h.walker.seated):
+			if page in ["wall","locker"] and not _at_storage(page):
 				return false
 			_init_kit()
 			_current = _kit
@@ -317,6 +370,8 @@ func back() -> void:
 		h.menu.build(previous)
 
 func dismiss() -> void:
+	_counter = {}
+	_audience = {}
 	if kind == "smith":
 		h.computer.wallet.armory.cancel()
 		_smith_dirty = false
@@ -365,21 +420,57 @@ func _title(id: String, revision: int) -> void:
 	if not _read_pass():
 		back()
 
-func _show(data: Dictionary, revision: int) -> void:
-	if not _owned(revision) or not Held.valid(data) or not is_instance_valid(h.walker.skeleton):
+func _show(data: Dictionary, revision: int, to_idra := false, to_group := false) -> void:
+	if kind != "card" or _current != _pass or not h.paused or h.menu.page != "campus" \
+			or not is_instance_valid(_pass) or not _pass.is_visible_in_tree():
+		return
+	var address := _counter
+	var at_idra := not address.is_empty()
+	if not _owned(revision) or not Held.valid(data) or not _pass._book or not _pass._book.current() \
+			or _pass._book.at_idra != to_idra or to_idra != at_idra \
+			or (to_idra and address != h.day.card_counter()):
+		_pass.show_failed(Presentation.t("Nothing shown. Reopen your card."))
 		return
 	var w = h.walker
-	if w.seated or w.stationary or h.riding or h.editing or not w.pose.bones.has("hand.R"):
+	if w.seated:
+		_pass.show_failed(Presentation.t("Stand up and free your hands first."))
+		return
+	var busy := Presentation.t("You can't show your card in this pose.")
+	if not w.can_explore() or h.riding or h.editing or w.helm_transfer.active or w.parkour.mode != "" \
+			or not is_instance_valid(w.skeleton) or not w.pose.bones.has("hand.R"):
+		_pass.show_failed(busy)
 		return
 	_drop()
 	var bone: String = w.skeleton.get_bone_name(w.pose.bones["hand.R"])
 	_hand = Held.attach(w.skeleton,bone,data)
 	if not _hand:
+		_pass.show_failed(busy)
 		return
+	if to_group:
+		var shore = h.region_session.shore
+		if to_idra or _pass.take_presentation(revision,true) != data \
+				or not shore.campus.present(shore,_hand,_audience,data):
+			_drop()
+			_pass.show_failed(Presentation.t("Group changed. Nothing shared."))
+			return
 	h.kit.stow()
 	_hold = 4.
+	var hand := _hand.get_instance_id()
 	dismiss()
 	h._pause(false)
+	if to_idra and not h.day.present_card(address,hand):
+		put_away(hand)
+		h.notify(Presentation.t("Idra couldn't see the card. Please try again."))
+
+func take_presentation(hand: int) -> Dictionary:
+	if not is_instance_valid(_pass) or not is_instance_valid(_hand) or _hand.get_instance_id() != hand \
+			or _hand.is_queued_for_deletion() or _hand.get_parent() != h.walker.skeleton:
+		return {}
+	return _pass.take_presentation(h.day._revision)
+
+func put_away(hand: int) -> void:
+	if is_instance_valid(_hand) and _hand.get_instance_id() == hand:
+		_drop()
 
 func _drop() -> void:
 	if is_instance_valid(_hand):
@@ -410,7 +501,7 @@ func _proposal(action: Dictionary, ticket: int) -> void:
 		_kit._status(_payment_note)
 
 func _apply_kit(p: Pilot, ticket: int, action: Dictionary) -> bool:
-	if kind == "wall" and (h.outside or h.walker.seated):
+	if kind in ["wall","locker"] and not _at_storage(kind):
 		return false
 	if kind == "smith" and not _at_counter():
 		return false

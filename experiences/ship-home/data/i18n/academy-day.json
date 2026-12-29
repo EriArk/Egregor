@@ -1,4 +1,5 @@
 [
+  ["Reception · tray by the door","Приёмная · лоток у входа","接待处 · 门边的托盘","Recepción · bandeja junto a la puerta","Recepção · bandeja junto à porta","受付・入口脇のトレー"],
   ["A soft landing","Мягкая посадка","平稳落地","Aterrizaje suave","Pouso suave","やわらかな着地"],
   ["Find your bearings","Дороги Порога","认认路","Orientarse en la isla","Caminhos da ilha","島の道案内"],
   ["A second skin","Вторая кожа","第二层皮肤","Una segunda piel","Uma segunda pele","もう一つの体"],
@@ -32,7 +33,7 @@
   ["The result is incomplete. Try the action again.","Результат получен не полностью. Повтори действие.","结果不完整，请重试该动作。","Resultado incompleto. Repite la acción.","Resultado incompleto. Repita a ação.","結果が不完全です。もう一度試そう。"],
   ["Choose an exercise in Training.","Выбери упражнение в обучении.","在训练中选择一项练习。","Elige un ejercicio en Entrenamiento.","Escolha um exercício em Treinamento.","訓練で練習項目を選ぼう。"],
   ["Land on the soft mat.","Приземлись на мягкий настил.","落在软垫上。","Cae en la colchoneta.","Caia no tapete macio.","柔らかいマットに着地しよう。"],
-  ["The mat catches every arrival. Look for the old boards along its edge.","Настил ловит всех прибывших. У края видны старые доски.","每个来客都会落在这张垫子上。边沿露着老木板。","La colchoneta recibe a todos. En el borde asoman tablas antiguas.","O tapete amortece cada chegada. Há tábuas antigas na borda.","誰もがここに降りる。マットの端から昔の板がのぞいている。"],
+  ["Look for the stone bird between the old boards at the edge of the mat.","У края настила между старыми досками видна каменная птица.","看看软垫边的旧木板之间，有一只石鸟。","Busca el pájaro de piedra entre las tablas viejas del borde de la colchoneta.","Procure o pássaro de pedra entre as tábuas velhas na borda do tapete.","マットの端で、古い板の間に石の鳥を探してみよう。"],
   ["Get up beside Ves.","Встань рядом с Весом.","在维斯身边站起来。","Levántate junto a Ves.","Levante-se perto de Ves.","ヴェスのそばで立ち上がろう。"],
   ["Take your time. From the mat you can see the crane and the Academy sail.","Спешить некуда. Отсюда видны кран и парус Академии.","不用着急。从垫子上能看到起重机和学院的帆。","Sin prisa. Desde aquí se ven la grúa y la vela de la Academia.","Sem pressa. Daqui dá para ver o guindaste e a vela da Academia.","焦らなくていい。ここからクレーンと学院の帆が見える。"],
   ["Confirm your name and appearance.","Подтверди имя и облик.","确认姓名和外貌。","Confirma tu nombre y aspecto.","Confirme seu nome e aparência.","名前と姿を確定しよう。"],
@@ -40,7 +41,7 @@
   ["Complete the stability check.","Пройди стабилизацию.","完成稳定检查。","Completa la estabilización.","Conclua a estabilização.","安定化の検査を終えよう。"],
   ["Step into the ring for a steady reading. This is where you can return for enhancements.","Встань в кольцо для замера. Сюда можно вернуться за усилениями.","站进圆环，取得稳定读数。以后可以回来接受强化。","Entra en el aro para estabilizar la lectura. Aquí podrás volver para recibir mejoras.","Entre no anel para obter uma leitura estável. Volte aqui para receber melhorias.","輪の中で安定した値を測ろう。後で強化を受けるのもここだ。"],
   ["Collect your uniform, pass and room key.","Забери форму, пропуск и ключ от комнаты.","领取制服、通行证和房间钥匙。","Recoge uniforme, pase y llave.","Pegue o uniforme, o passe e a chave.","制服と仮証、部屋の鍵を受け取ろう。"],
-  ["Check the tray at reception. This same pass becomes your pilot card.","Проверь лоток в приёмной. При выпуске этот пропуск станет удостоверением пилота.","查看接待处的托盘。毕业时这张通行证会变成飞行员证。","Mira la bandeja de recepción. Al graduarte, el pase será tu credencial de piloto.","Confira a bandeja da recepção. O passe vira sua carteira de piloto na formatura.","受付のトレーを確認しよう。この仮証が卒業時に操縦士証になる。"],
+  ["Use the tray to the right of the front door or ask Orri. This pass becomes your pilot card.","Лоток снаружи, справа от входа. Можно и к Орри. При выпуске пропуск станет удостоверением пилота.","去正门外右侧的托盘领取，也可以找奥里。毕业时这张通行证会变成飞行员证。","Usa la bandeja a la derecha de la entrada o habla con Orri. El pase será tu credencial de piloto.","Use a bandeja à direita da entrada ou fale com Orri. O passe vira sua carteira de piloto.","正面入口の右にあるトレーか、オリのところで受け取ろう。仮証は卒業時に操縦士証になる。"],
   ["Find the passenger line by the scales.","Найди пассажирскую линию у весов.","在货秤旁找到客运线。","Localiza la línea de pasajeros junto a la báscula.","Ache a linha de passageiros junto à balança.","はかりの横で旅客航路を確認しよう。"],
   ["Trace the line to Alder 06. It brings you home even without your ship.","Проследи путь до Alder 06. По этой линии можно вернуться домой без корабля.","沿航线找到 Alder 06。没有船也能坐这班船回家。","Sigue la línea hasta Alder 06. Te permite volver a casa sin nave.","Siga a linha até Alder 06. Dá para voltar para casa mesmo sem nave.","Alder 06 まで線をたどろう。自分の船がなくてもこの便で帰れる。"],
   ["Check one job and its requirements.","Разбери условия одного заказа.","查看一份委托的要求。","Consulta los requisitos de un encargo.","Confira os requisitos de um serviço.","依頼を一つ選び、条件を確認しよう。"],

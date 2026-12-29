@@ -99,9 +99,11 @@ func crossing(p: Vector3, radius: float, dock: bool) -> void:
 	k.drum(p+Y*.019,.119,.011,IVORY,K.ENAMEL,-1.,6)
 	k.use(K.FRAME)
 
-# Sidewalls are built on the outer band of the slab. Weathered stone below
-# the water table and the replaceable equipment band above it share a rim.
-func footing(size: Vector2, depth: float, rise: PackedFloat32Array, posts: PackedVector3Array) -> void:
+# Paving keeps the full stone wall and its contact. The survey walks the
+# rim in order, including each corner once. Discount the buried 23 cm at
+# both ends. At the pier only the posts continue below the waterline.
+func footing(size: Vector2, depth: float, rise: PackedFloat32Array,
+		posts: PackedVector3Array, freeboard: float) -> void:
 	k.use(K.FRAME)
 	k.box(Y*-.188,Vector3(size.x+.096,.184,size.y+.096),JADE,K.ENAMEL)
 	if depth < .62:
@@ -119,11 +121,60 @@ func footing(size: Vector2, depth: float, rise: PackedFloat32Array, posts: Packe
 			continue
 		k.box(top-Y*.129,Vector3(.401,.24,.401),IVORY,K.ENAMEL)
 		k.box(p-Y*(h-.245),Vector3(.448,.472,.448),K.ROCK,K.STONE)
-		if height > 1.47:
-			k.box(p-Y*.628,Vector3(.361,.11,.361),TEAL,K.ENAMEL)
-	for j in range(1,ceili(depth/1.31)):
-		var y := -1.31*j
-		k.box(Y*y,Vector3(size.x+.03,.055,size.y+.03),GASKET,K.STONE)
+		var next := (i+1)%posts.size()
+		var exposed := minf(freeboard,minf(h,rise[next])-.23)
+		if exposed >= 1.12:
+			_skirt(p,posts[next],exposed)
+
+# Broad enamel knees fan out from the posts to carry the deck. Fold the
+# lower chine back into the stone. Even the crest stays under the 48 mm lip.
+func _skirt(a: Vector3, b: Vector3, exposed: float) -> void:
+	var width := a.distance_to(b)
+	if width < .9:
+		return
+	var along := (b-a)/width
+	var out := along.cross(Y)
+	var drop := minf(1.93,exposed-.39)
+	var left := a+along*.15+out*.02-Y*.34
+	var right := b-along*.15+out*.02-Y*.34
+	var fold := out*.026-Y*(drop-.34)
+	var heel := -out*.05-Y*.24
+	var flare := along*minf(.51,width*.22)
+	var toe := along*.074
+	var top_l := left+flare
+	var top_r := right-flare
+	var low_l := left+fold+toe
+	var low_r := right+fold-toe
+	k.face(left,left+fold,low_l,top_l,IVORY,K.ENAMEL)
+	k.face(top_r,low_r,right+fold,right,IVORY,K.ENAMEL)
+	k.face(left+fold,left+fold+heel,right+fold+heel,right+fold,TEAL,K.ENAMEL)
+	# One broad intake bank per tall face, centred even on a rotated slab.
+	var centre := (a+b)*.5
+	if exposed < 2.12 or width < 1.75 or absf(centre.dot(along)) > width*.55:
+		k.face(top_l,low_l,low_r,top_r,FOG.lerp(TEAL,.34),K.ENAMEL)
+		return
+	var tl := top_l.lerp(low_l,.28)
+	var tr := top_r.lerp(low_r,.28)
+	var bl := top_l.lerp(low_l,.72)
+	var br := top_r.lerp(low_r,.72)
+	k.face(top_l,tl,tr,top_r,FOG,K.ENAMEL)
+	k.face(bl,low_l,low_r,br,JADE,K.ENAMEL)
+	_intake(tl,tr,bl,br,out)
+
+# A closed plenum survives the detail cut. Only the two pitched blades
+# enter the existing near sheet, with their leading edges below the hood.
+func _intake(tl: Vector3, tr: Vector3, bl: Vector3, br: Vector3, out: Vector3) -> void:
+	var recess := out*.018
+	k.face(tl,tl-recess,tr-recess,tr,JADE,K.ENAMEL)
+	k.face(bl-recess,bl,br,br-recess,BRONZE,K.METAL)
+	k.face(tl,bl,bl-recess,tl-recess,BELLY,K.METAL)
+	k.face(tr-recess,br-recess,br,tr,BELLY,K.METAL)
+	k.face(tl-recess,bl-recess,br-recess,tr-recess,GASKET,K.ENAMEL)
+	k.use(K.CARVING)
+	for t: float in [.19,.56]:
+		k.face(tl.lerp(bl,t)-recess,tl.lerp(bl,t+.15),tr.lerp(br,t+.15),
+				tr.lerp(br,t)-recess,NICKEL,K.METAL)
+	k.use(K.FRAME)
 
 # Recessed lift eyes on the loading side, warm deck slats on the passenger
 # side. Panels finish flush with the contact surface.

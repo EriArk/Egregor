@@ -11,8 +11,15 @@ const TITLES := {"cafe":"The long table", "dorm":"A bunk by the window", "archiv
 const TABS := {
 	"tray":["Lunch","A quiet seat"],
 	"bread":["Dip it","Keep it crisp"],
-	"letter":["Little boat","Glider"],
+	"letter":["Little boat","Glider","Rest"],
 	"trace":["Roof","Arch","Slipway"],
+}
+const SOUNDS := {
+	Visit.Traffic.QUIET: "The fish slips over a beam and disappears. The spoon lies still. All you hear is the breeze.",
+	Visit.Traffic.FERRY_IN: "Two high notes against the cup. The Alder ferry is coming down over the pier.",
+	Visit.Traffic.FERRY_OUT: "Two high notes against the cup. The Alder ferry is lifting off from the pier.",
+	Visit.Traffic.FREIGHT_IN: "The spoon hums one low note. A freighter is coming in over the harbour.",
+	Visit.Traffic.FREIGHT_OUT: "One low note fades along the spoon. A freighter is heading out from the harbour.",
 }
 const LEAVE := "Get up"
 const CLOSE := "Roll up the sketch"
@@ -24,6 +31,7 @@ var place := ""
 var scene := ""
 var index := 0
 var garnish := false
+var traffic := Visit.Traffic.QUIET
 var failed := false
 var _name := ""
 var _retry := ""
@@ -81,13 +89,19 @@ func act() -> bool:
 			if index == 0:
 				scene = "bread"
 			else:
+				# Keep the same observation on screen through a save retry.
+				traffic = visit.listen()
 				scene = "still"
 				_retry = "pause"
 		"bread":
 			scene = "dipped" if index == 0 else "crust"
 			_retry = "pause"
 		"letter":
-			scene = "keel" if index == 0 else "wing"
+			if index == 2:
+				scene = "rested"
+				_retry = "pause"
+			else:
+				scene = "keel" if index == 0 else "wing"
 		"keel": scene = "boat"
 		"wing": scene = "glider"
 		"scroll": scene = "trace"
@@ -120,8 +134,10 @@ func _line() -> Array:
 			return ["A boat of bread", "The middle of the roll is hollow. Just the right shape to scoop up the broth.", "Dip and eat"]
 		"dipped": return ["A blue sail", "The last bite melts on your tongue. A little blue boat comes into view at the bottom of the bowl.", LEAVE]
 		"crust": return ["The last crumb", "Crunch! For a second it’s louder than the yard. There’s a little blue boat at the bottom of the bowl.", LEAVE]
-		"still": return ["A quiet minute", "The fish slips over a beam and disappears. A passing engine makes the spoon hum against the cup.", LEAVE]
+		"still": return ["A quiet minute", SOUNDS[traffic], LEAVE]
 		"letter":
+			if index == 2:
+				return ["The cool side of the pillow", "Set the paper aside. There’s room to stretch out under the quilt.", "Lie down and rest"]
 			if index == 1:
 				return ["A paper glider", "The paper is light. There’s a breeze between the two galleries. Fold the corners in to give it a nose.", "Fold the nose"]
 			return ["A scrap of sky", "A folded note on the quilt. “A ship of your own, in two folds.” The back is the colour of the sea.", "Fold the keel"]
@@ -129,6 +145,7 @@ func _line() -> Array:
 		"wing": return ["A sharp nose", "Fold the long edges back and give the tips a little lift.", "Spread the wings"]
 		"boat": return ["A harbour of your own", "The little boat rides the folds of the quilt. The lamp above your pillow makes a fine lighthouse.", LEAVE]
 		"glider": return ["A soft landing", "One loop past the wardrobe, a dip of the wing and a perfect landing on the pillow.", LEAVE]
+		"rested": return ["A moment to yourself", "You let your shoulders sink into the pillow. The curtain brushes the quilt and drifts away.", LEAVE]
 		"scroll": return ["Under the roll", "There’s a pinhole at the end of a path. A sheet of tracing paper shows the courtyard as it is today.", "Unroll the tracing"]
 		"trace":
 			return [["The first roof","The old arch","The timber slipway"][index],
@@ -151,4 +168,5 @@ func page() -> Dictionary:
 	return {"scene":scene, "index":index, "tabs":titles, "place":place, "icon":ICONS[place],
 			"location":Guide.text(Guide.LANDMARKS[place]), "title":Visit.t(TITLES[place]),
 			"heading":Visit.t(line[0]), "body":Visit.t(line[1]), "verb":Visit.t(RETRY if failed else line[2]),
-			"caption":Visit.t(FAILED) if failed else note, "failed":failed, "garnish":garnish}
+			"caption":Visit.t(FAILED) if failed else note, "failed":failed, "garnish":garnish,
+			"traffic":traffic}

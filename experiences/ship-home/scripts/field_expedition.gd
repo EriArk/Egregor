@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Local research commissions. The lab reserves the grant before a party leaves.
-const LAB:=15
+const Plan=preload("expedition_duty/plan.gd")
+const Orders=preload("expedition_duty/orders.gd")
+const Recall=preload("expedition_duty/recall.gd")
+const LAB:=Plan.LAB
 const ISLAND:=1
 const PEOPLE:=2
 const TRAVERSE_FEE:=44
 const PILOT_FEE:=28
 const RESEARCH_FEE:=16
 const TITLE:="Orchard field team"
-const KEYS:=["orchard-water","orchard-sand","orchard-pollen"]
+const KEYS:=Plan.KEYS
 const LABELS:=["Lagoon water","Beach sand","Orchard pollen"]
 const MASKS:=[3,5,6]
-const SHIFT:=600
+const SHIFT:=Plan.SHIFT
 const Line=preload("res://scripts/public_line.gd")
 
-static func team_id(e:Dictionary) -> String:return "orchard-field-%d"%e.slot
+static func team_id(e:Dictionary) -> String:return Plan.team_id(e)
+static func open_samples(e:Dictionary) -> int:return Plan.open_samples(e)
 static func reward(e:Dictionary) -> int:return TRAVERSE_FEE if e.role=="traverse" else PILOT_FEE if e.role=="pilot" else RESEARCH_FEE
 static func aboard(e:Dictionary) -> bool:return e.get("phase") in ["out","back"]
 static func on_reed(e:Dictionary) -> bool:
@@ -29,11 +33,7 @@ static func grant(e:Dictionary) -> int:
  return reward(e)+fare
 
 static func requested(w) -> int:
- # Request the two least represented samples; rotate ties per production shift.
- var counts:Array=w.expedition.get("archive",[0,0,0])
- var offset:=posmod(floori(float(w.now)/SHIFT)+int(w.ports[str(LAB)].batches),KEYS.size())
- var order:=[0,1,2]
- order.sort_custom(func(a,b):return counts[a]<counts[b] if counts[a]!=counts[b] else posmod(a-offset,3)<posmod(b-offset,3))
+ var order:=Plan.priority(w)
  return (1<<int(order[0]))|(1<<int(order[1]))
 
 static func budget(w) -> int:
@@ -53,8 +53,17 @@ static func brief(mask:int) -> String:
   if mask & (1<<i):names.append(LABELS[i])
  return " + ".join(names)
 
+static func start_duty(w,shown:Dictionary,home=null) -> bool:
+ if not Orders.authorized(home,w,shown,"take"):return false
+ # Build from the lab, never keep a writable reference to the counter row.
+ var e:=Plan.offer(w,shown.kind,shown.choice)
+ w.ports[str(LAB)].credits-=grant(e)
+ w.expedition=e
+ return true
+
 static func start(w,role:String) -> bool:
  if role not in ["pilot","researcher","traverse"]:return false
+ if role!="researcher" and w.get("trade_office") and w.trade_office.aboard():return false
  if role!="researcher" and not w.devices.online():return false
  var old:Dictionary=w.expedition;var slot:=floori(float(w.now)/SHIFT)
  if not old.is_empty() and (old.phase!="done" or old.slot==slot):return false
@@ -74,6 +83,10 @@ static func embark_reed(w,site:int,number:int,anchor:int) -> bool:
  if e.get("carrier")!="reed":return false
  var outward:bool=e.phase=="ready" and site==LAB
  if not outward and not (e.phase=="packed" and site==ISLAND):return false
+ if e.has("duty"):
+  if not valid(e,w.now,w.guest_parties,w.passage):return false
+  if outward and not Orders.can_park(w):return false
+  if outward and w.passage.get("phase","booked")!="booked" and w.passage.home!=anchor:return false
  var run:=Line.service(w.now,1)
  if not run.docked or run.origin!=site or run.number!=number or run.riders>Line.CAPACITY-1-PEOPLE:return false
  if outward:
@@ -94,9 +107,10 @@ static func land(w,site:int,carrier:String) -> bool:
  e.phase="field" if site==ISLAND else "lab"
  return true
 
-static func pack(w) -> bool:
+static func pack(w,home=null,shown:Dictionary={}) -> bool:
  var e:Dictionary=w.expedition
  if e.get("phase")!="field" or e.samples!=e.need:return false
+ if e.has("duty") and not Orders.authorized(home,w,shown,"seal"):return false
  if e.has("rover"):
   if e.rover.cargo!="sampling":return false
   e.rover.cargo="samples"
@@ -104,6 +118,7 @@ static func pack(w) -> bool:
  return true
 
 static func load_return(w) -> bool:
+ if w.get("trade_office") and w.trade_office.aboard():return false
  var e:Dictionary=w.expedition
  if not w.devices.online() or e.get("phase")!="packed" or e.carrier!="private":return false
  if e.has("rover") and e.rover.cargo!="samples":return false
@@ -111,22 +126,32 @@ static func load_return(w) -> bool:
  if e.has("rover"):e.rover.cargo="hangar"
  e.phase="back";return true
 
-static func file(w) -> bool:
+static func file(w,home=null,shown:Dictionary={}) -> bool:
  var e:Dictionary=w.expedition
  if e.get("phase")!="lab" or e.samples!=e.need:return false
+ if e.has("duty") and not Orders.authorized(home,w,shown,"file"):return false
  for i in KEYS.size():
   if int(e.samples)&(1<<i):e.archive[i]+=1
  w.captain_credits+=reward(e);e.phase="done"
  w.record.expedition(e,w.now)
- w.report(LAB,"Echo Orchard field case received: "+brief(e.need)+".")
+ var samples:=brief(e.need)
+ if e.has("duty"):
+  var plan:="D" if e.duty.kind=="commission" else "C"
+  samples="%s · %s → %s"%[plan,LABELS[Plan.first(e)],LABELS[Plan.control(e)]]
+ w.report(LAB,"Echo Orchard field case received: "+samples+".")
  return true
 
 # The captain can change their mind on the island and call their own ship.
-static func recall(w) -> void:
+static func recall(w,flight=null) -> bool:
  var e:Dictionary=w.expedition
- if not on_reed(e) or e.phase not in ["field","packed"]:return
+ if not on_reed(e) or e.phase not in ["field","packed"]:return false
+ if Recall.keep_reed(w,flight):
+  w.captain_credits+=Line.escrow(e.prior)
+  e.prior={};e.anchor=ISLAND
+  return true
  w.ports[str(LAB)].credits+=Line.escrow(w.passage)+PEOPLE*Line.FARE
  w.passage=e.prior;e.erase("prior");e.erase("anchor");e.carrier="private"
+ return false
 
 static func valid(e:Variant,now:int,parties:Dictionary,ticket:Dictionary) -> bool:
  if not e is Dictionary:return false
@@ -156,6 +181,7 @@ static func valid(e:Variant,now:int,parties:Dictionary,ticket:Dictionary) -> boo
  var samples:=int(e.samples)
  if (samples & int(e.need))!=samples or (e.phase in ["ready","out"] and samples!=0):return false
  if e.phase in ["packed","back","lab","done"] and e.need!=samples:return false
+ if e.has("duty") and not Plan.valid(e):return false
  var party:Dictionary=parties.get(team_id(e),{}) if parties.get(team_id(e),{}) is Dictionary else {}
  if aboard(e) and e.carrier=="private":
   if party.get("seats")!=PEOPLE or party.get("title")!=TITLE or party.has("ticket"):return false

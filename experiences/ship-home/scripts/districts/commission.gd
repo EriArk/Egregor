@@ -14,6 +14,8 @@ const BACK_ID:=0
 const DURATION:=6.6
 const CUT:=1.15
 var bench:Bench
+var _bench_site:=-1
+var _drive_site:=-1
 var controls:Control
 var pointer:=-1
 var pointer_device:=0
@@ -36,7 +38,9 @@ func align(v)->void:
  v.panel.reset()
  bench=Bench.new()
  v.ship.add_child(bench)
- bench.build(v.shore.town.plan)
+ var plan=v.shore.town.plan
+ bench.build(plan)
+ if bench.family=="derrick" and plan.key==v.entry.key:_bench_site=v.id
  bench.pulse.connect(v.ship.sound.cue)
  controls=Control.new()
  controls.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -93,7 +97,7 @@ func _discard(v)->void:
  if v.panel.visibility_changed.is_connected(watch):v.panel.visibility_changed.disconnect(watch)
  bench.hide()
  bench.queue_free()
- bench=null;controls=null
+ bench=null;controls=null;_bench_site=-1
  pointer=-1;hover=-1;axis=0
  if v.active:v.ship._capture_gameplay()
 
@@ -163,10 +167,31 @@ func input(v,event:InputEvent)->void:
  else:return
  pointer=-1;hover=-1
 
+# Only the live bench can confirm the pressure test. Keep its address
+# across teardown, but expose it to the deed only inside this kit_start.
+func _completed_drive(v)->int:
+ # Bench.tick sets done only after pressure has reached the model.
+ if _bench_site!=v.id or bench.family!="derrick" or not bench.done or not bench.solved:return -1
+ if bench.aligned!=Bench.Circuit.SEATS.size():return -1
+ if not v.shop or v.shop.craft!="exchange" or not v.shore or not v.shore.town:return -1
+ var plan=v.shore.town.plan
+ if not plan or plan.key!=v.entry.key or plan.craft!=v.shop.craft:return -1
+ return _bench_site
+
+func claim_drive_repair(site:int)->bool:
+ if site<0 or _drive_site!=site:return false
+ _drive_site=-1
+ return true
+
 func begin(v)->void:
+ _start(v,-1)
+
+func _start(v,drive_site:int)->void:
  if busy() or not v.shop or v.nearby()!="worker":return
  var book=v.ship.store.frontier
+ _drive_site=drive_site
  var problem:String=book.yards.change(v.ship,"kit_start",v.id)
+ _drive_site=-1 # Also on refusal before a deed could consume it.
  if problem!="":
   _stand(v);v.notify(problem);v.ship.sound.cue("warn",-13.);return
  # The rest is presentation only. Skipping, pausing, closing the app
@@ -185,7 +210,8 @@ func step(v,dt:float)->void:
  if bench:
   bench.tick(dt);controls.queue_redraw()
   if bench.done:
-   _discard(v);_stand(v);begin(v)
+   var drive_site:=_completed_drive(v)
+   _discard(v);_stand(v);_start(v,drive_site)
   return
  var start:=clock
  clock+=dt
