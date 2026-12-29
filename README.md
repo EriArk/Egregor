@@ -1,6 +1,6 @@
 # Egregor
 
-Репозиторий игры **Egregore**. Здесь находятся корабль и мир, клиент для ПК и Armada, сервер и инструменты сборки. В бесплатной OctoFox OS остаётся вход в игру через Home. Название игры, идентификаторы профиля и пути к сохранениям сохранены.
+Репозиторий игры **Egregore**. Здесь находятся корабль и мир, клиент для ПК и Armada и инструменты сборки. Сервер разрабатывается отдельно. В бесплатной OctoFox OS остаётся вход в игру через Home. Название игры, идентификаторы профиля и пути к сохранениям сохранены.
 
 [Дорожная карта](docs/EGREGORE_ROADMAP_RU.md) · [Задачи](docs/ISSUES_RU.md) · [Wayfarer](https://github.com/EriArk/Egregor/issues/36) · [Проверка поставки](docs/DELIVERY_RU.md)
 
@@ -16,7 +16,6 @@
 | --- | --- |
 | Корабль, суша, полёт и события | [Проект Godot](experiences/ship-home/README.md) |
 | Вход, аватар, клиент и сборки | [Linux](experiences/egregore-linux/README.md) · [Windows](experiences/egregore-linux/windows/README.md) |
-| Сервис профилей и мира | [API и миграции](services/backend/README.md) · [Симуляция](services/egregore-sim/README.md) |
 | Общие ресурсы | [SDK](sdk/README.md) · [Снимок Базара](vendor/market/SOURCE) |
 | История | [Ветки и теги](docs/BRANCHES_RU.md) · [Переезд](docs/MIGRATION_RU.md) |
 
@@ -24,7 +23,6 @@
 
 ```sh
 (cd vendor/market && sha256sum --quiet -c ../market.sha256)
-python3 -B tools/build-backend-contracts.py --check
 python3 -B experiences/egregore-linux/tools/languages.py --check-fonts
 python3 -B experiences/egregore-linux/tests/private_delivery.py -v
 cmake -S experiences/egregore-linux -B "$PC_SCRATCH/client" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON

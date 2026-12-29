@@ -1,6 +1,6 @@
 # Egregor
 
-Keep the game, server implementation, test scenes, internal art and development evidence in this private repository. Check the push destination and repository visibility before sharing. Do not publish game code, installers, source archives or signed test packages to the OS repository. Keep the free OS integration compatible with its existing Home entry, SDK identity and saves.
+This public tree contains the released Egregore client. Keep server source, internal art, unreleased work, test profiles and private evidence in a separate private repository. Verify the selected repository and the file list before each push. Keep deployment credentials and account data out of both repositories. Preserve the free OctoFox OS integration and its existing Home entry, SDK identity and saves.
 
 The active tracker is [EriArk/Egregor](https://github.com/EriArk/Egregor/issues). Use the [number map](docs/ISSUES_RU.md#перенумерация) for historical references. Former fleet task 313 is now [36](https://github.com/EriArk/Egregor/issues/36). The current ship is Wayfarer. Work on one ship at a time.
 

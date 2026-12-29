@@ -120,3 +120,9 @@ __pycache__/
 /exports/
 /downloads/
 /release-staging/
+
+# Maintained separately from the released client.
+/services/backend/
+/services/egregore-sim/
+/tools/build-backend-contracts.py
+/tools/check-backend-contracts.py
