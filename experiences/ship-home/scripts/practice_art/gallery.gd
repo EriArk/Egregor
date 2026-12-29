@@ -4,6 +4,7 @@ extends RefCounted
 ## by screen() are both walking contacts and solid stops for combat segments.
 const K = preload("bay.gd")
 const Plan = preload("layout.gd")
+const Lining = preload("lining.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
@@ -17,6 +18,7 @@ func build(bay: K) -> void:
 	_floor()
 	_bench()
 	_booths()
+	_pivot_arm()
 	_stops()
 	for i in Plan.LANES.size():
 		_axle(i)
@@ -28,6 +30,7 @@ func _floor() -> void:
 		var suffix: String = Plan.LANES[i]
 		var line: Vector3 = Plan.POINTS["line_"+suffix]
 		var target: Vector3 = Plan.POINTS["plate_"+suffix]
+		Lining.track(k,line,target)
 		k.pad(line+Y*.024,Vector3(3.01,.022,2.87),.147,DYES[i],K.CLOTH)
 		k.box(line+X*.134+Y*.043,Vector3(.215,.014,2.823),K.GOLD,K.ENAMEL)
 		k.box(line+X*.29+Y*.042,Vector3(.058,.012,2.835),K.CARMINE,K.ENAMEL)
@@ -101,6 +104,22 @@ func _booths() -> void:
 		k.seal()
 
 
+# Clamp the short return arm to Near's forward right post. The axle
+# and the walking stop are entirely behind the cloth, clear of the lane.
+func _pivot_arm() -> void:
+	var p: Vector3 = Plan.POINTS.pivot
+	var back := p+X*Plan.THICKNESS
+	var hub := back+X*.105
+	var post := Vector3(hub.x,hub.y,Plan.POINTS.line_near.z+1.5)
+	k.box(post,Vector3(.258,.34,.284),K.CU,K.METAL)
+	k.beam(post,hub,.14,.145,K.INDIGO,K.ENAMEL,Y)
+	k.beam(post-Y*.134,hub,.061,.074,K.GOLD,K.METAL,X)
+	k.rod(back,hub+X*.139,.125,K.DARK,K.METAL,-1.,12)
+	k.rod(hub+X*.127,hub+X*.156,.074,K.GOLD)
+	k.screen((post+hub)*.5,Vector3(.15,.16,post.z-hub.z))
+	k.seal()
+
+
 # Brass distance stamps are cut into the awning, with no fonts or UI nodes.
 func _stencil(p: Vector3, metres: int, lamp: Color) -> void:
 	k.box(p,Vector3(.111,.674,1.352),K.GOLD,K.METAL)
@@ -146,12 +165,7 @@ func _stops() -> void:
 		k.screen(post+Vector3(-2.29,2.401,0),Vector3(4.22,4.802,.272))
 		k.seal()
 		var wall := Vector3(40.486,3.,post.z)
-		k.box(wall+Y*.899,Vector3(32.25,1.798,.179),K.LAGOON,K.ENAMEL)
-		k.box(wall+Y*1.825,Vector3(32.31,.132,.257),K.GOLD,K.METAL)
-		for j in 9:
-			var p := wall+X*(j-4)*3.99
-			k.box(p+Y*.984,Vector3(.196,1.968,.35),K.BEAM,K.WOOD)
-			k.box(p+Y*1.925,Vector3(.276,.155,.36),K.CU,K.METAL)
+		Lining.panels(k,wall,side)
 		k.screen(wall+Y*.95,Vector3(32.31,1.9,.262))
 		k.seal()
 

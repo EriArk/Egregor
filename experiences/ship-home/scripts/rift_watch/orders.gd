@@ -47,17 +47,35 @@ static func track_of(job: String) -> String:
 	return ""
 
 
+# A completed watch keeps its proof if the pilot puts the focus away.
+static func owns_wand(p) -> bool:
+	return p != null and p.get("course") != null and p.get("gear") != null \
+			and p.course.has_wand() and p.gear.has_wand()
+
+
 static func wand(p) -> bool:
-	return p.course.has_wand() and p.gear.has_wand()
+	return owns_wand(p) and p.gear.carries_wand()
 
 
 static func allowed(p, job: String) -> bool:
-	if not p or not p.course.graduated or p.gear.in_range():
+	return _eligible(p, job, false)
+
+
+static func can_report(p, job: String) -> bool:
+	return _eligible(p, job, true)
+
+
+static func _eligible(p, job: String, reporting: bool) -> bool:
+	if not p or not p.get("course") or not p.get("gear") or not p.course.graduated or p.gear.in_range():
 		return false
 	if job == HELP:
 		return true
 	var track := track_of(job)
-	return track != "" and (track != "magic" or wand(p)) and p.career.can_lead(track, job)
+	if track.is_empty() or not p.get("career") or not p.career.can_lead(track, job):
+		return false
+	if track == "magic":
+		return owns_wand(p) if reporting else wand(p)
+	return true
 
 
 static func next(p) -> int:

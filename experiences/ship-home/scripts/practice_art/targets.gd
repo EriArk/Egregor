@@ -9,6 +9,27 @@ const Y := Vector3.UP
 const Z := Vector3.BACK
 
 
+# A bound canvas pad, marked with two slashes instead of a bull. The pad
+# turns on its own normal, so the cylinder and painted face stay coincident.
+static func pivot(k: K) -> MeshInstance3D:
+	var p: Vector3 = Plan.POINTS.pivot
+	var r: float = Plan.TARGETS.pivot.radius
+	k.plate_body("pivot")
+	var lip := Vector3(.02,r+.002,r+.002)
+	k.hulls.append(AABB(p-lip,Vector3(Plan.THICKNESS,lip.y,lip.z)+lip))
+	k.begin_part()
+	k.rod(Vector3.ZERO,X*Plan.THICKNESS,r,K.CARMINE,K.CLOTH,-1.,24)
+	k.hoop(X*.137,X,r+.002,.014,.052,K.DARK,K.CLOTH,24)
+	k.hoop(-X*.003,X,r*.92,.025,.01,K.LINEN,K.CLOTH,24)
+	for side: float in K.SIDES:
+		var stripe := Z*.058*side-X*.009
+		k.beam(stripe+Y*.189-Z*.109,stripe-Y*.189+Z*.109,.059,.012,K.LINEN,K.CLOTH,X)
+		var tab := Y*side*(r-.049)-X*.009
+		k.box(tab,Vector3(.016,.063,.108),K.INDIGO,K.CLOTH)
+		k.box(tab-X*.006,Vector3(.01,.033,.044),K.GOLD,K.ENAMEL)
+	return k.finish_part("PivotPad",p,39.)
+
+
 static func build(k: K, id: String) -> MeshInstance3D:
 	var p: Vector3 = Plan.POINTS[id]
 	var r: float = Plan.TARGETS[id].radius

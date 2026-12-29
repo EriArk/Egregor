@@ -162,7 +162,7 @@ func _legend(c: Control) -> void:
 
 
 func _details(c: Control, row: Dictionary, card: Card) -> void:
-	P.page_heading(c, P.CATALOGUE, row.symbol, row.title)
+	P.page_heading(c, P.CATALOGUE, row.get("detail_icon", row.symbol), row.get("detail_title", row.title))
 	var band := Rect2(99, 198, P.CATALOGUE.size.x, 60)
 	P.pill(c, band, P.BLUE if row.kind == "ferry" else P.SOFT)
 	var line: String = row.route if row.kind == "port" else row.measure
@@ -193,7 +193,8 @@ func _inspector(c: Control, row: Dictionary, small: bool) -> void:
 		_text(c, strip.grow_individual(-12, -2, -12, -2), title, 22, P.ROSE if waiting else P.HEAD, 2, 950)
 		_text(c, Rect2(780, 266, 401, 152), row.summary, 23, P.INK, 6, 800)
 		c.draw_line(Vector2(780, 425), Vector2(1181, 425), P.RULE, 1.5)
-		_text(c, Rect2(780, 432, 401, 91), row.measure, 21, P.HEAD, 3)
+		var note: String = row.get("detail_note", row.measure) if _state.expanded else row.measure
+		_text(c, Rect2(780, 432, 401, 91), note, 21, P.HEAD, 3)
 	var ink := P.command(c, P.ACTION, true, _state.focus == "action", _state.hot == "action",
 			_state.pressed == "action", false, _state.disabled)
 	_text(c, P.ACTION.grow_individual(-14, 0, -14, 0), _state.verb, 22, ink, 1, 950, HORIZONTAL_ALIGNMENT_CENTER)

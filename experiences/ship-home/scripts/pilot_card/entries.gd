@@ -409,7 +409,7 @@ func _milestone(p: Dictionary, i: int) -> Dictionary:
 	], "page", p.id, "View career")
 
 
-static func _date(tick: int) -> String:
+static func world_time(tick: int) -> String:
 	# RegionDirector counts seconds. Never invent an Earth date from a tick.
 	return "T+%02d:%02d:%02d" % [floori(tick / 3600.0), floori(tick / 60.0) % 60, tick % 60]
 
@@ -448,7 +448,7 @@ func _ledger(yard: Dictionary, state: Dictionary) -> Array:
 			key = "special/" + step.career + "/" + step.effect
 			label = Career.effect_name(step.career, step.effect)
 			note = [t("Professional upgrade"), Career.career_name(step.career)]
-		var stamp := _date(step.tick)
+		var stamp := world_time(step.tick)
 		var location := _place(place)
 		var kind := t("Recorded locally") if step.remote else t("World time")
 		rows.append(_route(_row(key, icon, label, stamp, [

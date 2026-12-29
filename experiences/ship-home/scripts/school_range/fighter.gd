@@ -7,6 +7,7 @@ const Catalog = Action.Catalog
 const Stance = preload("../armory_pose/stance.gd")
 const Traits = preload("../pilot_traits/effects.gd")
 const Drill = preload("drill.gd")
+const Tryout = preload("tryout.gd")
 const Trace = preload("trace.gd")
 const Hand = preload("hand.gd")
 const Controls = preload("controls.gd")
@@ -15,7 +16,8 @@ const Coach = preload("coach.gd")
 const Activity = preload("../activity_controls.gd")
 const Spell = preload("res://addons/avatar/items/spell_motion.gd")
 const PRACTICE := ["range","ring"]
-const FIELD := ["rift","crown","wild"]
+const FIELD := ["rift","crown","wild","circuit"]
+const Bridge = Trace.Bridge
 const LONG_PRESS := .18
 
 var _h
@@ -47,6 +49,7 @@ var _stride := Vector3.ZERO
 var _stride_time := 0.
 var _career := 0
 var _shown := ""
+var _driver := ""
 var _armed := false
 var _writing := false
 var _gain := 1.
@@ -185,6 +188,7 @@ func clear() -> void:
 	_last_tick = -1
 	_recover_until = 0
 	_coach.reset()
+	_driver = ""
 
 
 func begin_frame() -> void:
@@ -217,6 +221,7 @@ func _bind(p) -> void:
 
 
 func _exit_zone() -> void:
+	_driver = ""
 	suspend()
 	var slot := _drill.leave()
 	if _at in FIELD and _hand.valid(_pilot):
@@ -251,13 +256,28 @@ func _locate() -> bool:
 	var isle = _h.day.grounds() if _h.day.ashore() else null
 	var position: Vector3 = _h.walker.global_position
 	var feet: Vector3 = isle.origin.to_local(position) if isle else Vector3.INF
-	var place := Drill.place(feet) if isle else Trace.Field.where(_h)
+	var place := ""
+	if isle:
+		place = Drill.place(feet)
+	elif _h.flight.get("machines") and _h.flight.trails.get(_h.visit_berth()) in _h.flight.machines:
+		var m = _h.flight.trails[_h.visit_berth()]
+		if Bridge.nearby(_h,m) and (not _driver.is_empty() or Bridge.permitted(_h,m)):
+			place = "circuit"
+	else:
+		place = Trace.Field.where(_h)
 	if place == "wild" and _h.kit.slot not in [3,4]:
 		place = ""
 	var site: int = _h.visit_berth()
 	if _at != "" and (_at != place or _site != site or _isle != isle \
 			or _drill.invalidated(p.gear) or _drill.owns(p.gear) and not _drill.here(p.gear,isle,place)):
+		# Finish the fitting only on an actual walk out of the marked yard.
+		# A map change, a different pilot, or a ship transfer wins.
+		var slip = _h.day.get("tryout")
+		var back_to_shop: bool = slip != null and isle != null and isle == _isle and _site == site \
+				and place != _at and _h.day.chosen == _at and slip.return_due(p.actor,_at)
 		_exit_zone()
+		if back_to_shop:
+			_h.day.set_destination("smith")
 	if place.is_empty() or (p.gear.in_range() and not _drill.owns(p.gear)):
 		return false
 	if _at.is_empty() and place in FIELD and _h.kit.slot in [1,2,_h.kit.WAND] \
@@ -282,6 +302,9 @@ func _ready() -> bool:
 		return false
 	if not _engaged:
 		_controls.wait_for_release()
+		# Re-establish only the visible hand after a menu, never a pending hit.
+		if _at in PRACTICE and _drill.owns(_hand.gear):
+			_drill.expect()
 	_engaged = true
 	_controls.sync(_h.desktop_input)
 	_gain = clampf(float(_h.preferences.values.get("Effect intensity",100.))*.01,0.,1.)
@@ -323,16 +346,38 @@ func _borrow(page: int, index: int) -> bool:
 	if not _drill.borrow(_hand.gear,_isle,_at,page,index,_h.kit.slot,_pilot.get("world")):
 		return false
 	_action.set_ground(Traits.ground(_pilot.career))
+	if not _drill.comparison:
+		_drill.start_work(_action)
 	_selected()
 	return true
 
 
 func _selection(tap: bool, index: int, page: int, changed := false) -> void:
 	var kit := _hand.gear
+	if _at == "circuit":
+		# Arriving with a driver in the belt must never displace an active
+		# scanner. Draw it only on a tap or a selection from the wheel.
+		if tap and not _driver.is_empty():
+			_driver = ""
+			suspend()
+			return
+		if tap:
+			_hand.checkpoint()
+			changed = kit.choose(Bridge.equipped(kit))
+		var draw := tap or index >= 0
+		if changed and not _commit_choice(true):
+			return
+		_hand.forget()
+		if draw and kit.current().sku == "ion" and kit.hand() in kit.slots():
+			_driver = kit.hand()
+			if not changed:
+				_selected()
+		return
 	if _at in PRACTICE and (not _drill.owns(kit) or _drill.page != page):
 		if tap:
-			page = 0
-			index = 2 if not _pilot.course.completed("blade") else 0
+			var sample := Tryout.suggested(_h.day,_at)
+			page = sample.get("page",0)
+			index = sample.get("index",2 if not _pilot.course.completed("blade") else 0)
 		if index >= 0:
 			_borrow(page,index)
 		return
@@ -382,7 +427,9 @@ func _open(e: InputEvent) -> void:
 	_guard = false
 	_stride_time = 0.
 	_drill.spar(false)
-	_wheel.begin(_h,e,_at if _at in PRACTICE else "",_drill.page,_controls)
+	var sample := Tryout.suggested(_h.day,_at) if _at in PRACTICE else {}
+	_wheel.begin(_h,e,_at if _at in PRACTICE else "",sample.get("page",_drill.page),_controls,
+		"ion" if _at == "circuit" else "")
 
 
 func _wheel_input(e: InputEvent) -> bool:
@@ -431,6 +478,10 @@ func _context(held := false) -> Dictionary:
 
 
 func _permitted(command: String, sku: String) -> bool:
+	if _at == "circuit":
+		var kit := _hand.gear
+		return sku == "ion" and not kit.in_range() and _driver == kit.hand() and _driver in kit.slots() \
+				and (command == "reload" or command == "alt" and Bridge.permitted(_h,_h.island_trail()))
 	if _at in FIELD:
 		return not _hand.gear.in_range() and (_at != "wild" or (sku in ["pulse","prism"] \
 				and command in ["primary","alt","reload"] and not (sku == "prism" and command == "alt")))
@@ -443,6 +494,12 @@ func _permitted(command: String, sku: String) -> bool:
 	if blade:
 		if _at == "ring" and Drill.on_mat(_feet):
 			return true
+		if _at == "range" and not _drill.comparison and _h.walker.is_on_floor() \
+				and Drill.Contact.at_pivot(_feet) and command in ["quick","light","primary"]:
+			var kit := _hand.gear
+			var edge: String = kit.item(kit.quick_id()).get("sku","") if command == "quick" else sku
+			if edge in Drill.STEEL:
+				return true
 		_coach.notice("mat")
 		return false
 	if _at == "range" and Drill.Contact.at_line(_feet) and _h.walker.is_on_floor():
@@ -570,6 +627,12 @@ func _route(id: String, e: InputEvent) -> bool:
 		return false
 	var kit := _hand.gear
 	var loan := _drill.owns(kit)
+	if _at == "circuit" and not _controls.held.has(id):
+		if id == "swap":
+			if _h.kit.charging or _h.kit.held:
+				return false
+		elif _driver.is_empty() or id not in ["aim","heavy","reload","side","fire"]:
+			return false
 	if _at == "wild" and id not in ["fire","aim","heavy","reload","side"]:
 		return false
 	var tool: bool = kit.current().sku in Catalog.TOOLS
@@ -622,7 +685,7 @@ func handle(event: InputEvent) -> bool:
 				return false
 			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 				var scroll := Activity.wheel(event)
-				if scroll and _at != "wild" and (_at in FIELD or _drill.owns(_hand.gear)):
+				if scroll and _at not in ["wild","circuit"] and (_at in FIELD or _drill.owns(_hand.gear)):
 					_cycle(scroll)
 					return true
 				return _route(_controls.identify(event),event)
@@ -733,7 +796,8 @@ func _wind(dt: float) -> void:
 
 
 func _begin_stride(e: Dictionary) -> void:
-	if is_zero_approx(e.stride):
+	# The side pad is struck from the marked firing stance.
+	if is_zero_approx(e.stride) or _at == "range":
 		return
 	var w = _h.walker
 	var direction := Vector3.ZERO
@@ -765,7 +829,8 @@ func _step_stride(dt: float) -> void:
 		_stride_time = 0.
 
 
-func _events(events: Array, state: Dictionary, before: Dictionary, old_move: Dictionary) -> void:
+func _events(events: Array, state: Dictionary, before: Dictionary, old_move: Dictionary,
+		pulse: Dictionary) -> void:
 	var kit := _hand.gear
 	var w = _h.walker
 	var audio = _h.sound.quay
@@ -774,6 +839,8 @@ func _events(events: Array, state: Dictionary, before: Dictionary, old_move: Dic
 		if _shown != kit.hand():
 			_shown = kit.hand()
 			audio.practice({"kind":"draw","sku":actual.sku})
+			if _at in PRACTICE and _drill.owns(kit) and _h.day.get("tryout"):
+				_h.day.tryout.shown(_pilot.actor,_at,_drill.page,kit.current())
 		_drill.raised(_h.day,_feet,actual)
 	for e: Dictionary in events:
 		audio.practice(e)
@@ -787,10 +854,11 @@ func _events(events: Array, state: Dictionary, before: Dictionary, old_move: Dic
 					_buzz(.21 if e.effect != "breaker" else .52,.065)
 			"shot","sweep","flight":
 				if e.kind == "shot" and e.pellet == 0:
-					if _at == "range" and _drill.comparison:
+					if _at == "range":
 						_drill.fired(_h.day,_feet,e)
 					_buzz(e.feedback,.054)
-				var result := _trace.resolve(_h,_action,_pose,_drill,_feet,e,old_move,_isle,_at,_gain)
+				var result := _trace.discharge(_h,e,pulse,_gain) if _at == "circuit" else \
+						_trace.resolve(_h,_action,_pose,_drill,_feet,e,old_move,_isle,_at,_gain)
 				if result.get("ok",false):
 					_buzz(result.feedback,.062)
 					_coach.impact(result)
@@ -824,7 +892,11 @@ func _action_step(dt: float) -> bool:
 	var kit := _hand.gear
 	var w = _h.walker
 	var previous := _action.state()
-	if not previous.move.is_empty() and not _permitted(previous.move.command,previous.move.sku):
+	# Powering a lift changes the target to the next floor. The released
+	# single ray cannot strike twice. Finish recovery without dropping Aim.
+	var following: bool = _at == "circuit" and previous.move.get("effect") == "bridge" \
+			and previous.phase in ["active","recovery"]
+	if not previous.move.is_empty() and not following and not _permitted(previous.move.command,previous.move.sku):
 		_cancel()
 		previous = _action.state()
 	if not previous.move.is_empty() and _at in FIELD:
@@ -832,14 +904,22 @@ func _action_step(dt: float) -> bool:
 	var before := kit.current() if previous.phase == "reload" else {}
 	var events := _action.advance(dt,_context())
 	_writing = true
-	var saved := _hand.settle(_h,events)
+	# A bridge is a single instantaneous ray. Its release pose is needed
+	# before committing so the cell and the remote link save as one.
+	var emission := {}
+	if _at == "circuit":
+		for e: Dictionary in events:
+			if e.kind == "shot":
+				emission = e
+	var saved := not emission.is_empty() or _hand.settle(_h,events)
 	_writing = false
 	if not saved:
 		_fail_save()
 		return false
 	var state := _action.state()
 	if state.move.is_empty():
-		_hand.forget()
+		if emission.is_empty():
+			_hand.forget()
 		_holding = ""
 		_guard = false
 	_hand.show_item(_h)
@@ -857,7 +937,21 @@ func _action_step(dt: float) -> bool:
 	var target := Trace.sight(_h,_isle,_at,camera) if ranged else Vector3.INF
 	var occupied := _pose.update(dt,kit,state,events,-camera.basis.z,w.up_direction,
 		{"target":target,"side":_side,"aiming":aiming,"camera":w.camera if w.sight.active else null})
-	_events(events,state,before,previous.move)
+	var pulse := {}
+	if not emission.is_empty():
+		pulse = _trace.probe(_h,_action,_pose,emission)
+		_writing = true
+		if pulse.result.ok:
+			saved = _h.island_trail().connect_relay(_h,pulse.index,_hand.settle.bind(_h,events))
+		else:
+			# As in the gallery, a shot that misses is still a shot.
+			saved = _hand.settle(_h,events)
+		_writing = false
+		if not saved:
+			_hand._rollback(_h,0.)
+			_fail_save()
+			return false
+	_events(events,state,before,previous.move,pulse)
 	if occupied:
 		w.sight.hide()
 		_coach.readout(_h,item,state,_controls)
@@ -912,6 +1006,13 @@ func tick(delta: float) -> bool:
 			return false
 		if _at == "ring" and not Drill.on_mat(_feet):
 			_drill.spar(false)
+	elif _at == "circuit":
+		if _driver.is_empty():
+			return false
+		if _h.kit.slot != 0 or _driver != _hand.gear.hand() or _driver not in _hand.gear.slots():
+			_driver = ""
+			suspend()
+			return false
 	elif not _hand.sync_sdk(_h,_at == "wild"):
 		_fail_save()
 		return false
@@ -933,6 +1034,10 @@ func hint(ribbon) -> bool:
 	if not _engaged or not _owned() or not _free() or _wheel.visible or _at == "wild" \
 			or not _hand.valid(_h.day.pilot) or not _bound:
 		return false
+	if _at == "circuit":
+		if _h._station() != "" or _h.kit.held or _h.kit.charging:
+			return false
+		return _coach.socket_hint(ribbon,_h,_controls,_driver.is_empty())
 	if _at in FIELD and not active():
 		return false
 	return _coach.hint(ribbon,_h,_controls,_at,_feet,_drill,_action.state())

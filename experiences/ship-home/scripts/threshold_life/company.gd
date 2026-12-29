@@ -149,6 +149,12 @@ func arrival(helping: bool, graduated: bool) -> void:
 	_helping = helping and not graduated
 	_graduate = graduated
 
+func yard_shift(record: Dictionary, tick: int) -> void:
+	if rounds:
+		var rivet := rounds.paths.get("rivet") as Rounds.Shipwright
+		if rivet:
+			rivet.assign(record,tick)
+
 func arrival_id() -> String:
 	return _arrival
 

@@ -17,6 +17,13 @@ static func at_line(feet: Vector3) -> bool:
 	return false
 
 
+# Feet stay on the front of the Near mat, in the clear central strip.
+# The animated palm can extend past the firing line during the stroke.
+static func at_pivot(feet: Vector3) -> bool:
+	var d: Vector3 = feet-Plan.POINTS.line_near
+	return at_line(feet) and d.x >= -.55 and absf(d.z) <= .25
+
+
 static func _muzzle(p: Vector3) -> bool:
 	return p.x >= 21.2 and p.x <= 24.5 and p.y > 3. and p.y < 5.55 and p.z > 35.5 and p.z < 44.5
 
@@ -67,6 +74,10 @@ static func _disk(a: Vector3, delta: Vector3, id: String) -> float:
 
 
 func ray(a: Vector3, b: Vector3) -> Dictionary:
+	return _cast(a,b,false)
+
+
+func _cast(a: Vector3, b: Vector3, blade: bool) -> Dictionary:
 	if not a.is_finite() or not b.is_finite() or a.distance_squared_to(b) < .00000001:
 		return {}
 	var delta := b-a
@@ -94,7 +105,9 @@ func ray(a: Vector3, b: Vector3) -> Dictionary:
 		return _blocked(end)
 	if id.is_empty():
 		return {}
-	if delta.x <= 0. or not on_face(id,end):
+	# The pad is solid for sight, rounds and free flight, including a
+	# returning chakram. Only a live sweep can report its training id.
+	if (id == "pivot" and not blade) or delta.x <= 0. or not on_face(id,end):
 		return _blocked(end)
 	var spec: Dictionary = Plan.TARGETS[id]
 	var center: Vector3 = Plan.POINTS[id]
@@ -146,8 +159,13 @@ func trace(event: Dictionary, frame: Transform3D) -> Dictionary:
 
 func _sweep(event: Dictionary, frame: Transform3D) -> Dictionary:
 	var p := frame.origin
-	var center: Vector3 = Plan.POINTS.dummy
-	if not Plan.BOUNDS.ring.has_point(p) or p.x >= center.x:
+	var id := "dummy"
+	if Plan.BOUNDS.range.has_point(p):
+		id = "pivot"
+	elif not Plan.BOUNDS.ring.has_point(p):
+		return {}
+	var center: Vector3 = Plan.POINTS[id]
+	if p.x >= center.x:
 		return {}
 	# Re-sample the armory's own active curve, not the chord of two tips.
 	# A thrust can start AND finish retracted during a single long tick.
@@ -162,6 +180,10 @@ func _sweep(event: Dictionary, frame: Transform3D) -> Dictionary:
 		move = Catalog.move(event.sku,command,event.step)
 	if move.is_empty() or move.mode != "sweep" or move.effect != event.effect:
 		return {}
+	if id == "pivot" and not (event.get("mode") == "sweep" and event.start >= 0. and event.end <= 1.
+			and event.start < event.end and Catalog.curve(move,event.start).is_equal_approx(event.from)
+			and Catalog.curve(move,event.end).is_equal_approx(event.to)):
+		return {}
 	var count := maxi(1,ceili((event.end-event.start)*maxf(16.,move.arc*.4)))
 	for i in count+1:
 		var phase := lerpf(event.start,event.end,float(i)/count)
@@ -172,10 +194,10 @@ func _sweep(event: Dictionary, frame: Transform3D) -> Dictionary:
 		if end.x < center.x:
 			continue
 		var f := (center.x-p.x)/(end.x-p.x)
-		if not on_face("dummy",p.lerp(end,f)):
+		if not on_face(id,p.lerp(end,f)):
 			continue
-		var hit := ray(p,end)
-		if not hit.get("clear",false) or hit.id != "dummy":
+		var hit := _cast(p,end,true)
+		if not hit.get("clear",false) or hit.id != id:
 			return hit
 		var local := tip*f
 		hit.angle = rad_to_deg(atan2(local.x,-local.z))

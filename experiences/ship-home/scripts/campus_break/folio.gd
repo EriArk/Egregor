@@ -12,6 +12,7 @@ const Survey = Paper.Survey
 const SLOP := 13.
 
 signal close_requested()
+signal stay_requested(visit: Story.Visit)
 
 var _story: Story
 var _page := {}
@@ -29,6 +30,7 @@ var _start_index := 0
 var _drag := false
 var _hand := Vector2.INF
 var _shown := false
+var _stay_sent := false
 
 
 func _init() -> void:
@@ -82,6 +84,7 @@ func clear_profile() -> void:
 	_cancel()
 	_story = null
 	_shown = false
+	_stay_sent = false
 	_page = {}
 	_targets = {}
 	_tabs = false
@@ -136,6 +139,10 @@ func _draw() -> void:
 		_shown = true
 
 
+func offered(visit: Story.Visit) -> bool:
+	return _story != null and _story.visit == visit and _stay_sent and _page.after_rest and _story.index == 1
+
+
 func _leave() -> void:
 	clear_profile()
 	close_requested.emit()
@@ -157,7 +164,7 @@ func _navigate(command: String) -> void:
 			if _story.scene in ["roof","yard"]:
 				_story.act()
 				_arrange()
-			elif _tabs:
+			elif _tabs and not _page.after_rest:
 				_tabs = false
 			else:
 				_leave()
@@ -166,6 +173,12 @@ func _navigate(command: String) -> void:
 			if _tabs:
 				_tabs = false
 			elif _shown:
+				if _page.after_rest and _story.index == 1:
+					# Desk owns the visit check and teardown, possibly during emit.
+					if not _stay_sent:
+						_stay_sent = true
+						stay_requested.emit(_story.visit)
+					return
 				if _story.act():
 					_leave()
 					return

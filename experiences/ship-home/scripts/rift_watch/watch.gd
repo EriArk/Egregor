@@ -172,7 +172,7 @@ func _home(r) -> bool:
 				or member.body.position.distance_to(Route.spot(path, 0., i, scouts.size())) > .08:
 			return false
 	var p = r.ship.store.pilot
-	return Orders.allowed(p, job) and Orders.next(p) == serial
+	return Orders.can_report(p, job) and Orders.next(p) == serial
 
 
 func confirming(r) -> bool:

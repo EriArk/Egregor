@@ -23,10 +23,12 @@ var pilot: Pilot
 var desk := Desk.new()
 var deck := Deck.new()
 var trial := Trial.new()
+var tryout := preload("../school_range/tryout.gd").new()
 var _restore_watch := false
 var fixtures := preload("fixtures.gd").new()
 var chosen := ""
-var _cleared := ""
+var _temporary := false
+var _guiding := false
 var _inside := false
 var suit := preload("../school_suit/practice.gd").new()
 var opening := Opening.new()
@@ -53,6 +55,10 @@ func setup(home) -> void:
 		h.sound.quay.bind(h.sound)
 
 func bind_pilot() -> void:
+	tryout.reset()
+	_temporary = false
+	_guiding = false
+	chosen = ""
 	var link := Link.new()
 	link.arm(h.avatar_client)
 	if not h.store.bind_pilot(h.flight.avionics.world,link):
@@ -94,6 +100,7 @@ func _save() -> bool:
 	return true
 
 func detach() -> void:
+	tryout.reset()
 	_restore_watch = false
 	trial.leave()
 	deck.detach()
@@ -109,7 +116,8 @@ func detach() -> void:
 	h.fitting.uniform_save = Callable()
 	desk.clear()
 	chosen = ""
-	_cleared = ""
+	_temporary = false
+	_guiding = false
 	_inside = false
 	opening.leave(h,grounds())
 	if pilot.gear.in_range():
@@ -152,8 +160,14 @@ func enter() -> void:
 	_setup_island(isle)
 	opening.arrive(h,isle,pilot)
 	_welcome = not pilot.course.completed("rise")
+	# The returning walker has just been moved to the recorded anchor.
+	if not _welcome and not chosen.is_empty():
+		_guiding = false
 
 func _setup_island(isle: Grounds) -> void:
+	if _ward != isle.get_instance_id():
+		_temporary = false
+	_guiding = false
 	_ward = isle.get_instance_id()
 	fixtures.bind(isle)
 	h.sound.quay.locate(isle.portal,isle.yard.points)
@@ -163,8 +177,8 @@ func _setup_island(isle: Grounds) -> void:
 func refresh_guide() -> void:
 	if not ready():
 		return
-	if chosen == pilot.anchor:
-		chosen = ""
+	if _temporary and chosen == pilot.anchor and not tryout.leads(pilot.actor,chosen):
+		_temporary = false
 	_refresh()
 	var isle := grounds()
 	if isle:
@@ -176,21 +190,68 @@ func _refresh() -> void:
 	_previous = pilot.course.get_instance_id()
 	_page = pilot.course.current()
 	_next_route = _page.get("place","")
+	if not _temporary and not _guiding:
+		chosen = pilot.route.get("stop","")
 
 func _present(isle: Grounds) -> void:
 	isle.update_order(pilot.world,pilot.world.keel.display(pilot.actor),parked())
 	isle.lab.sync(pilot.course,h.study.carried(),pilot.career)
-	if ashore() and in_school() and not opening.busy() and pilot.course.completed("rise"):
-		if not chosen.is_empty() or _page.get("id","") != _cleared:
-			guide(isle,_next_route if chosen.is_empty() else chosen)
+	if ashore():
+		_resume_route(isle)
+
+static func _destination(goal: String) -> bool:
+	return goal in Site.BUILDINGS or goal in Site.OUTDOORS or goal in Site.District.ENTRIES
+
+func _untrack(isle: Grounds) -> void:
+	isle.trail.destination = -1
+	isle.trail.next_step = Vector3.INF
+
+func _resume_route(isle: Grounds, closed := "") -> void:
+	if opening.busy() or not pilot.course.completed("rise") or not ready():
+		return
+	var previous := chosen
+	var stop: String = pilot.route.get("stop","")
+	if not stop.is_empty() and (stop == closed or not _destination(stop) or not isle.trail.stops.has(stop) \
+			or stop == "deck" and not parked()):
+		pilot.route = {}
+		closed = stop
+	if not _temporary:
+		chosen = pilot.route.get("stop","")
+	# A reused trail may still point at the right stop from the wrong
+	# starting position. Recompute its first leg once on returning ashore.
+	if not _guiding and not chosen.is_empty():
+		_untrack(isle)
+	_guiding = true
+	if not chosen.is_empty():
+		guide(isle,chosen)
+	elif pilot.route.has("cleared") or (not closed.is_empty() and _next_route == closed):
+		_untrack(isle)
+	elif in_school() and (_next_route == "lamp" or isle.trail.stops.has(_next_route)):
+		guide(isle,_next_route)
+	elif not previous.is_empty():
+		_untrack(isle)
+
+# A chart can retire a point while the street beneath it still exists.
+func unavailable_stop(id: String) -> void:
+	var isle := grounds()
+	if not isle or isle.get_instance_id() != _ward or not ashore() or not ready() \
+			or id.is_empty() or chosen != id:
+		return
+	_temporary = false
+	_resume_route(isle,id)
 
 func set_destination(place: String) -> void:
 	if not ready():
 		return
 	var goal := "deck" if place == "flight" else place
-	if goal not in Site.BUILDINGS and goal not in Site.OUTDOORS and goal not in Site.District.ENTRIES:
+	if not _destination(goal):
 		return
-	_cleared = ""
+	# Rusk's outbound and return legs belong to the current visit. The
+	# chart can still replace either leg explicitly, including with Clear.
+	var returning := _temporary and goal == "smith" and chosen in ["ring","range"]
+	_temporary = returning or tryout.leads(pilot.actor,goal)
+	if not _temporary:
+		pilot.select_stop(goal)
 	h.region_session.shore.campus.resume()
 	chosen = goal
 	if ashore() and grounds():
@@ -209,6 +270,12 @@ func guide(isle: Grounds, place: String) -> void:
 	var where: int = trail.stops[place]
 	if trail.destination != where:
 		trail.track(where,isle.origin.to_local(h.walker.global_position))
+
+func _at_smith() -> void:
+	var isle := grounds()
+	if isle and _temporary and chosen == "smith":
+		_temporary = false
+		_resume_route(isle)
 
 # Only pressing the command on a real chart changes a manual mark. The
 # lesson guide has no path to this callback, even for the same destination.
@@ -258,14 +325,18 @@ func pin(command: String, id: String, point: Vector3) -> bool:
 		var here := _place(isle)
 		if not note(command,here,Pilot.Plan.STEPS[command].proof):
 			return false
+	# A lamp is a live laboratory point. Never restore one from a stop
+	# name or synthesize a new laboratory receipt on load.
+	_temporary = id == "lamp" and not clear
+	if _temporary:
+		pilot.route = {}
+	else:
+		pilot.select_stop("" if clear else id)
 	if clear:
 		chosen = ""
-		_cleared = _page.get("id","")
-		isle.trail.destination = -1
-		isle.trail.next_step = Vector3.INF
+		_untrack(isle)
 	else:
 		chosen = id
-		_cleared = ""
 		guide(isle,id)
 	h.region_session.shore.campus.resume()
 	return true
@@ -303,7 +374,8 @@ func _threshold(isle: Grounds) -> void:
 func note(event: String, at: String, proof: String, plate := "") -> bool:
 	if not pilot or not pilot.witness(event,at,proof,plate):
 		return false
-	if at == chosen: chosen = ""
+	if at == chosen:
+		_temporary = tryout.leads(pilot.actor,at)
 	_refresh()
 	var isle := grounds()
 	if isle:
@@ -357,6 +429,10 @@ func tick(dt: float) -> void:
 			take_watch()
 	suit.tick(dt)
 	var here := ashore() and isle != null
+	if not here and _guiding:
+		_guiding = false
+		_temporary = false
+		chosen = pilot.route.get("stop","")
 	if not here and opening.busy():
 		opening.leave(h,isle)
 		desk.cancel_report()
@@ -374,6 +450,8 @@ func tick(dt: float) -> void:
 	if pilot.course.get_instance_id() != _previous:
 		_refresh()
 		_present(isle)
+	if here and not _guiding:
+		_resume_route(isle)
 	var gain := clampf(float(h.preferences.values.get("Effect intensity",100.))*.01,0.,1.)
 	isle.med.set_intensity(gain)
 	var point: Vector3 = h.walker.global_position if here else Vector3.INF
@@ -465,6 +543,8 @@ func _ride_event(event: InputEvent) -> bool:
 func handle(event: InputEvent) -> bool:
 	if not pilot or event.is_action("pause_ship"):
 		return false
+	if desk.resting():
+		return desk.rest_input(event)
 	if in_tram():
 		return _ride_event(event)
 	if not opening.busy():
@@ -536,14 +616,14 @@ func _sign(serial: String) -> void:
 	trial.leave()
 	deck.refresh()
 	chosen = ""
-	_cleared = ""
-	var trail := grounds().trail
-	trail.destination = -1
-	trail.next_step = Vector3.INF
+	_temporary = false
+	_untrack(grounds())
 	refresh_guide()
 	desk.open("card")
 
 func nearby() -> String:
+	if desk.resting():
+		return ""
 	if pilot and not h.outside:
 		var compartment := deck.station()
 		if not compartment.is_empty():
@@ -646,6 +726,9 @@ func use(id: String) -> void:
 		"frame","plate": _read_plate(key)
 		"old_mat","pass_tray": _inspect(key)
 		"flight_pod","service_pod": h.menu.open_studio(key)
+		"steel_case","gun_case":
+			_at_smith()
+			desk.open("smith",key)
 		"mirror": desk.open("mirror")
 		"reader":
 			if pilot.course.completed("stabilize"):
@@ -842,6 +925,7 @@ func _answer(answer: String, id: String, owner: String, ward: int, greeting: boo
 			if answer != "water_route":
 				desk.open_map("atlas")
 		"smith":
+			_at_smith()
 			desk.open("smith")
 		"clinic":
 			if not pilot.course.completed("register"):

@@ -10,6 +10,7 @@ const Survey = Plates.Survey
 const HEADING := Rect2(P.INSPECTOR.position,Vector2(P.INSPECTOR.size.x,98))
 const BODY := Rect2(P.INSPECTOR.position.x,252,P.INSPECTOR.size.x,190)
 const VERB := Rect2(P.ACTION.position+Vector2(19,3),P.ACTION.size-Vector2(38,6))
+const REST_ICONS := ["user","clock"]
 const TAB_ICONS := {
 	"tray":["tea","clock"], "bread":["tea","work"], "letter":["course","ship","clock"],
 	"trace":["ticket","globe","work"],
@@ -39,7 +40,8 @@ static func _tabs(c: Control, state: Dictionary) -> void:
 		var key := "tab/"+str(i)
 		var r: Rect2 = state.targets[key]
 		var ink := P.tab_pill(c,r,i==state.index,key==state.hot,key==state.focus)
-		P.Icons.draw(c,TAB_ICONS[state.scene][i],r.position+Vector2(25,23),22,ink)
+		var icons: Array = REST_ICONS if state.after_rest else TAB_ICONS[state.scene]
+		P.Icons.draw(c,icons[i],r.position+Vector2(25,23),22,ink)
 		Book._text(c,r.grow_individual(-46,0,-15,0),state.tabs[i],22,ink,950)
 
 

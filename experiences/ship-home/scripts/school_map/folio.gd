@@ -75,14 +75,27 @@ func _visibility() -> void:
 func _process(_delta: float) -> void:
 	# The dispatch connection can go away without a final reply.
 	var now := Time.get_ticks_msec()
-	if not _book or _page != "tour" or now < _yard_check:
+	if not _book or _page != "tour" or not is_visible_in_tree() or now < _yard_check:
 		return
 	_yard_check = now + 250
 	if not _book.current():
 		clear_profile()
 		close_requested.emit()
-	elif _book.update_yard(_rows):
-		queue_redraw()
+		return
+	# Only the selected yard readings need a live manifest. The rest of
+	# the chart can still consume a reply already in flight.
+	if not _rows.is_empty():
+		var row: Dictionary = _rows[_index]
+		if row.kind == "build" or (row.kind == "tour" and row.key in ["yard", "forge"]):
+			_book.board.refresh(_book.pilot)
+	if _book.update_yard(_rows):
+		# The open sheet is a view of the same receipt. A late reply or
+		# disconnect may change its length, never the page or input focus.
+		if _expanded and _rows[_index].kind == "build":
+			_card.arrange(_rows[_index].body)
+			_arrange()
+		else:
+			queue_redraw()
 
 
 func fit(area: Vector2) -> void:
@@ -147,7 +160,7 @@ func bind_pilot(h, page: String = "", focus: String = "", marked: String = "", l
 	_remember()
 	_book = fresh
 	_history.clear()
-	_marker = marked if _book.points.has(marked) else ""
+	_marker = marked
 	_island.bind(_book)
 	if not _open(_page if page == "" else page, focus):
 		clear_profile()
@@ -161,6 +174,25 @@ func set_marker(id: String) -> void:
 	_marker = id
 	_notice = ""
 	_arrange()
+
+
+func _check_marker() -> void:
+	if _marker.is_empty():
+		return
+	if _book.points.has(_marker):
+		if _page != "island":
+			return
+		for row: Dictionary in _rows:
+			if row.key == _marker and _book.route_valid(row):
+				return
+	# Never emit a chart command or award Clear for an expired point.
+	var expired := _marker
+	_marker = ""
+	if _book.current() and _book.field_marker() == expired:
+		_book.home.get_ref().day.unavailable_stop(expired)
+		var replacement := _book.field_marker()
+		if replacement != expired and _book.points.has(replacement):
+			_marker = replacement
 
 
 func _remember() -> void:
@@ -184,6 +216,7 @@ func _open(page: String, focus := "", detail := false, scroll := 0) -> bool:
 	_on_tab = false
 	_notice = ""
 	_rows = entries
+	_check_marker()
 	var mark: Dictionary = _tabs.get(page, {})
 	if focus.is_empty():
 		focus = mark.get("key", "")
@@ -201,7 +234,7 @@ func _open(page: String, focus := "", detail := false, scroll := 0) -> bool:
 	_first = clampi(_index - offset, 0, maxi(0, _rows.size() - Sheet.VISIBLE))
 	if _page == "atlas":
 		_sky.prepare(_rows, _book.catalog)
-	if detail and _rows[_index].key == focus and _rows[_index].get("kind") in ["port", "offer", "ferry"]:
+	if detail and _rows[_index].key == focus and _rows[_index].get("kind") in ["port", "offer", "ferry", "build"]:
 		_read_detail(false)
 		_card.scroll(scroll)
 	_arrange()
@@ -371,7 +404,12 @@ func _activate() -> void:
 		return
 	match _page:
 		"island": _route(row)
-		"tour": _link(row.page, row.focus)
+		"tour":
+			if row.kind == "build" and not _expanded:
+				_read_detail(false)
+				_arrange()
+			else:
+				_link(row.page, row.focus)
 		_:
 			if not _book.matches(_page, row):
 				_changed()
@@ -394,6 +432,8 @@ func _verb() -> String:
 		return _works.verb(row)
 	if _disabled():
 		return W.t("Unavailable")
+	if row.get("kind") == "build":
+		return W.t("Show on map" if _expanded else "Read build record")
 	if _expanded:
 		if row.kind == "offer":
 			return W.t("Issuing port")

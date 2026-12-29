@@ -2,6 +2,7 @@
 extends "commission.gd"
 ## The catalogue describes real patterns. Only a quote from this reading of
 ## Loadout determines price, quantities, labour, or the existence of an offer.
+const Drill = preload("../school_range/drill.gd")
 const KINDS := {
 	"buy": "Buy ready-made", "order": "Order with materials", "blueprint": "Learn plan",
 	"craft": "Craft", "service": "Repair", "ammo": "Refill reserve", "mod": "Buy and fit",
@@ -127,6 +128,21 @@ func _styled(kind: String, thing: Dictionary) -> Dictionary:
 	return link(entry, {"page": "style", "item": thing, "kind": kind, "design": values}, t("Choose finish"))
 
 
+func _try_row(thing: Dictionary) -> Dictionary:
+	var sku: String = thing.sku
+	if book.mode != "smith" or not Binding.market_model(sku) or thing != sample(sku):
+		return {}
+	for rack: Array in Drill.RACKS:
+		if sku in rack:
+			var label := t("Try in the ring") if Catalog.profile(sku).family == "melee" else t("Try at the range")
+			var entry := row("try", label, t("Free practice copy"), thing)
+			entry.try_sku = sku
+			entry.note = t("Borrow a practice copy for free. No purchase needed.")
+			entry.verb = t("Show route")
+			return entry
+	return {}
+
+
 func _offers(page: Dictionary) -> Array:
 	var rows := []
 	var thing: Dictionary = page.item
@@ -139,6 +155,9 @@ func _offers(page: Dictionary) -> Array:
 		rows.append(offer_row("buy", thing))
 		rows.append(_styled("order", thing))
 		rows.append(offer_row("blueprint", thing))
+		var trial := _try_row(thing)
+		if not trial.is_empty():
+			rows.append(trial)
 		rows.append(_styled("craft", thing))
 	if thing.sku in Catalog.MODS:
 		var check := row("compatibility", t("Compatible models"), card(thing.sku).purpose, thing, "modules")

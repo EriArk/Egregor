@@ -94,11 +94,20 @@ func read(gear: Loadout, context: Dictionary, desk: String) -> bool:
 	plans = kit.blueprints()
 	if rental:
 		for id: String in slots:
-			if id != "":
-				var loan := gear.item(id)
-				if loan.get("source") != "loan" or not market_model(loan.sku):
+			if id == "":
+				continue
+			var loan := gear.item(id)
+			if loan.get("source") != "loan" or loan.get("id") != id:
+				return false
+			if id == Loadout.FREE:
+				# Keep the practice slot and hand. Inventory already shows the
+				# body once via kit.item(FREE), outside the list of loan weapons.
+				if mode != "inventory" or loan.sku != Loadout.FREE or slots.count(id) != 1:
 					return false
-				loans.append(loan)
+				continue
+			if not market_model(loan.sku):
+				return false
+			loans.append(loan)
 	_before = _stable(snapshot)
 	return true
 

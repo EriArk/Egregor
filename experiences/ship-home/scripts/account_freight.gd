@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "res://scripts/captain_freight.gd"
 const Forwarding = preload("registry/freight_permit.gd")
+const YardBoard = preload("school_map/board.gd")
+const MANIFEST_MS := 5000
 ## The shell owns authentication. The native world owns this account's berth and pallet.
 var host
 var ship
@@ -19,6 +21,11 @@ var outfitting:=false
 var vessels:=false
 var exchange_quote:Dictionary={}
 var income:Dictionary={}
+# The chart can attach after a regular manifest. Retain its filtered yard
+# projection for the original pilot and mooring, never the full response.
+var yard_reading:Dictionary={}
+var _yard_after:=0
+var _manifest_context:Dictionary={}
 const ACTIVITIES:={"fishing":"Fishing","botany":"Botany","mining":"Mining","hunting":"Hunting",
  "cooking":"Cooking","refining":"Refining","fabrication":"Fabrication"}
 signal exchanged(receipt:Dictionary,issue:String)
@@ -32,6 +39,7 @@ func account_enabled() -> bool:
  return is_instance_valid(host) and ship.computer.shared_dispatch.port==0 and host.dispatch_enabled and host.boarding_authorized and host.profile_id==ship.profile and not ship.profile.is_empty()
 
 func reset_account() -> void:
+ yard_reading={};_manifest_context={};_yard_after=0
  office=Office.new()
  transit.clear(ship.flight);has_flight=false;spending=false;outfitting=false;vessels=false;exchange_quote={};income={}
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
@@ -78,12 +86,70 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
    return
  _send("manifest",{})
 
+func _pilot():
+ return ship.store.pilot if ship and "store" in ship and ship.store and "pilot" in ship.store else null
+
 func _send(method:String,args:Dictionary) -> void:
  writing=method not in ["manifest","flight"]
  if writing:ready_manifest=false
+ _manifest_context={}
+ if method=="manifest":
+  var pilot=_pilot()
+  _manifest_context={"pilot":weakref(pilot) if pilot is Object else null,"client":weakref(host),
+   "profile":profile,"actor":account_id}
  args["expected_player_id"]=account_id
  if method=="freight":track_order(args)
  ticket=host.send_dispatch(method,args)
+
+func _same_pilot(context:Dictionary,pilot) -> bool:
+ return context.pilot and context.pilot.get_ref()==pilot and context.client.get_ref()==host \
+  and context.profile==profile and context.actor==account_id
+
+func _yard_berth() -> bool:
+ # A failed ordinary read may have left a previous address, or none yet.
+ # Its replacement must prove the current port without enabling freight.
+ if read_required:
+  return not ready_manifest and (berth.is_empty() or YardBoard.docked(berth,site))
+ return ready_manifest and YardBoard.docked(berth,site)
+
+func valid_yard(pilot,reading:Dictionary) -> bool:
+ if reading.is_empty() or not is_same(reading,yard_reading):return false
+ if Time.get_ticks_msec()<reading.until and _same_pilot(reading,pilot) and site==reading.port \
+   and reading.ready==ready_manifest and is_same(reading.berth,berth) and _yard_berth() \
+   and (berth.is_empty() or berth.revision==reading.revision) \
+   and YardBoard.authorized(ship,self,pilot):return true
+ yard_reading={}
+ return false
+
+func _remember_yard(pilot,data:Dictionary) -> void:
+ yard_reading={}
+ if not data.get("nearshore") is Dictionary or not _yard_berth() or not YardBoard.authorized(ship,self,pilot):return
+ var report:=YardBoard.yard_report(data,account_id)
+ if report.is_empty():return
+ yard_reading={"pilot":weakref(pilot),"client":weakref(host),"profile":profile,"actor":account_id,
+  "berth":berth,"port":site,"revision":int(data.berth.revision),"ready":ready_manifest,"report":report,
+  "until":Time.get_ticks_msec()+YardBoard.FRESH_MS}
+
+# Home stops polling in Start. Share the normal dispatch ticket, but never
+# enter poll() here: it can retry a debit, change berth or request the helm.
+func refresh_yard(pilot) -> void:
+ var now:=Time.get_ticks_msec()
+ if now<next_poll or now<_yard_after or not ticket.is_empty() or not queued.is_empty() \
+   or not ship.get("paused") or ship.get("closing") or ship.get("suspended_for_focus") or ship.get("transit_locked") \
+   or not YardBoard.authorized(ship,self,pilot) or not host.pending.is_empty() \
+   or not _yard_berth():return
+ _yard_after=now+MANIFEST_MS
+ _send("manifest",{})
+ if not ticket.is_empty():
+  _manifest_context.merge({"berth":berth,"port":site,"revision":berth.get("revision"),"ready":ready_manifest})
+
+func _yard_reply(chart:Dictionary,pilot,data:Dictionary,issue:String) -> void:
+ if not issue.is_empty() or site!=chart.port or not is_same(berth,chart.berth) \
+   or berth.get("revision")!=chart.revision or chart.ready!=ready_manifest or not _yard_berth() \
+   or not data.get("offers") is Array or not data.get("berth") is Dictionary \
+   or not YardBoard.docked(data.berth,site) or (not berth.is_empty() and data.berth.revision!=chart.revision):return
+ _remember_yard(pilot,data)
+ if not yard_reading.is_empty() and ready_manifest:next_poll=maxi(next_poll,_yard_after)
 
 func submit(row:Dictionary,local_site:int) -> void:
  if row.freight_op in ["reserve","load"] and ship and ship.flight.avionics.world.get("trade_office") and ship.flight.avionics.world.trade_office.aboard():
@@ -113,9 +179,23 @@ func exchange(lots:int,cursor:int) -> bool:
  return true
 
 func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
- if ticket!=id or not account_enabled() or account_id!=host.dispatch_player:return
+ if id.is_empty() or ticket!=id:return
+ var pilot=_pilot()
+ var context:=_manifest_context
+ _manifest_context={}
+ var same_pilot:bool=context.is_empty() or _same_pilot(context,pilot)
+ if method=="manifest":
+  yard_reading={}
+ if context.has("berth"):
+  _yard_after=Time.get_ticks_msec()+MANIFEST_MS
+  ticket=""
+  # This reply is for the open book only, even if the menu has since
+  # closed. Do not restore position, publish claims or drain queued orders.
+  if method=="manifest" and same_pilot and account_enabled() and account_id==host.dispatch_player:
+   _yard_reply(context,pilot,data,issue)
+  return
+ if not account_enabled() or account_id!=host.dispatch_player:return
  ticket="";writing=false
- var pilot=ship.store.pilot if ship and "store" in ship and ship.store and "pilot" in ship.store else null
  if pilot and pilot.actor==account_id and pilot.link and issue=="voyage_changed":pilot.link.retry()
  if method=="corridor":
   office.receive(self,data,issue);return
@@ -162,7 +242,8 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    balance=int(data.balance);offers=data.offers;read_required=false
    record_income(data.get("income",{}))
    ready_manifest=site==int(berth.port) if berth.departed==null else site<0
-   next_poll=Time.get_ticks_msec()+5000 if ready_manifest else 0
+   next_poll=Time.get_ticks_msec()+MANIFEST_MS if ready_manifest else 0
+   if same_pilot and queued.is_empty():_remember_yard(pilot,data)
    if has_flight and position.departed!=null and transit.control!="mine" and not transit.following:next_poll=0
    if status!="Ship still in transit" or ready_manifest:status=""
  elif method=="flight":

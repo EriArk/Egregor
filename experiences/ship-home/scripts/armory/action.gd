@@ -51,6 +51,10 @@ func bind(kit: Loadout) -> void:
 	_sync()
 
 
+func training_kit() -> Loadout:
+	return _kit if _kit and _kit.in_range() else null
+
+
 func _sync() -> bool:
 	if _kit == null: return false
 	if _profile_revision != _kit.profile_revision():
@@ -294,6 +298,7 @@ func state() -> Dictionary:
 		"charge":_hold_time / _move.hold if ready and _move.hold > 0.0 else 0.0,
 		"move":_move.duplicate(true), "queued":_queue, "step":_combo,
 		"quick":_quick, "riposte":_response, "recoil":_recoil, "lock":_lock, "stagger":_stagger,
+		"coating":_coat, "coat_left":_coat_left,
 		"can_cancel":can_cancel(), "reason":reason, "zone":_zone
 	}
 

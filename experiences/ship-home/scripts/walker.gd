@@ -66,12 +66,14 @@ var melee_time:=0.0
 var diving:=false
 var wait_for_release:=false
 var resting_in_bed:=false
+var campus_rest:=false
+var _nap:=preload("campus_break/nap.gd").new()
 const RECOVERY_SECONDS:=40.0
 var rest_elapsed:=0.0
 var rest_deficit:Dictionary={}
 
 func rest_caption() -> String:
- if not resting_in_bed:return "Get up"
+ if not resting_in_bed or campus_rest:return "Get up"
  if rest_deficit.is_empty() or rest_elapsed>=RECOVERY_SECONDS:return "Recovered · Get up"
  return "Recovering %d s · Get up"%ceili(RECOVERY_SECONDS-rest_elapsed)
 
@@ -333,8 +335,10 @@ func rest_at(anchor:Node3D,tread:Variant=null) -> void:
  _settle_pose()
  transfer.capture(visual,motion);pivot_from=pivot.transform
  resting_in_bed=anchor.get_meta("rest")=="bed"
+ campus_rest=anchor.get_meta("campus",false)==true
  rest_elapsed=0;rest_deficit.clear()
- if resting_in_bed:
+ # A bunk at the school is a place to linger. Recovery belongs to ship beds.
+ if resting_in_bed and not campus_rest:
   for pool in [&"health",&"shield",&"energy",&"mana"]:
    var missing:float=vitals.get("max_"+String(pool))-vitals.get(pool)
    if missing>0:rest_deficit[pool]=missing
@@ -349,6 +353,8 @@ func rest_at(anchor:Node3D,tread:Variant=null) -> void:
   # Local +Y runs along the mattress toward the pillow, +Z faces the ceiling.
   facing=Basis(anchor.global_basis.x.cross(Vector3.UP),anchor.global_basis.x,Vector3.UP).orthonormalized()
  visual.global_transform=Transform3D(facing.scaled_local(rest_visual.basis.get_scale()),anchor.global_position)
+ if campus_rest and resting_in_bed and is_instance_valid(skeleton):
+  _nap.arrange(visual,pose)
  if kind!="bed":
   if is_instance_valid(skeleton):
    if is_instance_valid(motion):motion.pose_at_rest("Sitting_Idle")
@@ -371,11 +377,15 @@ func rest_at(anchor:Node3D,tread:Variant=null) -> void:
  if is_instance_valid(skeleton):behavior.correctives.apply()
  pivot.global_position=anchor.global_position+Vector3.UP*0.30
  pivot.rotation=Vector3(-0.18,atan2(approach.x,approach.z),0)
+ if campus_rest and resting_in_bed:
+  pivot.global_position+=anchor.global_basis.x*.45
+  pivot.rotation.x=-.235
  _begin_transfer(true,resting_in_bed,tread)
  reset_physics_interpolation()
 
 func finish_rest(animate:=true,exit_at:Variant=null,tread:Variant=null) -> void:
  var bed:=resting_in_bed
+ if campus_rest and bed:_nap.finish(visual)
  transfer.capture(visual,motion);pivot_from=pivot.transform
  if exit_at is Vector3 and tread is Vector3:
   var old_pivot:=pivot.global_transform
@@ -383,6 +393,7 @@ func finish_rest(animate:=true,exit_at:Variant=null,tread:Variant=null) -> void:
   global_position=exit_at
   pivot_from=global_transform.affine_inverse()*old_pivot
   rest_visual.basis=Basis(Vector3.UP,atan2(outward.x,outward.z)).scaled_local(rest_visual.basis.get_scale())
+ campus_rest=false
  resting_in_bed=false;stationary=false;require_neutral=true;pivot.transform=rest_pivot;visual.transform=rest_visual
  if is_instance_valid(skeleton):
   skeleton.reset_bone_poses()
@@ -593,6 +604,7 @@ func _physics_process(delta:float) -> void:
  if resting_in_bed:recover_in_bed(delta)
  if stationary:
   _move_to_anchor(delta)
+  if campus_rest and resting_in_bed and not transfer.active and walking:_nap.step(skeleton,visual,delta)
   shadow.hide();clear_gesture();velocity=Vector3.ZERO;is_moving=false;return
  var direction=Vector3.ZERO
  if require_neutral:

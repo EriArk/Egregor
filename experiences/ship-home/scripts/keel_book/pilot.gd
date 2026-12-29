@@ -4,6 +4,7 @@ extends RefCounted
 ## settles only their successful proposals in the same local save transaction.
 const R = preload("rules.gd")
 const Plan = preload("../academy_day/syllabus.gd")
+const Passport = preload("../nearshore/passport.gd")
 const Catalog = R.Catalog
 
 static func fresh() -> Dictionary:
@@ -24,6 +25,25 @@ static func _charge(row: Dictionary, applied: int, effects: Dictionary) -> int:
 		return -1
 	return R.SPECIAL[int(row.rank) - 1]
 
+static func _valid_echo(echo: Variant) -> bool:
+	return R.exact(echo, ["received", "call"]) and R.whole(echo.received, 1, 253402214399) \
+		and echo.call is String and Passport.label(echo.call) == echo.call
+
+# Capture only the first local issue or the first accepted issue. The bound
+# pilot can still be waiting for a printed call sign after a restored course.
+static func stamp_issue(w, id: String, step: Dictionary) -> bool:
+	var duty = w.get("captain_duty")
+	if duty == null:
+		return true # Standalone yard simulation without a personal receiver.
+	var captain = duty.get_ref()
+	if not captain or captain.world != w or captain.actor != id or step.has("echo"):
+		return false
+	var echo := {"received": int(Time.get_unix_time_from_system()), "call": captain.card.callsign}
+	if not _valid_echo(echo):
+		return false
+	step["echo"] = echo
+	return true
+
 # Reconstruct both entitlement cursors and the actual debit from receipts.
 # Empty operation IDs belong only to server acknowledgements.
 static func read(p: Variant, now: int) -> Dictionary:
@@ -40,7 +60,10 @@ static func read(p: Variant, now: int) -> Dictionary:
 	var state := {"at": 0, "spent": 0, "applied": 0, "effects": {}, "operations": {}}
 	for i: int in p.work.size():
 		var step: Variant = p.work[i]
-		if not R.exact(step, ["at", "remote"]) or not R.whole(step.at, state.at, now) or not step.remote is bool:
+		if not R.exact(step, ["at", "remote"]):
+			if R.ACTIONS[i] != "issue" or not R.exact(step, ["at", "remote", "echo"]) or not _valid_echo(step.echo):
+				return {}
+		if not R.whole(step.at, state.at, now) or not step.remote is bool:
 			return {}
 		if step.remote and p.version < 1:
 			return {}
@@ -77,8 +100,11 @@ static func grant(w, book: Dictionary, id: String, action: String) -> bool:
 	var i: int = p.work.size()
 	if i >= R.ACTIONS.size() or not matches(p, id) or R.ACTIONS[i] != action or book.cash < R.price(i):
 		return false
+	var step := {"at": w.now, "remote": false}
+	if action == "issue" and not stamp_issue(w, id, step):
+		return false
 	p["id"] = id
-	p.work.append({"at": w.now, "remote": false})
+	p.work.append(step)
 	R.spend(w, book, R.price(i))
 	return true
 

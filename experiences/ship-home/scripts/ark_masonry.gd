@@ -210,7 +210,7 @@ func chapel(id:int) -> void:
  var focus:=p+dir*3.15
  tube([focus-U*.24,focus+U*.73,focus+U*1.06],[1.1,.53,.91],tile,gold,8)
  if pump:
-  glyph(focus+U*1.86,side,0,accent)
+  Socket.glyph(self,focus+U*1.86,side,0,accent)
  else:
   arc(focus+U*1.12,X,Z,.88,0.,TAU,.146,glow,.69)
   Target.attach(ark.frame,ark.key+"-flora",focus+U*1.46)
@@ -239,7 +239,7 @@ func make(model:Ark,parent:Node3D,layer:int,budget:ShipInterior=null) -> Array:
   dais(n.p,8. if n.glyph>=0 else 5.74)
   if n.glyph>=0:chapel(id)
   if ark.lifts.has(id):
-   glyph(n.p+ark.outward(id)*3.7+U*1.83,ark.outward(id).cross(U),1,glow)
+   Socket.glyph(self,n.p+ark.outward(id)*3.7+U*1.83,ark.outward(id).cross(U),1,glow)
    for j in 3:arc(n.p+U*.076,X,Z,1.47+j*.26,0.,TAU,.074,accent,1.)
    if ark.lifts[id]>id:
     var q:Vector3=ark.nodes[ark.lifts[id]].p

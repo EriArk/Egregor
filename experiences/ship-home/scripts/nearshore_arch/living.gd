@@ -2,6 +2,7 @@
 extends "forming.gd"
 ## Soft furnishings and galley fittings for the two residential bays.
 ## Work on Rooms' current sheet. Furniture and contacts stay with Rooms.
+const Places = preload("../campus_break/places.gd")
 
 func _init(kit: K) -> void:
 	k = kit
@@ -61,13 +62,13 @@ func berth(p: Vector3) -> void:
 		k.box(p+Vector3(.61,.211,side*.494),Vector3(.018,.042,.575),BRONZE,K.METAL)
 	k.pad(p+Y*.491,Vector3(1.156,.172,2.156),.127,K.MILK,K.CLOTH)
 	k.box(p+Vector3(0,.463,-1.096),Vector3(1.265,.929,.124),K.BEAM)
-	form(p-Z*.737,DECK,[
+	form(p+Z*Places.PILLOW_Z,DECK,[
 		[.408,.19,.131,.569,LINEN,K.CLOTH],[.464,.238,.146,.64,K.MILK,K.CLOTH],
 		[.401,.209,.159,.72,K.MILK,K.CLOTH],[.287,.123,.099,.738,LINEN,K.CLOTH]],2)
 	# The letter lies on the flat centre. Fold the striped throw over the foot.
 	form(p+Z*.333,DECK,[
 		[.604,.803,.091,.547,k.paint,K.CLOTH],[.606,.802,.094,.626,k.paint,K.CLOTH],
-		[.543,.754,.108,.6785,k.paint,K.CLOTH]],2)
+		[.543,.754,.108,Places.QUILT_TOP,k.paint,K.CLOTH]],2)
 	var falls: Array[Vector3] = [Vector3(-.617,.452,0),Vector3(-.613,.653,0),Vector3(-.55,.683,0),
 			Vector3(.544,.683,0),Vector3(.617,.645,0),Vector3(.624,.401,0)]
 	var bands: Array[float] = [.432,.51,.557,.89,.937,1.015]

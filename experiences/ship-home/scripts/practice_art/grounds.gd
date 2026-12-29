@@ -11,6 +11,8 @@ const Targets = preload("targets.gd")
 const Contact = preload("contact.gd")
 const Response = preload("response.gd")
 const Sparring = preload("sparring.gd")
+const Service = preload("service_targets.gd")
+const Fixtures = preload("service_art.gd")
 const BOOT_LENGTH := Plan.LENGTH
 
 var _root: Node3D
@@ -19,6 +21,9 @@ var _contact := Contact.new()
 var _response := Response.new()
 var _sparring := Sparring.new()
 var _reduced := false
+var _pivot_hit := {}
+var service := Service.new()
+var fixtures := Fixtures.new()
 
 
 func mount(parent: Node3D, art, layer: int) -> Dictionary:
@@ -32,8 +37,10 @@ func mount(parent: Node3D, art, layer: int) -> Dictionary:
 	var bodies: Array[StaticBody3D] = []
 	_contact = Contact.new()
 	_response = Response.new()
+	fixtures = Fixtures.new()
 	_sparring = Sparring.new()
 	_reduced = false
+	_pivot_hit.clear()
 	for id: String in Plan.BOUNDS:
 		var bay := Bay.new(id,layer)
 		match id:
@@ -44,13 +51,17 @@ func mount(parent: Node3D, art, layer: int) -> Dictionary:
 				_response.add(bay,"dummy",Targets.build(bay,"dummy"))
 			"range":
 				Gallery.new().build(bay)
+				_response.add(bay,"pivot",Targets.pivot(bay))
 				for suffix: String in Plan.LANES:
 					var plate := "plate_"+suffix
 					_response.add(bay,plate,Targets.build(bay,plate))
+		fixtures.build(bay)
 		var installed := bay.install(_root)
 		hulls.append_array(installed.hulls)
 		bodies.append(bay.body)
 		_contact.screens.append_array(bay.screens)
+	service.reset()
+	fixtures.ready()
 	parent.add_child(_root)
 	return {"root":_root,"points":Plan.POINTS.duplicate(),"bounds":Plan.BOUNDS.duplicate(),
 			"hulls":hulls,"bodies":bodies}
@@ -60,9 +71,11 @@ func tick(dt: float, observer: Vector3, reduced: bool) -> Dictionary:
 	if not is_instance_valid(_root) or not observer.is_finite() or dt <= 0. or not is_finite(dt):
 		return {}
 	_reduced = reduced
+	_pivot_hit.clear()
 	if not reduced and observer.distance_squared_to(Plan.POINTS.anchor) < 29.*29.:
 		_winch.rotation.x = fposmod(_winch.rotation.x+dt*.67,TAU)
 	_response.tick(dt,reduced)
+	fixtures.tick(dt,reduced)
 	return _sparring.tick(dt,observer)
 
 
@@ -76,15 +89,54 @@ func reply(result: Dictionary) -> bool:
 
 
 func ray(a: Vector3, b: Vector3) -> Dictionary:
-	return _contact.ray(a,b) if is_instance_valid(_root) else {}
+	return Service.ray(a,b,_contact.ray(a,b)) if is_instance_valid(_root) else {}
 
 
-func trace(event: Dictionary, frame: Transform3D) -> Dictionary:
-	return _contact.trace(event,frame) if is_instance_valid(_root) else {}
+func trace(event: Dictionary, frame: Transform3D, feet := Vector3.INF) -> Dictionary:
+	if not is_instance_valid(_root):
+		return {}
+	var hit := _contact.trace(event,frame)
+	if feet.is_finite():
+		hit = service.trace(event,frame,feet,hit)
+	if hit.get("id") == "pivot":
+		# One matching Action.contact can turn the pad before the next tick.
+		hit.sku = event.sku
+		_pivot_hit = hit.duplicate()
+	return hit
+
+
+func start_work(action) -> bool:
+	if not is_instance_valid(_root) or not service.bind(action):
+		return false
+	fixtures.sync(service)
+	return true
+
+
+func end_work(gear, ticket: int) -> void:
+	# A late exit must not clear another captain's local rehearsal.
+	if service.belongs(gear,ticket):
+		service.reset()
+		fixtures.sync(null)
+
+
+func work(action, event: Dictionary, hit: Dictionary) -> Dictionary:
+	if not is_instance_valid(_root) or not service.accepts(action):
+		return {"ok":false,"reason":"denied"}
+	var result := service.contact(event,hit)
+	if result.ok:
+		fixtures.sync(service)
+	return result
 
 
 func shot(result: Dictionary, hit: Dictionary) -> bool:
-	return is_instance_valid(_root) and _response.shot(result,hit,_reduced)
+	var pivot: bool = hit.get("id") == "pivot"
+	if pivot and (hit != _pivot_hit or result.get("sku") != hit.sku):
+		return false
+	if not is_instance_valid(_root) or not _response.shot(result,hit,_reduced):
+		return false
+	if pivot:
+		_pivot_hit.clear()
+	return true
 
 
 func at_line(feet: Vector3) -> bool:

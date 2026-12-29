@@ -3,6 +3,8 @@ extends RefCounted
 ## Use the one training ribbon and the existing field reticle. Captions are
 ## derived from bindings at display time, never stored in a profile.
 const Drill = preload("drill.gd")
+const Work = preload("service_cues.gd")
+const Tryout = preload("tryout.gd")
 const Catalog = preload("../armory/catalog.gd")
 const L = preload("../game_language.gd")
 const TEXT := {
@@ -71,7 +73,8 @@ func miss(ranged := false) -> void:
 
 
 func impact(r: Dictionary) -> void:
-	if r.discharged: notice("discharge")
+	if r.has("service"): notice("hit")
+	elif r.discharged: notice("discharge")
 	elif r.mark: notice("mark")
 	elif r.shield_loss > 0.: notice("shield")
 	elif r.surface == "metal" and r.health_loss < r.power: notice("armor")
@@ -153,6 +156,8 @@ func readout(h, item: Dictionary, state: Dictionary, controls) -> void:
 			text = t(TEXT.reserve if item.source == "loan" else TEXT.no_reserve)
 	elif field.slot == 3 and item.sku == "pulse" and field.hunt.caption and not field.hunt.action and not field.current_warning:
 		text = field.hunt.caption
+	elif _show_coat(h,item,state,p.family):
+		text = _edge_line(h,controls,state,p.family,card.name,text)
 	elif p.family == "melee" and state.step > 0:
 		text += "  ×%d" % state.step
 	elif item.source != "loan" and not h.prompts.touch and state.phase == "idle" and h.echoes.started:
@@ -176,6 +181,57 @@ func readout(h, item: Dictionary, state: Dictionary, controls) -> void:
 		field.queue_redraw()
 
 
+static func _show_coat(h, item: Dictionary, state: Dictionary, family: String) -> bool:
+	if state.get("coat_left",0.) <= 0. or state.zone != "field" or item.source == "loan" \
+			or item.sku == "hands" or family not in ["melee","ranged"] or h.kit.current_warning:
+		return false
+	# Only a local rift applies the paid element. A display rack or a
+	# remembered second weapon does not supply a quick draw.
+	var p = h.day.pilot
+	if not h.echoes.started or h.echoes.shared() or h.echoes.on_crown() \
+			or not p.course.has_wand() or not p.gear.carries_wand() or p.gear.hand() != item.id:
+		return false
+	return family == "melee" or p.gear.quick_id() not in ["","hands"]
+
+
+static func _edge_line(h, controls, state: Dictionary, family: String, weapon: String, text: String) -> String:
+	# After a temporary draw the blade is already in hand. Fire continues
+	# the series only once Action accepts a buffered light strike.
+	var belt := family == "ranged"
+	var ready: bool = state.phase == "idle" or (belt and state.move.get("family") == "ranged") \
+			or (state.move.get("mode") == "sweep" and state.elapsed >= state.move.buffer_at and state.queued == "")
+	var command := "strike" if belt else "fire"
+	var key := ""
+	if ready and not h.prompts.touch and not controls.held.has(command):
+		key = controls.glyph(h.prompts,command)
+	var action := weapon
+	var count := ""
+	if belt:
+		action = t("Quick strike") if key else t("Melee")
+		count = text.trim_prefix(weapon).strip_edges().replace("   "," ").replace("  "," ")
+	elif state.step > 0:
+		count = "×%d" % state.step
+	var prefix := (count+"  " if count else "") + (key+" " if key else "")
+	var effect := t(String(state.coating).capitalize())+" "+t("%d s") % ceili(state.coat_left)
+	# FieldKit centres 360 px including a 4 px outline. Keep numbers and
+	# the actual binding intact when a translation or a key name is long.
+	var label: Label = h.kit.readout
+	var font := label.get_theme_font("font")
+	var size := label.get_theme_font_size("font_size")
+	var line := prefix+action+" · "+effect
+	if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x <= 352.:
+		return line
+	if key:
+		line = prefix+t("Strike")+" · "+effect
+		if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x <= 352.:
+			return line
+	line = prefix+effect
+	if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x <= 352.:
+		return line
+	# Do not abbreviate a remapped key into a different physical button.
+	return (count+" " if count else "")+effect
+
+
 static func _arrow(h, goal: Vector3) -> String:
 	var w = h.walker
 	var d: Vector3 = h.day.grounds().origin.to_global(goal)-w.global_position
@@ -192,10 +248,15 @@ func _lesson(h, at: String, p: Vector3, drill: Drill, state: Dictionary) -> Arra
 	var kit = h.day.pilot.gear
 	var course = h.day.pilot.course
 	if not drill.owns(kit):
+		var sample := Tryout.suggested(h.day,at)
+		if not sample.is_empty():
+			return ["swap",t("Try %s") % Catalog.card(sample.sku).name]
 		if not course.completed("blade"):
 			return ["swap",t("Borrow a steel blade")]
 		return ["swap",t("Borrow a carbine")]
 	var item: Dictionary = kit.current()
+	if course.graduated:
+		return _practice(h,at,p,drill,item,state)
 	var steel: bool = item.sku in Drill.STEEL
 	var gun: bool = item.sku in Drill.GUN
 	var previous: String = kit.item(kit.pair()[1]).get("sku","")
@@ -205,6 +266,14 @@ func _lesson(h, at: String, p: Vector3, drill: Drill, state: Dictionary) -> Arra
 		return ["swap",t("Draw a steel blade") if blade_next else t("Hold · Blade on rack 1")]
 	if not course.completed("firearm"):
 		return ["swap",t("Draw the firearm") if gun_next else t("Hold · Carbine on rack 1")]
+	var transition: bool = not course.completed("switch_back")
+	if transition and steel and drill.can_return():
+		return ["swap", t("Switch back to the gun")]
+	if transition and at == "range" and Drill.Contact.at_pivot(p):
+		if gun and drill.at_pad() and kit.item(kit.quick_id()).get("sku","") in Drill.STEEL:
+			return ["strike", t("Tap · Cut the side pad")]
+		if steel and drill.can_cut():
+			return ["fire", t("Cut the side pad")]
 	if at == "range" and not (course.completed("aim_hit") and course.completed("reload")):
 		if not gun:
 			return ["swap",t("Draw the firearm") if gun_next else t("Hold · Carbine on rack 1")]
@@ -225,10 +294,12 @@ func _lesson(h, at: String, p: Vector3, drill: Drill, state: Dictionary) -> Arra
 	if at == "ring":
 		if not Drill.on_mat(p) or p.distance_to(Drill.Layout.POINTS.guard) > 1.:
 			return ["",_arrow(h,Drill.Layout.POINTS.guard)+t("Stand on the gold line")]
-		if not course.completed("close"):
+		if transition:
+			if steel and drill.can_cut():
+				return ["fire", t("Cut the cloth target")]
 			if gun:
-				if kit.item(kit.quick_id()).sku in Drill.STEEL:
-					return ["strike",t("Hold · Draw and keep the blade")]
+				if kit.item(kit.quick_id()).get("sku","") in Drill.STEEL:
+					return ["strike",t("Tap · Strike the dummy")]
 				return ["swap",t("Hold · Carbine on rack 1")]
 			return ["swap",t("Draw the firearm") if gun_next else t("Hold · Carbine on rack 1")]
 		if not (course.completed("strike") and course.completed("block") \
@@ -242,24 +313,34 @@ func _lesson(h, at: String, p: Vector3, drill: Drill, state: Dictionary) -> Arra
 			if not course.completed("evade"):
 				return ["dodge",t("Dodge as the arm sweeps")]
 			return ["reload",t("Parry just before contact")]
-		if not course.completed("switch_back"):
-			if steel:
-				return ["swap",t("Switch back to the gun") if gun_next else t("Hold · Carbine on rack 1")]
-			return ["swap",t("Draw a steel blade") if blade_next else t("Hold · Blade on rack 1")]
 		if not course.completed("aim_hit") or not course.completed("reload"):
 			return ["",_arrow(h,Drill.Layout.POINTS.range)+t("Visit the firing range")]
 	elif not (course.completed("strike") and course.completed("parry") and course.completed("switch_back") \
 			and course.completed("block") and course.completed("evade")):
 		return ["",_arrow(h,Drill.Layout.POINTS.ring)+t("Visit the ring")]
-	if not course.graduated:
-		return []
+	return []
+
+
+# Once the licence has been issued, the ring's centre line belongs to
+# sparring only. A graduate at the lever must still be able to use it.
+func _practice(h, at: String, p: Vector3, drill: Drill, item: Dictionary, state: Dictionary) -> Array:
 	if at == "range" and drill.comparison:
 		if not Drill.Comparison.at_mark(p):
 			return ["", _arrow(h, Drill.Layout.POINTS.line_mid) + Drill.Comparison.t("Middle lane · 18 m")]
 		if item.ammo == 0 and item.reserve == 0:
 			return ["swap", t("Hold · Change rack")]
 		if item.ammo > 0 and state.phase != "charge":
-			return drill.comparison.hint(item, previous)
+			var kit = h.day.pilot.gear
+			return drill.comparison.hint(item, kit.item(kit.pair()[1]).get("sku",""))
+	elif not state.quick and state.phase != "charge" and not drill.comparison:
+		var step := Work.cue(item,at,p,drill.station())
+		if not step.is_empty():
+			var near: bool = not step.goal.is_finite()
+			if near and not step.cmd.is_empty() and item.ammo == 0 and Catalog.profile(item.sku).capacity > 0:
+				if item.reserve == 0:
+					return ["swap",t("Hold · Change rack")]
+				return ["reload",t("Reload the firearm")]
+			return [step.cmd,step.text if near else _arrow(h,step.goal)+step.text]
 	return _free_play(item,state)
 
 
@@ -276,6 +357,25 @@ func _free_play(item: Dictionary, state: Dictionary) -> Array:
 
 static func _pair(text: String) -> PackedStringArray:
 	return text.split("・" if "・" in text else " · ",true,1)
+
+
+# Do not advertise primary fire at a peaceful site. Give touch the same
+# single action as the current remapped key or gamepad glyph.
+func socket_hint(ribbon, h, controls, draw: bool) -> bool:
+	var m = h.island_trail()
+	var label: String = Catalog.card("ion").name
+	_offered = "swap"
+	if not draw:
+		if m.complete() or not preload("bridge.gd").permitted(h,m):
+			label = L.t("Stow the driver","relic")
+		elif h.day.pilot.gear.current().ammo == 0:
+			_offered = "reload"
+			label = t("Reload the firearm")
+		else:
+			_offered = "heavy"
+			label = L.t("Bridge the glyph  ·  %s","relic") % m.nodes[m.circuit[m.power]].name
+	ribbon._hint(controls.glyph(h.prompts,_offered),label,"",true,label)
+	return true
 
 
 func hint(ribbon, h, controls, at: String, p: Vector3, drill: Drill, state: Dictionary) -> bool:

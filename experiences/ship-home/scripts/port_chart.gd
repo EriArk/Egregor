@@ -345,7 +345,7 @@ func draw_machine() -> void:
    draw_line(pt-d*7.,pt+d*7.,dye,2.,true)
    draw_polyline(PackedVector2Array([pt-Vector2(6,0),pt+d*7.,pt+Vector2(6,0)]),dye,2.,true)
   else:draw_arc(pt,8.,0.,TAU,26,dye,2.,true)
-  var label:String=n.name if n.glyph<0 else ("Halo" if n.glyph else "Diamond") if i>2 else "Ignition"
+  var label:String=n.name if n.glyph<0 or i<=2 else L.t(Machine.GLYPHS[n.glyph],"frontier-relic")
   Style.print_at(self,pt+Vector2(-45.,26.),t(label),90,15,Style.GOLD if trail_stop==i else Style.INK,HORIZONTAL_ALIGNMENT_CENTER)
  draw_circle(pilot,6.,Style.PAPER);draw_circle(pilot,3.7,Color("087980"))
 

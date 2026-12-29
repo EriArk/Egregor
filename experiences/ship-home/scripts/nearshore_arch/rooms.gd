@@ -5,6 +5,7 @@ extends "household.gd"
 const MIRROR := Vector3(3.653,0,-2.824)
 const LOCKER := Vector3(-3.574,0,-1.675)
 const Coast = preload("res://scripts/island_coast.gd")
+const Places = preload("../campus_break/places.gd")
 
 func build(kit: K) -> void:
 	k = kit
@@ -99,7 +100,7 @@ func _clinic() -> void:
 func _dorm() -> void:
 	var living := preload("living.gd").new(k)
 	field_locker(LOCKER,PI*.5,k.accent)
-	var bed := Vector3(-3.238,0,1.39)
+	var bed := Places.BED
 	living.berth(bed)
 	k.solid(bed+Vector3.UP*.328,Vector3(1.22,.663,2.264))
 	var bedside := Vector3(-3.213,0,3.136)
@@ -142,14 +143,23 @@ func _cafe() -> void:
 	living.rolls(stove+Vector3(.913,.862,.14))
 	living.pans()
 	pendant(Vector3(-2.731,3.984,2.56),1.864,K.RED)
-	k.place(Vector3(-2.807,0,.711),PI*.5)
-	table(Vector3.ZERO,2.576,.952,.711)
+	k.place(Places.TABLE,PI*.5)
+	table(Vector3.ZERO,Places.TABLE_LENGTH,.952,Places.TABLE_TOP)
 	bench(Vector3(0,0,-.816),2.179,k.accent)
 	bench(Vector3(0,0,.786),1.914,k.paint,false)
 	living.runner()
 	for i in 4:
-		var spot := Vector3(-.858+.566*i,.711,.216 if i%2 else -.227)
+		var spot := Vector3(-.858+.566*i,Places.TABLE_TOP,.216 if i%2 else -.227)
 		living.lunch(spot,i)
+	# A low end stool with a stretcher between the two trestles. The
+	# place setting fits on the strip left in front of the bread board.
+	k.place(Places.STOOL,Places.STOOL_YAW)
+	bench(Vector3.ZERO,Places.STOOL_WIDTH,k.accent,false)
+	k.box(Vector3(0,.136,0),Vector3(Places.STOOL_WIDTH-.248,.067,.078),K.OAK)
+	k.place(Vector3(Places.STOOL.x,Places.TABLE_TOP,Places.TABLE_END-.092))
+	k.pad(Vector3.UP*.006,Vector3(.356,.012,.112),.023,K.MILK,K.CLOTH)
+	k.drum(Vector3(-.108,.02,0),.04,.016,K.GOLD,K.METAL)
+	k.box(Vector3(.031,.02,0),Vector3(.218,.016,.022),K.CU,K.METAL)
 	k.place(Vector3(3.545,0,2.81),-PI*.5)
 	bench(Vector3.ZERO,1.587,K.RED)
 
@@ -333,45 +343,25 @@ func _magic() -> void:
 	bench(Vector3.ZERO,1.43,k.paint)
 
 func _smith() -> void:
-	# A recessed cold rack of practice blades and sealed range patterns.
+	var bay := preload("armorer_bay.gd").new(k)
+	# Wall patterns and their hardware share the household sheet.
 	var p := Vector3(.126,1.994,-3.81)
 	board(p,3.139,2.071,K.INK,K.CU)
-	for i in 3:
-		var grip := p+Vector3(-1.229+i*.366,-.617,.134)
-		var shoulder := grip+Vector3.UP*.244
-		var point := shoulder+Vector3.UP*(1.044+.159*i)
-		k.rod(grip-Vector3.UP*.063,shoulder,.052,K.OAK,K.WOOD)
-		k.box(shoulder,Vector3(.342,.065,.091),K.GOLD,K.METAL)
-		var half := Vector3.RIGHT*(.077+.011*i)
-		var spine := shoulder+Vector3.BACK*.053
-		var mid := point-Vector3.UP*.206
-		k.face(shoulder-half,spine,point,mid-half,K.MILK,K.METAL)
-		k.face(spine,shoulder+half,mid+half,point,Color("85aebb"),K.METAL)
-		pin(grip-Vector3.UP*.06,.064,k.accent)
-	for i in 2:
-		var lock := p+Vector3(.603,.473-.8*i,.139)
-		k.pad(lock,Vector3(.582,.172,.161),.035,K.PLATE,K.METAL)
-		k.box(lock+Vector3(-.189,-.163,0),Vector3(.132,.347,.134),K.OAK,K.WOOD,Basis(Vector3.BACK,-.338))
-		k.box(lock+Vector3(.389,.04,0),Vector3(.516,.097,.099),K.CU,K.METAL)
-		k.box(lock+Vector3(.623,.041,0),Vector3(.099,.148,.119),k.accent,K.ENAMEL)
-		if i == 0:
-			k.beam(lock+Vector3.LEFT*.257,lock+Vector3(-.631,-.131,0),.145,.129,K.OAK)
-		k.box(lock+Vector3(0,0,.084),Vector3(.188,.069,.028),k.accent,K.ENAMEL)
-	chest(Vector3(.031,0,-3.491),3.536,.768,.741,K.PLATE,3)
+	bay.task_light(p)
+	preload("exhibit.gd").mount(k,p)
+	var bench_base := Vector3(.031,0,-3.491)
+	chest(bench_base,3.536,.768,.741,K.PLATE,3)
+	bay.assembly(bench_base+Vector3.UP*.741)
 	# The hearth is below the banded stack. Cross handling remains clear.
 	k.place(Vector3(2.784,0,-2.988))
-	k.pad(Vector3.UP*.404,Vector3(1.647,.808,1.476),.14,K.ROCK,K.STONE)
-	k.box(Vector3(0,1.206,-.241),Vector3(1.4,.894,.644),K.BEAM,K.STONE)
-	k.box(Vector3(0,1.187,.088),Vector3(.962,.716,.124),K.INK,K.METAL)
-	for i in 5:
-		var start := Vector3((i-2)*.187,.819,.176)
-		k.rod(start,start+Vector3(.046,.224+.221*(i%2),0),.117,Color("ff8334"),K.LIT,.021,5)
-	k.drum(Vector3.UP*1.86,.817,.55,K.PLATE,K.METAL,.391)
+	bay.furnace()
 	k.drum(Vector3.UP*3.731,.357,3.244,K.INK,K.METAL)
 	for i in 4:
 		k.drum(Vector3.UP*(2.316+i*.787),.379,.091,K.CU)
 	k.solid(Vector3.UP*1.012,Vector3(1.61,2.024,1.425))
 	k.solid(Vector3.UP*3.741,Vector3(.704,3.251,.704))
+	k.place(Vector3(-3.954,1.722,0),PI*.5)
+	bay.samples()
 	k.place(Vector3(-3.323,0,1.673),PI*.5)
 	table(Vector3.ZERO,2.562,.949,.677,K.BEAM)
 	var anvil := Vector3(.393,.677,0)
@@ -381,6 +371,7 @@ func _smith() -> void:
 	k.rod(anvil+Vector3(-.341,.374,0),anvil+Vector3(-.827,.41,0),.138,K.PLATE,K.METAL,.025)
 	k.rod(Vector3(-.871,.727,-.178),Vector3(-.502,.73,.286),.042,K.HONEY,K.WOOD)
 	k.box(Vector3(-.824,.76,-.129),Vector3(.336,.166,.153),K.CU,K.METAL,Basis(Vector3.UP,.631))
+	bay.tie_downs(anvil)
 	k.place(Vector3(3.49,0,2.886),-PI*.5)
 	rack(Vector3.ZERO,1.507,1,1.959,.638)
 	for side: float in K.SIDES:

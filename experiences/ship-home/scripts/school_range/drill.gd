@@ -6,6 +6,7 @@ const Loadout = preload("../armory/loadout.gd")
 const Comparison = preload("comparison.gd")
 const Layout = preload("../practice_art/layout.gd")
 const Contact = preload("../practice_art/contact.gd")
+const Work = preload("../practice_art/service_targets.gd")
 const BOOM = preload("../practice_art/ring.gd")
 const STEEL := ["sword","sabre","rapier","katana","greatsword","twins","daggers"]
 const GUN := ["pistol","revolver","smg","carbine","rifle","shotgun","lmg","marksman","sniper"]
@@ -25,11 +26,29 @@ var _kit: Loadout
 var _ticket := -1
 var _prior_slot := 0
 var _expected := ""
+# The contact chain is evidence for this loan only. Store instance IDs,
+# since two items from one manufacturer are not interchangeable here.
 var _presented := ""
+var _gun_hit := ""
+var _blade_from := ""
+var _return_to := ""
 var _pending := {}
 var _spar := false
 var _isle
 var _place := ""
+var _work
+
+# Page 5 is the optional comparison. The belt keeps one identity on both
+# practice grounds even when that page is not available.
+const PERSONAL := 6
+
+
+static func personal_available(world, gear: Loadout) -> bool:
+	if not gear or not Comparison.Duty.current(world):
+		return false
+	var pilot = world.captain_duty.get_ref()
+	return pilot and pilot.get("gear") == gear and pilot.actor == gear.snapshot().get("owner") \
+			and pilot.course and pilot.course.graduated
 
 
 static func place(feet: Vector3) -> String:
@@ -62,11 +81,14 @@ func here(gear: Loadout, isle, at: String) -> bool:
 
 
 func borrow(gear: Loadout, isle, at: String, row: int, index: int, prior_slot: int, world = null) -> bool:
-	if not gear or not isle or at not in ["ring","range"] or row < 0 or row > RACKS.size():
+	if not gear or not isle or at not in ["ring","range"] or row < 0 or row > PERSONAL:
 		return false
 	var trial := row == RACKS.size()
-	var models: Array = Comparison.RACK if trial else RACKS[row]
-	if index < 0 or index >= models.size():
+	var personal := row == PERSONAL
+	if personal and not personal_available(world, gear):
+		return false
+	var models: Array = gear.practice_rack() if personal else (Comparison.RACK if trial else RACKS[row])
+	if index < 0 or index >= models.size() or models[index] == "":
 		return false
 	# A locked preview, stale selection or different captain cannot replace
 	# even an ordinary loan. Six-argument calls only admit the original racks.
@@ -76,11 +98,13 @@ func borrow(gear: Loadout, isle, at: String, row: int, index: int, prior_slot: i
 		if not here(gear,isle,at):
 			return false
 		stop()
+		_end_work()
 		gear.end_range()
 	else:
 		_prior_slot = prior_slot
 	comparison = null
-	var issued := gear._begin_range(models, Comparison.fittings()) if trial else gear.begin_range(models)
+	var issued := gear.begin_practice_rack(index) if personal else (
+			gear._begin_range(models, Comparison.fittings()) if trial else gear.begin_range(models))
 	if not issued:
 		return false
 	_kit = gear
@@ -91,17 +115,49 @@ func borrow(gear: Loadout, isle, at: String, row: int, index: int, prior_slot: i
 	if trial:
 		comparison = Comparison.new(gear.slots())
 		gear.select_slot(index ^ 1)
-	if trial or index != 0:
+	if not personal and (trial or index != 0):
 		gear.select_slot(index)
 	_presented = ""
 	expect()
 	return true
 
 
+# Workstations share the selected rack. They never issue a grade or open
+# a second scoring path for the measured comparison.
+func start_work(action) -> bool:
+	if not owns(_kit) or comparison or not action or action.training_kit() != _kit:
+		return false
+	if not _isle.practice.start_work(action):
+		return false
+	_work = _isle.practice
+	return true
+
+
+func station() -> Work:
+	return _work.service if _work and owns(_kit) and _work.service.belongs(_kit,_ticket) else null
+
+
+func _end_work() -> void:
+	if _work:
+		_work.end_work(_kit,_ticket)
+		_work = null
+
+
+func operate(day, feet: Vector3, action, e: Dictionary, hit: Dictionary) -> Dictionary:
+	if not _work or comparison or not _live(day,feet) or _work != _isle.practice \
+			or not _work.service.belongs(_kit,_ticket) or not Work.at(hit.get("id",""),feet) \
+			or _place != ("ring" if hit.id == "service_handle" else "range"):
+		return {"ok":false,"reason":"denied"}
+	return _work.work(action,e,hit)
+
+
 func stop() -> void:
 	_pending = {}
 	_expected = ""
 	_presented = ""
+	_gun_hit = ""
+	_blade_from = ""
+	_return_to = ""
 	if _spar and _isle and _isle.ready and is_instance_valid(_isle.origin):
 		_isle.practice.spar(false)
 	_spar = false
@@ -109,6 +165,7 @@ func stop() -> void:
 
 func leave() -> int:
 	stop()
+	_end_work()
 	comparison = null
 	var restore := -1
 	if owns(_kit):
@@ -132,12 +189,27 @@ func _live(day, feet: Vector3) -> bool:
 
 
 func fired(day, feet: Vector3, e: Dictionary) -> void:
-	if comparison and Comparison.at_mark(feet) and _live(day, feet) and e.id == _kit.hand():
+	if not _live(day, feet) or e.id != _kit.hand():
+		return
+	_gun_hit = ""
+	if comparison and Comparison.at_mark(feet):
 		comparison.fired(e)
 
 
-# One attempt for a deliberate draw, including the two halves of a real
-# quick attack. Merely resuming after a menu never creates a transition.
+func at_pad() -> bool:
+	return not _gun_hit.is_empty() and owns(_kit) and _presented == _kit.hand()
+
+
+func can_cut() -> bool:
+	return not _blade_from.is_empty() and owns(_kit) and _presented == _kit.hand()
+
+
+func can_return() -> bool:
+	return not _return_to.is_empty() and owns(_kit) and _presented == _kit.hand()
+
+
+# Drawing a blade is a lesson of its own. The transition additionally
+# requires the edge to meet the pad before bringing the same gun back.
 func raised(day, feet: Vector3, actual: Dictionary) -> bool:
 	if _expected.is_empty() or not _live(day,feet) or _kit.hand() != _expected:
 		return false
@@ -148,16 +220,25 @@ func raised(day, feet: Vector3, actual: Dictionary) -> bool:
 		return false
 	_expected = ""
 	var previous := _presented
-	_presented = item.sku
+	_presented = item.id
+	if previous == _presented:
+		return true
+	var was_gun: bool = _kit.item(previous).get("sku","") in GUN
+	var ready_to_cut := was_gun and ((_place == "ring" and on_mat(feet)) \
+			or (_place == "range" and previous == _gun_hit and Contact.at_pivot(feet)))
+	var returned: bool = _return_to == item.id
+	_blade_from = ""
+	_return_to = ""
+	_gun_hit = ""
 	if item.sku in STEEL:
 		if not day.pilot.course.completed("blade") and not day.note("blade",_place,"steel_drawn"):
 			return false
-		if previous in GUN and day.pilot.course.completed("firearm"):
-			day.note("close",_place,"gun_to_blade")
+		if ready_to_cut and day.pilot.course.completed("firearm"):
+			_blade_from = previous
 	elif item.sku in GUN:
 		if not day.pilot.course.completed("firearm") and not day.note("firearm",_place,"gun_drawn"):
 			return false
-		if previous in STEEL and day.pilot.course.completed("close"):
+		if returned and day.pilot.course.completed("close") and not day.pilot.course.completed("switch_back"):
 			day.note("switch_back",_place,"blade_to_gun")
 	return true
 
@@ -185,15 +266,25 @@ func landed(day, feet: Vector3, e: Dictionary, result: Dictionary, hit: Dictiona
 	var plate: bool = _place == "range" and e.kind in ["shot","flight"] and Contact.at_line(feet) \
 			and target in ["plate_near","plate_mid","plate_far"]
 	var dummy := _place == "ring" and on_mat(feet) and target == "dummy"
-	if not (plate or dummy) or hit.get("swing",-1) != e.swing or hit.get("instance","") != e.id \
+	var pivot: bool = _place == "range" and Contact.at_pivot(feet) and target == "pivot" \
+			and e.kind == "sweep" and e.sku in STEEL and not comparison
+	if not (plate or dummy or pivot) or hit.get("swing",-1) != e.swing or hit.get("instance","") != e.id \
 			or not _isle.practice.shot(result,hit):
 		return false
 	if comparison:
 		comparison.landed(e, target)
-	elif plate and result.aiming and e.sku in GUN and result.power > 0.:
-		day.note("aim_hit","range","aimed_target")
-	elif dummy and e.kind == "sweep" and e.sku in STEEL and result.power > 0.:
-		day.note("strike","ring","dummy_hit")
+	elif plate and e.sku in GUN and result.power > 0.:
+		if target == "plate_near" and e.id == _kit.hand() and e.id == _presented and Contact.at_pivot(feet):
+			_gun_hit = e.id
+		if result.aiming:
+			day.note("aim_hit","range","aimed_target")
+	elif (dummy or pivot) and e.kind == "sweep" and e.sku in STEEL and result.power > 0.:
+		if e.id == _presented and can_cut():
+			if day.pilot.course.completed("close") or day.note("close",_place,"gun_to_blade"):
+				_return_to = _blade_from
+			_blade_from = ""
+		if dummy:
+			day.note("strike","ring","dummy_hit")
 	return true
 
 

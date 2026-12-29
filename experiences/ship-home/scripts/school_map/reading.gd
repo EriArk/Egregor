@@ -5,6 +5,7 @@ extends RefCounted
 const W = preload("words.gd")
 const Lab = preload("../shore_lab/instruments.gd")
 const Board = preload("board.gd")
+const HullCard = preload("hull_card.gd")
 const Plan = preload("../nearshore/plan.gd")
 const Site = Plan.Site
 const Channel = Site.Channel
@@ -298,7 +299,7 @@ static func _fund_line(fund: Dictionary) -> String:
 	return totals
 
 
-# Refresh just these two readings. A dispatch update must not move the
+# Refresh just the yard readings. A dispatch update must not move the
 # selection, cancel a works confirmation or replay an inspection.
 func update_yard(rows: Array, force := false) -> bool:
 	var report := board.confirmed(pilot)
@@ -310,6 +311,9 @@ func update_yard(rows: Array, force := false) -> bool:
 	if not online:
 		report = pilot.world.keel.display(actor)
 	for row: Dictionary in rows:
+		if row.get("kind") == "build":
+			HullCard.fill(row, report, online, source)
+			continue
 		if row.key not in ["yard", "forge"] or row.kind != "tour":
 			continue
 		if row.key == "forge":
@@ -329,10 +333,7 @@ func update_yard(rows: Array, force := false) -> bool:
 			row.status = source + " · " + W.t("Spare kits · %d") % report.reserve
 			if report.booked:
 				row.status += "\n" + W.t("Wear %d · Repairs %d") % [report.wear, report.repairs]
-				var material: String = {"founding":"Kit from opening stock", "market":"Kit from the market",
-					"production":"Kit made at the yard", "delivery":"Kit from a shipment",
-					"refit":"Training hull · Kit pending"}[report.part]
-				row.summary += "\n" + W.t(material)
+				row.summary += "\n" + W.t(HullCard.STOCK[report.part])
 			row.measure = _last_work(report.last)
 		else:
 			row.status = source + "\n" + W.t("Shifts completed · %d") % int(report.batches)
@@ -403,6 +404,8 @@ func _tour() -> Array:
 		tour.append({"key":key, "kind":"tour", "title":W.t("Atlas") if key == "atlas" else W.place(place),
 			"symbol":"chart" if key == "atlas" else W.SYMBOLS[place], "summary":body, "measure":hint,
 			"status":status, "done":step.get("completed", false), "page":tab, "focus":focus})
+		if key == "yard" and course.completed("register"):
+			tour.append(HullCard.sheet(course.serial()))
 	update_yard(tour, true)
 	return tour
 

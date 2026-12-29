@@ -26,12 +26,22 @@ func text(source:String)->String:
  var line:=L.t(source,"return-flight")
  return L.t(source,"ship-call") if line==source else line
 
+func _origin()->Dictionary:
+ var pilot=ship.store.pilot
+ return pilot.world.keel.issue_echo(pilot.actor) if pilot and pilot.world else {}
+
+func _valid(data)->bool:
+ if not Issue.valid(data,ship.store.pilot):return false
+ var origin:=_origin()
+ return origin.is_empty() or (data.at==origin.at and data.received==origin.received \
+  and (origin.call.is_empty() or data.call==origin.call))
+
 func reset(data)->void:
  silence()
  record={};quiet=0.;_retry=0;_missing_call=false
- if not Issue.valid(_pending,ship.store.pilot):_pending={}
+ if not _valid(_pending):_pending={}
  issue=Issue.new()
- if not Issue.valid(data,ship.store.pilot):return
+ if not _valid(data):return
  _pending={}
  record=data.duplicate()
 
@@ -39,11 +49,15 @@ func available()->bool:
  if coach==null or not issue.matches(ship,coach.pilot,coach.trip.progress.owner):return false
  return record.is_empty() or issue.owns(record)
 
+func _printed_call(origin:Dictionary)->String:
+ var original:String=origin.get("call","")
+ return ship.store.pilot.card.callsign if original.is_empty() else original
+
 func callsign()->String:
  if not available():return ""
  if not record.is_empty():return record.call
  if not _pending.is_empty() and issue.owns(_pending):return _pending.call
- return ship.store.pilot.card.callsign
+ return _printed_call(_origin())
 
 func write(changes:Dictionary)->bool:
  if not available() or not ship.store.writable:return false
@@ -52,7 +66,7 @@ func write(changes:Dictionary)->bool:
    if key not in ["phase","heard","announced"]:return false
  var previous:=record
  var next:=record.merged(changes,true)
- if not Issue.valid(next,ship.store.pilot):return false
+ if not _valid(next):return false
  record=next
  if not coach._save():
   record=previous
@@ -64,7 +78,14 @@ func write(changes:Dictionary)->bool:
 func on_handover()->bool:
  if not available():return false
  if not record.is_empty():return true
- if not issue.owns(_pending):_pending=issue.original(callsign())
+ if not issue.owns(_pending):
+  # The yard commit can outlive both this callback and the training file.
+  # Only an act without a printed call needs today's card.
+  var origin:=_origin()
+  _pending=issue.original(_printed_call(origin))
+  if not _pending.is_empty() and not origin.is_empty():
+   _pending.received=origin.received
+   _pending.sent=origin.received+DAY
  if _pending.is_empty():
   if not _missing_call:ship.notify(text("Set your call sign at the dorm mirror to receive the recording."))
   _missing_call=true;_retry=Time.get_ticks_msec()+1000

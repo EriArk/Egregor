@@ -4,6 +4,7 @@ extends RefCounted
 ## a book is open. Don't retain a room, a pilot, or a character across visits.
 const Site = preload("../nearshore/site.gd")
 const Roster = preload("../threshold_life/roster.gd")
+const Places = preload("places.gd")
 const Lang = preload("../game_language.gd")
 const Line = Roster.Line
 enum Traffic { QUIET, FERRY_IN, FERRY_OUT, FREIGHT_IN, FREIGHT_OUT }
@@ -40,6 +41,7 @@ var _island := 0
 var _speaker := 0
 var _locale := ""
 var _answered := false
+var _seat := 0
 
 
 static func t(source: String) -> String:
@@ -212,6 +214,43 @@ func rested() -> bool:
 		return false
 	var day = _day.get_ref()
 	return day.pilot.course.completed("rest") or day.note("rest",SPOTS[key].place,"break_taken")
+
+
+# The avatar steps from the aisle to the cushion. Its standing capsule stays
+# on the same piece of floor for the whole visit, even across interruptions.
+func settle(h) -> bool:
+	if key not in [TABLE,BED] or _seat or h.paused or not current() or _day.get_ref() != h.day \
+			or not h.day.pilot.course.completed("rest") or not h.walker.can_explore() \
+			or not h.walker.is_on_floor() or is_instance_valid(h.leisure):
+		return false
+	var place: String = SPOTS[key].place
+	var room: Node3D = h.day.grounds().rooms.get(place)
+	var seat := Places.mount(room,place)
+	if not seat or not seat.is_visible_in_tree():
+		return false
+	_seat = seat.get_instance_id()
+	h.leisure = seat
+	h.walker.velocity = Vector3.ZERO
+	h.walker.rest_at(seat,room.to_global(Places.tread(place)))
+	return true
+
+
+func occupied(h) -> bool:
+	return is_instance_valid(h.leisure) and h.leisure.get_instance_id() == _seat \
+			and h.leisure.is_visible_in_tree() and not h.leisure.is_queued_for_deletion() \
+			and h.walker.campus_rest and h.walker.stationary and not h.paused and current()
+
+
+func stand(h, animate: bool) -> void:
+	if is_instance_valid(h.leisure) and h.leisure.get_instance_id() != _seat:
+		return
+	if is_instance_valid(h.walker) and h.walker.campus_rest:
+		var step: Variant = null
+		if animate and occupied(h):
+			step = h.leisure.get_parent_node_3d().to_global(Places.tread(SPOTS[key].place))
+		h.walker.finish_rest(step is Vector3,null,step)
+		h.walker.wait_for_release = true
+	h.leisure = null
 
 
 func compared() -> bool:

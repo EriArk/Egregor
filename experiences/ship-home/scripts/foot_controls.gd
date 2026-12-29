@@ -37,6 +37,14 @@ func _ready() -> void:
 func available() -> bool:
  return ship._on_deck() or ship.kit.available()
 
+# The lesson checks the live owner and carried focus, even away from school.
+# Field powers additionally require the same location as EchoEncounter.
+func _wand_available() -> bool:
+ return ship!=null and ship.get("study")!=null and ship.study.wand_available()
+
+func can_cast() -> bool:
+ return _wand_available() and ship.get("weapons")!=null and ship.weapons.allows_magic()
+
 func reset() -> void:
  wheel=false;owner_key=-1;touch_id=-1;ability_held=false;ability_used=false;swap_time=-1;mark_time=-1
  owner_press=Vector2i(-1,-1);release_only.clear();jump_guard=false;selection=-1
@@ -62,19 +70,23 @@ func mark() -> void:
  var hit:=camera.get_world_3d().direct_space_state.intersect_ray(query)
  marker.global_position=hit.get("position",end)+Vector3.UP*.16
 
-func power(index:int) -> void:
- if index>=2 and not ship.kit.available():return
+func power(index:int) -> bool:
+ if index<0 or index>=POWERS.size() or (index>=2 and not can_cast()):return false
  # Jet thrust is a momentary chord, never a latched ability.
  if index!=1:ability=index
  ship.walker.pad_jet=index==1
  if index==0:ship.walker.recharge_shield()
  if index>=2:ship.echoes.magic(index)
  queue_redraw()
+ return true
 
-func strike(heavy:bool) -> void:
- if heavy and ship.kit.available() and ship.kit.slot==ship.kit.WAND:ship.kit.tune(0)
+func strike(heavy:bool) -> bool:
+ if heavy and ship.kit.available() and ship.kit.slot==ship.kit.WAND:
+  if not _wand_available():return false
+  ship.kit.tune(0)
  elif heavy and ship.kit.available() and ship.kit.slot==3:ship.kit.fire_pulse(true)
  else:ship.echoes.melee(heavy)
+ return true
 
 func caption(key:String)->String:
  return Ring.L.t(key,"field-tools")
@@ -91,6 +103,7 @@ func open_gear(key:=JOY_BUTTON_DPAD_DOWN,press:=Vector2i(-1,-1)) -> void:
  if key!=JOY_BUTTON_Y:
   if not ship.outside:choices.assign(["Decorate","Wand","Hands"])
   choices.append("Rations");choices.append("View")
+ if not _wand_available():choices.erase("Wand")
  choices_art.clear()
  for entry in choices:
   var item:int=ship.kit.NAMES.find(entry)
@@ -115,7 +128,10 @@ func finish_gear(cancelled:=false) -> void:
  wheel=false;owner_key=-1;owner_press=Vector2i(-1,-1);touch_id=-1;swap_time=-1;selection=-1
  ship.walker.gear_open=false;ship.walker.pad_overlay=jump_guard;hide()
  if cancelled or not available() or ship.walker.parkour.mode!="":return
- if tap:ship.kit.swap();return
+ if tap:
+  if not ship.outside and not _wand_available():return
+  ship.kit.swap();return
+ if entry=="Wand" and not _wand_available():return
  if entry=="View":toggle_view()
  elif entry=="Rations":ship._open_galley(true)
  elif entry=="Decorate":ship._edit(true)
@@ -145,7 +161,7 @@ func _wheel_button(e:InputEventJoypadButton,press:Vector2i) -> bool:
  if owner_key!=-1 and e.device!=owner_press.x:return true
  var back:int=JOY_BUTTON_B if get_node("/root/GameDisplay").south_accept(e.device) else JOY_BUTTON_A
  var cancel:=e.button_index==back
- if cancel or (owner_key==JOY_BUTTON_DPAD_DOWN and key==JOY_BUTTON_Y):
+ if cancel or (owner_key==JOY_BUTTON_DPAD_DOWN and key==JOY_BUTTON_Y and "Wand" in choices and _wand_available()):
   release_only[press]=true
   if owner_key!=-1:release_only[owner_press]=true
   if not cancel:selection=choices.find("Wand")
@@ -202,19 +218,19 @@ func route(e:InputEvent) -> bool:
    toggle_view();return true
  if ship.desktop_input and not e is InputEventJoypadButton and not wheel and not ability_held:
   if e.is_action_pressed("foot_strike") or e.is_action_pressed("foot_heavy"):
-   strike(e.is_action_pressed("foot_heavy"));return true
+   return strike(e.is_action_pressed("foot_heavy"))
   if ship.kit.available():
    if e.is_action_pressed("foot_three") or e.is_action_pressed("foot_four"):
-    power(2 if e.is_action_pressed("foot_three") else 3);return true
+    return power(2 if e.is_action_pressed("foot_three") else 3)
    if e.is_action_pressed("foot_reload"):
-    if ship.kit.slot==ship.kit.WAND:ship.kit.tune(1);return true
+    if ship.kit.slot==ship.kit.WAND and _wand_available():ship.kit.tune(1);return true
     if ship.kit.slot==3:ship.kit.reload_pulse();return true
  elif e is InputEventKey and e.pressed and not e.echo and not wheel and not ability_held:
   var code:int=e.physical_keycode if e.physical_keycode else e.keycode
-  if code in [KEY_B,KEY_H]:strike(code==KEY_H);return true
+  if code in [KEY_B,KEY_H]:return strike(code==KEY_H)
   if ship.kit.available():
-   if code in [KEY_3,KEY_4]:power(2 if code==KEY_3 else 3);return true
-   if code==KEY_R and ship.kit.slot==ship.kit.WAND:ship.kit.tune(1);return true
+   if code in [KEY_3,KEY_4]:return power(2 if code==KEY_3 else 3)
+   if code==KEY_R and ship.kit.slot==ship.kit.WAND and _wand_available():ship.kit.tune(1);return true
    if code==KEY_R and ship.kit.slot==3:ship.kit.reload_pulse();return true
  if wheel and owner_key==-1:
   if e is InputEventScreenTouch or e is InputEventScreenDrag:
@@ -248,18 +264,18 @@ func route(e:InputEvent) -> bool:
  match key:
   Cue.JUMP_BUTTON:pass # Jump is sampled by the physics step.
   JOY_BUTTON_B,JOY_BUTTON_RIGHT_STICK:
-   if e.pressed:
-    strike(key==JOY_BUTTON_RIGHT_STICK)
+   if e.pressed:return strike(key==JOY_BUTTON_RIGHT_STICK)
   Cue.USE_BUTTON:
    if e.pressed:ship.kit.context_action()
   JOY_BUTTON_Y,JOY_BUTTON_DPAD_DOWN:
+   if key==JOY_BUTTON_Y and not ship.outside and not _wand_available():return false
    if e.pressed:open_gear(key,Vector2i(e.device,e.button_index))
   JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
    if e.pressed:
-    if ship.kit.available() and ship.kit.slot==ship.kit.WAND:
+    if ship.kit.available() and ship.kit.slot==ship.kit.WAND and _wand_available():
      ship.kit.tune(-1 if key==JOY_BUTTON_DPAD_LEFT else 1)
      return true
-    var cycle:=[0,2,3] if ship.outside else [0]
+    var cycle:=[0,2,3] if can_cast() else [0]
     ability=cycle[posmod(cycle.find(ability)+(-1 if key==JOY_BUTTON_DPAD_LEFT else 1),cycle.size())]
     ship.notify(POWERS[ability])
   JOY_BUTTON_DPAD_UP:
@@ -276,6 +292,10 @@ func _physics_process(dt:float) -> void:
  if not available():
   if wheel or ability_held or swap_time>=0 or mark_time>=0:reset()
   return
+ if ability>=2 and not wheel and not can_cast():
+  ability=0
+  # Losing access during a chord must not spend a shield pulse on release.
+  if ability_held:ability_used=true
  if wheel:swap_time+=dt
  if mark_time>=0:
   mark_time+=dt
@@ -303,7 +323,7 @@ func _draw() -> void:
   var hand:=caption("In hand · %s")%caption(ship.kit.NAMES[ship.kit.slot])
   Ring.paint(self,choices_art,selection,caption("Gear" if owner_key==JOY_BUTTON_DPAD_DOWN else "Tools"),hand,hint,true)
  elif ability_held:
-  var total:=4 if ship.kit.available() else 2
+  var total:=4 if can_cast() else 2
   for i in total:
    var at:=Vector2(center.x+(i-(total-1)*.5)*171,size.y-97)
    var active:bool=ship.walker.pad_jet if i==1 else ability==i and not ship.walker.pad_jet

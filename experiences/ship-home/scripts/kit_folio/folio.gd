@@ -12,6 +12,7 @@ const Sheet = preload("spread.gd")
 const Portrait = preload("portrait.gd")
 
 signal proposal(action: Dictionary, ticket: int)
+signal try_requested(sku: String)
 signal close_requested()
 
 var _book: Binding
@@ -523,6 +524,8 @@ func _activate() -> void:
 		_open(entry.go)
 	elif entry.has("value"):
 		_use_value(entry.value)
+	elif entry.has("try_sku"):
+		try_requested.emit(entry.try_sku)
 	elif entry.has("command"):
 		_send()
 	elif entry.get("back", false):

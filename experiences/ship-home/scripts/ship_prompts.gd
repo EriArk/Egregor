@@ -224,6 +224,17 @@ func show_world(id:String,caption:String,camera:Camera3D,at:Vector3,character:Ve
  if focus_id!="":clear_world()
  present(id,caption,camera,at,character,glyph(action))
 
+func show_rest(w,anchor:Node3D,field:bool) -> void:
+ var tip:=anchor.global_position+Vector3.UP*(.65 if w.resting_in_bed else 1.06)
+ var caption:String=w.rest_caption()
+ var body:Vector3=w.position+Vector3.UP
+ if w.campus_rest:
+  caption=preload("game_language.gd").t(caption,"campus-break")
+  if w.resting_in_bed:tip+=anchor.global_basis.x*.45
+  body=tip-Vector3.UP*.25
+ show_world("stand",caption,w.camera,tip,body,"field_interact" if gamepad or field else "interact")
+ actions([])
+
 func actions(rows:Array) -> void:
  strip.visible=not rows.is_empty()
  if rows.is_empty():return

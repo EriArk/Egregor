@@ -1,0 +1,21 @@
+[
+  ["Borrow this again at the range","В тир · Возьми это оружие снова","去靶场重新借用这件武器","Vuelve a pedirla en el campo de tiro","Pegue esta arma de novo no estande","射撃場でもう一度借りよう"],
+  ["Borrow this again at the ring","На ринг · Возьми это оружие снова","去擂台重新借用这件武器","Vuelve a pedirla en el ring","Pegue esta arma de novo no ringue","リングでもう一度借りよう"],
+  ["8 m lane · Lantern","Дорожка 8 м · Фонарь","8 米靶道 · 信号灯","Carril de 8 m · Farol","Raia de 8 m · Lampião","8 mレーン・ランタン"],
+  ["18 m lane · Cracked plate","Дорожка 18 м · Трещина в пластине","18 米靶道 · 裂开的金属板","Carril de 18 m · Placa agrietada","Raia de 18 m · Placa rachada","18 mレーン・ひびの入った板"],
+  ["18 m lane · Copper contacts","Дорожка 18 м · Медные контакты","18 米靶道 · 铜触点","Carril de 18 m · Contactos de cobre","Raia de 18 m · Contatos de cobre","18 mレーン・銅の端子"],
+  ["32 m lane · Planter","Дорожка 32 м · Ящик с землёй","32 米靶道 · 花箱","Carril de 32 m · Jardinera","Raia de 32 m · Canteiro","32 mレーン・プランター"],
+  ["Stand by the left banner","Встань у левого знамени","站到左侧的旗子旁","Ponte junto al estandarte izquierdo","Fique junto à bandeira da esquerda","左の旗のそばに立とう"],
+  ["Shoot a thread arrow at the lantern","Пусти стрелу с нитью в фонарь","向信号灯射出线箭","Dispara la flecha con hilo al farol","Atire a flecha com fio no lampião","ランタンに糸矢を放とう"],
+  ["Fire a beacon at the lantern","Выстрели маяком в фонарь","向信号灯发射信标","Dispara una baliza al farol","Atire o sinalizador no lampião","ランタンにビーコンを撃とう"],
+  ["Hold the beam on the seam","Держи луч на шве","用光束持续照射接缝","Mantén el haz sobre la junta","Mantenha o feixe na junta","継ぎ目に光線を当て続けよう"],
+  ["Bridge the copper contacts","Замкни медные контакты","接通两个铜触点","Une los contactos de cobre","Una os contatos de cobre","銅の端子をつなごう"],
+  ["Shoot a seed into the soil","Выстрели семенем в грунт","把种子射进土里","Dispara una semilla a la tierra","Atire uma semente na terra","土に種を撃ち込もう"],
+  ["Hook the red handle","Зацепи красную рукоять","钩住红色把手","Engancha la palanca roja","Enganche a alavanca vermelha","赤い取っ手に引っかけよう"],
+  ["Signal line secured","Сигнальная нить закреплена","信号线已固定","Hilo de señal anclado","Fio de sinal preso","信号糸を固定した"],
+  ["Beacon lit","Маяк зажёгся","信标已点亮","Baliza encendida","Sinalizador aceso","ビーコンが点灯した"],
+  ["Seam welded","Шов заварен","接缝已焊好","Junta soldada","Junta soldada","継ぎ目を溶接した"],
+  ["Circuit bridged","Перемычка замкнула цепь","电路已接通","Circuito conectado","Circuito conectado","回路がつながった"],
+  ["Seed sprouted","Появился росток","种子发芽了","La semilla brotó","A semente brotou","芽が出た"],
+  ["Handle pulled","Рукоять опущена","把手已拉下","Palanca bajada","Alavanca abaixada","取っ手を引いた"]
+]

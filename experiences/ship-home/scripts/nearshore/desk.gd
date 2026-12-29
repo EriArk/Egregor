@@ -35,6 +35,7 @@ var _intake: Intake
 var _clinic: Clinic
 var _map: Atlas
 var _break_page: BreakFolio
+var _rest: Recess
 var _session := {}
 var _portrait: Portrait
 var _hand: BoneAttachment3D
@@ -173,6 +174,7 @@ func _init_kit() -> void:
 		_kit = Kit.new()
 		_mount(_kit)
 		_kit.proposal.connect(_proposal)
+		_kit.try_requested.connect(_try_model)
 		h.computer.wallet.armory.resolved.connect(_smith_resolved)
 		h.computer.captain_freight.changed.connect(_smith_balance)
 
@@ -284,6 +286,7 @@ func _begin(page: String, part: String, focus: String) -> bool:
 			if not is_instance_valid(_break_page):
 				_break_page = BreakFolio.new()
 				_mount(_break_page)
+				_break_page.stay_requested.connect(_stay)
 			_current = _break_page
 			return _break_page.bind_models(h.day,part)
 		"map":
@@ -310,13 +313,52 @@ func _begin(page: String, part: String, focus: String) -> bool:
 				return false
 			_init_kit()
 			_current = _kit
-			if not _kit.bind_models(p.gear,_stock(),page):
+			var stock := _stock()
+			if page == "smith":
+				stock.sku = h.day.tryout.display(p.actor,part)
+			if not _kit.bind_models(p.gear,stock,page):
 				return false
 			if page == "smith":
+				h.day.tryout.recalled(p.actor,stock.sku)
 				var wallet = h.computer.wallet
 				_kit._status(wallet.armory.hint(wallet))
 			return true
 	return false
+
+func _stay(visit: Recess) -> void:
+	if kind != "recess" or _current != _break_page or not _break_page.offered(visit):
+		return
+	var allowed: bool = source.is_empty() and h.paused and h.menu.page == "campus" \
+			and visit.current() and h.day.pilot.actor == _owner
+	back()
+	# Closing the book can release a profile or a room. Recheck before use.
+	if allowed and not _rest and visit.settle(h):
+		_rest = visit
+
+func resting() -> bool:
+	return _rest != null
+
+func stand(animate := false) -> bool:
+	if not _rest:
+		return false
+	var active := _rest
+	_rest = null
+	active.stand(h,animate)
+	return true
+
+func rest_input(e: InputEvent) -> bool:
+	if e.is_action_pressed("quick_ship"):
+		stand()
+		h._open_walk_menu()
+		return true
+	if e.is_action_pressed("personal_inventory"):
+		stand()
+		return false
+	for action in ["field_interact","interact","field_jump","cancel_ship","ui_cancel","ui_accept"]:
+		if e.is_action_pressed(action):
+			return stand(true)
+	# Leave touch and mouse to the regular world prompt, START to StartMenu.
+	return e is InputEventJoypadButton or e is InputEventJoypadMotion
 
 func open(page: String, part := "", focus := "") -> bool:
 	if not h.day.ready() or not kind.is_empty() or not _session.is_empty() or h.speech.visible or h.transit_locked \
@@ -389,6 +431,7 @@ func dismiss() -> void:
 	source = ""
 
 func clear() -> void:
+	stand()
 	dismiss()
 	_session = {}
 	for page in [_pass,_kit,_intake,_clinic,_map,_break_page]:
@@ -479,6 +522,8 @@ func _drop() -> void:
 	_hold = 0.
 
 func step(dt: float) -> void:
+	if _rest and not _rest.occupied(h):
+		stand()
 	if _hold <= 0.:
 		return
 	_hold -= dt
@@ -536,11 +581,29 @@ func _apply_kit(p: Pilot, ticket: int, action: Dictionary) -> bool:
 	h.kit.cancel_use()
 	return p._publish(p.course,p.career,draft,p.anchor)
 
-func _same_offer(revision: int, operation: String) -> bool:
+func _reading_smith(revision: int) -> bool:
 	if kind != "smith" or _current != _kit or not _owned(revision) or not _at_counter() \
 			or h.closing or h.transit_locked or h.suspended_for_focus or not h.paused \
 			or h.menu.page != "campus" or not is_instance_valid(_kit) or not _kit.is_visible_in_tree() \
 			or _kit._index < 0 or _kit._index >= _kit._rows.size():
+		return false
+	return true
+
+
+func _try_model(sku: String) -> void:
+	if not _reading_smith(_revision) or _kit._pending or _kit._decision or not _kit._book \
+			or not _kit._book.current() or _kit._book.mode != "smith" or h.day.pilot.gear.in_range() \
+			or not h.day.pilot.course.completed("rise") or _kit._rows[_kit._index].get("try_sku") != sku:
+		return
+	# The desk does not issue or equip anything. One more explicit action
+	# on the marked ground is required to begin a temporary loan.
+	var place: String = h.day.tryout.request(_owner,sku)
+	if not place.is_empty():
+		_route(place,_revision)
+
+
+func _same_offer(revision: int, operation: String) -> bool:
+	if not _reading_smith(revision):
 		return false
 	var command: Dictionary = _kit._rows[_kit._index].get("command",{})
 	return command.get("kind") == "trade" and command.offer.operation_id == operation

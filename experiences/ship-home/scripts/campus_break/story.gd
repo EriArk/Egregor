@@ -22,6 +22,8 @@ const SOUNDS := {
 	Visit.Traffic.FREIGHT_OUT: "One low note fades along the spoon. A freighter is heading out from the harbour.",
 }
 const LEAVE := "Get up"
+const TABLE_END := [LEAVE,"Sit a little longer"]
+const BUNK_END := [LEAVE,"Lie down"]
 const CLOSE := "Roll up the sketch"
 const RETRY := "Try again"
 const FAILED := "Couldn’t save this moment. Try again or come back later."
@@ -35,6 +37,7 @@ var traffic := Visit.Traffic.QUIET
 var failed := false
 var _name := ""
 var _retry := ""
+var _rest_choices := []
 
 
 func open(day, id: String) -> bool:
@@ -54,7 +57,7 @@ func open(day, id: String) -> bool:
 
 
 func choices() -> Array:
-	return TABS.get(scene,[])
+	return _rest_choices if not _rest_choices.is_empty() else TABS.get(scene,[])
 
 
 func select(i: int) -> void:
@@ -73,6 +76,10 @@ func _record() -> void:
 	var ok := visit.compared() if _retry == "survey" else visit.rested()
 	failed = not ok
 	if ok:
+		# Only an acknowledged rest offers a continuation, including after a retry.
+		match scene:
+			"dipped","crust","still": _rest_choices = TABLE_END
+			"rested": _rest_choices = BUNK_END
 		_retry = ""
 
 
@@ -165,8 +172,10 @@ func page() -> Dictionary:
 	var titles := []
 	for title: String in choices():
 		titles.append(Visit.t(title))
+	var after_rest := not _rest_choices.is_empty()
 	return {"scene":scene, "index":index, "tabs":titles, "place":place, "icon":ICONS[place],
 			"location":Guide.text(Guide.LANDMARKS[place]), "title":Visit.t(TITLES[place]),
-			"heading":Visit.t(line[0]), "body":Visit.t(line[1]), "verb":Visit.t(RETRY if failed else line[2]),
+			"heading":Visit.t(line[0]), "body":Visit.t(line[1]), "after_rest":after_rest,
+			"verb":titles[index] if after_rest else Visit.t(RETRY if failed else line[2]),
 			"caption":Visit.t(FAILED) if failed else note, "failed":failed, "garnish":garnish,
 			"traffic":traffic}

@@ -195,6 +195,7 @@ func update_order(world, order: Dictionary, parked: bool) -> void:
 	_parked = parked
 	slip.progress(order,parked,world.ports[str(Channel.HOME)].stock)
 	foundry.sync(order,world.now)
+	company.yard_shift(order,world.now)
 
 func step(art, world, actor: String, dt: float, eye: Vector3, reduced: bool,
 		parked: bool, rising: bool, graduate: bool, walker = null, sound = null) -> Dictionary:

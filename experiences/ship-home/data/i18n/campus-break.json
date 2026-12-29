@@ -36,6 +36,8 @@
   ["Arch","Арка","拱门","Arco","Arco","アーチ"],
   ["Slipway","Стапель","船台","Grada","Carreira","船台"],
   ["Get up","Встать","起身","Levantarse","Levantar","立ち上がる"],
+  ["Sit a little longer","Посидеть ещё","再坐一会儿","Quedarse un rato más","Ficar mais um pouco","もう少し座る"],
+  ["Lie down","Прилечь","躺一会儿","Tumbarse","Deitar","横になる"],
   ["Roll up the sketch","Свернуть рисунок","卷起草图","Enrollar el croquis","Enrolar o esboço","図を巻く"],
   ["Try again","Повторить","重试","Reintentar","Tentar de novo","もう一度"],
   ["Couldn’t save this moment. Try again or come back later.","Не удалось сохранить. Повторите попытку или вернитесь позже.","未能保存。请重试，或稍后再来。","No se pudo guardar. Inténtalo de nuevo o vuelve más tarde.","Não foi possível salvar. Tente de novo ou volte mais tarde.","保存できませんでした。もう一度試すか、後で戻ってきてください。"],

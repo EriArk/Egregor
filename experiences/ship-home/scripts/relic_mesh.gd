@@ -3,18 +3,23 @@ extends "relic_masonry.gd"
 ## The silhouette hangs from the axis, with no supporting ground. One static
 ## batch, coarse flight envelopes and an independent set of powered submeshes.
 const Machine=preload("res://scripts/relic_machine.gd")
+const Socket=preload("res://scripts/relic_socket.gd")
 const C:=Machine.CORE
 var m:Machine
 var mat:=ShaderMaterial.new()
 var accent:Color
 
-func batch(parent:Node3D) -> MeshInstance3D:
+func _take_mesh() -> ArrayMesh:
  pen.set_material(mat)
+ var shape:=pen.commit()
+ pen=SurfaceTool.new();pen.begin(Mesh.PRIMITIVE_TRIANGLES);count=0
+ return shape
+
+func batch(parent:Node3D,shared:Mesh=null) -> MeshInstance3D:
  var item:=MeshInstance3D.new()
- item.mesh=pen.commit()
+ item.mesh=shared if shared else _take_mesh()
  item.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(item)
- pen=SurfaceTool.new();pen.begin(Mesh.PRIMITIVE_TRIANGLES);count=0
  return item
 
 func hull(p:Vector3,size:Vector3) -> void:m.hulls.append(AABB(p-size*.5,size))
@@ -237,12 +242,41 @@ func dais(p:Vector3,r:float) -> void:
  arc(p+U*.04,X,Z,r*.73,0.,TAU,.074,BRONZE)
  arc(p+U*.04,X,Z,r*.66,0.,TAU,.05,glow,.69)
 
-func glyph(p:Vector3,side:Vector3,id:int,c:Color) -> void:
- if id==1:arc(p,side,U,.7,0.,TAU,.086,c,1.65)
- else:
-  for x in [-1.,1.]:
-   for y in [-1.,1.]:vein(p+side*.56*x,p+U*.86*y,.1,c)
- vein(p-U*.14,p+U*.14,.08,c)
+# A small enamel identification plate on each approach face. Keep the
+# powered cartridge and the large floating glyph unique to the arch itself.
+func _plaque(post:Vector3,side:Vector3,id:int) -> void:
+ var normal:=side.cross(U)
+ var base:=post+U*1.84
+ var frame:=Basis(side,U,normal)
+ block(base,Vector3(.73,1.03,1.52),BRONZE,false,.15,frame)
+ block(base,Vector3(.64,.92,1.57),INK,false,0.,frame)
+ for face in [-1.,1.]:
+  var c:Vector3=base+normal*(.798*face)
+  var last:=c+U*(.216 if id else .3)
+  var steps:=12 if id else 4
+  for j in steps:
+   var t:=TAU*(j+1)/steps
+   var q:=c+side*.216*sin(t)+U*(.216 if id else .3)*cos(t)
+   rod(last,q,.045,.045,accent,false,.67)
+   last=q
+  for height in [-.382,.382]:
+   var stripe:Vector3=c+U*height
+   rod(stripe-side*.143,stripe+side*.143,.023,.028,gold,false,.2)
+
+# Two folded bronze fins with a thin inlaid edge, readable from either
+# direction on the bridge. All stations share this one unpowered mesh.
+func _focus_pair() -> ArrayMesh:
+ for hand in [-1.,1.]:
+  var out:Vector3=X*hand
+  for wing in [-1.,1.]:
+   var tip:Vector3=out*1.37+U*.44*wing
+   var heel:Vector3=out*1.47+U*.31*wing
+   var seam:=tip.lerp(heel,.5)
+   for face in [-1.,1.]:
+    var ridge:Vector3=out*1.12+Z*.07*face
+    quad(ridge,out*.95,tip,seam,accent,false,.78)
+    quad(ridge,seam,heel,out*1.25,BRONZE,false,.12)
+ return _take_mesh()
 
 func hardware() -> void:
  var door:=preload("res://scripts/fold_space.gd").APERTURE+Vector3(1.42,2.06,0)
@@ -272,10 +306,10 @@ func hardware() -> void:
    for signum in [-1.,1.]:
     var pillar:Vector3=p+s*3.14*signum
     tooth(pillar,pillar+U*7.,.82,-s*signum,tile)
-    glyph(pillar+U*1.9-s*signum*.91,s,n.glyph,accent)
+    _plaque(pillar-s*signum*.07,s,n.glyph)
    arc(p+U*3.4,s,U,3.1,0.,PI,.43,stone)
    arc(p+U*3.4,s,U,2.64,0.,PI,.081,glow,1.)
-   glyph(p+U*3.39,s,n.glyph,glow)
+   Socket.glyph(self,Socket.center(m,i),s,n.glyph,glow)
   elif m.lifts.has(i):
    for j in 8:
     var v:=fan(TAU*j/8.)
@@ -287,6 +321,7 @@ func hardware() -> void:
  tube([m.scan_at-U*1.55,m.scan_at,m.scan_at+U*1.4],[.08,.71,.04],accent,glow,6,1.35)
 
 func wiring() -> void:
+ var pair:=_focus_pair()
  for i in m.circuit:
   var n:=m.nodes[i];var p:Vector3=n.p
   var d:Vector3=m.nodes[i-1].p.direction_to(p)
@@ -298,6 +333,10 @@ func wiring() -> void:
    var offset:Vector3=s*signum*1.94+U*.06
    vein(p+offset,end+offset,.092,accent)
   m.lights.append(batch(m.frame))
+  var focus:=batch(m.frame,pair)
+  focus.transform=Transform3D(Basis(s,U,-d),Socket.center(m,i))
+  focus.visible=m.focus_lights.size()==m.power
+  m.focus_lights.append(focus)
  for id in [m.stops.gate,m.stops.crown]:
   var p:Vector3=m.nodes[id].p
   var d:Vector3=m.nodes[id-1].p.direction_to(p)

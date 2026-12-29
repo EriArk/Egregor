@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## One protected founding kit. After its allocation, build one numbered
-## replacement for the yard, from a batch with a real supplier receipt.
+## One protected founding kit and one paid output. The first replenishment
+## fixes which kit goes into each hull, even if both frames start that tick.
 const R = preload("rules.gd")
 const Lots = preload("lots.gd")
 const SHIFT := 30
@@ -12,6 +12,12 @@ static func fresh() -> Dictionary:
 
 static func spent(y: Dictionary) -> int:
 	return 0 if y.reserve.is_empty() else y.reserve.price + CREW_COST
+
+# A single assignment references the existing reservation and shift receipts.
+# Never infer it from their timestamps on load: framing may have happened first.
+static func _allocation(pilot: Dictionary, act: Dictionary) -> Dictionary:
+	return {"serial": R.serial(pilot.id), "booked": pilot.work[0].at,
+		"start": act.batch.start, "tick": act.batch.due, "number": act.number}
 
 static func _replenish(w, book: Dictionary, batch: Dictionary) -> void:
 	var y: Dictionary = book.yard
@@ -27,7 +33,10 @@ static func _replenish(w, book: Dictionary, batch: Dictionary) -> void:
 	# This is one of the new outputs, not a second draw of the inputs.
 	stock[R.COMPONENT] -= R.PIECES
 	R.spend(w, book, price + CREW_COST)
-	y["reserve"] = {"batch": batch.duplicate(true), "number": y.batches, "price": price}
+	var act := {"batch": batch.duplicate(true), "number": y.batches, "price": price}
+	if book.pilot.work.size() == 1:
+		act["allocation"] = _allocation(book.pilot, act)
+	y["reserve"] = act
 
 # Called after Yard.tick, SupplyTrace.finish and *all* SupplyTrace.draw calls.
 # Finish the prior run before recording a same-tick restart. A parts mould
@@ -91,32 +100,55 @@ static func valid(y: Variant, now: int, pilot: Dictionary, alder: Dictionary) ->
 	var act: Dictionary = y.reserve
 	if pilot.work.is_empty() or pilot.work[0].remote or y.latest.is_empty():
 		return false
-	if not R.exact(act, ["batch", "number", "price"]) or not R.whole(act.number, 1, y.batches):
+	var fields := ["batch", "number", "price"]
+	if act.has("allocation"):
+		fields.append("allocation")
+	if not R.exact(act, fields) or not R.whole(act.number, 1, y.batches):
 		return false
 	if not R.whole(act.price, R.FOUNDING_PRICE, 2 * R.FOUNDING_PRICE) or not _batch(act.batch, now, false, alder):
 		return false
 	if act.batch.due < pilot.work[0].at or act.batch.due > y.latest.due or act.batch.inputs.is_empty():
 		return false
+	# Every completed batch occupies at least one shift, including untraced runs.
+	if act.number > act.batch.start / SHIFT or y.batches - act.number > (y.turn - act.batch.due) / SHIFT:
+		return false
+	if act.has("allocation"):
+		if not act.allocation is Dictionary or act.allocation != _allocation(pilot, act):
+			return false
+		if pilot.work.size() > 1 and pilot.work[1].at < act.batch.due:
+			return false
 	return act.batch == y.latest if act.batch.due == y.latest.due else act.batch.due <= y.latest.start and act.number < y.batches
 
-static func material(pilot: Dictionary) -> Dictionary:
+static func _founding(booked: int) -> Dictionary:
+	return {"kind": "founding", "source": R.HOME, "lot": "founding-%d" % R.HOME,
+		"tick": booked, "good": R.COMPONENT, "units": R.PIECES, "cost": R.FOUNDING_PRICE}
+
+static func _production(act: Dictionary) -> Dictionary:
+	var batch := Lots.describe(act.batch)
+	return {"kind": "production", "good": R.COMPONENT, "units": R.PIECES,
+		"lot": batch.id, "source": R.HOME, "cost": act.price, "batch": batch}
+
+static func material(pilot: Dictionary, y: Dictionary = {}) -> Dictionary:
 	if pilot.work.is_empty():
 		return {}
 	var first: Dictionary = pilot.work.front()
 	if first.remote:
 		return {"kind": "server", "cost": 0, "tick": first.at}
-	return {"kind": "founding", "source": R.HOME, "lot": "founding-%d" % R.HOME,
-		"tick": first.at, "good": R.COMPONENT, "units": R.PIECES, "cost": R.FOUNDING_PRICE}
+	var act: Dictionary = y.get("reserve", {})
+	if act.has("allocation"):
+		var part := _production(act)
+		part["tick"] = act.batch.due
+		return part
+	return _founding(first.at)
 
 static func reserve(y: Dictionary) -> Dictionary:
 	if y.reserve.is_empty():
 		return {}
 	var act: Dictionary = y.reserve
-	var batch := Lots.describe(act.batch)
+	var tick: int = act.batch.due
 	var work := []
 	for i: int in 3:
-		work.append({"stage": R.STAGES[i + 1], "worker": R.WORKERS[i], "tick": batch.due, "wage": R.WAGES[i]})
+		work.append({"stage": R.STAGES[i + 1], "worker": R.WORKERS[i], "tick": tick, "wage": R.WAGES[i]})
 	return {"kind": "replacement", "serial": "YARD-%d-%d" % [R.HOME, act.number], "owner": "yard",
-		"origin": R.HOME, "tick": batch.due, "stage": "painted", "work": work, "credits": spent(y),
-		"material": {"kind": "production", "good": R.COMPONENT, "units": R.PIECES,
-			"lot": batch.id, "source": R.HOME, "cost": act.price, "batch": batch}}
+		"origin": R.HOME, "tick": tick, "stage": "painted", "work": work, "credits": spent(y),
+		"material": _founding(act.allocation.booked) if act.has("allocation") else _production(act)}

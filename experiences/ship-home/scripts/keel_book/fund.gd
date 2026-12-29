@@ -111,8 +111,20 @@ func import_accepted(w, actor: String, data: Dictionary) -> bool:
 	var candidate := Pilot.accepted(_book.pilot, Rules.uuid(actor), data, w.now)
 	if candidate.is_empty():
 		return false
+	if candidate.work.size() == Rules.ACTIONS.size() and _book.pilot.work.size() < candidate.work.size():
+		if not Pilot.stamp_issue(w, candidate.id, candidate.work.back()):
+			return false
 	_book["pilot"] = candidate
 	return _record(w, true)
+
+# Keep the private address out of display(), receipts and subsequent acknowledgements.
+func issue_echo(actor: String) -> Dictionary:
+	if _guest or _book.is_empty() or _book.pilot.id != actor or _book.pilot.work.size() != Rules.ACTIONS.size():
+		return {}
+	var step: Dictionary = _book.pilot.work.back()
+	if not step.has("echo"):
+		return {}
+	return {"at": step.at, "received": step.echo.received, "call": step.echo.call}
 
 # Observers are called inside the successful operations, never on opening
 # a menu, polling a report, loading a snapshot or replaying a lesson.
@@ -164,12 +176,13 @@ func display(actor: String) -> Dictionary:
 	var available: bool = not local or not reserve.is_empty()
 	var report := {"stage": Rules.STAGES[count], "serial": Rules.serial(id), "origin": HOME,
 		"owner": "pilot" if issued else "yard", "booked": count > 0, "issued": issued,
-		"work": Pilot.work(p), "material": Yard.material(p), "procedures": Pilot.procedures(p),
+		"work": Pilot.work(p), "material": Yard.material(p, _book.yard), "procedures": Pilot.procedures(p),
 		"fund": {"opening": Rules.OPENING, "cash": _book.cash, "income": sales.income,
 			"spent": Rules.OPENING + sales.income - _book.cash},
 		"reserve": int(available), "shortage": int(not available), "reserve_act": reserve,
 		"orders": sales.orders, "turnover": sales.turnover, "exports": sales.units,
 		"sales": Trade.receipts(sales), "version": p.version, "batches": _book.yard.batches,
+		"build_batch": _book.yard.reserve.number if _book.yard.reserve.has("allocation") else 0,
 		"production": Lots.describe(_book.yard.run), "latest": Lots.describe(_book.yard.latest),
 		"alder": _book.alder.duplicate(true)}
 	if issued:
@@ -177,16 +190,28 @@ func display(actor: String) -> Dictionary:
 			"tick": p.work.back().at, "remote": p.work.back().remote, "material": report.material.duplicate(true)}
 	return report
 
+# Preserve the job, tick and debit on each receipt. Only the component went
+# to the other hull. Both reports are detached from the saved work records.
+static func _paid_component(row: Dictionary, hull: Dictionary) -> void:
+	row["component"] = hull.material.cost
+	row["component_lot"] = hull.material.lot
+	row["component_serial"] = hull.serial
+
 func receipts(actor: String) -> Array:
 	var view := display(actor)
 	if view.is_empty():
 		return []
 	var rows: Array = view.sales
+	var assigned: bool = _book.yard.reserve.has("allocation")
 	for item: Dictionary in view.work:
 		item["kind"] = "work"
 		item["serial"] = view.serial
+		if assigned and item.action == "reserve":
+			_paid_component(item, view.reserve_act)
 		rows.append(item)
 	if not view.reserve_act.is_empty():
+		if assigned:
+			_paid_component(view.reserve_act, view)
 		rows.append(view.reserve_act)
 	rows.append_array(view.procedures)
 	# Several steps can share a world tick. Keep their relative order.

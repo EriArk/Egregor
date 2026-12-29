@@ -97,6 +97,7 @@ func cancel_cast() -> void:
  queue_redraw()
 
 func release_cast() -> void:
+ if not has_wand():cancel_cast();return
  if home.study.release_cast():cancel_cast();return
  var charge:=roundi(windup*100/Spell.MAX_HOLD)
  var kind:=affinity()
@@ -145,9 +146,7 @@ func stow() -> void:
  hide()
 
 func has_wand() -> bool:
- if not home or not home.get(&"store") or not home.store.get(&"pilot"):return true
- var owner = home.store.pilot
- return owner.course.has_wand() and owner.gear.carries_wand()
+ return is_instance_valid(home) and home.get(&"study")!=null and home.study.wand_available()
 
 func swap() -> void:
  if not available():
@@ -535,6 +534,7 @@ func draw_current()->void:
  draw_string(font,at,current_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16,ink)
 
 func tick(delta:float) -> void:
+ if slot==WAND and not has_wand():stow()
  if recharge>0:
   recharge=maxf(0,recharge-delta)
   if recharge==0:pulses=CELL_CAPACITY

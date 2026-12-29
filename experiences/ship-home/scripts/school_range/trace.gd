@@ -4,6 +4,7 @@ extends RefCounted
 ## No retargeting at flight time. Flight geometry and lifetime belong to Action.
 const Contact = preload("../practice_art/contact.gd")
 const Field = preload("expedition.gd")
+const Bridge = preload("bridge.gd")
 const FX = preload("../echo_fx.gd")
 var field := Field.new()
 var _flights := {}
@@ -87,6 +88,8 @@ static func sight(h, isle, zone: String, camera: Transform3D) -> Vector3:
 		var hit: Dictionary = isle.practice.ray(isle.origin.to_local(a),isle.origin.to_local(b))
 		if not hit.is_empty():
 			b = isle.origin.to_global(hit.position)
+	elif zone == "circuit":
+		return Bridge.first(h.island_trail(),a,b).get("position",b)
 	elif zone in ["rift","crown"]:
 		var seen := Field.first(h.echoes.foes,a,b)
 		if not seen.is_empty():
@@ -150,13 +153,15 @@ func _sweep(h, action, drill, feet: Vector3, e: Dictionary, frame: Transform3D,
 		isle, move: Dictionary) -> Dictionary:
 	if isle:
 		var transform: Transform3D = isle.origin.global_transform.affine_inverse()*frame
-		var hit: Dictionary = isle.practice.trace(e,transform)
+		var hit: Dictionary = isle.practice.trace(e,transform,feet)
 		if hit.is_empty():
 			return {}
 		var at: Vector3 = isle.origin.to_global(hit.position)
 		if not hit.get("clear",false) or not _wall(h,frame.origin,frame.origin.move_toward(at,
 				maxf(0.,frame.origin.distance_to(at)-.004))).is_empty():
 			return action.contact(e.token,{"clear":false})
+		if hit.get("service",false):
+			return _feedback(h,e,drill.operate(h.day,feet,action,e,hit),at)
 		var r: Dictionary = action.contact(e.token,hit)
 		if not r.ok:
 			return {} if r.reason == "duplicate" else r
@@ -173,7 +178,7 @@ func _sweep(h, action, drill, feet: Vector3, e: Dictionary, frame: Transform3D,
 	return last
 
 
-static func _practice(isle, e: Dictionary, frame: Transform3D) -> Dictionary:
+static func _practice(isle, e: Dictionary, frame: Transform3D, feet: Vector3) -> Dictionary:
 	var launch: Transform3D = isle.origin.global_transform.affine_inverse()*frame
 	if e.sku == "chakram" and e.kind == "flight":
 		# The thrown edge is a ring exercise. Gallery fire cannot reach this target.
@@ -186,7 +191,7 @@ static func _practice(isle, e: Dictionary, frame: Transform3D) -> Dictionary:
 			hit.swing = e.swing
 			hit.instance = e.id
 		return hit
-	return isle.practice.trace(e,launch)
+	return isle.practice.trace(e,launch,feet)
 
 
 func _ray(h, action, drill, feet: Vector3, e: Dictionary, frame: Transform3D,
@@ -198,7 +203,7 @@ func _ray(h, action, drill, feet: Vector3, e: Dictionary, frame: Transform3D,
 	var hit := {}
 	var training := {}
 	if isle:
-		training = _practice(isle,e,frame)
+		training = _practice(isle,e,frame,feet)
 		if not training.is_empty():
 			hit = {"position":isle.origin.to_global(training.position),"clear":training.get("clear",false)}
 	elif zone in ["rift","crown"]:
@@ -220,6 +225,8 @@ func _ray(h, action, drill, feet: Vector3, e: Dictionary, frame: Transform3D,
 		result = action.contact(e.token,{"clear":false})
 		if gain > .35 and e.pellet == 0 and is_instance_valid(h.echoes.fx):
 			h.echoes.fx.burst(end,FX.GOLD,3)
+	elif isle and training.get("service",false):
+		result = drill.operate(h.day,feet,action,e,training)
 	elif isle:
 		result = action.contact(e.token,training)
 		if result.ok and not drill.landed(h.day,feet,e,result,training):
@@ -256,6 +263,40 @@ func resolve(h, action, pose, drill, feet: Vector3, e: Dictionary, move: Diction
 		_flights[e.path] = launch
 		return {}
 	return _ray(h,action,drill,feet,e,launch,isle,zone,gain,actual.visual_tip)
+
+
+# Evaluate the contact once at the hand's release pose. No beam, reaction or
+# guide change until the equipment and the optional relay link commit together.
+func probe(h, action, pose, e: Dictionary) -> Dictionary:
+	var blocked := {"result":{"ok":false,"reason":"blocked"}}
+	var m = h.island_trail()
+	if not m is Bridge.Machine or not Bridge.nearby(h,m) or not Bridge.permitted(h,m) \
+			or e.zone != "field" or e.effect != "bridge" or e.sku != "ion" or e.kind != "shot" \
+			or e.id != h.day.pilot.gear.hand() or e.id not in h.day.pilot.gear.slots():
+		return blocked
+	var launch: Transform3D = pose.frame(e)
+	var actual: Dictionary = pose.actual()
+	if not launch.is_finite() or actual.is_empty() or _covered(h,launch.origin,
+			actual.grip.origin,h.walker.camera.get_camera_transform()):
+		action.contact(e.token,{"clear":false})
+		return blocked
+	var path := Contact.release_frame(e,launch)
+	var a := path.origin
+	var b: Vector3 = a-path.basis.z*e.reach
+	var hit := _nearer(h,a,b,Bridge.first(m,a,b))
+	var result: Dictionary = action.contact(e.token,hit if not hit.is_empty() else {"clear":false})
+	if hit.is_empty():
+		result = {"ok":false,"reason":"range"}
+	elif result.ok:
+		result.service = "circuit"
+	return {"result":result,"start":actual.visual_tip,"end":hit.get("position",b),"index":hit.get("index",-1)}
+
+
+func discharge(h, e: Dictionary, pulse: Dictionary, gain: float) -> Dictionary:
+	if not pulse.has("end"):
+		return pulse.result
+	_line(h,e,pulse.start,pulse.end,gain)
+	return _feedback(h,e,pulse.result,pulse.end)
 
 
 func hit(swing: int) -> bool:

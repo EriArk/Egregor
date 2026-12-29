@@ -80,32 +80,40 @@ static func read(data: Variant, now: int) -> Dictionary:
 		return {}
 	return book
 
-# A split lot can occur in both batches. The reserve is a copy of a finished
-# batch, not another withdrawal. Count its inputs only if latest has moved on.
+# Count the retained shift once, whichever hull received its output. A paid
+# delivery can be split between the shelf, that shift and subsequent runs.
 static func _allocations(y: Dictionary, q: Dictionary) -> bool:
-	if not q.has("office"):
-		return true
 	var batches := [y.run, y.latest]
 	if not y.reserve.is_empty() and y.reserve.batch != y.latest:
 		batches.append(y.reserve.batch)
 	var receipts := {}
 	var counts := {}
-	for row: Dictionary in q.office:
+	for row: Dictionary in q.get("office", []):
 		receipts[row.ref] = row
 		counts[row.ref] = row.left
+	for row: Dictionary in q.queue:
+		var key := Vector2i(Trade.LAB, row.leg * Lots.Line.LEG + Lots.Line.DWELL)
+		receipts[key] = row
+		counts[key] = row.left
+	var used := 0
 	for batch: Dictionary in batches:
 		for part: Dictionary in batch.get("inputs", []):
-			if not part.has("ref"):
+			if part.source != Trade.LAB:
 				continue
-			var receipt: Dictionary = receipts.get(part.ref, part)
-			for field: String in ["born", "at", "price", "units"]:
-				if receipt[field] != part[field]:
-					return false
-			receipts[part.ref] = receipt
-			counts[part.ref] = counts.get(part.ref, 0) + part.used
-			if counts[part.ref] > part.units:
+			var key: Variant = part.ref if part.has("ref") else Vector2i(part.source, part.born)
+			var receipt: Dictionary = receipts.get(key, part)
+			if receipt.units != part.units or receipt.price != part.price:
 				return false
-	return true
+			if part.has("ref"):
+				if receipt.born != part.born or receipt.at != part.at:
+					return false
+			else:
+				used += part.used
+			receipts[key] = receipt
+			counts[key] = counts.get(key, 0) + part.used
+			if counts[key] > part.units:
+				return false
+	return used <= q.used
 
 # Match the retained suffix in order, even for two handovers at the same tick.
 # An older receipt may already have rolled out of the shared freight log.

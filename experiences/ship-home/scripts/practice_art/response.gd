@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## Each anvil owns one inspectable imprint and one short pulse. These nodes
-## and all the meshes are reused even for buckshot and sustained beams.
+## Each anvil owns an independent imprint and recoil. The most recent
+## contact in each yard moves its short glint, including burst fire.
 const K = preload("bay.gd")
 const Plan = preload("layout.gd")
 const Contact = preload("contact.gd")
@@ -17,10 +17,13 @@ class Dial:
 	var force := 0.
 	var life := 0.
 	var turn := 0.
+	var rest := 0.
 	var kicked := false
 
 var _dials: Dictionary = {}
 var _shapes: Dictionary = {}
+var _pulses := {}
+var _lit := {}
 
 
 func _cut_stamps(k: K) -> void:
@@ -71,7 +74,14 @@ func add(k: K, id: String, crown: MeshInstance3D) -> void:
 		_cut_stamps(k)
 	var dial := Dial.new()
 	dial.crown = crown
+	_dials[id] = dial
+	# The pad itself advances a notch. No extra imprint or pulse meshes.
+	if id == "pivot":
+		return
 	for prefix: String in ["Imprint","Pulse"]:
+		if prefix == "Pulse" and _pulses.has(k.kind):
+			dial.pulse = _pulses[k.kind]
+			continue
 		var part := MeshInstance3D.new()
 		part.name = prefix+id.to_pascal_case()
 		part.material_override = crown.material_override
@@ -79,9 +89,11 @@ func add(k: K, id: String, crown: MeshInstance3D) -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		part.hide()
 		k.root.add_child(part)
-		if prefix == "Pulse": dial.pulse = part
-		else: dial.mark = part
-	_dials[id] = dial
+		if prefix == "Pulse":
+			_pulses[k.kind] = part
+			dial.pulse = part
+		else:
+			dial.mark = part
 
 
 static func _stamp(result: Dictionary) -> String:
@@ -107,12 +119,15 @@ func shot(result: Dictionary, hit: Dictionary, reduced: bool) -> bool:
 	if not hit.get("position") is Vector3 or not Contact.on_face(id,hit.position):
 		return false
 	var dial: Dial = _dials[id]
-	var type := _stamp(result)
 	var delta: Vector3 = hit.position-Plan.POINTS[id]
 	dial.age = 0.
 	dial.force = clampf(result.feedback,.12,1.)
 	dial.turn = -1. if delta.z < 0. else 1.
 	dial.kicked = true
+	if id == "pivot":
+		dial.rest = dial.crown.rotation.x
+		return true
+	var type := _stamp(result)
 	dial.life = maxf(.6,result.status_time) if type == "trace" else 0.
 	dial.mark.mesh = _shapes[type]
 	# Only shrink the footprint near the outer edge. Keep the actual contact.
@@ -123,6 +138,8 @@ func shot(result: Dictionary, hit: Dictionary, reduced: bool) -> bool:
 	dial.mark.show()
 	var field: bool = result.surface == "field" or type == "trace" or result.discharged
 	dial.pulse.mesh = _shapes.field if field else (_shapes.heat if type == "burn" else _shapes.chips)
+	_lit[dial.pulse] = id
+	dial.pulse.rotation.x = 0.
 	dial.pulse.position = dial.mark.position-X*.041
 	dial.pulse.scale = Vector3.ONE*.33
 	dial.pulse.visible = not reduced
@@ -140,12 +157,19 @@ func tick(dt: float, reduced: bool) -> void:
 		dial.age += dt
 		var t := minf(1.,dial.age/.61)
 		var spring := sin(t*TAU*1.34)*(1.-t)*(1.-t)
+		if key == "pivot":
+			var step := smoothstep(0.,.32,t)*PI*.25 + spring*dial.force*.55
+			dial.crown.rotation.x = dial.rest+dial.turn*(PI*.25 if reduced else step)
+			dial.kicked = not reduced and t < 1.
+			continue
 		dial.crown.rotation.x = 0. if reduced else spring*dial.turn*(.28+.72*dial.force)
-		if reduced or dial.age >= .23:
-			dial.pulse.hide()
-		else:
-			var s := dial.age/.23
-			dial.pulse.scale = Vector3.ONE*(.4+1.3*s)*(.7+dial.force*.5)
-			dial.pulse.rotation.x = s*.38*dial.turn
+		if _lit.get(dial.pulse) == key:
+			if reduced or dial.age >= .23:
+				dial.pulse.hide()
+				_lit.erase(dial.pulse)
+			else:
+				var s := dial.age/.23
+				dial.pulse.scale = Vector3.ONE*(.4+1.3*s)*(.7+dial.force*.5)
+				dial.pulse.rotation.x = s*.38*dial.turn
 		if t >= 1.:
 			dial.kicked = false

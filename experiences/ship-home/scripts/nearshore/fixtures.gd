@@ -12,6 +12,7 @@ const Energy = preload("../city_power/park.gd")
 const Loft = preload("../slipway_art/loft.gd")
 const Pods = preload("../campus_arch/pods.gd")
 const Studios = preload("../campus_arch/syllabus.gd")
+const Tryout = preload("../school_range/tryout.gd")
 # Centre of the slot in Walls._pass_tray(), on the outside of the main sill.
 const PASS_SLOT := Vector3(2.926,.794+.193,Walls.DEPTH+.369+.309)
 const CONTACTS := {"old_mat":Site.LANDING+Landing.SHORE_BIRD,
@@ -24,6 +25,9 @@ func add(id: String, at: Vector3, radius: float, title: String, lift := 1.12) ->
 
 func bind(isle) -> void:
 	objects.clear()
+	for side: String in Tryout.PANELS:
+		var rack: Dictionary = Tryout.PANELS[side]
+		add(side,Site.frame("smith")*rack.at,Tryout.REACH,rack.title)
 	for id: String in Studios.PROGRAMS:
 		add(id,Pods.STOPS[id],1.24,Studios.NAMES[id])
 	add("old_mat",CONTACTS.old_mat+Vector3.BACK*.53,1.26,"Inspect the old boards")
@@ -74,6 +78,8 @@ func nearest(feet: Vector3, course, best: float) -> String:
 	return found
 
 func focus(id: String) -> Vector3:
+	if Tryout.PANELS.has(id):
+		return Site.frame("smith") * Tryout.PANELS[id].face
 	if CONTACTS.has(id):
 		return CONTACTS[id]
 	if id == "pass_tray":

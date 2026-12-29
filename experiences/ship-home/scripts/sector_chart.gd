@@ -1012,7 +1012,7 @@ func _draw() -> void:
   if item.has("site") or item.has("stand_off") or item.has("drift"):
    var ap=helm.f.autopilot
    fuel_line(237,ap.fuel_needed(helm.f,region,ap.contact_goal(helm.f,focus)),focus)
-  contact_label(269,item.name,INK,23)
+  contact_label(269,preload("relic_words.gd").site_name(item.name) if item.kind=="relic" else item.name,INK,23)
   var kind:=Card.paper(str(item.get("role",str(item.kind).capitalize())))
   if item.kind=="station" or item.kind=="signal":kind=Card.t(str(item.kind).capitalize())
   if item.kind=="belt":kind=Card.paper("Belt · %d asteroids")%item.plan.rocks.size()

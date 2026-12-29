@@ -4,6 +4,7 @@ extends RefCounted
 ## A post, a walking-graph stop and a seat are three different positions.
 const Cast = preload("roster.gd")
 const Walk = preload("walk.gd")
+const Shipwright = preload("shipwright.gd")
 const Shift = preload("shift.gd")
 const City = preload("rounds_city.gd")
 const Service = preload("../passenger_service.gd")
@@ -151,16 +152,24 @@ static func _front_aisle(road: PackedVector3Array, room: Transform3D, stop: Vect
 func _yard(trail) -> void:
 	# Keep the public approach to the boarding ramp clear.
 	# Work the two sides of Brin's actual slipway and stop before the ship.
-	var route := Walk.new()
+	var route := Shipwright.new()
 	route.speed = 1.12
-	var bench: Vector3 = centers.yard.lerp(posts.yard, .27)
+	# Stand on Brin's tool side. Leave both the stamped number and the
+	# student's marked reading spot in front of the counter clear.
+	var bench: Vector3 = posts.yard + Vector3(.74,0,-.90)
 	for end_id: String in ["ways", "gantry"]:
 		var end := Site.at(end_id)
 		var lane: PackedVector3Array = trail.route(end, trail.stops.yard)
 		if lane.is_empty() or not lane[0].is_equal_approx(end) or not lane[-1].is_equal_approx(centers.yard):
 			continue
-		lane.append(bench)
+		# The last stretch from the ways already runs beside the tool
+		# station. Do not walk past it to the reader and double back.
+		if end_id == "ways":
+			lane[-1] = bench
+		else:
+			lane.append(bench)
 		route.stay("yard", bench, posts.yard, "fit", 24. if end_id == "ways" else 17.)
+		route.departures[end_id] = route.length
 		var outbound := lane.duplicate()
 		outbound.reverse()
 		route.walk("yard", outbound)

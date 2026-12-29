@@ -174,7 +174,7 @@ func inventory() -> Array:
 func item(id: String) -> Dictionary:
 	if _owner.is_empty(): return {}
 	var result: Dictionary
-	if id == FREE:
+	if id == FREE and not _borrowed.has(FREE):
 		result = _new_item(FREE, FREE, "body")
 	elif _items.has(id):
 		result = _items[id].duplicate()
@@ -283,6 +283,47 @@ func begin_range(skus: Array = ["carbine", "sword"]) -> bool:
 	return _begin_range(skus, {})
 
 
+## Keep belt positions even when previewing from another loan. Only the
+## personal slots identify which of several matching weapons to copy.
+func practice_rack() -> Array:
+	if _owner.is_empty(): return []
+	var row: Array = []
+	for id: String in _personal.slots:
+		var sku: String = _items[id].sku if _items.has(id) and id not in _wall else ""
+		row.append(sku if sku in Catalog.IDS and sku != FREE else "")
+	var melee := SLOTS.find("melee")
+	var free_slot := melee if row[melee] == "" else row.find("")
+	if free_slot >= 0: row[free_slot] = FREE
+	return row
+
+
+## Drill owns admission and page changes. Reject an empty selection or
+## overlapping loan before invalidating a wheel ticket or action.
+func begin_practice_rack(index: int) -> bool:
+	if in_range(): return false
+	var row := practice_rack()
+	if index < 0 or index >= row.size() or row[index] == "": return false
+	# Unarmed input needs the body ID, while range contacts require a loan.
+	# It remains the quick fallback even when all eight slots hold weapons.
+	var loans := {}
+	loans[FREE] = _new_item(FREE, FREE, "loan")
+	for i in row.size():
+		var sku: String = row[i]
+		if sku == "" or sku == FREE: continue
+		var original := item(_personal.slots[i])
+		var id := _loan_id(i)
+		var loan := _new_item(id, sku, "loan")
+		loan.mods = original.mods
+		for key: String in Bench.STYLE: loan[key] = original[key]
+		row[i] = id
+		loans[id] = loan
+	return _start_range(row, loans, row[index])
+
+
+func _loan_id(index: int) -> String:
+	return "loan-%d-%d" % [_serial + 1, index]
+
+
 # Drill checks the optional rack's authority. Its temporary modules live
 # only on borrowed entries, never in the personal collection or record.
 func _begin_range(skus: Array, fittings: Dictionary) -> bool:
@@ -301,7 +342,7 @@ func _begin_range(skus: Array, fittings: Dictionary) -> bool:
 		if not skus[i] is String or (not practice_tool and skus[i] not in Catalog.IDS) or skus[i] == FREE:
 			return false
 		var sku: String = skus[i]
-		var id := "loan-%d-%d" % [_serial + 1, i]
+		var id := _loan_id(i)
 		var place := SLOTS.find("tool_a") if practice_tool else (2 if Catalog.profile(sku).family == "melee" else 0)
 		if row[place] != "": place = row.find("")
 		row[place] = id
@@ -311,6 +352,10 @@ func _begin_range(skus: Array, fittings: Dictionary) -> bool:
 				return false
 			loans[id].mods = fittings[i].duplicate()
 		if primary == "": primary = id
+	return _start_range(row, loans, primary)
+
+
+func _start_range(row: Array, loans: Dictionary, primary: String) -> bool:
 	_changed()
 	_serial += 1
 	_session += 1
@@ -332,7 +377,7 @@ func quick_id() -> String:
 	var row: Array = _active().slots
 	for i: int in [2, 0, 1, 3, 4, 5, 6, 7]:
 		var id: String = row[i]
-		if id != "" and Catalog.profile(_stock()[id].sku).family == "melee":
+		if id != "" and id != FREE and Catalog.profile(_stock()[id].sku).family == "melee":
 			return id
 	return FREE
 

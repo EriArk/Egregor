@@ -19,6 +19,9 @@ var career := Career.new()
 var card := Passport.new()
 var gear := Loadout.new()
 var anchor := "portal"
+# Local chart preference. The landing anchor and the replicated course are
+# independent of where the pilot wants to walk next.
+var route := {}
 var world
 var link
 var commit: Callable
@@ -66,7 +69,8 @@ func open(key: String, id: String, data: Variant = null) -> bool:
 		gear.reset(id)
 		card.appeared = Time.get_date_string_from_system(true)
 	else:
-		if not Fund.Rules.exact(data,FIELDS) or data.campaign != EPOCH or data.owner != id \
+		if not (Fund.Rules.exact(data,FIELDS) or Fund.Rules.exact(data,FIELDS + ["route"])) \
+				or data.campaign != EPOCH or data.owner != id \
 				or not card.restore(data.card) or not data.sync is Dictionary or not data.anchor is String \
 				or data.anchor not in Plan.ON_FOOT and data.anchor not in ["deck", "flight"] \
 				or not course.restore(data.lessons,id) or not career.restore(data.registry,id) \
@@ -74,6 +78,7 @@ func open(key: String, id: String, data: Variant = null) -> bool:
 			return false
 		anchor = data.anchor
 		_stored = data.sync
+		route = _read_route(data.get("route"))
 	if course.has_wand() != gear.has_wand() or course.completed("stabilize") != career.stabilized \
 			or course.graduated != (career.rank >= 0) or course.serial() != Fund.serial(id):
 		return false
@@ -102,6 +107,43 @@ func active() -> bool:
 	return _registered and not _writing and commit.is_valid() \
 			and authorized.is_valid() and authorized.call(profile,actor)
 
+func _read_route(saved: Variant) -> Dictionary:
+	if not saved is Dictionary or saved.get("island") != Channel.HOME:
+		return {}
+	if Fund.Rules.exact(saved,["island","stop"]) and saved.stop is String \
+			and saved.stop != "lamp" and saved.stop.length() <= 64 and saved.stop.is_valid_identifier():
+		# Day checks the actual stop against the rebuilt island before use.
+		return {"stop":saved.stop}
+	if Fund.Rules.exact(saved,["island","cleared"]) and saved.cleared is String \
+			and not saved.cleared.is_empty() and saved.cleared == course.current().get("id",""):
+		return {"cleared":saved.cleared}
+	return {}
+
+func _selection(stop: String, day: Course) -> Dictionary:
+	if not stop.is_empty():
+		return {"stop":stop}
+	var step: String = day.current().get("id","")
+	return {} if step.is_empty() else {"cleared":step}
+
+func select_stop(stop: String) -> void:
+	if active():
+		route = _selection(stop,course)
+
+func _route_finished(day: Course) -> bool:
+	if day == course or route.is_empty():
+		return false
+	if day.graduated and not course.graduated:
+		return true
+	if route.has("cleared"):
+		return route.cleared != day.current().get("id","")
+	# A course import can finish work without a local witness. Only a new
+	# completion retires the destination. A return visit remains possible.
+	for event: String in Plan.STEPS:
+		if event not in ["pin","clear","repin"] and Plan.STEPS[event].get("place") == route.stop \
+				and day.completed(event) and not course.completed(event):
+			return true
+	return false
+
 func snapshot() -> Dictionary:
 	if not _registered or course.has_wand() != gear.has_wand() \
 			or course.completed("stabilize") != career.stabilized:
@@ -112,8 +154,11 @@ func snapshot() -> Dictionary:
 	var sync: Dictionary = link.snapshot() if link else _stored
 	if not _proposal.is_empty():
 		sync = _proposal.next
-	return {"campaign": EPOCH, "owner": actor, "lessons": course.snapshot(), "registry": registry,
+	var data := {"campaign": EPOCH, "owner": actor, "lessons": course.snapshot(), "registry": registry,
 		"locker": gear.snapshot(), "sync": sync, "anchor": anchor,"card":card.snapshot()}
+	if not route.is_empty():
+		data["route"] = route.merged({"island":Channel.HOME})
+	return data
 
 func _copy_day() -> Course:
 	var result := Course.new()
@@ -152,7 +197,17 @@ func witness(event: String, place: String, proof: String, plate := "") -> bool:
 	var cost: String = Plan.YARD.find_key(event) if event in Plan.YARD.values() else ""
 	if not cost.is_empty():
 		funds = {"work": cost}
-	return preload("../pilot_deeds/deeds.gd").lesson(self,day,registry,_supply(day),place,funds,event)
+	# The first chart commands save inside lesson(). Stage their effect in
+	# that same write, using the step *after* a successful removal.
+	var previous := route
+	if event in ["pin","clear","repin"]:
+		route = _selection("" if event == "clear" else "academy",day)
+	elif route.get("stop") == place or event == "mark":
+		route = {}
+	var ok: bool = preload("../pilot_deeds/deeds.gd").lesson(self,day,registry,_supply(day),place,funds,event)
+	if not ok:
+		route = previous
+	return ok
 
 func confirm(spoken: String, call: String, uniform: String, mirror: bool) -> bool:
 	if not active() or spoken.is_empty() or call.is_empty() or spoken.to_lower() == actor \
@@ -262,6 +317,7 @@ func _publish(day: Course, registry: Career, kit: Loadout, place: String,
 	var old_registry := career
 	var old_kit := gear
 	var old_place := anchor
+	var old_route := route
 	var bank: Fund = world.keel
 	var before: int = world.ports[str(Channel.HOME)].credits
 	var ok := true
@@ -274,6 +330,8 @@ func _publish(day: Course, registry: Career, kit: Loadout, place: String,
 			world.keel = draft
 			ok = _pay(receipt)
 	if ok:
+		if _route_finished(day):
+			route = {}
 		course = day
 		career = registry
 		gear = kit
@@ -287,6 +345,7 @@ func _publish(day: Course, registry: Career, kit: Loadout, place: String,
 		career = old_registry
 		gear = old_kit
 		anchor = old_place
+		route = old_route
 	if link and not proposed.is_empty():
 		if ok: link.ack(proposed.token)
 		else: link.cancel(proposed.token)

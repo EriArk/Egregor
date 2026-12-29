@@ -1,0 +1,15 @@
+[
+  ["Stow the driver","Убрать инструмент","收起离子驱动器","Guardar herramienta","Guardar ferramenta","工具をしまう"],
+  ["Bridge the glyph  ·  %s","Импульс в знак  ·  %s","向符号放电  ·  %s","Impulso al glifo  ·  %s","Pulso no glifo  ·  %s","紋章にパルス  ·  %s"],
+  ["Meridian Engine","Двигатель «Меридиан»","子午线引擎","Motor Meridiano","Motor Meridiano","子午線機関"],
+  ["Dock","Причал","码头","Muelle","Cais","桟橋"],
+  ["Fold gate","Врата перехода","折跃门","Portal de pliegue","Portal de dobra","転移門"],
+  ["Lift %d","Лифт %d","%d 号升降台","Ascensor %d","Elevador %d","リフト%d号"],
+  ["Crown","Вершина","顶端","Cima","Topo","頂上"],
+  ["Link all relays to connect dock and crown.","Подключи все реле, чтобы связать причал и вершину.","连接所有继电器，打通码头与顶端的通道。","Conecta todos los relés para unir el muelle y la cima.","Conecte todos os relés para ligar o cais ao topo.","すべてのリレーをつなぐと桟橋と頂上を行き来できる。"],
+  ["Link in order  ·  %s","Подключи по порядку  ·  %s","依次连接  ·  %s","Conecta en orden  ·  %s","Conecte em ordem  ·  %s","接続順  ·  %s"],
+  ["Lift powered","Лифт включён","升降台已通电","Ascensor activo","Elevador ligado","リフト通電中"],
+  ["Dormant  ·  Find %s","Врата закрыты  ·  Найди «%s»","尚未启动  ·  寻找%s","Portal inactivo  ·  Busca %s","Portal inativo  ·  Procure %s","停止中  ·  %sを探す"],
+  ["Fold crossed  ·  %s","Прибытие  ·  %s","已折跃  ·  %s","Pliegue cruzado  ·  %s","Dobra atravessada  ·  %s","転移先  ·  %s"],
+  ["Follow the circuit  ·  %s","Следуй по цепи  ·  %s","沿回路前进  ·  %s","Sigue el circuito  ·  %s","Siga o circuito  ·  %s","回路に沿って%sへ"]
+]

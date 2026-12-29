@@ -285,7 +285,7 @@ func _results(r) -> Array:
 	if not r.foes.is_empty():
 		return []
 	var events := progress()
-	if not _forms.is_empty() and not Orders.wand(r.ship.store.pilot):
+	if not _forms.is_empty() and not Orders.owns_wand(r.ship.store.pilot):
 		return []
 	if _serial > 0 and (not r.watch.confirming(r) or not objective(r.watch.job, events)):
 		return []

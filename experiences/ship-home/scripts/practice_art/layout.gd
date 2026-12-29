@@ -23,6 +23,9 @@ const POINTS := {
 	"line_near": Vector3(23,3,37),
 	"line_mid": Vector3(23,3,40),
 	"line_far": Vector3(23,3,43),
+	# Just beyond the open booth, below the right shoulder's view of
+	# the 8 m plate. The first cut travels down and towards +Z.
+	"pivot": Vector3(23.94,3.69,37.82),
 	"plate_near": Vector3(31,4.15,37),
 	"plate_mid": Vector3(41,4.15,40),
 	"plate_far": Vector3(55,4.15,43),
@@ -31,6 +34,7 @@ const LANES := ["near","mid","far"]
 # Front face of each fixed anvil. Moving vanes sit outside the strike surface.
 const TARGETS := {
 	"dummy": {"radius":.48, "material":"cloth", "armor":0., "shield":0.},
+	"pivot": {"radius":.38, "material":"cloth", "armor":0., "shield":0.},
 	"plate_near": {"radius":.76, "material":"wood", "armor":0., "shield":0.},
 	"plate_mid": {"radius":.91, "material":"metal", "armor":32., "shield":0.},
 	"plate_far": {"radius":1.02, "material":"metal", "armor":12., "shield":9.},

@@ -1178,6 +1178,7 @@ func _open_colours() -> void:
 
 func _pause(value:bool) -> void:
  if value:
+  day.desk.stand()
   speech.interrupt()
   specialist.end(self)
   _cancel_rack_use()
@@ -1667,9 +1668,8 @@ func _process(delta:float) -> void:
  if crew.seat:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if is_instance_valid(leisure):
-  var tip:=leisure.global_position+Vector3.UP*(.65 if walker.resting_in_bed else 1.06)
-  prompts.show_world("stand",walker.rest_caption(),walker.camera,tip,walker.position+Vector3.UP,"field_interact" if prompts.gamepad or outside else "interact")
-  prompts.actions([]);status.hide();dot.hide();return
+  prompts.show_rest(walker,leisure,outside)
+  status.hide();dot.hide();return
  if survey.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if dock.visible:
@@ -2237,6 +2237,7 @@ func _rest_place(distance:float=1.18) -> Node3D:
  return best
 
 func _end_leisure() -> void:
+ if day.desk.stand(true):return
  if crew.seat:crew.leave();return
  if not is_instance_valid(leisure):return
  if flight.market and leisure==flight.market.seat_anchor:
@@ -3311,6 +3312,7 @@ func _notification(what:int) -> void:
   restore_pointer_capture=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
   if restore_pointer_capture:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   suspended_for_focus=true; sound.suspend(true)
+  day.desk.stand()
   day.trial.pause(true)
   if walker.seated:stand_timer=-1;modifier=false;wait_neutral=true
   walker.require_neutral=true

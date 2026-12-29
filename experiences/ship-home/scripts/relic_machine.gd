@@ -3,6 +3,8 @@ extends "island_trail.gd"
 ## One helix of landings. The circuit order is independent of the walking order.
 ## Save only a prefix of valid connections, never bodies, timers or node indices.
 const Catalog=preload("res://scripts/relic_catalog.gd")
+const Words=preload("relic_words.gd")
+var _label_locale:=""
 const CORE:=Vector3(0,42,153)
 const GLYPHS:=["Diamond","Halo"]
 var archive:bool
@@ -14,6 +16,7 @@ var hulls:Array[AABB]=[]
 var power:=-1
 var rotors:Array[Node3D]=[]
 var lights:Array[Node3D]=[]
+var focus_lights:Array[Node3D]=[]
 var corona:ShaderMaterial
 var fold_light:Node3D
 var plate:AnimatableBody3D
@@ -68,25 +71,22 @@ func generate(spec:Dictionary) -> void:
 
 func sync(records:Dictionary) -> void:
  power=int(records.get(key,{}).get("links",0))
- title="Circuit   %d / %d    ·    "%[power,circuit.size()]+("Fold open" if complete() else "Next   "+nodes[circuit[power]].name)
+ _refresh_labels()
  for i in lights.size():lights[i].visible=i<power
+ for i in focus_lights.size():focus_lights[i].visible=i==power
  if corona:corona.set_shader_parameter("power",float(power)/circuit.size())
  if fold_light:fold_light.visible=complete()
- for k in places:
-  var i:int=stops[k]
-  var n:=nodes[i]
-  if k=="pad":places[k]="Return to the boarding lift."
-  elif k in ["gate","crown"]:places[k]="Fold space between the dock and crown." if complete() else "Power every relay to join the crown and dock."
-  elif n.glyph>=0:places[k]="Connected" if connected(i) else "Link in order    ·    "+order(n.deck)
-  else:places[k]="Lift powered" if unlocked(n.deck) else "Connect    ·    "+order(n.deck)
+
+func _refresh_labels() -> void:
+ _label_locale=Words.Language.current()
+ Words.refresh(self,GLYPHS)
 
 func complete() -> bool:return power==circuit.size()
 func unlocked(deck:int) -> bool:return power>=2*deck+1
 func connected(i:int) -> bool:return nodes[i].glyph>=0 and circuit.find(i)<power
 
 func order(deck:int) -> String:
- if deck==0:return "Ignition"
- return nodes[circuit[2*deck-1]].name+"  →  "+nodes[circuit[2*deck]].name
+ return Words.order(self,deck)
 
 func nearby(pos:Vector3) -> String:
  var at:=frame.to_local(pos)
@@ -97,16 +97,7 @@ func nearby(pos:Vector3) -> String:
 func point(id:String) -> int:return stops[id.trim_prefix("machine/")]
 
 func caption(i:int) -> String:
- var n:=nodes[i]
- if n.kind in ["gate","crown"]:
-  if complete():return "Fold to "+("crown" if n.kind=="gate" else "dock")
-  return "Dormant  ·  Find "+nodes[circuit[power]].name
- if lifts.has(i):
-  if lifts[i]<i:return "Descend to level "+str(n.deck)
-  if not unlocked(n.deck):return "Power lift  ·  "+order(n.deck)
-  return "Ascend to level "+str(n.deck+2)
- if connected(i):return n.name+"  ·  Linked"
- return "Link "+n.name
+ return Words.caption(self,i)
 
 func direct(i:int,p:Vector3) -> void:
  destination=i;update_guide(p)
@@ -129,22 +120,36 @@ func activate(h,i:int) -> void:
   h.walker.global_position=frame.to_global(nodes[to].p+Vector3.UP*.06)
   h.walker.reset_physics_interpolation()
   direct(stops.pad if to==stops.gate else -1,nodes[to].p)
-  h.notify("Fold crossed  ·  "+nodes[to].name);return
+  h.notify(Words.crossed(nodes[to].name));return
  if n.glyph<0 or connected(i) or circuit[power]!=i:
   var next:int=floors[n.deck][3] if unlocked(n.deck) else circuit[power]
   direct(next,at)
-  h.notify("Follow the circuit  ·  "+nodes[next].name);return
- var before:Dictionary=h.store.relics.duplicate()
+  h.notify(Words.follow(nodes[next].name));return
+ connect_relay(h,i,h.store.save.bind(h.rows))
+
+# A manual touch and a remote bridge share the exact same prefix transition.
+# The latter passes the pilot's normal equipment commit. Stage the new prefix
+# for that one save and only light the arch and change the route on success.
+func connect_relay(h,i:int,commit:Callable) -> bool:
+ if complete() or circuit[power]!=i or h.riding or not commit.is_valid():return false
+ var before:Dictionary=h.store.relics
+ if int(before.get(key,{}).get("links",0))!=power:return false
+ h.store.relics=before.duplicate()
  h.store.relics[key]={"revision":Catalog.REVISION,"links":power+1}
- if not h.store.save(h.rows):
-  h.store.relics=before;h.notify(h.store.error);return
+ if not commit.call():
+  h.store.relics=before
+  if h.store.error!="":h.notify(h.store.error)
+  return false
  sync(h.store.relics)
+ var n:=nodes[i]
  var next:int=floors[n.deck][3] if unlocked(n.deck) else circuit[power]
- direct(next,at)
- h.notify("Fold open  ·  Crown to dock" if complete() else n.name+" linked  ·  "+nodes[next].name)
+ direct(next,frame.to_local(h.walker.global_position))
+ h.notify(Words.linked(n.name,nodes[next].name,complete()))
+ return true
 
 func advance(dt:float) -> void:
  if not frame.is_visible_in_tree():return
+ if _label_locale!="" and _label_locale!=Words.Language.current():_refresh_labels()
  for i in rotors.size():
   var rate:float=(.018+i*.009)*(-1. if i%2 else 1.)
   rotors[i].rotate_object_local(Vector3.BACK,dt*rate*(1.+power*.21))

@@ -16,6 +16,7 @@ const Cargo = preload("../contract_board.gd")
 const Service = preload("../passenger_service.gd")
 const L = W.L
 const Yard = preload("../keel_book/rules.gd")
+const BuildTrace = preload("build_trace.gd")
 const SHIFTS := ["production", "repair", "replacement", "import", "export"]
 const MATERIALS := ["founding", "market", "production", "delivery"]
 # AccountFreight normally renews a manifest every five seconds. Allow one
@@ -25,9 +26,13 @@ var _client: WeakRef
 var _home: WeakRef
 var _pilot: WeakRef
 var _actor := ""
-var _berth := {}
-var _report := {}
+var _reading := {}
 var _until := 0
+
+
+func _discard() -> void:
+	_reading = {}
+	_until = 0
 
 
 func release() -> void:
@@ -38,13 +43,16 @@ func release() -> void:
 	_home = null
 	_pilot = null
 	_actor = ""
-	_berth = {}
-	_report = {}
-	_until = 0
+	_discard()
+
+
+static func _feed(h):
+	var pc = h.get("computer") if h else null
+	return pc.get("captain_freight") if pc else null
 
 
 func listen(h) -> void:
-	var feed = h.computer.get("captain_freight")
+	var feed = _feed(h)
 	var client = feed.get("host") if feed else null
 	if _home and _home.get_ref() == h and _client.get_ref() == client \
 			and _pilot.get_ref() == h.store.pilot and _actor == h.store.pilot.actor:
@@ -55,47 +63,61 @@ func listen(h) -> void:
 		_client = weakref(client)
 		_pilot = weakref(h.store.pilot)
 		_actor = h.store.pilot.actor
-		# AccountFreight is connected first. It keeps the exact berth object
-		# only after matching its request and accepting the reply.
+		# AccountFreight consumes its ticket first, including before the
+		# very first chart is created. Attaching never renews its deadline.
 		client.dispatch_reply.connect(_reply)
+		_take(feed)
 
 
-func _matches(h, pilot, berth: Dictionary) -> bool:
-	var feed = h.computer.get("captain_freight")
-	var client = _client.get_ref()
-	return pilot and pilot == _pilot.get_ref() and pilot.actor == _actor \
-		and feed and client and feed.host == client and client.active and not client.connecting \
-		and feed.account_enabled() and feed.ready_manifest and not feed.read_required and not feed.writing \
-		and not feed.busy and feed.profile == h.profile and feed.account_id == pilot.actor \
-		and client.dispatch_player == pilot.actor and pilot.profile == h.profile and h.store.pilot == pilot \
-		and pilot.active() and is_same(berth, feed.berth) and berth.has("departed") and berth.departed == null \
-		and berth.get("port") == feed.site and feed.site == h.computer.freight_port()
+static func authorized(h, feed, pilot) -> bool:
+	return pilot is Object and pilot.get("course") and feed and _feed(h) == feed and is_instance_valid(feed.host) \
+		and feed.host.active and not feed.host.connecting and feed.account_enabled() \
+		and feed.profile == h.profile and feed.account_id == pilot.actor and not pilot.actor.is_empty() \
+		and feed.host.dispatch_player == pilot.actor and pilot.profile == h.profile and h.store.pilot == pilot \
+		and pilot.active() and pilot.course.serial() == Yard.serial(pilot.actor) \
+		and not feed.writing and not feed.busy and feed.site >= 0 and feed.site == h.computer.freight_port()
 
 
-func _reply(_id: String, method: String, data: Dictionary, issue: String) -> void:
-	if method != "manifest":
+static func docked(berth: Dictionary, site: int) -> bool:
+	return berth.has("departed") and berth.departed == null \
+		and Yard.whole(berth.get("revision"), 0, Yard.MAX_TOTAL) and Yard.whole(berth.get("port")) \
+		and berth.port == site
+
+
+func _take(feed) -> void:
+	_discard()
+	if not feed is Object or not feed.has_method("valid_yard") or feed.yard_reading.is_empty() \
+			or feed.yard_reading.pilot.get_ref() != _pilot.get_ref():
 		return
-	_report = {}
-	_berth = {}
-	var h = _home.get_ref()
-	if not h or not h.store.pilot or not issue.is_empty() or not data.get("berth") is Dictionary \
-			or not _matches(h, h.store.pilot, data.berth):
-		return
-	if h.store.pilot.course.serial() != Yard.serial(_actor):
-		return
-	_report = yard_report(data, _actor)
-	if not _report.is_empty():
-		_berth = data.berth
-		_until = Time.get_ticks_msec() + FRESH_MS
+	_reading = feed.yard_reading
+	_until = _reading.until
+	confirmed(_pilot.get_ref())
+
+
+func _reply(_id: String, method: String, _data: Dictionary, _issue: String) -> void:
+	if method == "manifest":
+		_take(_feed(_home.get_ref()))
 
 
 func confirmed(pilot) -> Dictionary:
-	if not _report.is_empty():
-		var h = _home.get_ref()
-		if not h or Time.get_ticks_msec() >= _until or not _matches(h, pilot, _berth):
-			_report = {}
-			_berth = {}
-	return _report
+	if _reading.is_empty():
+		return {}
+	var h = _home.get_ref()
+	var feed = _feed(h)
+	if not h or not feed is Object or not feed.has_method("valid_yard") \
+			or Time.get_ticks_msec() >= _until or not pilot or pilot != _pilot.get_ref() \
+			or pilot.actor != _actor or feed.host != _client.get_ref() or not feed.valid_yard(pilot, _reading):
+		_discard()
+		return {}
+	return _reading.report
+
+
+func refresh(pilot) -> void:
+	var h = _home.get_ref() if _home else null
+	var feed = _feed(h)
+	if pilot and feed is Object and feed.has_method("refresh_yard") and feed.host == _client.get_ref() \
+			and pilot == _pilot.get_ref() and pilot.actor == _actor:
+		feed.refresh_yard(pilot)
 
 
 # Only retain the figures used by the tour. No lots, names, receipts or serials
@@ -150,7 +172,9 @@ static func yard_report(data: Dictionary, actor: String) -> Dictionary:
 				or not Yard.whole(row.get("credits"), 0, Yard.MAX_TOTAL):
 			return {}
 		last = {"kind":row.kind, "units":int(row.units), "credits":int(row.credits)}
-	return {"booked":yard.booked, "stage":yard.stage, "part":part, "last":last,
+	# An old or incomplete trace cannot discard an otherwise valid yard report.
+	return {"booked":yard.booked, "stage":Yard.STAGES[stage], "part":part, "last":last,
+		"build":BuildTrace.project(yard, stage) if yard.booked else null,
 		"reserve":int(yard.reserve), "wear":int(yard.wear), "repairs":int(yard.repairs),
 		"fund":{"cash":int(fund.cash), "income":int(fund.income), "spent":int(fund.spent)}}
 

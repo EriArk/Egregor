@@ -2,6 +2,7 @@
 extends Control
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const FX=preload("res://scripts/echo_fx.gd")
+const Lang=preload("res://scripts/game_language.gd")
 const EDGE:=Color("07162bec")
 var home
 var rift
@@ -92,15 +93,26 @@ func _draw() -> void:
  if rift.intermission>0:
   label(Vector2(center.x,115),"Warden incoming",FX.GOLD,21)
  if not home.foot.visible:
+  var spells:bool=home.foot.can_cast()
+  var strike:=Lang.t("Strike","school-range")
+  var mapping=home.desktop_input
   if home.prompts.gamepad:
-   Deck.Icons.pad_button(self,home.prompts.button_name(JOY_BUTTON_B),corner+Vector2(-76,25),FX.GOLD,EDGE)
-   label(corner+Vector2(-27,31),"Strike",Deck.INK,16)
+   var attack:int=mapping.physical(2,JOY_BUTTON_B) if mapping else JOY_BUTTON_B
+   Deck.Icons.pad_button(self,home.prompts.button_name(attack),corner+Vector2(-76,25),FX.GOLD,EDGE)
+   label(corner+Vector2(-27,31),strike,Deck.INK,16)
    var ability:int=home.foot.ability
-   var spell:String=home.foot.POWERS[ability]
+   if ability>=2 and not spells:ability=0
+   var spell:String=Lang.t(home.foot.POWERS[ability],"school-range") if ability>=2 else Lang.t("Shield","controls")
    var wait:float=rift.moves.cooldowns.get(&"arc" if ability==2 else &"frost",0.) if ability>=2 else 0.
    if wait>0:spell+="  %.1f"%wait
-   label(corner+Vector2(85,31),home.prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)+"  "+spell,FX.ICE,16)
-  else:label(corner+Vector2(35,29),"B  Strike    3  Arc    4  Frost",FX.ICE,16)
+   var shoulder:int=mapping.physical(2,JOY_BUTTON_RIGHT_SHOULDER) if mapping else JOY_BUTTON_RIGHT_SHOULDER
+   label(corner+Vector2(85,31),home.prompts.button_name(shoulder)+"  "+spell,FX.ICE,16)
+  elif not home.prompts.touch:
+   var line:String=(mapping.caption(0,18) if mapping else "B")+"  "+strike
+   if spells:
+    line+="    "+(mapping.caption(0,21) if mapping else "3")+"  "+Lang.t("Arc","school-range")
+    line+="    "+(mapping.caption(0,22) if mapping else "4")+"  "+Lang.t("Frost","school-range")
+   label(corner+Vector2(35,29),line,FX.ICE,16)
  threats(center)
 
 func threats(center:Vector2) -> void:
