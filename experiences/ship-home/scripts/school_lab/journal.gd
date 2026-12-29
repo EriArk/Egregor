@@ -3,6 +3,7 @@ extends RefCounted
 ## One non-tradeable sample sleeve. The two local receipts ARE the inventory
 ## transitions. A server lesson id alone cannot reconstruct a physical item.
 const Language = preload("../game_language.gd")
+const Guide = preload("../academy_day/guide.gd")
 const SAMPLE := "academy/loose-glass"
 const ENTRIES := {
 	"scan": "The loose glass has no current.",
@@ -24,7 +25,7 @@ static func t(line: String) -> String:
 
 
 static func carried(course) -> bool:
-	return course != null and course.witnessed("collect") == "loose_taken" \
+	return course != null and course.completed("collect") and course.witnessed("collect") == "loose_taken" \
 			and (not course.completed("handoff") or course.witnessed("handoff") == "data_received")
 
 
@@ -48,7 +49,8 @@ static func notes(course) -> Array[Dictionary]:
 		if id == "handoff":
 			match course.witnessed(id):
 				"sample_received": line = "I returned the glass to Fenlo."
-				"data_received": line = "I sent the reading and kept the glass."
+				"data_received":
+					line = "I sent the reading and kept the glass." if carried(course) else "Reading sent to Fenlo."
 		var step: Dictionary = course.lesson(id)
 		rows.append({"id": id, "place": step.place, "title": step.title, "text": t(line)})
 	return rows
@@ -69,14 +71,14 @@ static func append_pages(book, course) -> void:
 		if steps.is_empty() or book.pages.any(func(row): return row.key == key):
 			continue
 		var chapter: Dictionary = course.lesson("scan" if place == "lab" else "guide")
-		var next: Dictionary = course.magic_step() if place == "magic" else {}
-		if place == "lab":
-			for id: String in ENTRIES:
-				if not course.completed(id) and course.Plan.STEPS[id].place == place:
-					next = course.lesson(id)
-					break
+		# The archive covers both field goals, even after the scan is done.
+		var title: String = Guide.text(Guide.CHAPTERS.field) if place == "lab" else chapter.title
+		var next: Dictionary = course.magic_step() if place == "magic" else course.current_at("lab")
+		# current_at falls back to the itinerary once this room is complete.
+		if place == "lab" and next.get("id") not in ["scan", "handoff"]:
+			next = {}
 		var tip: String = next.get("hint", steps.back()[0])
-		var page: Dictionary = book.Entries.entry(key, chapter.title, "boarding", -1, 0, tip, steps)
+		var page: Dictionary = book.Entries.entry(key, title, "boarding", -1, 0, tip, steps)
 		page.endpoint = chapter.landmark
 		book.pages.append(page)
 

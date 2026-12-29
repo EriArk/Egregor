@@ -36,6 +36,7 @@ var _record := false
 var _declined := false
 var _replay := false
 var _repeated := {}
+var _moves: Array[String] = []
 var _chosen := ""
 var _pending := {}
 var _action := ""
@@ -56,6 +57,15 @@ var _pointing := false
 var _goal := ""
 var _safe_exit := false
 var _fit_attempt := 0
+
+
+func _init() -> void:
+	# The ledger also accepts voluntary actions. Only the four itinerary
+	# rows guide the walker, including when Tavi starts a fresh practice.
+	for row: Dictionary in Lessons.GOALS.values():
+		if row.chapter == "suit":
+			for id: String in row.facts:
+				_moves.append(id)
 
 
 func bind(day) -> void:
@@ -182,7 +192,7 @@ func eye_delta() -> Vector3:
 
 
 func coaching() -> bool:
-	return _place in ["court","academy"] and not _declined and (_replay or not _goal.is_empty() \
+	return _place in ["court","academy"] and not _declined and (guided() or _replay or not _goal.is_empty() \
 			or not example.id.is_empty() or coach.has_notice() or not _pending.is_empty())
 
 
@@ -203,8 +213,7 @@ func answer(answer_id: String) -> void:
 		"practice","show":
 			_declined = false
 			_safe_exit = false
-			_replay = _finished()
-			_repeated.clear()
+			_restart()
 			_chosen = ""
 			if answer_id == "show":
 				demonstrate()
@@ -213,10 +222,14 @@ func answer(answer_id: String) -> void:
 
 
 func _finished() -> bool:
-	for key: String in PROOF:
-		if not _pilot.course.completed(key):
-			return false
-	return true
+	return _pilot.course.chapter_done("suit")
+
+
+func _restart() -> void:
+	_replay = _finished()
+	_repeated.clear()
+	if _replay and outfit.wearing(_w):
+		_repeated["equip"] = true
 
 
 func _done(key: String) -> bool:
@@ -226,7 +239,7 @@ func _done(key: String) -> bool:
 func _wanted() -> String:
 	if not _chosen.is_empty():
 		return _chosen
-	for key: String in PROOF:
+	for key: String in _moves:
 		if not _done(key):
 			return key
 	return ""
@@ -238,17 +251,35 @@ func demonstrate(id := "") -> bool:
 		return false
 	var goal: String = id if not id.is_empty() else _wanted()
 	if goal.is_empty():
-		goal = "equip"
+		goal = "jump" if _place == "court" and outfit.wearing(_w) else "equip"
 	if _place == "academy" and goal not in ["equip","power","tool"]:
 		return false
 	_declined = false
-	if _finished() and not _replay:
-		_replay = true
-		_repeated.clear()
+	if not _replay and _finished():
+		_restart()
 	_chosen = goal
 	coach.reset()
 	example.begin(_isle,_w,goal,_place == "academy")
 	return true
+
+
+func _publish(key: String, at: String) -> bool:
+	# Commit the personal hand with the optional observation. On a retry
+	# never pull a stowed tool back out or select a loan as personal gear.
+	var gear = _pilot.gear
+	var previous := {}
+	if key == "tool" and _place == at and not gear.in_range():
+		var device: String = _w.equipment.instance_id
+		var id := Outfit.personal(gear,device)
+		if not id.is_empty() and gear.hand() != id and Outfit.presented(_h,device):
+			previous = gear.snapshot()
+			if not gear.choose(id):
+				return false
+	if _day.get_ref().note(key,at,PROOF[key]):
+		return true
+	if not previous.is_empty() and _pilot and _pilot == _h.store.pilot and _pilot.gear == gear:
+		gear.restore(previous,_owner)
+	return false
 
 
 func _result(key: String, at: String) -> void:
@@ -257,27 +288,38 @@ func _result(key: String, at: String) -> void:
 	for prerequisite: String in Lessons.STEPS[key].needs:
 		if not _pilot.course.completed(prerequisite) and not _pending.has(prerequisite):
 			return
+	if _replay:
+		# A replay is local, including optional readings absent from an
+		# eight-fact save. Never publish a second visit or change its anchor.
+		if not _done(key) or key == _chosen:
+			_accepted(key)
+		return
 	if not _pilot.course.completed(key):
-		if not _pending.is_empty() or not _day.get_ref().note(key,at,PROOF[key]):
+		if not _pending.is_empty() or not _publish(key,at):
 			# Only retry measured facts in this session, on explicit request.
 			_pending[key] = at
 			return
-	elif (_done(key) or not _replay) and key != _chosen:
+	elif key != _chosen:
 		return
 	_accepted(key)
 
 
 func _accepted(key: String) -> void:
+	var practice := _replay
 	if _replay:
 		_repeated[key] = true
-	if key == _chosen:
+	if key == _chosen or (not _chosen.is_empty() and key in _moves and _chosen not in _moves):
 		_chosen = ""
-	if example.id == key:
 		example.clear()
 	if _replay and _wanted().is_empty():
 		_replay = false
 		_repeated.clear()
+		evidence.reset()
 	coach.success(key)
+	if key == "touchdown" and not practice and _place == "court" and track.pad() == "landing" and _finished() \
+			and _day.get_ref().chosen in ["","lab"] and not _pilot.route.has("cleared") \
+			and _pilot.course.current().get("place","") == "lab":
+		coach.notice("Down the ramp to the lab")
 	if key == "tool" and _loan_active():
 		coach.notice("Loan scanner · returned on exit")
 	if _h.sound.enabled:
@@ -288,7 +330,7 @@ func _retry() -> void:
 	for key: String in _pending.keys():
 		if not _ashore():
 			return
-		if not _pilot.course.completed(key) and not _day.get_ref().note(key,_pending[key],PROOF[key]):
+		if not _pilot.course.completed(key) and not _publish(key,_pending[key]):
 			return
 		_pending.erase(key)
 		_accepted(key)
@@ -298,10 +340,11 @@ func _selected(id: String) -> void:
 	_drawn = ""
 	if not _isle or _declined or not track.valid() or not _ashore() or id.is_empty():
 		return
-	if _done("tool") and _chosen != "tool":
+	if _goal.is_empty() or (_done("tool") and _chosen != "tool"):
 		return
 	var at := _locate(track.feet())
-	if Lessons.at("tool",at) and id in ["ship-field-scanner","ship-field-rod"]:
+	# Fenlo's bench owns its scanner selection and transaction in the lab.
+	if at in ["academy","court"] and id in ["ship-field-scanner","ship-field-rod"]:
 		_drawn = id
 		_where_drawn = at
 
@@ -364,9 +407,8 @@ func _instruments() -> void:
 			var gear = _pilot.gear
 			var device := _drawn
 			_drawn = ""
-			var id := Outfit.personal(gear,device)
 			if (_loan_active() and device == "ship-field-scanner") \
-					or (not id.is_empty() and (gear.hand() == id or gear.choose(id))):
+					or not Outfit.personal(gear,device).is_empty():
 				_result("tool",_place)
 			elif _place in ["court","academy"]:
 				coach.notice("Try the other tool")
@@ -432,8 +474,6 @@ func tick(dt: float) -> void:
 		if not _campus(p):
 			if is_instance_valid(outfit.visual) or not _pending.is_empty():
 				_clear(true)
-		if _place == "lab" and _free():
-			_instruments()
 		return
 	if _declined:
 		return
@@ -454,6 +494,8 @@ func tick(dt: float) -> void:
 			coach.notice("Check the fit at the mirror")
 	if is_instance_valid(outfit.visual):
 		if outfit.wearing(_w):
+			if not _done("equip") and not _pending.has("equip"):
+				_result("equip",_place)
 			outfit.animate(_w,dt,track.hooked,_reduced)
 		else:
 			outfit.remove()
@@ -467,11 +509,20 @@ func tick(dt: float) -> void:
 			coach.notice("Clear the lane and try again")
 	_goal = _wanted()
 	if _place == "court":
-		var look := _view()
-		_pointing = not _goal.is_empty() and p.x < P.anchor.x and outfit.wearing(_w) \
-				and (_goal == "grapple" or _w.pitch > .08) and track.sight(look.origin,-look.basis.z,true).is_finite()
-		var target := Coach.target(_goal,p,track.locked,track.hooked)
-		marks.show_goal(isle.origin,target,_pointing or track.locked or evidence.flying)
+		# Facing the winch after release should not revive its finished cue.
+		_pointing = false
+		if not _goal.is_empty() and not guided() and not evidence.approaching() and p.x < P.anchor.x \
+				and (_goal == "grapple" or (_w.pitch > .08 and not _done("grapple"))) and outfit.wearing(_w):
+			var look := _view()
+			_pointing = track.sight(look.origin,-look.basis.z,true).is_finite()
+		var target := Coach.target(_cue(),p,track.locked,track.hooked or _pointing,
+				_w.is_on_floor() and not evidence.approaching())
+		marks.show_goal(isle.origin,target,_pointing or track.locked or evidence.approaching())
+
+
+func _cue() -> String:
+	# A real early flight takes precedence over directions back to the runway.
+	return "touchdown" if evidence.approaching() and not _done("touchdown") else _goal
 
 
 func _campus(p: Vector3) -> bool:
@@ -495,7 +546,8 @@ func _context() -> String:
 	if track.hooked or track.locked:
 		return "release"
 	if not _pending.is_empty():
-		return "retry"
+		# A failed jump or flight write must not hide the dash or landing.
+		return "retry" if _w.is_on_floor() and not evidence.approaching() else ""
 	if _goal.is_empty():
 		return ""
 	var p := track.feet()
@@ -505,14 +557,21 @@ func _context() -> String:
 		return "grapple"
 	if not _w.is_on_floor():
 		return ""
-	if boots:
-		return "boots" if outfit.wearing(_w) else "equip"
-	if _goal == "equip":
-		return "equip"
 	if _goal in ["power","tool"]:
 		return _goal
-	if _place == "court" and _goal == "grapple" and p.x < P.anchor.x:
-		return "grapple" if outfit.wearing(_w) else "equip"
+	if not outfit.wearing(_w) or _goal == "equip":
+		return "equip"
+	if boots:
+		return "boots"
+	# The gold ring still serves as a voluntary instrument station.
+	# Inspecting the gauge is never inferred from movement or HUD visibility.
+	if _place == "court" and _goal in ["jump","dash"] and Plan.support(p,Vector3.UP) == "start":
+		if not _done("power"):
+			return "power"
+		if not _done("tool"):
+			return "tool"
+	if _place == "court" and _goal == "grapple":
+		return "grapple"
 	return ""
 
 
@@ -542,6 +601,8 @@ func handle(event: InputEvent) -> bool:
 func _apply(action: String) -> void:
 	if action != _context() or not _h._station().is_empty():
 		return
+	if action in ["power","tool"] and _goal in ["jump","dash"] and track.pad() != "start":
+		return
 	match action:
 		"retry":
 			_retry()
@@ -563,6 +624,12 @@ func _apply(action: String) -> void:
 			if track.cast(view.origin,-view.basis.z):
 				_taut = false
 				_prepare()
+			elif track.motor.crouched:
+				coach.notice("Stand up to cast the hook")
+			elif track.obstructed:
+				coach.notice("Line blocked. Step sideways")
+			elif not track.in_range() or Coach.target("grapple",track.feet(),false,false) == "start":
+				coach.notice("Aim from the gold ring")
 			else:
 				coach.notice("Face the orange hub from the runway")
 
@@ -576,8 +643,8 @@ func hint(ribbon) -> bool:
 	var action := _context()
 	if not action.is_empty() and not _h._station().is_empty():
 		action = "clear"
-	return coach.show(ribbon,_h,_goal,action,track.feet(),track.locked,track.hooked,
-			_pointing,evidence.flying,example,_taut)
+	return coach.show(ribbon,_h,_cue(),action,track.feet(),track.locked,track.hooked,
+			_pointing,evidence.approaching(),example,_taut,not _done("dash"))
 
 
 func _prepare() -> void:
@@ -621,6 +688,10 @@ func _release() -> void:
 	evidence.reset()
 	if not free:
 		_recover()
+	elif _place == "court" and _wanted().is_empty():
+		# The line or reverse face can be the pilot's last missing fact.
+		# Keep the descent protected even after the itinerary moves on.
+		_safe_exit = track.feet().y > P.start.y+.3
 
 
 func _neutral_lens() -> void:
@@ -654,7 +725,8 @@ func _recover() -> void:
 	if safe.is_finite():
 		_w.global_position = safe
 		_w.reset_physics_interpolation()
-		coach.notice("Back on firm ground. Try again")
+		if not _wanted().is_empty():
+			coach.notice("Back on firm ground. Try again")
 	else:
 		# Do not hold the player in mid-air on a vanished floor by
 		# resetting the motor over and over. Let Home's rescue run.
@@ -712,7 +784,7 @@ func _guided(dt: float, direction: Vector3) -> bool:
 		if not _boots_done and planted and track.support == "boots":
 			_boots_done = true
 			_result("boots","court")
-		if not _inverted and track.inverted():
+		if _boots_done and not _inverted and track.inverted():
 			_inverted = true
 			_result("invert","court")
 	elif track.hooked:
@@ -763,7 +835,8 @@ func before(dt: float, direction: Vector3, active: bool, request: StringName,
 			_release()
 			return false
 		return _guided(dt,direction)
-	if _goal.is_empty() and (_place != "quay" or (_done("jump") and _done("dash"))):
+	var homeward := _place == "court" and evidence.on_return() and not _done("return_pad")
+	if _goal.is_empty() and not homeward and (_place != "quay" or (_done("jump") and _done("dash"))):
 		return false
 	evidence.begin(track,dt,_place,jump)
 	_record = true
@@ -771,30 +844,40 @@ func before(dt: float, direction: Vector3, active: bool, request: StringName,
 
 
 func after(impact: float) -> float:
-	if not _record:
-		if _safe_exit and track.valid() and _w.is_on_floor():
-			_safe_exit = false
-			if _over_court(track.feet()):
-				return minf(impact,10.)
-		return impact
-	if not track.valid():
-		return impact
+	var observed := _record
 	_record = false
+	if (not observed and _place != "court") or not track.valid():
+		return impact
 	var feet := track.feet()
-	var now := _locate(feet)
-	var training := _place == "court" and _over_court(feet) \
-			and (not _goal.is_empty() or _replay or not _pending.is_empty())
+	var inside := _place == "court" and _over_court(feet)
+	var training := inside and not _declined \
+			and (not _goal.is_empty() or _replay or not _pending.is_empty() or _safe_exit)
 	# Classify a fall before we publish any footprint, even if the
-	# uncontrolled impact happens to be in the middle of a scoring ring.
-	if training and _w.motor.landed and maxf(impact,_w.motor.landing_speed) > 10.:
+	# walker is waiting for a held button to be released after a pause.
+	var hard: bool = _w.motor.landed and maxf(impact,_w.motor.landing_speed) > 10.
+	if training and (feet.y < P.start.y-.55 or hard) and (observed or (_ashore() and _free())):
 		_recover()
 		return 0.
+	if _safe_exit and _w.is_on_floor():
+		_safe_exit = false
+		if inside:
+			impact = minf(impact,10.)
+	if not observed:
+		return impact
+	if hard and inside:
+		# A voluntary walk back is no longer a coached flight. A hard
+		# impact must still break the measured trip to the start.
+		evidence.reset()
+		return impact
+	var now := _locate(feet)
 	var homeward := _done("touchdown") or _pending.has("touchdown")
 	var events := evidence.finish(track,_w,now,homeward)
 	for key: String in events:
 		_result(key,now)
 	if not training:
 		return impact
+	if not _w.is_on_floor() and not events.is_empty() and _wanted().is_empty():
+		_safe_exit = true
 	if _w.motor.landed:
 		if evidence.problem in ["landing","glide"]:
 			coach.notice("Aim for the high ring" if evidence.problem == "landing" else "Fly forward under thrust")

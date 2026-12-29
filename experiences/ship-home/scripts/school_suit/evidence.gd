@@ -20,15 +20,16 @@ var _burst := 0.
 var _jet := 0.
 var _drift := 0.
 var _departed := false
+var _crossed := false
 var _settling := false
 var _returning := false
 var _homeward := 0.
-var _inside := false
 
 
 func _air_reset() -> void:
 	flying = false
 	_departed = false
+	_crossed = false
 	_jet = 0.
 	_drift = 0.
 	_lifting = false
@@ -44,8 +45,15 @@ func reset() -> void:
 	_settling = false
 	_returning = false
 	_homeward = 0.
-	_inside = false
 	problem = ""
+
+
+func on_return() -> bool:
+	return _returning
+
+
+func approaching() -> bool:
+	return flying or _settling
 
 
 func begin(track: Track, dt: float, place: String, jump: bool) -> void:
@@ -112,6 +120,11 @@ func finish(track: Track, w, place: String, returning: bool) -> Array[String]:
 			_jet += shift.y
 			_departed = true
 		if _departed and (m.gait == "jetpack" or m.gliding):
+			# A burst entirely over the pad after walking up the ramp
+			# does not cross to it. Either side and any take-off are fine.
+			var offset: Vector3 = p-Plan.POINTS.landing
+			if maxf(absf(offset.x),absf(offset.z)) > Plan.LAND_HALF:
+				_crossed = true
 			_drift += planar
 			if not flying and _jet >= .22 and _drift >= .62:
 				flying = true
@@ -119,28 +132,23 @@ func finish(track: Track, w, place: String, returning: bool) -> Array[String]:
 	elif not _planted:
 		var settled: bool = m.landed and m.landing_speed > .25 and shift.y <= .002 \
 				and m.gait not in ["vault","hang","mantle","wall_run"] and not w.diving
-		_settling = flying and settled and track.pad() == "landing"
+		_settling = flying and _crossed and settled and track.pad() == "landing"
 		if _departed and not _settling:
 			problem = "landing" if flying else "glide"
 		_air_reset()
 	elif _settling:
 		_settling = false
-		if track.pad() == "landing" and not w.diving:
+		if track.pad() == "landing" and not w.diving and m.gait != "jetpack":
 			events.append("touchdown")
-		else:
-			problem = "landing"
-	if returning:
-		# Receipt and entry are distinct. In particular, landing on a start
-		# checkpoint after a rescue is not the last leg of the course.
-		var distance := Vector2(p.x-Plan.POINTS.start.x,p.z-Plan.POINTS.start.z).length()
-		if distance > 1.65 and not _returning:
 			_returning = true
 			_homeward = 0.
-		if _returning:
-			_homeward += planar
-		var inside := distance < 1.13 and ground and track.pad() == "start"
-		if inside and not _inside and _returning and _homeward >= .45:
+		else:
+			problem = "landing"
+	if returning and _returning:
+		# Only the continuous trip from an actual landing can earn the
+		# optional return. A saved receipt or a rescue at start cannot.
+		_homeward += planar
+		if _homeward >= .45 and ground and track.pad() == "start":
 			events.append("return_pad")
 			_returning = false
-		_inside = inside
 	return events

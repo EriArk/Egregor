@@ -8,6 +8,7 @@ const Layout = preload("../practice_art/layout.gd")
 const Contact = preload("../practice_art/contact.gd")
 const Work = preload("../practice_art/service_targets.gd")
 const BOOM = preload("../practice_art/ring.gd")
+const Sparring = preload("../practice_art/sparring.gd")
 const STEEL := ["sword","sabre","rapier","katana","greatsword","twins","daggers"]
 const GUN := ["pistol","revolver","smg","carbine","rifle","shotgun","lmg","marksman","sniper"]
 # Loadout puts the first ranged weapon at 0 and the first melee at 2.
@@ -34,6 +35,8 @@ var _blade_from := ""
 var _return_to := ""
 var _pending := {}
 var _spar := false
+var _answered := false
+var _save_failed := false
 var _isle
 var _place := ""
 var _work
@@ -41,6 +44,10 @@ var _work
 # Page 5 is the optional comparison. The belt keeps one identity on both
 # practice grounds even when that page is not available.
 const PERSONAL := 6
+
+
+static func first_slot(at: String) -> int:
+	return 2 if at == "ring" else 0
 
 
 static func personal_available(world, gear: Loadout) -> bool:
@@ -66,6 +73,15 @@ static func on_mat(feet: Vector3) -> bool:
 	var p: Vector3 = feet-Layout.POINTS.guard
 	return p.is_finite() and absf(p.z) <= 3.54 and absf(p.y) <= 1.34 \
 			and p.x >= -3.35 and p.x <= 3.4
+
+
+# Guidance only. The outer edge of the old one-metre marker can be just
+# beyond the cuff. Sparring.tick still owns the actual swept contact.
+static func at_guard(feet: Vector3) -> bool:
+	if not on_mat(feet) or feet.distance_to(Layout.POINTS.guard) > 1.:
+		return false
+	var radius := (feet-BOOM.PIVOT).slide(Vector3.UP).length()
+	return radius >= BOOM.INNER-Sparring.CONTACT and radius <= BOOM.OUTER+Sparring.CONTACT
 
 
 func owns(gear: Loadout) -> bool:
@@ -153,6 +169,7 @@ func operate(day, feet: Vector3, action, e: Dictionary, hit: Dictionary) -> Dict
 
 func stop() -> void:
 	_pending = {}
+	_save_failed = false
 	_expected = ""
 	_presented = ""
 	_gun_hit = ""
@@ -208,15 +225,37 @@ func can_return() -> bool:
 	return not _return_to.is_empty() and owns(_kit) and _presented == _kit.hand()
 
 
-# Drawing a blade is a lesson of its own. The transition additionally
+static func _gripped(item: Dictionary, actual: Dictionary) -> bool:
+	return item.source == "loan" and actual.get("sku","") == item.sku \
+			and actual.get("raise_weight",0.) >= .999 and actual.get("grip") is Transform3D \
+			and actual.grip.is_finite()
+
+
+# Only the physical callers below supply proof. Re-read the current course
+# after every note, including when one stroke also completed a transition.
+func _note(day, event: String, proof: String) -> bool:
+	if day.pilot.course.completed(event):
+		return false
+	if day.note(event,_place,proof):
+		return true
+	if day.pilot.course.lesson(event).needed.is_empty():
+		_save_failed = true
+	return false
+
+
+func take_save_failure() -> bool:
+	var failed := _save_failed
+	_save_failed = false
+	return failed
+
+
+# A selection is not evidence of a draw. The optional transition also
 # requires the edge to meet the pad before bringing the same gun back.
 func raised(day, feet: Vector3, actual: Dictionary) -> bool:
 	if _expected.is_empty() or not _live(day,feet) or _kit.hand() != _expected:
 		return false
 	var item := _kit.current()
-	if item.source != "loan" or actual.get("sku","") != item.sku \
-			or actual.get("raise_weight",0.) < .999 or not actual.get("grip") is Transform3D \
-			or not actual.grip.is_finite():
+	if not _gripped(item,actual):
 		return false
 	_expected = ""
 	var previous := _presented
@@ -231,15 +270,17 @@ func raised(day, feet: Vector3, actual: Dictionary) -> bool:
 	_return_to = ""
 	_gun_hit = ""
 	if item.sku in STEEL:
-		if not day.pilot.course.completed("blade") and not day.note("blade",_place,"steel_drawn"):
+		if not day.pilot.course.completed("blade") and not _note(day,"blade","steel_drawn"):
+			_presented = ""
 			return false
 		if ready_to_cut and day.pilot.course.completed("firearm"):
 			_blade_from = previous
 	elif item.sku in GUN:
-		if not day.pilot.course.completed("firearm") and not day.note("firearm",_place,"gun_drawn"):
+		if not day.pilot.course.completed("firearm") and not _note(day,"firearm","gun_drawn"):
+			_presented = ""
 			return false
-		if returned and day.pilot.course.completed("close") and not day.pilot.course.completed("switch_back"):
-			day.note("switch_back",_place,"blade_to_gun")
+		if returned and day.pilot.course.completed("close"):
+			_note(day,"switch_back","blade_to_gun")
 	return true
 
 
@@ -252,7 +293,7 @@ func loaded(day, feet: Vector3, e: Dictionary, before: Dictionary) -> bool:
 			or after.ammo != e.ammo or after.ammo <= before.ammo \
 			or before.reserve-after.reserve != after.ammo-before.ammo:
 		return false
-	return day.note("reload","range","rounds_loaded")
+	return _note(day,"reload","rounds_loaded")
 
 
 # Called only with the matching Action.contact result. The painted face,
@@ -277,18 +318,23 @@ func landed(day, feet: Vector3, e: Dictionary, result: Dictionary, hit: Dictiona
 		if target == "plate_near" and e.id == _kit.hand() and e.id == _presented and Contact.at_pivot(feet):
 			_gun_hit = e.id
 		if result.aiming:
-			day.note("aim_hit","range","aimed_target")
+			_note(day,"aim_hit","aimed_target")
 	elif (dummy or pivot) and e.kind == "sweep" and e.sku in STEEL and result.power > 0.:
+		if dummy:
+			_note(day,"strike","dummy_hit")
 		if e.id == _presented and can_cut():
-			if day.pilot.course.completed("close") or day.note("close",_place,"gun_to_blade"):
+			if day.pilot.course.completed("close") or _note(day,"close","gun_to_blade"):
 				_return_to = _blade_from
 			_blade_from = ""
-		if dummy:
-			day.note("strike","ring","dummy_hit")
 	return true
 
 
+func awaiting_blow() -> bool:
+	return _spar and not _answered and owns(_kit)
+
+
 func spar(enabled: bool) -> void:
+	_answered = false
 	if not enabled:
 		_pending = {}
 	if _isle and _isle.ready and is_instance_valid(_isle.origin) and _place == "ring":
@@ -317,28 +363,28 @@ func defend(day, action, feet: Vector3, forward: Vector3, actual: Dictionary) ->
 	var sample := _pending
 	_pending = {}
 	if not _spar or _place != "ring" or not on_mat(feet) or not _live(day,feet) \
-			or sample.frame != Engine.get_physics_frames() or sample.id != _kit.hand():
+			or sample.frame != Engine.get_physics_frames() or sample.id != _kit.hand() \
+			or action.training_kit() != _kit or not _gripped(_kit.current(),actual):
 		return {}
 	var blow: Dictionary = sample.blow
 	if not blow.get("position") is Vector3 or not blow.get("origin") is Vector3 \
 			or not blow.position.is_finite() or not blow.origin.is_finite() \
 			or not is_equal_approx(blow.get("power",0.),12.) \
-			or not blow.origin.is_equal_approx(BOOM.PIVOT-Vector3.UP*.804):
+			or not blow.origin.is_equal_approx(BOOM.PIVOT-Vector3.UP*Sparring.CUFF_Y):
 		return {}
 	var local: Vector3 = _isle.origin.global_basis.inverse()*forward
 	var r: Dictionary = action.defend(angle(local,Vector3.UP,blow.origin-feet),blow.power)
 	# reply is single-use and only open for the tick on which the cuff hit.
 	if not _isle.practice.reply(r):
 		return {"ok":false,"reason":r.get("reason","timing")}
+	_answered = true
 	var sku: String = _kit.current().sku
-	if actual.get("sku","") != sku or actual.get("raise_weight",0.) < .999:
-		return {}
 	if r.reaction == "evade":
-		day.note("evade","ring","blow_evaded")
+		_note(day,"evade","blow_evaded")
 	elif sku in STEEL or sku in ["shield","bracers"]:
 		if r.reaction == "parry":
-			day.note("parry","ring","blow_deflected")
+			_note(day,"parry","blow_deflected")
 		elif r.reaction == "block":
-			day.note("block","ring","blow_stopped")
+			_note(day,"block","blow_stopped")
 	r.position = _isle.origin.to_global(blow.position)
 	return r

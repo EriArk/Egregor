@@ -47,6 +47,11 @@ var _cue_lesson:=""
 var _cue_language:=""
 var _line:=""
 var _keycap:=""
+var _objective:Dictionary={}
+var field_guide:=preload("ship_help/coach.gd").new()
+var _field:Dictionary={}
+var _field_due:=0.
+var _field_dirty:=false
 var _steps:=0
 var helm_seen:=false
 var cue:Array=[]
@@ -85,6 +90,7 @@ func _layer_changed(layer:CanvasItem)->void:
 func _start_changed()->void:
  if not ship.menu.visible:return
  hide()
+ if _field_dirty and pilot!="" and pilot==ship.profile:_save()
  if ship.cabin_ready and ship.paused:_opened_start=ship.profile
 
 func _instrument_changed()->void:
@@ -124,6 +130,7 @@ func lesson_note(id:String)->Dictionary:
 func _switch_pilot() -> void:
  stop()
  pilot=ship.profile;done.clear();record=0.;helm_seen=false
+ field_guide.read({});_field={};_field_due=0.;_field_dirty=false
  if _opened_start!=pilot:_opened_start=""
  trip.reset({});trip.story.reset({});trip.payday.reset({})
  ship.finds.reset([])
@@ -131,6 +138,7 @@ func _switch_pilot() -> void:
  var file:=ConfigFile.new()
  var path:=_file()
  if file.load(path)==OK:
+  field_guide.read(file.get_value("training","field_guide",{}))
   var progress=file.get_value("training","voyage",{})
   if progress is Dictionary:trip.reset(progress)
   trip.story.reset(file.get_value("training","return_flight",{}))
@@ -153,6 +161,7 @@ func _save() -> bool:
  trip.save(file);trip.payday.save(file)
  if not trip.story.record.is_empty():file.set_value("training","return_flight",trip.story.record)
  file.set_value("training","seen",true)
+ file.set_value("training","field_guide",field_guide.snapshot())
  file.set_value("training","helm",helm_seen)
  file.set_value("training","finds",ship.finds.known.keys())
  file.set_value("training","trial",record)
@@ -161,7 +170,23 @@ func _save() -> bool:
  if DirAccess.make_dir_recursive_absolute(ship.store.directory)!=OK or file.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
   ship.notify(Card.t("Could not save training progress"))
   return false
+ _field_dirty=false
  return true
+
+# Only an offered tip can be dismissed. Recall affects the next relevant
+# station, not the rest of the profile or the actual emergency controls.
+func help_action() -> String:
+ if not _field.is_empty() and not _field.danger:return "Hide this tip"
+ return "Hint here"
+
+func help_here() -> void:
+ if pilot=="" or pilot!=ship.profile or ship.crew.bridge.guest or ship.flight.remote_helm:return
+ if not _field.is_empty() and not _field.danger:
+  if field_guide.dismiss(_field.id) and not _save():_field_dirty=true
+ else:
+  field_guide.recall()
+ _field={};_field_due=0.
+ hide()
 
 func dismiss_intro() -> void:
  if pilot!=ship.profile:_switch_pilot()
@@ -266,7 +291,7 @@ func _position() -> void:
  var screen:=get_viewport_rect().size
  # Keep within the original 408 × 121 safe area. Only the receiver
  # needs a second line of context. Menus own their own entire footer.
- size=Vector2(408,121 if trip.story.preview>0. else 64)
+ size=Vector2(408,121 if trip.story.preview>0. else 80 if not _objective.is_empty() else 64)
  scale=Vector2.ONE*minf(1.0,screen.x/900.0)
  position=Vector2(18,_top())
  if ship.eva.active or ship.fighter.active or ship.rover.driving:
@@ -277,7 +302,7 @@ func _step_count()->int:
  if voyage:return trip.Progress.STEPS[trip.Progress.STAGES.find(lesson)]
  return LESSONS[lesson][3]
 
-func _hint(key:String,action:String,why:String,station_note:=false,short:="") -> void:
+func _hint(key:String,action:String,why:String,station_note:=false,short:="",objective:Dictionary={}) -> void:
  var explain:=action in ["Launch blocked","Check communications","Cargo offline","Check the drive"]
  var goal:bool=not voyage and lesson in GOALS and action==GOALS[lesson][0]
  if key=="WASD" and not pad:key=_walk_keys()
@@ -308,10 +333,10 @@ func _hint(key:String,action:String,why:String,station_note:=false,short:="") ->
  var language:=Card.L.current()
  var brief:=short if short!="" else why if explain and why!="" else action
  if _result!="":brief=action+" · "+Card.title(LESSONS[_result][0])
- if brief==_line and next==cue and _cue_lesson==lesson and language==_cue_language and symbol==_keycap and visible and not blocked:return
+ if brief==_line and next==cue and objective==_objective and _cue_lesson==lesson and language==_cue_language and symbol==_keycap and visible and not blocked:return
  cue=next;title=heading;badge=trip.TITLES[lesson][1] if voyage else (LESSONS[lesson][1] if lesson!="" else "assigned")
  _cue_lesson=lesson;_cue_language=language;_steps=_step_count()
- _keycap=symbol;_line=brief
+ _keycap=symbol;_line=brief;_objective=objective
  tone=Paper.SOFT if lesson!="" else Paper.SUN
  if signal_hint:badge="radio";tone=Paper.BLUE
  elif _result!="":badge=LESSONS[_result][1]
@@ -328,11 +353,36 @@ func _redundant(key:String,action:String,signal_hint:bool)->bool:
  return f.mode in [f.Mode.DEPARTING,f.Mode.LANDING] or f.autopilot.active() or f.avionics.transit>0 or f.avionics.charge>0
 
 func _draw() -> void:
- if cue.is_empty() or _covered() or _cue_lesson!=lesson or cue[4]!=step:return
+ if _covered():return
+ if not _field.is_empty():
+  Card.ribbon(self,"sos" if _field.danger else "tune",Paper.PEACH if _field.danger else Paper.SOFT,_field.key,_field.hint,pad,0,0)
+  return
+ if cue.is_empty() or _cue_lesson!=lesson or cue[4]!=step:return
  if trip.story.preview>0.:Card.recording(self,title,cue[1],cue[2])
+ elif not _objective.is_empty():Card.objective(self,_objective)
  else:Card.ribbon(self,badge,tone,_keycap,_line,pad,step,_steps)
 
 func _process(dt:float) -> void:
+ # Keep the lesson and its timers running under a safety instruction.
+ # Both use one surface. Neither gets to handle a second input event.
+ _lessons(dt)
+ if not ship.cabin_ready or ship.paused or ship.transit_locked or ship.suspended_for_focus or pilot=="":return
+ if field_guide.tick(ship,dt):
+  if not _save():_field_dirty=true
+ _field_due-=dt
+ if _field_due>0. and _field.is_empty():return
+ if _field_due<=0. or _covered() or ship.outside or ship.module_hold!="" or ship.pressing!="":
+  _field_due=.1
+  var row:=field_guide.hint(ship)
+  if _field!=row:
+   _field=row
+   if row.is_empty():
+    hide();elapsed=.11
+    return
+   _position();queue_redraw()
+ if not _field.is_empty() and not visible:show();queue_redraw()
+
+func _lessons(dt:float) -> void:
  if visible and (_covered() or _cue_lesson!=lesson or (not cue.is_empty() and cue[4]!=step)):hide()
  if not ship.cabin_ready or ship.paused or ship.transit_locked or ship.suspended_for_focus:return
  if pilot!=ship.profile:_switch_pilot()

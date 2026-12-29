@@ -166,8 +166,10 @@ static func _pending(state: Dictionary) -> bool:
 	if not action.get("action") is String:
 		return false
 	if action.action == "issue":
-		return action.size() == 1 and state.head.rank == -1 and Wire.Course.rules().required.all(
-			func(event: String) -> bool: return event in state.head.lessons)
+		var heard := {}
+		for id: String in state.head.lessons:
+			heard[id] = true
+		return action.size() == 1 and state.head.rank == -1 and Wire.Course.Plan.eligible(heard)
 	if action.action != "lesson":
 		return not state.rows.is_empty() and action == body(state.rows[0])
 	if not Ledger.exact(action, ["action", "events"]) or not action.events is Array or action.events.size() not in range(1, Wire.BATCH + 1):

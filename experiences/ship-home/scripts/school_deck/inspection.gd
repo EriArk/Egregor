@@ -10,8 +10,6 @@ const Route = Readings.Route
 const Pilot = preload("../nearshore/profile.gd")
 const Memory = preload("../companion_memory.gd")
 const PREFIX := "school_deck/"
-const LOW := ["lower", "hold", "armory", "stow", "systems", "rescue", "fuel"]
-const HIGH := ["fox", "cabin", "locker"]
 const RAIL := ["armory", "stow", "take", "next", "prev"]
 const CHECKS := {
 	"hold": "hold_inspected", "locker": "locker_inspected", "systems": "fittings_checked",
@@ -146,6 +144,12 @@ func _aboard() -> bool:
 		and not h.transit_locked and not h.suspended_for_focus and h.store.shore_berth < 0 \
 		and h.store.recall.is_empty()
 
+# Inventory stays paused. Validate the actual ship again when confirming,
+# so opening a folio never confers remote access or a lesson credit.
+func personal_storage() -> bool:
+	return _bound() and _pilot.course.graduated and _aboard() and _ship._on_deck(true) \
+		and _verified(_pilot, "issued", fit.number.text)
+
 func _at_yard() -> bool:
 	return Route.at_yard(_ship.flight) and _ship.visit_berth() == Route.BERTH \
 		and _ship.passage_site() == Route.HOME
@@ -159,17 +163,27 @@ func _walking() -> bool:
 		and not h.quick.visible and not h.comms.visible and not h.companion.panel.visible \
 		and not h.dock.visible and not h.galley.visible and not h.foot.wheel
 
-# Only the yard's active identify("plate", feet, forward) supplies this string.
-# The morning hull inspection, boarding itself and handover belong to Day.
-func match_plate(serial: String) -> bool:
-	var p := _owner()
-	if _writing or not p or not _ship.outside or not _at_yard() or not _floor() \
+# Both the active plate reading and the dock lift speak to Brin. They
+# share the same ownership and movement checks, before either yard debit.
+func at_gangway(p: Pilot) -> bool:
+	if _writing or not p or _owner() != p or not _ship.outside or not _at_yard() or not _floor() \
 			or _ship.paused or _ship.riding or _ship.walker.seated or _ship.walker.stationary \
 			or _ship.store.shore_berth >= 0 or not _ship.store.recall.is_empty() \
 			or _ship.lift_passage.active or _ship.eva.active or _ship.rover.driving \
-			or _ship.fighter.active or _ship.transit_locked or _ship.suspended_for_focus \
-			or p.course.completed("match_hull") or not p.course.completed("hull") \
-			or not p.course.completed("badge") or not _verified(p, "framed", serial):
+			or _ship.fighter.active or _ship.transit_locked or _ship.suspended_for_focus:
+		return false
+	return p.course.completed("badge") and not p.course.graduated
+
+static func order_matches(p: Pilot, serial: String) -> bool:
+	var stage := "framed" if p.course.completed("hull") else "reserved"
+	if p.course.completed("match_hull"):
+		stage = "trial" if p.course.completed("helm") else "painted"
+	return _verified(p, stage, serial)
+
+func match_plate(serial: String) -> bool:
+	var p := _owner()
+	if not at_gangway(p) or p.course.completed("match_hull") or not p.course.completed("hull") \
+			or not _verified(p, "framed", serial):
 		return false
 	_writing = true
 	var ok := p.witness("match_hull", "yard", "plate_matched", serial)
@@ -265,9 +279,15 @@ func tick(_delta: float) -> void:
 	var was_saved: Variant = _saved_assist
 	_assist = h.flight.assisted
 	_saved_assist = h.preferences.values.get("Landing assist")
-	if _pilot.course.graduated or not _aboard() or not _at_yard() or h.walker.seated:
+	if _pilot.course.graduated or not _aboard() or not _at_yard():
 		_last_room = ""
 		_reading = ""
+		return
+	if h.walker.seated:
+		_last_room = ""
+		_reading = ""
+		if not h.paused and not h.speech.visible and not h.companion.panel.visible and not h.comms.visible:
+			_observe_companion()
 		return
 	# A preference becomes authoritative only after preferences.save + apply.
 	# Restoration on bind and every choice made while seated belong elsewhere.
@@ -364,6 +384,7 @@ func _point(key: String) -> Vector3:
 		"cabin": return h.studio.bed_niche.to_global(Vector3(0, .92, .48))
 		"helm": return h.walker.PILOT_ORIGIN + Vector3.UP*.87
 		"lift": return Vector3(Fit.Art.LIFT.x, h.walker.position.y, Fit.Art.LIFT.y)
+		"dock_lift": return Vector3(Fit.Studio.EXIT_CENTER.x, Fit.Art.LOWER_Y, Fit.Studio.EXIT_CENTER.y)
 	return Vector3.ZERO
 
 func _facing(to: Vector3) -> bool:
@@ -421,11 +442,11 @@ func _nearby() -> String:
 			# service sockets. Always leave the native .85 m region intact.
 			if h.studio.service.nearest(Vector2(at.x,at.z), false, h.walker.pitch) != "":
 				return ""
-			if not _pilot.course.completed("stow") and not _at_yard():
+			if Rack.first_lesson(_pilot) and not _at_yard():
 				return ""
 			if rack.wall_changed():
 				rack.sync(_pilot.gear, fit)
-			if not _pilot.course.completed("armory") or _pilot.gear.in_range():
+			if (not _pilot.course.graduated and not _pilot.course.completed("armory")) or _pilot.gear.in_range():
 				return "armory" if _at_yard() else ""
 			if absf(relative.x) > .395:
 				return "prev" if relative.x < 0. else "next"
@@ -473,7 +494,7 @@ func interact(id: String) -> bool:
 				_ship.notify("%s · %s\n%s" % [fit.holder.text, fit.number.text, t("The yard’s first gravity collar, cast in miniature.")])
 		"armory":
 			rack.sync(_pilot.gear, fit)
-			if not _pilot.gear.in_range() and not _pilot.course.completed("armory"):
+			if not _pilot.course.graduated and not _pilot.gear.in_range() and not _pilot.course.completed("armory"):
 				if not _witness("armory", "rack_inspected"):
 					return true
 			_ship.notify(rack.status())
@@ -481,7 +502,9 @@ func interact(id: String) -> bool:
 			rack.turn(-1 if key == "prev" else 1, fit)
 			_ship.notify(rack.caption(rack.action()))
 		"stow", "take":
-			var first := key == "stow" and not _pilot.course.completed("stow")
+			var first := key == "stow" and Rack.first_lesson(_pilot)
+			if _pilot.course.graduated and not _verified(_pilot, "issued", fit.number.text):
+				return true
 			if first and not _at_yard():
 				return true
 			_writing = true
@@ -512,9 +535,9 @@ func known(lesson: String) -> bool:
 			or p.world != _ship.flight.avionics.world or _passenger(p):
 		return false
 	match lesson:
-		"deck": return p.course.completed("systems") and p.course.completed("helm") and p.course.completed("cabin")
-		"fuel": return p.course.completed("fuel")
-		"walk": return p.course.completed("jump") and p.course.completed("return_pad") and p.course.completed("cabin")
+		"deck": return p.course.completed("helm")
+		"fuel": return p.course.completed("fuel") or p.course.completed("dock")
+		"walk": return p.course.chapter_done("suit")
 		"flight": return p.course.completed("undock") and p.course.completed("heading") \
 				and p.course.completed("thrust") and p.course.completed("brake")
 	return false
@@ -527,23 +550,13 @@ func voyage_entry(chapter: String) -> String:
 func replay(value: bool) -> void:
 	_replay = value and _bound() and _pilot.course.graduated
 
-func _todo(keys: Array) -> String:
-	for key: String in keys:
-		if not _pilot.course.completed(key):
-			return key
-	return ""
-
 func _next() -> String:
 	var below: bool = _ship.walker.position.y < -1.
-	var here := _todo(LOW if below else HIGH)
-	if here != "":
-		return here
-	if _todo(HIGH if below else LOW) != "":
-		return "up" if below else "down"
-	for event: String in Pilot.Plan.STEPS:
-		if Pilot.Plan.STEPS[event].chapter == "pilot" and not _pilot.course.completed(event):
-			return "up" if below else "helm"
-	return ""
+	# Docking alone is not evidence of flying the ship. After an entirely
+	# automated trip a local acceleration or brake check may still be due.
+	if not _pilot.course.chapter_done("pilot"):
+		return "up" if below else "helm"
+	return "dock_lift" if below else "down"
 
 func _direction(key: String) -> String:
 	match key:
@@ -559,6 +572,7 @@ func _direction(key: String) -> String:
 		"systems": return t("Check the six sockets beside the weapon rack.")
 		"rescue": return t("Check the emergency splitter beside the fuel gauge.")
 		"fuel": return t("Read the fuel gauge next to the splitter.")
+		"dock_lift": return Pilot.Course.Guide.route("Take the dock lift back to the island.")
 		"up": return t("Take the turquoise lift up to the cabin.")
 		"down": return t("Take the lift beside the bunk down to the hold.")
 		"fox":
@@ -579,18 +593,8 @@ func card(book := false) -> Dictionary:
 		return {}
 	if not (_aboard() if book and _ship.paused else _walking()):
 		return {}
-	var here := "" if book else station()
-	var near := here.trim_prefix(PREFIX).get_slice("/", 0)
 	var next := _next()
-	if (near in CHECKS or near in ["armory", "stow"]) and not _pilot.course.completed(near):
-		next = near
-	elif near in RAIL and not _pilot.course.completed("stow"):
-		next = "stow"
-	if next.is_empty():
-		return {}
-	var key := _todo(HIGH if next == "up" else LOW) if next in ["up", "down"] else next
-	if key.is_empty():
-		key = "helm"
+	var key: String = _pilot.course.current().get("id", "helm") if next in ["down", "dock_lift"] else "helm"
 	if key != _focus:
 		_focus = key
 		_lesson = _pilot.course.lesson(key)
@@ -599,7 +603,8 @@ func card(book := false) -> Dictionary:
 	step.hint = _direction(next)
 	step.action = goal
 	step.target = _point(goal) if goal != "lower" else Vector3(0, Fit.Art.LOWER_Y, 2.38)
-	step.key = _ship.prompts.action_symbol() if near == goal else ""
+	var station_id := "pilot" if goal == "helm" else goal
+	step.key = _ship.prompts.action_symbol() if not book and _ship._station() == station_id else ""
 	step.landmark = step.hint
 	return step
 

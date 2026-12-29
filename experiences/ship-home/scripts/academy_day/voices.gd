@@ -3,6 +3,7 @@ extends RefCounted
 ## Island speakers supply pages and optional replies for Talk.begin().
 ## Reading these lines never records a meeting, a lesson or a grant.
 const GameLanguage = preload("../game_language.gd")
+const Plan = preload("syllabus.gd")
 const PEOPLE = {
 	"portal": {
 		"name": "Ves",
@@ -26,9 +27,10 @@ const PEOPLE = {
 	},
 	"clinic": {
 		"name": "Asha",
-		"intro": "Wiggle your fingers. Good. Let’s see how that new body holds together.",
+		"register": "Orri’s under the awning. Sign in there, then come see me.",
+		"intro": "Step into the ring. When you rank up, come back to the capsules below for an upgrade.",
 		"again": "We call it pseudomatter. How does it feel to you?",
-		"stable": "Steady as a rock. See the chambers below? That’s where I work on upgrades.",
+		"stable": "Steady now! When you rank up, take the west ramp down to the upgrade capsules.",
 		"body": "Our minds came from other worlds. Pseudomatter gives us bodies here.",
 	},
 	"dorm": {
@@ -54,52 +56,69 @@ const PEOPLE = {
 	},
 	"academy": {
 		"name": "Kit",
-		"intro": "See that sail? Mark the door below it. Now you can wander a little.",
-		"again": "Know the drill already? Show me. We’ll pick up where you left off.",
-		"arrived": "You found us! Suit first, then Tavi’s yard. Or show Tavi what you know.",
+		"intro": "See the turquoise sail? The entrance is right under it. Come through when you’re ready.",
+		"again": "Your training book remembers where you left off. Pick up wherever you like.",
+		"arrived": "You found us! Tavi can help with the suit. Pick any lesson you like.",
 		"captain": "Back for practice? Pick any exercise. Your pilot card stays yours.",
-		"ready": "That’s the whole list. Brin has your papers down at the yard.",
+		"ready": "All done! Brin’s by the shipyard crane. You can sign for your Wayfarer there.",
 	},
 	"court": {
 		"name": "Tavi",
-		"intro": "See that pad above you? In a moment it’ll be under your feet.",
-		"again": "If you slip, start from the nearest pad. I do it all the time.",
-		"back": "Both feet back on the ground! Lunch or lab? Your call.",
+		"intro": "Let’s get that suit on. I can show you the moves if you like.",
+		"jump": "Both feet on solid ground? Give me a jump!",
+		"dash": "Try a dash in midair. Give yourself room to land!",
+		"grapple": "Hook the orange hub. Let the line pull you along.",
+		"boots": "Lock your boots on the blue strip and follow the curve.",
+		"invert": "Keep your boots on the curve. Feel the ground turn with you?",
+		"glide": "See the high ring? Fly over with short bursts from your pack.",
+		"touchdown": "Ease off over the high ring. Land with both feet inside.",
+		"back": "That’s the suit course done! Lunch or Fenlo’s lab? Your call.",
+		"again": "You’ve cleared the course! Fancy another run for fun?",
+		"ready": "That’s everything! Brin’s waiting by the crane with your Wayfarer.",
 	},
 	"lab": {
 		"name": "Fenlo",
-		"intro": "One piece is yours to take. The other keeps my lamp on.",
-		"again": "Watch the line on the scanner. Where does it go?",
-		"both": "You spotted the difference already! Leave me the sample or send the reading.",
+		"intro": "One piece keeps my lamp on. Can you scan the loose one?",
+		"again": "Look for the glass with no line to the lamp on your scanner.",
+		"reading": "The tray takes glass or readings. Bag full? Just send the reading.",
+		"both": "At the tray, hand in the glass or send the reading and keep it.",
 		"accepted": "Got it. And look, we can still see each other!",
-		"source": "Found the feed? Leave that one in place and try the other.",
+		"source": "That one powers my lamp. Try scanning the other piece.",
 		"glass": "Easy to mix them up by eye. See what your scanner makes of them.",
+		"ready": "My lamp’s still on and you’re all done! See Brin by the crane for your ship.",
 	},
 	"smith": {
 		"name": "Rusk",
-		"intro": "Try the weight in your hand. Leave your purse where it is.",
+		"intro": "Fancy trying a blade or a gun? Gear is free at the ring and the range.",
 		"again": "Every maker leaves a mark. Look right by the grip.",
-		"armed": "Both fit? Good. Bring the loan gear back when you’re done.",
+		"armed": "Want to try another model? The loan ends when you leave the practice area.",
+		"ready": "All set, pilot. Brin’s got your ship down by the crane.",
 	},
 	"range": {
 		"name": "Syd",
-		"intro": "Pick a target. The near one counts just as much.",
-		"again": "The first shot makes room for a round. Try reloading.",
-		"hit": "There’s your mark! Come take a closer look when the lane’s clear.",
+		"intro": "Aim a practice gun from the line. One hit on any of the three plates counts.",
+		"again": "Near or far, one aimed hit with a gun will do. Rounds are on us.",
+		"hit": "Right on target! Want another round? Ammo’s on us.",
+		"ready": "Nice shooting! Time to pick up your Wayfarer from Brin by the crane.",
 	},
 	"ring": {
 		"name": "Tala",
-		"intro": "See the three lines? Find the one where your blade just reaches.",
-		"again": "Watch the hinge. The dummy always gives itself away.",
+		"intro": "Land a blade hit on the dummy. For defence, one block, dodge or parry will do.",
+		"again": "Watch the hinge. Try a block, a dodge or a parry. Pick one!",
+		"guard": "Good cut! For the next swing, take your pick. Block, dodge or parry.",
+		"strike": "Nice defence! See the lines on the mat? Step in until your blade hits the dummy.",
+		"done": "You’ve got the cut and the defence! Want to spar some more?",
 		"parry": "Nicely turned. That’s one blow the mat won’t feel.",
+		"ready": "Well fought! Brin’s by the crane. Go claim your Wayfarer.",
 	},
 	"yard": {
 		"name": "Brin",
-		"intro": "Take a look at %s under the crane. We’ll meet here again.",
+		"register": "Sign in with Orri under the awning. Then I’ll have a hull number for you.",
+		"intro": "Your %s is under the crane. With your pass, go straight to the gangway lift.",
 		"again": "I reckon the old joint picks up the portal’s vibration. Feel it?",
-		"frame": "Think you can find yours? Here’s the number again. %s.",
-		"found": "That’s the one. It’s ours for the trial. Give the fox my regards.",
-		"ready": "Locks are snug. Check the number once more and sign when you’re ready.",
+		"frame": "Your number’s %s. We’ll check it at the gangway lift. Got your pass?",
+		"found": "Centre seat on the bridge. You can choose the little fox’s name and voice later.",
+		"ready": "She passed her trials! Sign here when you’re ready to take your Wayfarer home.",
 		"captain": "Your name on the plate at last. Where to, Captain?",
 		"docked": "The ship’s back safe. See what’s left in your training book.",
 	},
@@ -135,7 +154,19 @@ static func _text(source: String) -> String:
 	return GameLanguage.t(source, "academy-day-talk")
 
 
+# Follow the same order as Tavi’s demonstration, including early landings.
+static func _court(done: Dictionary) -> String:
+	for row: Dictionary in Plan.GOALS.values():
+		if row.chapter == "suit":
+			for fact: String in row.facts:
+				if not done.has(fact):
+					return "intro" if fact == "equip" else fact
+	return "again" if done.has("handoff") else "back"
+
+
 static func _topic(place: String, seen: bool, done: Dictionary, issued: bool, ready: bool) -> String:
+	if ready and not issued and PEOPLE[place].has("ready"):
+		return "ready"
 	match place:
 		"portal":
 			if issued: return "captain"
@@ -146,6 +177,7 @@ static func _topic(place: String, seen: bool, done: Dictionary, issued: bool, re
 			if done.has("stabilize"): return "stable"
 			if done.has("register"): return "registered"
 		"clinic":
+			if not done.has("register"): return "register"
 			if done.has("stabilize"): return "stable"
 		"dorm":
 			if done.has("neighbour"): return "neighbour"
@@ -155,28 +187,29 @@ static func _topic(place: String, seen: bool, done: Dictionary, issued: bool, re
 			if done.has("sketch"): return "sketch"
 		"academy":
 			if issued: return "captain"
-			if ready: return "ready"
-			if done.has("reach") and not done.has("equip"): return "arrived"
-			if done.has("pin"): return "again"
+			if not done.has("reach"): return "intro"
+			return "again" if done.has("equip") else "arrived"
 		"court":
-			if done.has("return_pad") and not done.has("handoff"): return "back"
+			return _court(done)
 		"lab":
 			if done.has("handoff"): return "accepted"
-			if done.has_all(["scan", "source"]): return "both"
+			if done.has("scan"): return "both" if done.has("collect") else "reading"
 			if done.has("source"): return "source"
 		"smith":
-			if done.has_all(["blade", "firearm"]) and not done.has("switch_back"): return "armed"
+			if done.has_all(["blade", "firearm"]): return "armed"
 		"range":
 			if done.has("aim_hit"): return "hit"
 		"ring":
-			if done.has("parry"): return "parry"
+			if Plan.achieved("guard", done):
+				if not done.has("strike"): return "strike"
+				return "parry" if done.has("parry") else "done"
+			if done.has("strike"): return "guard"
 		"yard":
 			if issued: return "captain"
-			if ready: return "ready"
 			if done.has("dock"): return "docked"
 			if done.has("match_hull"): return "found"
 			if done.has("hull"): return "frame"
-			if not done.has("register"): return "again"
+			return "intro" if done.has("register") else "register"
 		"quay":
 			if done.has("harbor") and not seen: return "line"
 		"council":
@@ -226,7 +259,7 @@ static func read(place: String, seen: bool, done: Dictionary, items: Dictionary,
 	var options: Dictionary = {"mood": "warm", "species": "Citizen"}
 	if topic in ["invitation", "hunch", "sketch", "frame"]:
 		options.mood = "curious"
-	elif topic in ["hit", "parry", "accepted", "back", "captain", "ready"]:
+	elif topic in ["hit", "parry", "guard", "strike", "done", "accepted", "back", "captain", "ready"]:
 		options.mood = "pleased"
 	elif place in ["clinic", "archive", "magic"]:
 		options.mood = "quiet"

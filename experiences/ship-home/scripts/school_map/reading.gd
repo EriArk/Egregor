@@ -18,7 +18,7 @@ const Places = Board.Places
 const JOURNEY := ["portal", "quay", "alder", "council", "yard", "deck", "academy", "lab",
 	"court", "smith", "ring", "range", "magic", "cafe", "dorm", "archive", "reception", "clinic", "capsules"]
 const EVENTS := {"quay":"harbor", "council":"contracts", "atlas":"atlas", "yard":"hull", "forge":"casting",
-	"academy":"reach", "lab":"mark", "clinic":"stabilize", "magic":"guide", "archive":"sketch", "portal":"rise"}
+	"academy":"reach", "lab":"handoff", "clinic":"stabilize", "magic":"guide", "archive":"sketch", "portal":"rise"}
 const LESSON_PLACE := {"pin":"academy", "clear":"academy", "repin":"academy", "mark":"lamp", "atlas":"atlas"}
 var home: WeakRef
 var pilot
@@ -350,11 +350,8 @@ func _tour() -> Array:
 	for key: String in order:
 		var place := "council" if key == "atlas" else key
 		var event: String = EVENTS.get(key, "")
-		if key == "academy":
-			for practice: String in ["pin", "clear", "repin", "reach"]:
-				if not course.completed(practice):
-					event = practice
-					break
+		if key == "lab" and not course.completed("scan"):
+			event = "scan"
 		var step: Dictionary = course.lesson(event)
 		var status := W.landmark(place)
 		var body := W.t(W.USES[place])
@@ -391,7 +388,7 @@ func _tour() -> Array:
 					else:
 						body = W.t("Sun and wind feed the city. Surplus power heats the water tanks.")
 			"academy":
-				body = W.t("Mark the sail, clear your route and mark it again. Follow the path through the entrance.")
+				body = W.t("Enter under the turquoise sail. You can mark the door on the map if you need directions.")
 			"magic":
 				body = W.t("The open basin is a quiet stop. Magic is optional and can wait until long after graduation.")
 			"lab":

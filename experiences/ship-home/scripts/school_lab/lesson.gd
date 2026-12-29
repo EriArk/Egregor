@@ -7,6 +7,7 @@ const Lab = preload("../shore_lab/instruments.gd")
 const Catalog = preload("../armory/catalog.gd")
 const Outfit = preload("../school_suit/outfit.gd")
 const Journal = preload("journal.gd")
+const GearBook = preload("../kit_folio/binding.gd")
 const Water = preload("water.gd")
 const Tutor = preload("tutor.gd")
 const PREFIX := "study/"
@@ -433,14 +434,15 @@ func _mode() -> String:
 	var id: String = _hit.id
 	var c = h.day.pilot.course
 	if room == "lab":
-		if id == "tray":
+		if id == "tray" or (id == "loose" and _known(id)):
 			if _hit.distance > Lab.REACH:
 				return "near"
-			return "again" if c.completed("handoff") and not _replay else "tray"
+			# A piece left on the bench after sending data is for practice.
+			if c.completed("handoff") and not _replay:
+				return "again"
+			return "tray" if id == "tray" else "take"
 		if id == "lamp" and _known(id):
 			return "map"
-		if id == "loose" and _known(id):
-			return "take" if _hit.distance <= Lab.REACH else "near"
 		if id == "distortion" and _focus.get("measurement", {}).get("resolved", false):
 			return "measure"
 		return "read" if held("scanner", 1) else "equip"
@@ -511,7 +513,7 @@ func _equip(sku: String, slot: int) -> void:
 	var p = h.day.pilot
 	var id: String = Outfit.personal(p.gear, h.kit.IDS[slot]) if slot == 1 else p.gear.first(sku)
 	if id == "":
-		tell("Take the tool off the rack aboard your ship.")
+		h.notify(GearBook.storage_hint(not p.course.graduated))
 		return
 	var prior: int = h.kit.slot
 	h.kit.select_slot(slot)
@@ -543,7 +545,9 @@ func _perform(mode: String) -> void:
 				map_requested.emit("island", "lamp")
 		"take":
 			var result: Dictionary = isle.lab.take(_hit)
-			if result.ok and _replay and result.get("repeat", false):
+			# A pilot who originally sent data may have no collect receipt.
+			# A successful rehearsal lift never enters the personal sleeve.
+			if result.ok and _replay:
 				_lifted = true
 				tell("Practice glass · try the tray.")
 			elif result.ok and not _replay and not result.event.is_empty() and publish(result, ["collect"]):
@@ -552,10 +556,10 @@ func _perform(mode: String) -> void:
 			else:
 				_sync()
 		"tray":
-			if not c.completed("collect") or (_replay and not _lifted):
-				tell("Take the loose glass first.")
+			if not c.completed("scan"):
+				tell("Scan the loose glass first.")
 				return
-			tutor.tray(self, _replay or carried())
+			tutor.tray(self, _has_sample())
 		"sample", "data": _deliver(mode == "data")
 		"again": rehearse()
 		"flow", "stop":
@@ -582,21 +586,34 @@ func _perform(mode: String) -> void:
 				h.kit.release_cast()
 
 
+func _has_sample() -> bool:
+	return _lifted if _replay else carried()
+
+
 func _deliver(data: bool) -> void:
-	if _hit.id != "tray" or _hit.distance > Lab.REACH or (not data and not _replay and not carried()):
+	var c = h.day.pilot.course
+	if _hit.id != "tray" or _hit.distance > Lab.REACH or c.completed("handoff") != _replay:
 		tell("Aim at the tray again.")
+		return
+	if not c.completed("scan"):
+		tell("Scan the loose glass first.")
+		return
+	if not data and not _has_sample():
+		tell("Take the loose glass first.")
 		return
 	var result: Dictionary = isle.lab.give(_hit, data)
 	if not result.ok:
 		_sync()
 		tell("Aim at the tray again.")
 		return
+	var expected := "data_received" if data else "sample_received"
 	if _replay and result.get("repeat", false):
 		_sync()
-		tell("Practice complete. Your sample is unchanged.")
-	elif not _replay and result.event == "handoff" and publish(result, ["handoff"]):
-		cue("scan" if data else "glass", _hit.point)
-		tell("Reading sent to Fenlo." if data else "Sample delivered to Fenlo.")
+		tell("Practice complete. Your sample is unchanged." if carried() else "Practice complete.")
+	elif not _replay and result.event == "handoff" and result.detail.get("proof") == expected:
+		if publish(result, ["handoff"]):
+			cue("scan" if data else "glass", _hit.point)
+			tell("Reading sent to Fenlo." if data else "Sample delivered to Fenlo.")
 	else:
 		_sync()
 
@@ -624,6 +641,8 @@ func _readout(key: String) -> String:
 		return Journal.t("Follow the wire down.")
 	if key == "distortion" and _focus.get("measurement", {}).get("resolved", false):
 		return _gap(_focus.measurement)
+	if key == "loose" and not _replay and h.day.pilot.course.completed("handoff"):
+		return Journal.t("The loose glass has no current.")
 	if _known(key):
 		return Journal.t("Lamp feed · leave connected" if key == "lamp" else "Loose glass · safe to take")
 	return Journal.t("Glass under test") if key != "distortion" else Journal.t("Reference slit")
@@ -854,6 +873,42 @@ func release_cast() -> bool:
 	return water.practice or water.request(self, _hit.id)
 
 
+func _lab_hint(ribbon) -> bool:
+	var c = h.day.pilot.course
+	if not _replay and c.completed("handoff"):
+		return false
+	var page: Dictionary = c.lesson("handoff") if _replay else c.current_at("lab")
+	var target_id: String = _hit.get("id", "")
+	var key := ""
+	var line: String = page.get("hint", "")
+	match page.get("id", ""):
+		"scan":
+			if target_id == "loose":
+				if held("scanner", 1):
+					key = h.prompts.glyph("tool_primary")
+					line = Journal.t("Hold to scan")
+				else:
+					key = h.prompts.action_symbol()
+					line = Journal.t("Equip scanner")
+			elif target_id == "tray":
+				line = Journal.t("Scan the loose glass first.")
+		"handoff":
+			if target_id == "tray":
+				if _hit.distance > Lab.REACH:
+					line = Journal.t("Move closer")
+				else:
+					key = h.prompts.action_symbol()
+					line = Journal.t("Use sample tray")
+			elif not _has_sample():
+				# The loose piece has its own pickup prompt. Sending data
+				# takes no bag slot and uses the tray, not that pickup key.
+				line = Journal.t("Send the reading at the tray.")
+		_:
+			return false
+	ribbon._hint(key, line, page.explanation)
+	return true
+
+
 func hint(ribbon) -> bool:
 	if room == "" or not _same() or not _free() or not _at(room):
 		return false
@@ -862,31 +917,13 @@ func hint(ribbon) -> bool:
 		return true
 	if _quiet == room:
 		return false
+	if room == "lab":
+		return _lab_hint(ribbon)
 	var c = h.day.pilot.course
 	var step := ""
 	var key := ""
 	var line := ""
-	if room == "lab":
-		if _replay:
-			step = "handoff" if _lifted else "collect"
-		else:
-			for id: String in ["scan", "source", "mark", "collect", "handoff"]:
-				if not c.completed(id):
-					step = id
-					break
-		if step in ["scan", "source"]:
-			if not held("scanner", 1):
-				line = "Equip scanner"
-			elif _hit.get("id") == "light":
-				line = "Follow the wire down."
-			elif _hit.get("id") in ["lamp", "loose"] and not _known(_hit.id):
-				key = h.prompts.glyph("tool_primary")
-				line = "Hold to scan"
-		elif step == "mark" and _hit.get("id") == "lamp":
-			line = "Show feed on map"
-		elif step in ["collect", "handoff"] and _hit.get("distance", 0.) > Lab.REACH:
-			line = "Move closer"
-	elif c.graduated and c.completed("guide"):
+	if c.graduated and c.completed("guide"):
 		var page: Dictionary = c.magic_step()
 		step = page.get("id", "")
 		if step in ["channel", "release"] or water.practice:
@@ -914,7 +951,7 @@ func hint(ribbon) -> bool:
 	var id := station()
 	if id != "" and key == "" and not _hit.is_empty():
 		var mode := _mode()
-		if mode in ["take", "tray", "map", "equip", "flow", "stop", "charge", "cast", "wand", "tune"]:
+		if mode in ["flow", "stop", "charge", "cast", "wand", "tune"]:
 			key = h.prompts.action_symbol()
 		if mode in ["flow", "stop"] and step in ["channel", "release"]:
 			line = caption(id)

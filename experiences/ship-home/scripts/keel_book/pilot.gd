@@ -137,9 +137,8 @@ static func _stage(data: Dictionary) -> int:
 		if not done.has_all(Plan.STEPS[event].needs):
 			return -1
 	if data.issued:
-		for event: String in Plan.STEPS:
-			if Plan.group(event) == "required" and not done.has(event):
-				return -1
+		if not Plan.eligible(done):
+			return -1
 		return R.ACTIONS.size()
 	var count := 0
 	for action: String in Plan.YARD:

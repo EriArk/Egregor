@@ -130,7 +130,7 @@ func progress(record: Dictionary, parked: bool, stock: Array = []) -> void:
 	_serial = serial
 	_docked.visible = parked
 	_frame.stamp(serial,stage == "issued")
-	_plate.face.visible = parked and stage in ["framed","painted","trial","issued"]
+	_plate.face.visible = parked and not serial.is_empty()
 	_plate.stamp(serial if _plate.face.visible else "",stage == "issued")
 	_dock.configure(stage,_positive(record.get("wear")))
 	_mill.material(record.get("material") if stage == "reserved" else null)
@@ -144,6 +144,16 @@ func progress(record: Dictionary, parked: bool, stock: Array = []) -> void:
 	var available := _stock(record if local else {},stock,arrived)
 	_market.display(available,arrived)
 	_pose()
+
+# The boarding lift can query Brin without looking back towards the crane.
+# A stale display or a different stamp is never proof of a matching order.
+func gangway_order() -> String:
+	if _serial.is_empty() or not is_instance_valid(_root) or not _docked.visible:
+		return ""
+	for stamp: Tally in [_plate, _frame]:
+		if not is_instance_valid(stamp.number) or not stamp.number.is_visible_in_tree() or stamp.number.text != _serial:
+			return ""
+	return _serial
 
 func legible(target: String, feet: Vector3, forward := Vector3.ZERO) -> bool:
 	if not is_instance_valid(_root) or not _docked.visible or _serial.is_empty() or target not in ["frame","plate"]:

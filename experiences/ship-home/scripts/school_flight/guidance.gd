@@ -19,7 +19,26 @@ static func _key(ship, action: String) -> String:
 		return ""
 	var p = ship.prompts
 	if action == "stand":
-		return Orders.stand(ship.instruments)
+		# The shared key cap localises Hold. Orders.stand is the full
+		# sentence for the instrument panel and does not fit on a key.
+		if p.gamepad:
+			return "Hold "+ship.instruments._pilot_button(JOY_BUTTON_A)
+		return "" if p.touch else "Esc"
+	if action == "course":
+		return ship.instruments.shortcut("land")
+	if action in ["steer", "centre"]:
+		if p.gamepad:
+			if action == "centre":
+				return "LS ↔"
+			return "RS" if ship.flight.guidance.simple else ship.instruments._pilot_button(JOY_BUTTON_LEFT_SHOULDER) + " + RS"
+		if p.touch:
+			return ""
+		if action == "steer" and ship.get("desktop_input"):
+			return L.t("Mouse", "controls")
+		var axis := 2 if action == "steer" else 6
+		if p.bindings:
+			return p.bindings.caption(1, axis) + " / " + p.bindings.caption(1, axis + 1)
+		return "A / D" if action == "steer" else "Z / X"
 	if action in ["lift", "sink", "thrust", "brake"]:
 		if p.gamepad:
 			match action:
@@ -53,8 +72,9 @@ static func _final(f) -> Dictionary:
 		if correction.is_empty():
 			correction = pad._contact_error(f)
 		if not correction.is_empty():
-			return _step("land", "brake" if correction == "Brake before contact" else "",
-				pad.t(correction), t("Line up all four feet before descending."))
+			var key: String = {"Brake before contact":"brake", "Align the nose":"steer",
+				"Centre over the pad":"centre"}.get(correction, "")
+			return _step("land", key, pad.t(correction), t("Line up all four feet before descending."))
 		return _step("land", "sink", pad.t("Descend gently"))
 	if pad.method == "auto":
 		return _step("land", "", t("Hands off during auto-landing."), t("Steering or braking cancels it."))
@@ -63,7 +83,7 @@ static func _final(f) -> Dictionary:
 
 static func _shortage(f, plan: Dictionary) -> Dictionary:
 	var a = f.avionics
-	if not plan.possible:
+	if plan.shift > a.TANK:
 		return _step("fuel", "stand", t("Check both drives below deck."), t("This route exceeds tank capacity."))
 	var station := Route.refuge(f)
 	if station < 0:
@@ -82,13 +102,54 @@ static func _shortage(f, plan: Dictionary) -> Dictionary:
 	return _step("fuel", "chart", t("Fly on autopilot to %s.") % a.CATALOG[station].name, note)
 
 
-static func _next(f, day, plan: Dictionary, picked: int) -> Dictionary:
+static func _plot(f, id: int, direct: bool, note := "") -> Dictionary:
+	var a = f.avionics
+	var name: String = a.CATALOG[id].name
+	# Offer the school shortcut at the default gate, or to re-accept this
+	# exact course after a reload. A custom marker, another trip and active
+	# contact actions retain their normal controls.
+	var initial: bool = a.route < 0 and a.target == a.Regions.GATE_CONTACT[a.sector]
+	if direct and (initial or Route.on_course(f, id)) and f.autopilot.mark_sector < 0 \
+			and not a.itinerary.active() and a.incoming <= 0 and f.guidance.contact_intent(f).is_empty() \
+			and (not f.landing.offer(f) or id == Route.HOME):
+		var row := _step("heading", "course", t("Set course for %s.") % name, note)
+		row["contact"] = id
+		return row
+	return _step("heading", "chart", t("Atlas → %s") % name, note)
+
+
+static func _launch(f, day, plan: Dictionary) -> Dictionary:
+	var a = f.avionics
+	var here := Route.at_yard(f)
+	if here and day.chapter_done("pilot"):
+		if day.ready_to_graduate():
+			return _step("graduate", "stand", t("Return to Brin at the yard."))
+		var remaining: Dictionary = day.current()
+		return _step(remaining.id, "stand", remaining.hint)
+	var blocker: String = f.launch_blocker()
+	if not blocker.is_empty():
+		var action := "land" if not a.world.devices.missing_power().is_empty() else "systems"
+		return _step("start", action, Orders.feedback(blocker))
+	if a.drive_output() <= 0.0:
+		return _step("start", "stand", t("Check both drives below deck."))
+	if not plan.can_shift:
+		return _shortage(f, plan)
+	if plan.jumps > 0 and not a.enabled[4]:
+		return _step("start", "systems", Orders.feedback("Power shift drive"))
+	var mode: String = f.landing.t("Assisted" if f.assisted else "Manual")
+	var note := t("The crossing already counts.") if here and day.completed("transit") \
+			else t("Keep fuel for the flight back to the yard.")
+	return _step("start", "land", t("Launch · %.1f fuel · %s · return to 33") % [a.fuel, mode], note)
+
+
+static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dictionary:
 	var a = f.avionics
 	var id: int = plan.contact
-	var name: String = a.CATALOG[id].name
+	if a.sector == Route.LANTERN and Route.on_course(f, Route.selected(f)):
+		id = Route.selected(f)
 	var local_leg: bool = id == Route.HOME and a.sector == Route.SECTOR
-	var selected: bool = Route.selected(f) == id
-	var here := Route.at_yard(f)
+	var selected := Route.on_course(f, id)
+	var name: String = a.CATALOG[id].name
 	if f.mode == f.Mode.LANDING:
 		if f.landing.site == Route.BERTH:
 			return _final(f)
@@ -100,93 +161,85 @@ static func _next(f, day, plan: Dictionary, picked: int) -> Dictionary:
 	if a.charge > 0.0:
 		return _step("transit", "", t("Charging for %s.") % a.SECTORS[a.route],
 			t("Use Jump again to cancel before fuel is spent."))
-	if here and day.completed("dock") and day.completed("assist") and _skills_done(day):
-		if day.ready_to_graduate():
-			return _step("graduate", "stand", t("Return to Brin at the yard."))
-		var remaining: Dictionary = day.current()
-		return _step(remaining.id, "stand", remaining.hint)
 	if f.mode == f.Mode.BERTH:
-		var blocker: String = f.launch_blocker()
-		if not blocker.is_empty():
-			return _step("start", "systems", Orders.feedback(blocker))
-		if not plan.enough and (not here or not local_leg or not day.completed("cruise")):
-			return _shortage(f, plan)
-		if not local_leg and (not selected or (not day.completed("fuel") and picked != id)):
-			return _step("fuel", "chart", t("Atlas → %s") % name, t("Keep fuel for the flight back to the yard."))
-		if local_leg and here:
-			return _step("start", "land", t("Launch for a local retry."), t("The crossing already counts."))
-		return _step("start", "land", t("Launch · fuel %.1f / %d needed") % [a.fuel, plan.need])
+		return _launch(f, day, plan)
 	if a.deployed:
-		return _step("cruise", "arms", f.landing.t("Stow hardpoints"))
-	var nearby := Route.local_recovery(f, plan)
-	if not a.enabled[0] or (not a.enabled[4] and not nearby):
+		return _step("heading", "arms", f.landing.t("Stow hardpoints"))
+	if not a.enabled[0] or (plan.jumps > 0 and not a.enabled[4]):
 		return _step("start", "systems", Orders.feedback("Power thrusters" if not a.enabled[0] else "Power shift drive"))
+	if a.drive_output() <= 0.0:
+		return _step("start", "stand", t("Check both drives below deck."))
+	var speed_due: bool = day.completed("undock") and (not day.completed("thrust") or not day.completed("brake"))
 	if local_leg and selected and f.in_approach(Route.BERTH) and not f.autopilot.active():
 		if f.landing.busy(f, f.landing_point(Route.BERTH)):
 			return _step("approach", "brake", f.landing.t("Pad occupied. Hold clear and call again."))
 		if a.cruise or f.velocity.length() > 2.5:
 			return _step("approach", "brake", t("Slow to 2.5 m/s over the pad."))
-		if f.landing.offer(f) and (nearby or not day.completed("dock") or _skills_done(day)):
-			return _step("assist" if not day.completed("assist") else "approach", "land",
-				t("Pad 33 · choose a landing mode."), t("Manual · within 8 m, height up to 9 m."))
-	if nearby:
-		if not selected:
-			return _step("heading", "chart", t("Atlas → %s") % name)
-		return _step("approach", "", t("Use thrusters to reach pad 33."), t("Boost draws on the engine charge."))
-	if not plan.enough:
+		if f.landing.offer(f) and (not day.completed("dock") or not speed_due):
+			if day.completed("transit") and not day.completed("heading") and picked != id:
+				return _plot(f, id, direct)
+			return _step("approach", "land", t("Pad 33 · choose a landing mode."), t("Manual · within 8 m, height up to 9 m."))
+	if not plan.can_shift:
 		return _shortage(f, plan)
 	if f.autopilot.active():
-		if f.autopilot.destination != id:
+		if f.autopilot.destination != id or (picked != id and not day.completed("transit")):
 			return _step("heading", "land", t("Take the helm for %s.") % name)
 		return _step("approach" if local_leg else "transit", "", t("Heading for %s.") % name,
 			t("Steer or brake to take over."))
-	if not local_leg and not selected:
-		return _step("heading", "chart", t("Atlas → %s") % name, t("No need to dock at Lantern."))
-	if a.mass_locked() and (not local_leg or (day.completed("undock") and not _skills_done(day))):
-		return _step("heading", "lift", t("Climb out of the mass shadow."), t("Rise first to clear the rooftops."))
-	if day.completed("undock") and not day.completed("thrust"):
-		return _step("thrust", "thrust", t("Accelerate past %d m/s.") % int(THRUST))
-	if day.completed("undock") and not day.completed("brake"):
+	if a.mass_locked() and (not local_leg or speed_due):
+		return _step("undock" if speed_due else "heading", "lift", t("Climb out of the mass shadow."),
+			t("Rise first to clear the rooftops."))
+	if speed_due:
+		if not day.completed("thrust"):
+			return _step("thrust", "thrust", t("Accelerate past %d m/s.") % int(THRUST))
 		if f.velocity.length() < BRAKE:
 			return _step("brake", "thrust", t("Build speed before braking."))
 		return _step("brake", "brake", t("Brake while moving."), t("Coasting alone does not use the brake."))
-	if not selected or (picked != id and (not day.completed("heading") or not day.completed("fuel"))):
-		return _step("heading", "chart", t("Atlas → %s") % name)
+	if not selected or (picked != id and not day.completed("heading")):
+		return _plot(f, id, direct, t("No need to dock at Lantern.") if Route.outbound(f, id) else "")
 	if not local_leg:
 		var issue: String = a.blocker("jump")
 		if issue.is_empty():
 			return _step("transit", "jump", t("Jump to %s.") % a.SECTORS[a.route])
-		if f.guidance.simple and f.guidance.action(f) == "Autopilot":
-			return _step("heading", "land", t("Let autopilot line up."), Orders.feedback(issue))
-		return _step("heading", "", Orders.feedback(issue), t("Choose autopilot in the drive checklist."))
-	if day.completed("undock") and not day.completed("cruise"):
-		if not a.cruise:
-			return _step("cruise", "cruise", t("Engage cruise in clear space."))
-		return _step("cruise", "thrust", t("Apply thrust in cruise."), t("Boost draws on the engine charge."))
-	if day.completed("undock") and (not day.completed("heading") or not day.completed("fuel")):
-		return _step("heading", "thrust", t("Follow the pad marker."))
-	if f.guidance.simple and f.guidance.action(f) == "Autopilot":
-		return _step("approach", "land", t("Autopilot → %s") % name)
-	return _step("approach", "systems", t("Fly to %s.") % name, t("Choose autopilot in the drive checklist."))
+		if issue == "Align with the course diamond":
+			var aid: bool = plan.enough and f.guidance.simple and f.guidance.action(f) == "Autopilot"
+			return _step("heading", "steer", Orders.feedback(issue), t("Let autopilot line up.") if aid else "")
+		return _step("heading", "", Orders.feedback(issue))
+	if f.guiding_to_pad():
+		if a.cruise:
+			return _step("approach", "brake", t("Slow to 2.5 m/s over the pad."))
+		var delta: Vector3 = f.location - f.landing_point(Route.BERTH)
+		if delta.y < f.ASSIST_WINDOW.y:
+			return _step("approach", "lift", f.pad_step())
+		if delta.slide(Vector3.UP).length() <= f.ASSIST_WINDOW.x and delta.y > f.ASSIST_WINDOW.z:
+			return _step("approach", "sink", f.landing.t("Descend gently"))
+	if (-f.attitude.z).dot(a.course_vector().normalized()) < 0.95:
+		return _step("approach", "steer", t("Follow the pad marker."))
+	if Route.local_recovery(f, plan):
+		return _step("approach", "thrust", t("Use thrusters to reach pad 33."), t("Boost draws on the engine charge."))
+	return _step("approach", "thrust", t("Follow the pad marker."))
 
 
-static func _skills_done(day) -> bool:
-	return day.completed("thrust") and day.completed("brake") and day.completed("cruise") \
-		and day.completed("heading") and day.completed("fuel")
-
-
-static func card(ship, day, failed: String, picked: int) -> Dictionary:
+static func card(ship, day, failed: String, picked: int, direct := false) -> Dictionary:
 	var f = ship.flight
-	if f.expedition.away() or f.expedition.pending >= 0 or f.avionics.raid.pulling:
+	var a = f.avionics
+	if f.expedition.away() or f.expedition.pending >= 0 or a.raid.pulling or a.incoming > 0 \
+			or a.airlock_busy or a.plant.deployed:
 		return {}
-	var plan := Route.quote(f, Route.next_contact(f, day))
+	var plan := Route.quote(f, Route.next_contact(f, day, picked))
 	if plan.is_empty():
 		return {}
 	var row: Dictionary
-	if not failed.is_empty():
-		row = _step(failed, "retry", t("Save failed. Retry in Training."))
+	if not failed.is_empty() and f.mode != f.Mode.LANDING and a.charge <= 0.0 and a.transit <= 0.0:
+		row = _step(failed, "retry", t("Save failed. Open Start to retry."))
 	else:
-		row = _next(f, day, plan, picked)
+		row = _next(f, day, plan, picked, direct and a.raid.block().is_empty())
+	# The primary control remains normal thrust even on the long home leg.
+	if row.id == "approach" and row.action == "thrust" and plan.span > a.HAIL_RANGE \
+			and plan.enough and not a.cruise and not day.completed("cruise") \
+			and not a.mass_locked() and a.blocker("cruise").is_empty():
+		var key: String = ship.instruments.shortcut("cruise").trim_suffix(" ·")
+		row.hint = t("To pad 33 · cruise optional (%s)") % key
 	row["plan"] = plan
 	row["key"] = _key(ship, row.action)
 	row["progress"] = day.progress()

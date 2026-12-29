@@ -115,7 +115,7 @@ func _read_route(saved: Variant) -> Dictionary:
 		# Day checks the actual stop against the rebuilt island before use.
 		return {"stop":saved.stop}
 	if Fund.Rules.exact(saved,["island","cleared"]) and saved.cleared is String \
-			and not saved.cleared.is_empty() and saved.cleared == course.current().get("id",""):
+			and (saved.cleared == "graduate" or Plan.STEPS.has(saved.cleared)) and not course.graduated:
 		return {"cleared":saved.cleared}
 	return {}
 
@@ -134,8 +134,10 @@ func _route_finished(day: Course) -> bool:
 		return false
 	if day.graduated and not course.graduated:
 		return true
+	# Clearing an automatic line is a preference until an explicit new
+	# destination. Recomputing a goal on load must not put it back.
 	if route.has("cleared"):
-		return route.cleared != day.current().get("id","")
+		return false
 	# A course import can finish work without a local witness. Only a new
 	# completion retires the destination. A return visit remains possible.
 	for event: String in Plan.STEPS:
@@ -202,7 +204,7 @@ func witness(event: String, place: String, proof: String, plate := "") -> bool:
 	var previous := route
 	if event in ["pin","clear","repin"]:
 		route = _selection("" if event == "clear" else "academy",day)
-	elif route.get("stop") == place or event == "mark":
+	elif route.get("stop") == place:
 		route = {}
 	var ok: bool = preload("../pilot_deeds/deeds.gd").lesson(self,day,registry,_supply(day),place,funds,event)
 	if not ok:

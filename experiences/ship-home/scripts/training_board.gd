@@ -106,6 +106,8 @@ func _curriculum() -> void:
  if studio.is_empty():
   if coach.lesson in coach.GOALS and not coach.voyage:
    choice("goal",t("Resume")+" · "+t(coach.GOALS[coach.lesson][0]),coach.GOALS[coach.lesson][1],menu.begin_lesson.bind(coach.lesson))
+  if coach.lesson=="" and coach.pilot!="" and not menu.ship.crew.bridge.guest and not menu.ship.flight.remote_helm:
+   choice("hint",L.t(coach.help_action(),"first-outcomes"),"tune",_field_help)
   choice("wiki","Encyclopedia","search",menu.open_wiki,"Look up a topic or launch a related exercise.")
   if coach.lesson!="":choice("stop","Stop training","clear",menu.stop_training,"Keep your voyage checkpoint. Resume in Journal when ready.")
   choice("back","Back","back",menu.back,"Return to the pause menu.")
@@ -113,6 +115,11 @@ func _curriculum() -> void:
   choice("back","Back","back",menu.back,L.t("Step out of the simulator.","nearshore-rooms"))
  row(main,cards.size()-main,570,50)
  header=hit(Rect2(52,287,265,46),"Start selected activity",activate,false)
+
+func _field_help() -> void:
+ if not is_visible_in_tree() or menu.page!="training" or not menu.ship.paused or coach.pilot!=menu.ship.profile:return
+ coach.help_here()
+ menu.ship._pause(false)
 
 func slot_for(id:String) -> int:
  for i in main_count:

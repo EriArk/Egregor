@@ -108,7 +108,7 @@ func heading(page: Dictionary) -> String:
 		"style": return t("Made to measure")
 		"melee": return t("Melee and defence")
 		"ranged": return t("Ranged weapons")
-		"rack": return t("Personal locker") if book.dorm else t("Armory wall")
+		"rack": return t("Personal locker") if book.dorm else t("Ship locker")
 		"service": return t("Repairs and alterations")
 		"favorites": return t("Range favorites")
 	return t(TITLES[page.page])
@@ -262,7 +262,7 @@ func _assignments(page: Dictionary) -> Array:
 			if not thing.on_wall:
 				rows.append(_assignment(page.slot, thing, true))
 	if rows.is_empty():
-		rows.append(empty(book.collect_hint() if book.dorm else t("Collect an item at the ship wall."), "ship"))
+		rows.append(empty(book.collect_hint(), "ship"))
 	return rows
 
 

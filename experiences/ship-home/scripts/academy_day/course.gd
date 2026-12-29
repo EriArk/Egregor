@@ -21,11 +21,17 @@ var graduated: bool:
 
 static func rules() -> Dictionary:
 	var result: Dictionary = {
-		"required": [], "magic": [], "optional": [], "requires": {},
+		"required": [], "magic": [], "optional": [], "any_of": [], "requires": {},
 		"yard": Plan.YARD.duplicate(), "wand": Plan.WAND,
 	}
+	for goal: String in Plan.GOALS:
+		var row: Dictionary = Plan.GOALS[goal]
+		if row.get("either", false):
+			result.any_of.append(row.facts.duplicate())
 	for id: String in Plan.STEPS:
-		result[Plan.group(id)].append(id)
+		var group := Plan.group(id)
+		if group != "choice":
+			result[group].append(id)
 		result.requires[id] = Plan.STEPS[id].needs.duplicate()
 	return result
 
@@ -68,15 +74,8 @@ func has_wand() -> bool:
 	return _issued and completed(Plan.WAND)
 
 
-static func _all_required(done: Dictionary) -> bool:
-	for id: String in Plan.STEPS:
-		if Plan.group(id) == "required" and not done.has(id):
-			return false
-	return true
-
-
 func ready_to_graduate() -> bool:
-	return not _issued and not _owner.is_empty() and _all_required(_done)
+	return not _issued and not _owner.is_empty() and Plan.eligible(_done)
 
 
 func graduate() -> bool:
@@ -86,12 +85,14 @@ func graduate() -> bool:
 	return true
 
 
-static func _missing(event: String, done: Dictionary, issued: bool) -> String:
+static func _missing(event: String, done: Dictionary, issued: bool, proof: Variant = "") -> String:
 	if Plan.group(event) == "magic" and not issued:
 		return "graduate"
 	for id: String in Plan.STEPS[event].needs:
 		if not done.has(id):
 			return id
+	if event == "handoff" and proof is String and proof == "sample_received" and not done.has("collect"):
+		return "collect"
 	return ""
 
 
@@ -119,7 +120,7 @@ func _check(event: String, detail: Dictionary) -> String:
 		return "format"
 	if not detail.place is String or not Plan.at(event, detail.place):
 		return "place"
-	if not _missing(event, _done, _issued).is_empty():
+	if not _missing(event, _done, _issued, detail.proof).is_empty():
 		return "requires"
 	if not detail.proof is String or not Plan.accepts(event, detail.proof):
 		return "proof"
@@ -129,7 +130,7 @@ func _check(event: String, detail: Dictionary) -> String:
 # Preview and replay use the same checks. No replay grants a second receipt.
 func feedback(event: String, detail: Dictionary = {}) -> Dictionary:
 	var reason: String = _check(event, detail)
-	var needed: String = _missing(event, _done, _issued) if reason == "requires" else ""
+	var needed: String = _missing(event, _done, _issued, detail.proof) if reason == "requires" else ""
 	var focus: String = needed if not needed.is_empty() else event
 	# Walk to something the pilot can do now, even on an early visit.
 	while Plan.STEPS.has(focus):
@@ -192,18 +193,25 @@ func conversation(place: String) -> Dictionary:
 	return Voices.read(place, met(place), _done, _examined, _issued, ready_to_graduate(), serial())
 
 
+func chapter_done(chapter: String) -> bool:
+	var found := false
+	for goal: String in Plan.GOALS:
+		if Plan.GOALS[goal].chapter == chapter:
+			found = true
+			if not Plan.achieved(goal, _done, _issued):
+				return false
+	return found
+
+
 func progress() -> Dictionary:
-	var done: int = 0
-	var total: int = 0
-	var remaining: Dictionary = {}
-	for id: String in Plan.STEPS:
-		if Plan.group(id) != "required":
-			continue
-		total += 1
-		if completed(id):
+	var done := 0
+	var total := Plan.GOALS.size()
+	var remaining := {}
+	for goal: String in Plan.GOALS:
+		if Plan.achieved(goal, _done, _issued):
 			done += 1
 		else:
-			remaining[Plan.STEPS[id].chapter] = true
+			remaining[Plan.GOALS[goal].chapter] = true
 	return {"done": done, "total": total, "remaining": total - done, "chapters_left": remaining.size()}
 
 
@@ -214,21 +222,90 @@ func lesson(event: String) -> Dictionary:
 	var needed: String = _next("required") if event == "graduate" else _missing(event, _done, _issued)
 	var number: String = serial() if event in ["hull", "match_hull", "graduate"] else ""
 	var result: Dictionary = Guide.page(event, step, number)
+	var goal := Plan.goal_for(event)
+	if not goal.is_empty():
+		result.goal = goal
+		result.chapter = Plan.GOALS[goal].chapter
+		result.title = Guide.objective(goal)
+		result.purpose = Guide.route(Guide.PURPOSE[goal])
+		if goal == "guard" and not Plan.achieved(goal, _done, _issued):
+			result.hint = Guide.route("One block, dodge or parry is enough.")
+			result.explanation = Guide.route("Face the dummy and watch its swing.")
+		var stop := _walk_to(event)
+		if stop != step.place:
+			result.place = stop
+			result.landmark = Guide.text(Guide.LANDMARKS[stop])
 	result.progress = progress()
 	result.completed = _issued if event == "graduate" else completed(event)
 	result.needed = needed
 	return result
 
 
+# Walking directions can lead to the next exercise while the proof still
+# belongs to its actual witness (for instance Brin's yard at the lift).
+static func _walk_to(event: String) -> String:
+	match event:
+		"equip": return "court"
+		"hull", "match_hull": return "deck"
+		"graduate": return "yard"
+		_: return Plan.STEPS[event].place
+
+
+# Pick the next playable action within a goal. A stowed weapon does not
+# redirect a pilot to the workshop. Both training lanes provide free gear.
+func _focus(goal: String, place := "") -> String:
+	var row: Dictionary = Plan.GOALS[goal]
+	for id: String in row.facts:
+		if completed(id) or id in ["blade", "firearm"]:
+			continue
+		if not place.is_empty() and place != Plan.STEPS[id].place and place != _walk_to(id):
+			continue
+		if _missing(id, _done, _issued).is_empty() or (id in ["aim_hit", "strike"] and completed("rise")):
+			return id
+		if not row.get("either", false):
+			break
+	return ""
+
+
 func _next(group: String, place: String = "") -> String:
+	if group == "required":
+		for goal: String in Plan.GOALS:
+			if not Plan.achieved(goal, _done, _issued):
+				var id := _focus(goal, place)
+				if not id.is_empty():
+					return id
+		return ""
 	for id: String in Plan.STEPS:
-		if Plan.group(id) != group or completed(id):
-			continue
-		if not place.is_empty() and Plan.STEPS[id].place != place:
-			continue
-		if _missing(id, _done, _issued).is_empty():
+		if Plan.group(id) == group and not completed(id) and _missing(id, _done, _issued).is_empty():
 			return id
 	return ""
+
+
+# Stable rows for the log. Visiting a room or trying another defence
+# cannot advance the counter past the one real outcome.
+func itinerary() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if _owner.is_empty():
+		return rows
+	for goal: String in Plan.GOALS:
+		var achieved := Plan.achieved(goal, _done, _issued)
+		var id := _focus(goal) if not achieved else ""
+		var available := not id.is_empty()
+		if goal == "graduate":
+			id = "graduate"
+			available = ready_to_graduate()
+		elif id.is_empty():
+			id = Plan.GOALS[goal].facts[-1]
+			if achieved and Plan.GOALS[goal].get("either", false):
+				for fact: String in Plan.GOALS[goal].facts:
+					if completed(fact):
+						id = fact
+						break
+		var page := lesson(id)
+		page["completed"] = achieved
+		page["available"] = available
+		rows.append(page)
+	return rows
 
 
 func current() -> Dictionary:
@@ -298,7 +375,7 @@ static func _read_events(data: Dictionary, owner: String) -> Dictionary:
 		if not id is String or not Plan.STEPS.has(id) or done.has(id):
 			return {}
 		done[id] = true
-	if data.graduated and not _all_required(done):
+	if data.graduated and not Plan.eligible(done):
 		return {}
 	for id: String in done:
 		if not _missing(id, done, data.graduated).is_empty():
@@ -359,7 +436,7 @@ func restore(data: Variant, owner: String) -> bool:
 		if not id is String or not parsed.done.has(id):
 			return false
 		var proof: Variant = data.proofs[id]
-		if not proof is String or not Plan.accepts(id, proof):
+		if not proof is String or not Plan.accepts(id, proof) or not _missing(id, parsed.done, data.graduated, proof).is_empty():
 			return false
 		proofs[id] = proof
 	_owner = owner

@@ -30,8 +30,8 @@ const USES := {
 	"embankment":"The footpath between Alder pier and the freight depot.",
 	"portal":"The duty post welcomes each new arrival on the patched mat.",
 	"reception":"Register here and collect your temporary pass.",
-	"clinic":"Start with a stability check. Come back here for your next procedure.",
-	"capsules":"Follow the west ramp down to the treatment capsules.",
+	"clinic":"The ring checks your stability. The upgrade capsules are down the west ramp.",
+	"capsules":"Gained a rank? Take the west ramp down to the capsules for an upgrade.",
 	"archive":"Look for the first sketch of this shore by the old slipway.",
 	"dorm":"Find your room and check your appearance in the mirror.",
 	"cafe":"Stop for lunch between lessons. The next class can wait.",
@@ -40,14 +40,14 @@ const USES := {
 	"alder":"Take Alder to the biostation. Your ship and cargo stay behind.",
 	"yard":"Check the serial on the frame by the crane against your pass.",
 	"deck":"The path ends at the gangway, clear of the landing pad.",
-	"academy":"Enter under the turquoise sail. Try your suit and tools inside.",
-	"court":"Try the grappling hook, inverted pads and a short flight.",
-	"lab":"Scan both pieces of glass. Trace which one powers the lamp.",
+	"academy":"Come in under the turquoise sail. You can try the suit here or in the yard.",
+	"court":"Try the hook and gravity boots. Fly to the high ring and land inside.",
+	"lab":"Scan the loose glass. At the tray, send the reading or hand in the glass.",
 	"lamp":"The fixed glass feeds the lamp. Leave it in place.",
 	"magic":"Come back after graduation if you want to learn to use a wand.",
 	"smith":"Compare the practice weapons and read the maker’s stamp.",
-	"ring":"Use the three lines to practise reach, blocks and parries.",
-	"range":"Try the targets from cover. Reload before the next series."
+	"ring":"Hit the dummy with a blade. Block, dodge or parry one blow.",
+	"range":"Aim a practice gun from the firing line. One hit on any plate is enough."
 }
 
 

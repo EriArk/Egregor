@@ -140,15 +140,19 @@ func storage() -> bool:
 
 
 func stored_label() -> String:
-	return t("In the locker") if dorm else t("On the wall")
+	return t("In the locker")
 
 
 func store_label() -> String:
-	return t("Put in locker") if dorm else t("Hang on the wall")
+	return t("Put in locker")
+
+
+static func storage_hint(in_dorm: bool) -> String:
+	return t("Get it from your dorm locker.") if in_dorm else t("Aboard Wayfarer: Inventory → Loadout → Ship locker.")
 
 
 func collect_hint() -> String:
-	return t("Get it from your dorm locker.") if dorm else t("Collect it at the ship wall.")
+	return storage_hint(dorm)
 
 
 func can_handle(thing: Dictionary) -> bool:

@@ -50,7 +50,7 @@ const NOTES = {
 	"register": ["Confirm your name and appearance.",
 		"Walk under the awning. Keep your current look or adjust it before confirming."],
 	"stabilize": ["Complete the stability check.",
-		"Step into the ring for a steady reading. This is where you can return for enhancements."],
+		"Start the scan at the ring. When you rank up, take the west ramp to the upgrade capsules."],
 	"badge": ["Collect your uniform, pass and room key.",
 		"Use the tray to the right of the front door or ask Orri. This pass becomes your pilot card."],
 	"harbor": ["Find the passenger line by the scales.",
@@ -59,16 +59,16 @@ const NOTES = {
 		"Read the destination and what the client needs. Leave the job on the board."],
 	"atlas": ["Locate Lantern Reach in the Atlas.",
 		"Follow the shipping lane out of Nearshore. Select the neighbouring region to see its ports."],
-	"hull": ["Find frame %s on the slipway.",
-		"Check the number by the crane. Your pass keeps it for the walk back."],
+	"hull": ["Find your Wayfarer · %s",
+		"Check the order with Brin at the gangway or read the number under the crane."],
 	"pin": ["Mark the Academy entrance.",
 		"Choose the doorway under the turquoise sail on your map and set your own marker."],
 	"clear": ["Clear the route to the Academy.",
 		"Remove the active route. You can pick the same entrance again."],
 	"repin": ["Set the Academy route again.",
 		"Select the sail again. Check that the guide now points to the door."],
-	"reach": ["Walk through the marked entrance.",
-		"Follow the path between the towers. Look for the open water court on the way."],
+	"reach": ["Enter under the turquoise sail.",
+		"Follow the path between the towers. Mark the door on your map if you need a guide."],
 	"equip": ["Put on the training suit.",
 		"Fasten the suit and check that it stays on when you leave the fitting area."],
 	"power": ["Check the suit’s power supply.",
@@ -122,7 +122,7 @@ const NOTES = {
 	"switch_back": ["Switch back to the firearm.",
 		"After a hit, let the same gun come back. If interrupted, face the dummy with it and tap the blade strike again."],
 	"match_hull": ["Match the gangway plate to %s.",
-		"Look for the same number you saw on the slipway. The yard still owns the ship during trials."],
+		"Read the plate beside the ramp or step on the boarding lift to check your hull."],
 	"fox": ["Link up with your mechanical fox.",
 		"Check your companion’s response. You can keep the name and turn the voice down."],
 	"cabin": ["Step into your cabin.",
@@ -187,9 +187,59 @@ const NOTES = {
 		"Aim at the water and cast. Check the change on its surface after releasing the spell."],
 	"weave": ["Combine a weapon mark and a spell.",
 		"Mark the practice target at the basin. Switch to the wand and trigger the mark."],
-	"graduate": ["Sign for Wayfarer %s.",
-		"Check your name and the hull number. The fund covers your ship. Rank F is the start of your own route."],
+	"graduate": ["Collect Wayfarer %s from Brin.",
+		"Meet Brin by the shipyard crane. Check your name and hull number before you sign."],
 }
+
+
+const OBJECTIVES = {
+	"arrival": "Settle in at Threshold",
+	"campus": "Find the Academy",
+	"suit": "Clear the first suit course",
+	"rope": "Pull yourself to the next anchor",
+	"gravity": "Move onto another surface",
+	"landing": "Land on the far platform",
+	"glass": "Find which glass is safe to take",
+	"report": "Give Fenlo your findings",
+	"shot": "Hit a target",
+	"blade": "Strike the dummy with a blade",
+	"guard": "Defend against one blow",
+	"bridge": "Take the helm of your Wayfarer",
+	"launch": "Leave the dock",
+	"speed": "Speed up and slow down",
+	"crossing": "Set a course and cross the gate",
+	"berth": "Return and dock at the yard",
+	"graduate": "Accept your Wayfarer",
+}
+
+
+const PURPOSE := {
+	"arrival": "Your pass opens the Academy. The room is yours whenever you want to rest.",
+	"campus": "The Academy lets you practise working outside a ship before your first expedition.",
+	"suit": "A dash carries you over a gap. Check the charge on your suit as you go.",
+	"rope": "The cable pulls you up ledges you cannot reach with a jump.",
+	"gravity": "Gravity boots let you work beneath a hull without drifting away.",
+	"landing": "Save a little charge for a soft landing.",
+	"glass": "One piece powers the lamp. The other is safe to move.",
+	"report": "A scanner reading tells Fenlo enough. You can leave the glass in place.",
+	"shot": "Range weapons and ammunition are free. One aimed hit is enough.",
+	"blade": "The lines on the mat help you judge the reach of your blade.",
+	"guard": "Watch the padded arm. Its backswing gives you time to react.",
+	"bridge": "Brin can check your number at the lift. The ship will be yours after the trial.",
+	"launch": "Clear the berth before turning. Leave enough fuel to get back to pad 33.",
+	"speed": "Speed builds quickly in open sky. Braking early makes the approach easier.",
+	"crossing": "The gate opens a way to the next region. Cruise is optional.",
+	"berth": "All three modes count. If you miss, line up again at this same pad.",
+	"graduate": "Sign with Brin to become a rank F pilot. Your next destination is up to you.",
+}
+
+
+static func route(source: String) -> String:
+	return GameLanguage.t(source, "first-outcomes")
+
+
+static func objective(goal: String) -> String:
+	return route(OBJECTIVES[goal])
 
 
 static func text(source: String) -> String:

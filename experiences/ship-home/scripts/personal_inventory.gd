@@ -53,7 +53,7 @@ var choices:=[]
 var confirming:={}
 var accepting:=false
 var message:=Label.new()
-const VERBS={"rack":"View loadout","eat":"Eat one","stow":"Move to cargo","discard":"Discard one","tank":"Add to aquarium","release":"Release one","wardrobe":"Open wardrobe","workbench":"View blueprint","refinery":"Open refinery","galley":"Open kitchen","dye":"Try colour","recipes":"View recipes"}
+const VERBS={"rack":"View loadout","ship_wall":"Ship locker","eat":"Eat one","stow":"Move to cargo","discard":"Discard one","tank":"Add to aquarium","release":"Release one","wardrobe":"Open wardrobe","workbench":"View blueprint","refinery":"Open refinery","galley":"Open kitchen","dye":"Try colour","recipes":"View recipes"}
 
 func _ready():
  size=Book.BASE
@@ -386,7 +386,9 @@ func on_board()->bool:
  return ship._on_deck(true) and not ship.crew.bridge.guest and not ship.suspended_for_focus and not ship.transit_locked and not ship.quick.visible and not ship.eva.active and not ship.fighter.active and not ship.galley.visible and not ship.rover.driving
 
 func options(row:Dictionary)->Array:
- if row.id=="pilot-loadout":return ["rack"] if ship.day.ready() else []
+ if row.id=="pilot-loadout":
+  if not ship.day.ready():return []
+  return ["rack","ship_wall"] if on_board() and ship.day.deck.personal_storage() else ["rack"]
  var list:=[]
  if row.slot>0:return ["equip"] if can_use(row) else []
  var aboard:=on_board()
@@ -465,6 +467,8 @@ func execute(row:Dictionary,key:String):
  match key:
   "rack":
    ship.day.desk.open("inventory");return
+  "ship_wall":
+   ship.day.desk.open("wall");return
   "equip":
    ship._pause(false);ship.kit.select_slot(0 if row.slot==ship.kit.slot else row.slot);return
   "eat":

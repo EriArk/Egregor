@@ -100,15 +100,19 @@ func dialogue(desk, id: String, chat: Dictionary, speaker: Node3D) -> void:
 func tray(desk, can_give: bool) -> void:
 	# An instrument prompt in the shared bubble. No remote conversation or
 	# frozen camera. After the reply, take a new ray before moving the item.
-	if _open or not desk.active("lab"):
+	if _open or not desk.active("lab") or not desk.h.day.pilot.course.completed("scan"):
 		return
 	var choices := [_option("data", "Send reading")]
 	if can_give:
 		choices.append(_option("sample", "Hand in glass"))
-	choices.append(_option("leave", "Keep both for now"))
-	var line := "Send just the reading to keep the glass." if can_give else "Send Fenlo the saved reading."
+	choices.append(_option("leave", "Keep both for now" if can_give and not desk._replay else "Another time"))
+	var line := "Send Fenlo the saved reading."
 	if desk._replay:
 		line = "This is a practice sample. Your bag stays as it is."
+	elif can_give:
+		line = "No current. Send just the reading to keep the glass."
+	elif not desk.h.day.pilot.course.completed("collect"):
+		line = "No current. Send the reading and leave the glass here?"
 	var opts := {"choices": choices, "camera": false}
 	_bind(desk, "tray", null, opts)
 	desk._stop_scan()

@@ -17,7 +17,7 @@ const STEPS = {
 	"pin": {"chapter":"tour", "place":"council", "proof":"academy_marked", "needs":["rise"]},
 	"clear": {"chapter":"tour", "place":"council", "proof":"route_removed", "needs":["pin"]},
 	"repin": {"chapter":"tour", "place":"council", "proof":"route_restored", "needs":["clear"]},
-	"reach": {"chapter":"tour", "place":"academy", "proof":"door_reached", "needs":["pin"]},
+	"reach": {"chapter":"tour", "place":"academy", "proof":"door_reached", "needs":["rise"]},
 	# suit
 	"equip": {"chapter":"suit", "place":"academy", "proof":"suit_worn", "needs":["rise"]},
 	"power": {"chapter":"suit", "place":"academy", "proof":"charge_checked", "needs":["rise"]},
@@ -35,7 +35,7 @@ const STEPS = {
 	"source": {"chapter":"field", "place":"lab", "proof":"lamp_feed", "needs":["rise"]},
 	"mark": {"chapter":"field", "place":"lab", "proof":"feed_marked", "needs":["source"]},
 	"collect": {"chapter":"field", "place":"lab", "proof":"loose_taken", "needs":["scan"]},
-	"handoff": {"chapter":"field", "place":"lab", "proof":"sample_received", "needs":["collect"]},
+	"handoff": {"chapter":"field", "place":"lab", "proof":"sample_received", "needs":["scan"]},
 	# arms
 	"blade": {"chapter":"arms", "place":"smith", "proof":"steel_drawn", "needs":["rise"]},
 	"firearm": {"chapter":"arms", "place":"smith", "proof":"gun_drawn", "needs":["rise"]},
@@ -43,9 +43,9 @@ const STEPS = {
 	"reload": {"chapter":"arms", "place":"range", "proof":"rounds_loaded", "needs":["firearm"]},
 	"close": {"chapter":"arms", "place":"ring", "proof":"gun_to_blade", "needs":["firearm","blade"]},
 	"strike": {"chapter":"arms", "place":"ring", "proof":"dummy_hit", "needs":["blade"]},
-	"block": {"chapter":"arms", "place":"ring", "proof":"blow_stopped", "needs":["blade"]},
+	"block": {"chapter":"arms", "place":"ring", "proof":"blow_stopped", "needs":["rise"]},
 	"evade": {"chapter":"arms", "place":"ring", "proof":"blow_evaded", "needs":["rise"]},
-	"parry": {"chapter":"arms", "place":"ring", "proof":"blow_deflected", "needs":["blade"]},
+	"parry": {"chapter":"arms", "place":"ring", "proof":"blow_deflected", "needs":["rise"]},
 	"switch_back": {"chapter":"arms", "place":"ring", "proof":"blade_to_gun", "needs":["close"]},
 	# ship
 	"match_hull": {"chapter":"ship", "place":"yard", "proof":"plate_matched", "needs":["hull","badge"]},
@@ -117,9 +117,62 @@ const YARD = {"reserve":"register", "frame":"hull", "paint":"match_hull", "trial
 const WAND = "wand"
 
 
+# A row is one outcome in the book. Its evidence stays in the ordinary
+# ledger. The signature belongs to the issue receipt, never to a lesson.
+const GOALS = {
+	"arrival": {"chapter":"arrival", "facts":["fall","rise","register","stabilize","badge"]},
+	"campus": {"chapter":"tour", "facts":["reach"]},
+	"suit": {"chapter":"suit", "facts":["equip","jump","dash"]},
+	"rope": {"chapter":"suit", "facts":["grapple"]},
+	"gravity": {"chapter":"suit", "facts":["boots","invert"]},
+	"landing": {"chapter":"suit", "facts":["glide","touchdown"]},
+	"glass": {"chapter":"field", "facts":["scan"]},
+	"report": {"chapter":"field", "facts":["handoff"]},
+	"shot": {"chapter":"arms", "facts":["firearm","aim_hit"]},
+	"blade": {"chapter":"arms", "facts":["blade","strike"]},
+	"guard": {"chapter":"arms", "facts":["block","evade","parry"], "either":true},
+	"bridge": {"chapter":"ship", "facts":["hull","match_hull","helm"]},
+	"launch": {"chapter":"pilot", "facts":["start","undock"]},
+	"speed": {"chapter":"pilot", "facts":["thrust","brake"]},
+	"crossing": {"chapter":"pilot", "facts":["heading","transit"]},
+	"berth": {"chapter":"pilot", "facts":["approach","land","dock"]},
+	"graduate": {"chapter":"handover", "facts":[]},
+}
+
+
+static func achieved(goal: String, done: Dictionary, issued := false) -> bool:
+	if goal == "graduate":
+		return issued
+	var row: Dictionary = GOALS[goal]
+	if row.get("either", false):
+		for fact: String in row.facts:
+			if done.has(fact):
+				return true
+		return false
+	return done.has_all(row.facts)
+
+
+static func eligible(done: Dictionary) -> bool:
+	for goal: String in GOALS:
+		if goal != "graduate" and not achieved(goal, done):
+			return false
+	return true
+
+
+static func goal_for(event: String) -> String:
+	for goal: String in GOALS:
+		if event in GOALS[goal].facts:
+			return goal
+	return "graduate" if event == "graduate" else ""
+
+
 static func group(event: String) -> String:
-	var chapter: String = STEPS[event].chapter
-	return chapter if chapter in ["magic", "optional"] else "required"
+	if STEPS[event].chapter == "magic":
+		return "magic"
+	var goal := goal_for(event)
+	if goal.is_empty():
+		return "optional"
+	return "choice" if GOALS[goal].get("either", false) else "required"
 
 
 static func at(event: String, place: String) -> bool:

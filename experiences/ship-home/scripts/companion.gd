@@ -51,6 +51,7 @@ var offstage:=false
 var at_nest:=true
 var remote_show:=false
 var started:=false
+var _welcome_tried:=false
 
 func setup(home):
  ship=home;name="DeckCompanion"
@@ -63,6 +64,8 @@ func setup(home):
  reset()
 
 func forget():
+ if held_notice!="":quiet()
+ _welcome_tried=false
  keepsake.reset()
  if panel.visible:close(false)
  if shore.site!=shore.NONE:shore.leave(self)
@@ -70,7 +73,9 @@ func forget():
  voice.close()
  memory.owner="";facts.reset();guide="";asked="";held_notice=""
  speaker_in_use=false
- if fox:fox.hide()
+ if fox:
+  fox.rig.greeting=0.
+  fox.hide()
  pad.link_active(false,false)
  rail.hide();started=false
 
@@ -87,6 +92,7 @@ func reset():
  pad.intensity(false,0.)
  pad.link_active(memory.headset(),memory.option_for("light"))
  if not started:return
+ if fox:update_effects()
  if memory.option_for("presence") in [0,2]:voice.resume(memory.option_for("voice"))
  if memory.option_for("hush") and ship.flight.mode!=ship.flight.Mode.BERTH:departed=true
 
@@ -209,6 +215,8 @@ func quiet():
  voice.hush();speaker_in_use=false
  if held_notice!="":
   if ship.message==held_notice:ship.message_time=0.;ship.message=""
+  var a=ship.flight.avionics
+  if a.reply==held_notice:a.reply_time=0.;a.reply=""
   held_notice=""
 
 func align_camera():
@@ -314,6 +322,49 @@ func do_action(action:String):
  close()
  if fox and action!="wait":motor.play_cue("takeoff")
 
+# The first walk across the owner's upper deck need not be a stop at the
+# cradle. Use the same hull and passenger checks as the yard inspection.
+func _welcome_ready()->bool:
+ if _welcome_tried or panel.visible or not memory.allowed() or not is_visible_in_tree():return false
+ if memory.option_for("presence")==3 or memory.option_for("hush") or memory.option_for("frequency")==0:return false
+ if memory.option_for("order")!="follow" or ship.training.trip.story.preview>0.:return false
+ if not ship._free_look() or ship.quick.visible or ship.comms.visible or ship.foot.wheel:return false
+ if ship.crew.panel.camera_view or ship.flight.autopilot.active() or is_instance_valid(ship.leisure):return false
+ var w=ship.walker
+ if w.avatar_owner not in ["",memory.owner]:return false
+ var deck=ship.day.deck
+ if w.seated:
+  if not w.position.is_equal_approx(w.PILOT_ORIGIN) or not w.pilot_camera.current:return false
+  if ship.flight.avionics.reply_time>0. or ship.instruments.stowing_landing or not deck._aboard():return false
+ elif absf(w.position.y)>.19 or ship.message_time>0. or not deck._walking():return false
+ return deck._at_yard() and deck._owner()==ship.day.pilot and ship.day.can_board()
+
+func _welcome():
+ # A visible hand has actually waved, or the selected headset is replying
+ # through its usual caption. Neither a timer nor boarding alone is contact.
+ if not memory.headset():
+  if not fox.is_visible_in_tree() or fox.rig.greeting<=0. or fox.rig.gestures[0]<=0.:return
+  motor.play_cue("wake")
+ var source:="Hi, Captain! Let's fly together."
+ if memory.option_for("character")!=0:source=facts.personal(Facts.HELLO)
+ var msg:=memory.name_for()+"  ·  "+Memory.t(source)
+ ship.notify(msg)
+ if ship.walker.seated:
+  var a=ship.flight.avionics
+  if a.reply!=msg or a.reply_time<=0.:return
+  a.reply_time=3.5
+ else:
+  if ship.message!=msg or ship.message_time<=0.:return
+  ship.message_time=3.5
+ held_notice=msg
+ if ship.sound.enabled and not ship.sound.silent:speak(source,false)
+ # A failed save rolls back both flags. Leave Say hello available now,
+ # and allow a fresh welcome next boarding instead of writing every tick.
+ _welcome_tried=true
+ if not memory.save({"intro":true,"met":true}):
+  held_notice=memory.name_for()+"  ·  "+Memory.t("Could not save. Try again.")
+  ship.notify(held_notice)
+
 func _process(delta:float):
  if not started or not ship.cabin_ready:return
  if ship.speech.visible and not panel.visible and speaker_in_use:quiet()
@@ -331,6 +382,7 @@ func _process(delta:float):
  if panel.visible and (not memory.allowed() or ship.transit_locked or shore.site!=site or (not aboard and site==shore.NONE)):close(false)
  if shore.site!=shore.NONE and shore.site!=site:shore.leave(self)
  if not aboard:
+  if ship.outside:_welcome_tried=false
   if not offstage:
    greeting=0.
    if fox:fox.rig.greeting=0.
@@ -373,7 +425,8 @@ func _process(delta:float):
  interval=0.
  var a=ship.flight.avionics
  var parked:bool=ship.flight.mode==ship.flight.Mode.BERTH
- if not parked:departed=true
+ if not parked:
+  departed=true;_welcome_tried=false
  elif departed:
   departed=false
   if memory.option_for("radio_note")==1 or memory.option_for("fuel_note")==1:facts.reset()
@@ -381,32 +434,39 @@ func _process(delta:float):
  if not panel.visible and (ship.training.trip.story.preview>0. or not parked or speaker_in_use and (ship.computer.visible or ship.quick.visible)):
   quiet()
  if panel.visible:panel.tick(dt)
+ var dangerous:bool=a.incoming>0. or a.raid.active(a) or a.disabled_time>0. or a.charge>0. or a.transit>0.
+ var welcome:=waiting_on_deck and parked and not dangerous and _welcome_ready()
  if not memory.visible():
   if fox:fox.hide()
   var ear:=memory.headset()
   pad.link_active(ear,memory.option_for("light"))
   pad.intensity(ear and panel.visible and memory.option_for("light"),.93 if ear and memory.option_for("pulse") and voice.busy() else 0.)
-  if not panel.visible and ear:_listen(dt)
+  if ear and welcome:_welcome()
+  elif not panel.visible and ear:_listen(dt)
   return
  # Wait until the ship has finished presenting its first playable frame.
  if not fox:
   warm+=dt
-  if warm<.493:return
+  if warm<.493 and not welcome:return
   build()
  if not fox.visible:fox.show()
  keepsake.advance(dt,fox.lit and at_nest and not at_helm)
+ if welcome:greeting=.78
  greeting=maxf(.0,greeting-dt)
  fox.rig.greeting=smoothstep(.0,.268,greeting)*(1.-smoothstep(.634,.891,greeting))
  cue=maxf(.0,cue-dt)
  if panel.visible:_pet(dt);return
  fox.happy=0.
- var dangerous:bool=a.incoming>0. or a.raid.active(a) or a.disabled_time>0. or a.charge>0. or a.transit>0.
  if ship.walker.seated or ship.walker.helm_transfer.active:
-  _helm(dt,dangerous or ship.flight.mode!=ship.flight.Mode.FLYING);return
+  var boarding:=parked and (welcome or (_welcome_tried and at_helm))
+  _helm(dt,dangerous or (not boarding and ship.flight.mode!=ship.flight.Mode.FLYING),boarding)
+  if welcome:_welcome()
+  return
  if at_helm:travel.perch(false);at_nest=true;at_helm=false;rail.hide()
  if dangerous or ship.editing:quiet()
- _deck(dt,dangerous)
- _listen(dt)
+ _deck(dt,dangerous,welcome or (_welcome_tried and greeting>0.))
+ if welcome:_welcome()
+ else:_listen(dt)
 
 func _pet(dt:float):
  purr=maxf(.0,purr-dt)
@@ -424,13 +484,22 @@ func _listen(dt:float):
  if update_in<=0.:
   var hint:=facts.poll(.241);update_in=.241
   if hint!="":announce(hint)
- if held_notice!="" and (ship.message_time<=0. or ship.message!=held_notice):held_notice=""
+ if held_notice!="" and (ship.message_time<=0. or ship.message!=held_notice):
+  var a=ship.flight.avionics
+  if a.reply_time<=0. or a.reply!=held_notice:held_notice=""
 
-func _helm(dt:float,unsafe:bool):
+func _wave():
+ var toward:Vector3=fox.to_local(ship.walker.global_position+Vector3.UP*1.25).normalized()
+ fox.focus=Vector2(toward.x,toward.y)
+ fox.tilt=-.16*fox.rig.greeting
+ fox.rest=(.37 if at_helm else 1.)*(1.-fox.rig.greeting)
+ fox.awake=fox.rig.greeting
+
+func _helm(dt:float,unsafe:bool,boarding:=false):
  keepsake.release()
  if memory.option_for("order")=="wait" and not at_helm:
   fox.rest=move_toward(fox.rest,.78,dt*.408);fox.animate(dt);return
- var present:bool=not unsafe and memory.option_for("met") and memory.option_for("order")=="follow" and not ship.walker.helm_transfer.active and not ship.dock.visible
+ var present:bool=not unsafe and (memory.option_for("met") or boarding) and memory.option_for("order")=="follow" and not ship.walker.helm_transfer.active and not ship.dock.visible
  if present:
   var lens:Camera3D=ship.walker.pilot_camera
   if get_viewport().get_camera_3d()!=lens:present=false
@@ -446,15 +515,16 @@ func _helm(dt:float,unsafe:bool):
  if at_helm:
   attention.bridge(dt,ship.flight,fox)
  else:fox.rest=1.
+ if boarding and greeting>0.:_wave()
  fox.animate(dt)
 
-func _deck(dt:float,danger:bool):
+func _deck(dt:float,danger:bool,waving:=false):
  var ordered:String=memory.option_for("order")
  var manual:bool=ordered=="nest" or danger or ship.editing
  if manual:guide="";approach=false;intro_phase=-1.
  var p:Vector3=ship.walker.position
  var calm:bool=not manual and facts.advisory_safe() and absf(p.y)<.48
- if at_nest and not memory.option_for("met") and not memory.option_for("intro"):
+ if at_nest and not memory.option_for("met") and not memory.option_for("intro") and not ship.day.in_school():
   if calm and p.distance_to(pad.position)<3.18:still+=dt
   else:still=0.
   # Let the emergency recording have the first quiet interval. Existing
@@ -481,11 +551,12 @@ func _deck(dt:float,danger:bool):
   fox.focus=Vector2.ZERO;fox.tilt=0.
   fox.awake=1.-fox.rest
   fox.lift=0.;fox.reach=0.
+  if waving:_wave()
  else:
   _accompany(dt,deployed,p)
  if not at_nest:
   travel.end_stride(dt,not (manual or heading_home or approach or ship.lift_passage.active or guide!="" or intro_phase>=.0),ordered=="wait")
- if at_nest and not danger and not ship.editing and intro_phase<0. and memory.option_for("met") and p.distance_to(pad.position)<2.57 and not ship.walker.is_moving:
+ if at_nest and not danger and not ship.editing and intro_phase<0. and not waving and memory.option_for("met") and p.distance_to(pad.position)<2.57 and not ship.walker.is_moving:
   if keepsake.use(dt,fox,3.51):motor.play_cue("step")
  else:keepsake.release()
  pad.intensity(at_nest and memory.option_for("light"),1.-fox.rest if at_nest else .0)

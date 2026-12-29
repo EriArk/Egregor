@@ -167,6 +167,18 @@ static func ribbon(c:Control,icon:String,fill:Color,key:String,action:String,pad
    var bar:=Rect2(x+i*(span+4.),51,span,5)
    Paper.pill(c,bar,Paper.HEAD if i<step else Paper.HONEY if i==step else Paper.LINE)
 
+# The landmark is context, not a button. Show one real instruction and
+# the same completed-goals count as the journal even with no route pinned.
+static func objective(c:Control,story:Dictionary)->void:
+ var box:=Rect2(Vector2.ZERO,c.size)
+ Paper.card(c,box,Paper.CREAM,22)
+ var x:=25.
+ var w:=box.size.x-x*2.
+ line(c,Rect2(x,4,w,27),story.title,20,Paper.HEAD,false,950)
+ line(c,Rect2(x,29,w,24),story.hint,17,Paper.DARK)
+ Paper.Icons.draw(c,"pin",Vector2(x+8,63),16,Paper.HEAD)
+ line(c,Rect2(x+22,52,w-22,23),story.landmark,15,Paper.HEAD)
+
 static func recording(c:Control,heading:String,fragment:String,detail:String)->void:
  Paper.card(c,Rect2(Vector2.ZERO,c.size),Paper.CREAM,21)
  emblem(c,Vector2(24,21),"radio",Paper.BLUE,15.)

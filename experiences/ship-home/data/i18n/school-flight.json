@@ -22,6 +22,10 @@
  ["Use Jump again to cancel before fuel is spent.","Повтори команду перехода, чтобы отменить зарядку без расхода топлива.","再次按跃迁即可取消充能，不消耗燃料。","Pulsa Salto otra vez para cancelar sin gastar combustible.","Use Salto de novo para cancelar sem gastar combustível.","燃料を使う前に中止するには、もう一度ジャンプを押そう。"],
  ["Return to Brin at the yard.","Вернись к Брину на верфь.","回船厂找布林。","Vuelve con Brin al astillero.","Volte ao estaleiro e fale com Brin.","造船所のブリンのところに戻ろう。"],
  ["Atlas → %s","Атлас → %s","星图 → %s","Atlas → %s","Atlas → %s","アトラス → %s"],
+ ["Set course for %s.","Прими курс на %s.","设定航向：%s。","Pon rumbo a %s.","Trace a rota até %s.","%sへの航路を設定しよう。"],
+ ["Launch · %.1f fuel · %s · return to 33","Взлёт · топливо %.1f · %s · назад на 33","起飞 · 燃料 %.1f · %s · 返回33号坪","Despega · combustible %.1f · %s · vuelve a la 33","Decole · combustível %.1f · %s · volte à 33","離陸 · 燃料 %.1f · %s · 帰りは33番へ"],
+ ["Dock on pad 33 · %s","Стыковка на площадке 33 · %s","在33号坪停靠 · %s","Atraca en la pista 33 · %s","Atracar na plataforma 33 · %s","33番パッドに着陸 · %s"],
+ ["To pad 33 · cruise optional (%s)","К площадке 33 · круиз по желанию (%s)","飞往33号坪 · 巡航可选（%s）","A la pista 33 · crucero opcional (%s)","Até a plataforma 33 · cruzeiro opcional (%s)","33番へ · 巡航は任意（%s）"],
  ["Keep fuel for the flight back to the yard.","Оставь топливо на обратный путь к верфи.","留够飞回船厂的燃料。","Reserva combustible para volver al astillero.","Guarde combustível para voltar ao estaleiro.","造船所まで帰れるだけの燃料を残そう。"],
  ["Launch for a local retry.","Взлетай для повтора у верфи.","起飞，在本区重试。","Despega para repetir en este sector.","Decole para repetir neste setor.","離陸してこの宙域で再挑戦しよう。"],
  ["The crossing already counts.","Переход уже зачтён.","跃迁已通过。","El salto ya cuenta.","O salto já foi validado.","ジャンプはもう合格だ。"],
@@ -49,5 +53,5 @@
  ["Autopilot → %s","Автопилот → %s","自动驾驶 → %s","Piloto automático → %s","Piloto automático → %s","自動操縦 → %s"],
  ["Fly to %s.","Лети к %s.","飞往%s。","Vuela a %s.","Voe para %s.","%sに向かおう。"],
  ["Use thrusters to reach pad 33.","Подойди к площадке 33 на обычной тяге.","用推进器飞到33号停机坪。","Usa los propulsores hasta la pista 33.","Use os propulsores até a plataforma 33.","スラスターでパッド33へ近づこう。"],
- ["Save failed. Retry in Training.","Сбой записи. Повтори в обучении.","保存失败。请到训练中重试。","Error al guardar. Reintenta en Aprendizaje.","Falha ao salvar. Tente em Treinamento.","保存失敗。訓練から再試行しよう。"]
+ ["Save failed. Open Start to retry.","Сбой записи. Открой START для повтора.","保存失败。打开开始菜单重试。","Error al guardar. Abre Inicio para reintentar.","Falha ao salvar. Abra Iniciar para tentar de novo.","保存失敗。スタートを開いて再試行しよう。"]
 ]

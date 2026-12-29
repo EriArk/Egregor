@@ -27,7 +27,20 @@ static func outbound(f, id: int) -> bool:
 		and a.CATALOG[id].sector == LANTERN and a.Regions.linked(SECTOR, LANTERN)
 
 
-static func next_contact(f, course) -> int:
+static func on_course(f, id: int) -> bool:
+	# Plot route on the regional chart leads to the entry station, whereas
+	# plotting the yard itself continues to the island after the same gate.
+	var a = f.avionics
+	if id < 0 or selected(f) != id:
+		return false
+	if a.route < 0:
+		return a.sector == SECTOR and id == HOME
+	if not corridor(a.sector, a.route) or not a.Regions.linked(a.sector, a.route):
+		return false
+	return outbound(f, id) if a.sector == SECTOR else id in [HOME, a.Regions.GATE_CONTACT[SECTOR]]
+
+
+static func next_contact(f, course, picked := -1) -> int:
 	var a = f.avionics
 	if a.sector != SECTOR or course.completed("transit"):
 		return HOME
@@ -36,7 +49,9 @@ static func next_contact(f, course) -> int:
 	if not course.completed("undock") and (f.mode == f.Mode.FLYING or (f.mode == f.Mode.BERTH and f.berth != BERTH)):
 		return HOME
 	var id := selected(f)
-	if id == HOME and f.mode in [f.Mode.FLYING, f.Mode.LANDING]:
+	# A restored target or the pad under the ship is not a request to turn
+	# around. Respect an explicit early return, even without a crossing.
+	if id == HOME and (picked == HOME or f.mode == f.Mode.LANDING) and f.mode != f.Mode.BERTH:
 		return HOME
 	return id if outbound(f, id) else a.Regions.GATE_CONTACT[LANTERN]
 
@@ -63,8 +78,11 @@ static func quote(f, id: int) -> Dictionary:
 		need = maxi(need, ceili(first.burn + back.need))
 		jumps += back.jumps
 		cruise += back.cruise
+	# Keep the ordinary AP quotation intact. A pilot using thrusters instead
+	# of cruise only spends shift fuel, including the return crossing.
+	var shift: float = jumps * a.JUMP_COST
 	return {"contact": id, "path": path, "jumps": jumps, "need": need,
-		"fuel": a.fuel, "cruise": cruise, "shift": jumps * a.JUMP_COST, "span": first.span,
+		"fuel": a.fuel, "cruise": cruise, "shift": shift, "span": first.span, "can_shift": a.fuel >= shift,
 		"enough": a.fuel >= need, "possible": need <= a.TANK, "leg": first.need}
 
 

@@ -10,6 +10,9 @@ const Recess = preload("../campus_break/recess.gd")
 const Visits = preload("../threshold_life/studio_visits.gd")
 const Channel = Pilot.Channel
 const Site = Grounds.Site
+const AcademyWalls = preload("../nearshore_arch/walls.gd")
+const Guide = Pilot.Course.Guide
+const Story = preload("../academy_day/chapter.gd")
 const Link = preload("../nearshore_net/link.gd")
 const Desk = preload("desk.gd")
 const Presentation = preload("../pilot_card/presentation.gd")
@@ -29,12 +32,14 @@ var fixtures := preload("fixtures.gd").new()
 var chosen := ""
 var _temporary := false
 var _guiding := false
-var _inside := false
+var _reach_retry := 0.
 var suit := preload("../school_suit/practice.gd").new()
 var opening := Opening.new()
 var _sync_in := 0.
 var _ward := 0
 var _page := {}
+var _story := {}
+var _onboard_story := {}
 var _previous := 0
 var _next_route := ""
 var _welcome := false
@@ -46,6 +51,7 @@ func setup(home) -> void:
 	desk.bind(h)
 	deck.setup(h)
 	deck.accepted.connect(_ship_proof)
+	trial.direct_controls = true
 	trial.accepted.connect(_ship_proof)
 	deck.save_failed.connect(_ship_retry)
 	trial.save_failed.connect(_ship_retry)
@@ -118,7 +124,7 @@ func detach() -> void:
 	chosen = ""
 	_temporary = false
 	_guiding = false
-	_inside = false
+	_reach_retry = 0.
 	opening.leave(h,grounds())
 	if pilot.gear.in_range():
 		pilot.gear.end_range()
@@ -133,6 +139,8 @@ func detach() -> void:
 	_revision = 0
 	_cast.clear()
 	_page.clear()
+	_story.clear()
+	_onboard_story.clear()
 	_next_route = ""
 
 func grounds() -> Grounds:
@@ -189,6 +197,10 @@ func _refresh() -> void:
 		Traits.sync(h.walker.vitals,Traits.current(h))
 	_previous = pilot.course.get_instance_id()
 	_page = pilot.course.current()
+	_story = Story.heading(_page, pilot.course) if not _page.is_empty() else {}
+	_onboard_story = _story
+	if not _story.is_empty() and pilot.course.completed("match_hull") and not pilot.course.chapter_done("pilot"):
+		_onboard_story = Story.heading({"chapter":"ship", "landmark":Guide.text(Guide.LANDMARKS.flight)}, pilot.course)
 	_next_route = _page.get("place","")
 	if not _temporary and not _guiding:
 		chosen = pilot.route.get("stop","")
@@ -224,7 +236,7 @@ func _resume_route(isle: Grounds, closed := "") -> void:
 	_guiding = true
 	if not chosen.is_empty():
 		guide(isle,chosen)
-	elif pilot.route.has("cleared") or (not closed.is_empty() and _next_route == closed):
+	elif pilot.route.has("cleared") or _page.get("goal") == "campus" or (not closed.is_empty() and _next_route == closed):
 		_untrack(isle)
 	elif in_school() and (_next_route == "lamp" or isle.trail.stops.has(_next_route)):
 		guide(isle,_next_route)
@@ -362,13 +374,23 @@ func inspected(section: String, packet: Dictionary) -> void:
 			if _in(isle,"quay") and packet.get("source") == Channel.HOME and packet.get("leave",-1) >= pilot.world.now:
 				note("harbor","quay","passenger_line")
 
-func _threshold(isle: Grounds) -> void:
+func _threshold(isle: Grounds, dt: float) -> void:
+	# A saved walker can already be on the inside of either flush sill.
+	# The chart has no say in whether their feet reached the Academy.
+	if not pilot.course.completed("rise") or h.paused or h.suspended_for_focus or h.speech.visible \
+			or h.riding or isle.tram.riding() or not h.walker.is_on_floor():
+		return
 	var at: Vector3 = Site.frame("academy").affine_inverse() * isle.origin.to_local(h.walker.global_position)
-	var within := maxf(absf(at.z),absf(at.x)) < 4.2 and absf(at.y) < 1.
-	if within and not _inside and pilot.course.completed("pin") and not pilot.course.completed("reach") \
-			and h.walker.walking and ((at.z > 3.3 and absf(at.x)<2.14) or (at.x > 3.3 and absf(at.z)<1.84)):
-		note("reach","academy","door_reached")
-	_inside = within
+	var limit := AcademyWalls.DEPTH - .12
+	var inside := maxf(absf(at.z),absf(at.x)) < AcademyWalls.DEPTH - .58
+	var front := at.z >= 0. and at.z < limit and absf(at.x) < AcademyWalls.opening(0) - .14
+	var side := at.x >= 0. and at.x < limit and absf(at.z) < AcademyWalls.opening(1) - .14
+	if absf(at.y) > .54 or not (inside or front or side):
+		_reach_retry = 0.
+		return
+	_reach_retry = maxf(0.,_reach_retry-dt)
+	if _reach_retry == 0. and not note("reach","academy","door_reached"):
+		_reach_retry = 3.
 
 # All proofs have a physical caller. No generic "finish current lesson" action.
 func note(event: String, at: String, proof: String, plate := "") -> bool:
@@ -387,18 +409,59 @@ func _ship_proof(_step: String) -> void:
 		_refresh()
 
 func _ship_retry(step: String) -> void:
-	if ready() and h.store.error.is_empty():
+	if trial.has_pending():
+		h.notify(Trial.Guide.t("Save failed. Open Start to retry."))
+	elif ready() and h.store.error.is_empty():
 		h.notify(pilot.course.lesson(step).hint)
 
+# Pure query. Only using the actual lift or reading the plate may spend
+# yard funds. Each acknowledged step survives a failed subsequent save.
 func can_board() -> bool:
+	return not in_school() or (ready() and pilot.course.completed("match_hull") \
+			and Deck.order_matches(pilot,pilot.course.serial()))
+
+func board_at_lift() -> bool:
 	if not in_school():
 		return true
-	if not ready() or not pilot.course.completed("match_hull"):
-		if ready():
-			var lesson := pilot.course.lesson("match_hull" if pilot.course.completed("hull") else "hull")
-			h.notify(lesson.hint)
+	var isle := grounds()
+	if not isle or not ready() or not ashore() or not parked() \
+			or not h.lift_passage.available(h.studio.dock_gate,h.walker.position):
 		return false
+	return _check_order(isle,isle.slip.gangway_order())
+
+func _order_error(message: String) -> bool:
+	h.notify(Guide.route(message))
+	return false
+
+func _yard_funds(action: String) -> bool:
+	var order: Dictionary = pilot.world.keel.display(pilot.actor)
+	var i := Pilot.Fund.Rules.ACTIONS.find(action)
+	if order.get("fund",{}).get("cash",0) < Pilot.Fund.Rules.price(i):
+		return _order_error("The yard fund is short. Check deliveries with Brin, then retry.")
 	return true
+
+func _check_order(isle: Grounds, serial: String) -> bool:
+	if not pilot.course.completed("badge"):
+		h.notify(pilot.course.current().hint)
+		return false
+	if not deck.at_gangway(pilot):
+		return _order_error("Only the assigned pilot can board for trials. Return to your own Wayfarer.")
+	if serial.is_empty() or serial != isle.slip.gangway_order() or not Deck.order_matches(pilot,serial):
+		return _order_error("Order mismatch. Check your number with Brin by the crane.")
+	if pilot.course.completed("match_hull"):
+		return true
+	if not pilot.course.completed("hull"):
+		if not _yard_funds("frame"):
+			return false
+		if not note("hull","yard","frame_number",serial):
+			return _order_error("Order not saved. Retry here at the lift.")
+	if not _yard_funds("paint"):
+		return false
+	if not deck.match_plate(serial):
+		return _order_error("Order not saved. Retry here at the lift.")
+	refresh_guide()
+	h.notify(Guide.route("Brin · %s checks out. The lift is yours.") % serial)
+	return can_board()
 
 func launch_interlock() -> String:
 	if not in_school() or (ready() and trial.active()):
@@ -465,7 +528,7 @@ func tick(dt: float) -> void:
 		_cast.clear()
 		return
 	if ready() and not opening.busy() and not pilot.course.completed("reach"):
-		_threshold(isle)
+		_threshold(isle,dt)
 	_cast.clear()
 	for member: Dictionary in isle.company.points():
 		if member.post:
@@ -501,7 +564,10 @@ func hint(ribbon) -> bool:
 		var aboard := deck.card()
 		if aboard.is_empty():
 			return false
-		ribbon._hint(aboard.key,aboard.hint,aboard.explanation,true,aboard.landmark)
+		if aboard.key.is_empty() and not _onboard_story.is_empty():
+			_show_story(ribbon,_onboard_story)
+		else:
+			ribbon._hint(aboard.key,aboard.hint,aboard.explanation,true,aboard.landmark)
 		return true
 	if suit.hint(ribbon):
 		return true
@@ -515,8 +581,13 @@ func hint(ribbon) -> bool:
 		return true
 	if opening.busy():
 		return false
-	ribbon._hint(ribbon._pause_key(),_page.hint,_page.explanation,true,_page.landmark)
+	if _story.is_empty():
+		return false
+	_show_story(ribbon,_story)
 	return true
+
+func _show_story(ribbon,story: Dictionary) -> void:
+	ribbon._hint("",story.hint,story.note,true,story.hint,story)
 
 func _rise() -> void:
 	if pilot.course.completed("fall") or note("fall","portal","mat_contact"):
@@ -575,7 +646,7 @@ func _plaque(isle: Grounds) -> String:
 	var forward: Vector3 = isle.origin.global_basis.inverse() * -h.walker.camera.global_basis.z
 	if isle.slip.legible("frame",feet,forward) and not pilot.course.completed("hull"):
 		return "frame"
-	if isle.slip.legible("plate",feet,forward) and pilot.course.completed("hull") and not pilot.course.completed("match_hull"):
+	if isle.slip.legible("plate",feet,forward) and not pilot.course.completed("match_hull"):
 		return "plate"
 	return ""
 
@@ -588,19 +659,13 @@ func _read_plate(key: String) -> void:
 	var serial := isle.slip.identify(key,feet,forward)
 	if serial.is_empty():
 		return
-	if key == "frame":
-		if not note("hull","yard","frame_number",serial):
-			return
+	if key == "frame" and _yard_funds("frame"):
+		if note("hull","yard","frame_number",serial):
+			h.notify("Wayfarer · "+serial)
+		else:
+			_order_error("Order not saved. Retry here at the lift.")
 	elif key == "plate":
-		if not pilot.course.completed("badge"):
-			set_destination("reception")
-			return
-		if not deck.match_plate(serial):
-			return
-		refresh_guide()
-	else:
-		return
-	h.notify("Wayfarer · "+serial)
+		_check_order(isle,serial)
 
 func _sign(serial: String) -> void:
 	if not ready() or not parked() or not ashore() or not pilot.course.ready_to_graduate() \

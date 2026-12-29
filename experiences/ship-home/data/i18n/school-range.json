@@ -57,6 +57,8 @@
   ["Tap · Cut the side pad","Нажми · Ударь по лапе","轻按 · 砍侧垫","Pulsa · Corta la almohadilla","Toque · Corte a almofada","短押し · ミットを斬る"],
   ["Cut the side pad","Ударь по боковой лапе","砍侧垫","Corta la almohadilla","Corte a almofada","横のミットを斬る"],
   ["Cut the cloth target","Ударь по тканевой мишени","斩击布靶","Corta el blanco de tela","Corte o alvo de pano","布の的を斬ろう"],
+  ["Tap to spar · Hold to block","Нажми для спарринга · Держи для блока","轻按对练，按住格挡","Pulsa para luchar · Mantén para bloquear","Toque para lutar · Segure para bloquear","短押しで手合わせ・長押しで防御"],
+  ["Dodge to start sparring","Начни спарринг с уклонения","闪避开始对练","Esquiva para iniciar el combate","Desvie para começar a luta","回避で手合わせ開始"],
   ["Hold · Block the swing","Удерживай · Заблокируй удар","按住 · 格挡摆臂","Mantén · Bloquea el golpe","Segure · Bloqueie o golpe","長押し・一撃を防ごう"],
   ["Dodge as the arm sweeps","Уклонись при взмахе лапы","摆臂挥来时闪避","Esquiva al pasar el brazo","Desvie quando o braço vier","振りに合わせて避けよう"],
   ["Parry just before contact","Парируй перед касанием","接触前一刻招架","Para el golpe justo al llegar","Apare logo antes do contato","当たる直前に受け流そう"],

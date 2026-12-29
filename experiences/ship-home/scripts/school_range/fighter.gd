@@ -336,6 +336,8 @@ func _selected() -> void:
 	_steady = 0.
 	_hand.show_item(_h,true)
 	_drill.expect()
+	if _at in PRACTICE:
+		_coach.request_round(_pilot.course,_at)
 	_h.sound.quay.prepare(_hand.gear.current().sku)
 	_coach.notice("")
 
@@ -377,7 +379,7 @@ func _selection(tap: bool, index: int, page: int, changed := false) -> void:
 		if tap:
 			var sample := Tryout.suggested(_h.day,_at)
 			page = sample.get("page",0)
-			index = sample.get("index",2 if not _pilot.course.completed("blade") else 0)
+			index = sample.get("index",Drill.first_slot(_at))
 		if index >= 0:
 			_borrow(page,index)
 		return
@@ -389,6 +391,10 @@ func _selection(tap: bool, index: int, page: int, changed := false) -> void:
 			changed = kit.select_slot(fallback)
 	elif _at in PRACTICE and index >= 0:
 		changed = kit.select_slot(index)
+		# Pointing back at the current weapon is an explicit practice
+		# request too. Centre/cancel never reaches a selected slot.
+		if not changed and index < kit.slots().size() and kit.slots()[index] == kit.hand():
+			_coach.request_round(_pilot.course,_at)
 	_commit_choice(changed)
 
 
@@ -532,16 +538,20 @@ func _start(command: String, owner := "") -> bool:
 		_hand.checkpoint()
 	if not _action.begin(command,_context(owner != "")):
 		if _action.reason not in ["busy","recovery"]:
-			_coach.notice(_action.reason)
+			_coach.notice("reserve" if _at in PRACTICE and _action.reason == "no_reserve" else _action.reason)
 		return false
 	_coach.notice("")
+	if _at in PRACTICE:
+		_coach.request_round(_pilot.course,_at)
+		# A rejected draw can be witnessed on the next real action. Never
+		# retry a write every tick or replay the previous contact.
+		_drill.expect()
 	if _at == "ring":
 		_drill.spar(true)
 	_holding = owner
 	_guard = command == "block"
 	if command == "quick" and _action.state().quick:
 		_quick = 0.
-		_drill.expect()
 		_h.kit.cancel_use()
 		_h.sound.quay.prepare(kit.current().sku)
 		_aim = false
@@ -560,6 +570,8 @@ func _down(id: String) -> void:
 		"aim":
 			if gun:
 				_aim = true
+				if _at == "range":
+					_coach.request_round(_pilot.course,_at)
 			else:
 				_start("block",id)
 		"fire":
@@ -885,6 +897,8 @@ func _events(events: Array, state: Dictionary, before: Dictionary, old_move: Dic
 		var r := _drill.defend(_h.day,_action,_feet,-w.camera.global_basis.z,actual)
 		if not r.is_empty():
 			_feedback(r,r.get("position",w.global_position))
+	if _at in PRACTICE and _drill.take_save_failure():
+		_coach.notice("save")
 	audio.tension(state)
 
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## Observer of Home's real helm. Only the explicit return command drives the
-## ship. Nothing here advances a separate lesson clock or survives a session.
+## Observer of Home's real helm. Only explicit pilot commands change the
+## flight. Nothing here advances a separate lesson clock or survives a session.
 const Route = preload("route.gd")
 const Guide = preload("guidance.gd")
 const Plan = preload("../academy_day/syllabus.gd")
@@ -11,6 +11,9 @@ const LOCK := {"manual": "dock_locked", "assisted": "assisted_lock", "auto": "au
 signal accepted(event_id: String)
 signal save_failed(event_id: String)
 
+# Enable only where the normal helm action calls operate() before opening
+# Landing. Other hosts keep the existing Atlas and landing selector bindings.
+var direct_controls := false
 var _ship
 var _pilot
 var _flight
@@ -28,6 +31,7 @@ var _frame := {}
 var _drive := false
 var _braking := false
 var _manual := false
+var _trimmed := false
 
 
 func enter(ship, serial: String) -> bool:
@@ -96,6 +100,7 @@ func active() -> bool:
 func pause(value: bool) -> void:
 	_paused = value
 	_sampling = false
+	_trimmed = false
 	_locked = ""
 
 
@@ -122,7 +127,7 @@ func _observed(id: String) -> bool:
 
 
 func _witness(id: String, proof: String, place := "flight") -> void:
-	if not _pilot or _observed(id) or not active():
+	if not _pilot or _observed(id) or not active() or not _matching_plate():
 		return
 	for prior: String in Plan.STEPS[id].needs:
 		if not _observed(prior):
@@ -150,8 +155,12 @@ func _commit(id: String) -> bool:
 	return saved
 
 
+func has_pending() -> bool:
+	return not _pending.is_empty()
+
+
 func retry() -> bool:
-	# The Training book can retry while the world is paused. It cannot
+	# Opening Start can retry while the world is paused. It cannot
 	# produce evidence or choose which observation to sign.
 	if _writing or not _owns_helm() or _pending.is_empty():
 		return false
@@ -165,7 +174,7 @@ func retry() -> bool:
 # course, and an unflown selection cannot be evidence of a manoeuvre.
 func _plotted(id: int) -> void:
 	_course = -1
-	if active() and Route.selected(_flight) == id and (id == Route.HOME or Route.outbound(_flight, id)):
+	if active() and not _inherited and Route.on_course(_flight, id):
 		_course = id
 
 
@@ -185,7 +194,12 @@ func before_tick() -> void:
 	if f.expedition.away() or f.expedition.pending >= 0 or a.raid.pulling or a.airlock_busy or a.plant.deployed:
 		_course = -1
 		_paid = -1
+		_trimmed = false
 		return
+	if _course >= 0 and Route.selected(f) != _course:
+		_course = -1
+	if f.mode != f.Mode.FLYING or f.autopilot.active() or is_zero_approx(f.throttle):
+		_trimmed = false
 	if f.mode == f.Mode.BERTH:
 		return
 	_sampling = true
@@ -195,6 +209,7 @@ func before_tick() -> void:
 	_frame.mode = f.mode
 	_frame.at = f.location
 	_frame.speed = f.velocity.length()
+	_frame.throttle = f.throttle
 	_frame.sector = a.sector
 	_frame.route = a.route
 	_frame.transit = a.transit
@@ -213,7 +228,13 @@ func controls(pad: Dictionary, stabilizing: bool) -> void:
 		return
 	_manual = true
 	_braking = pad.brake or stabilizing
-	_drive = not _braking and (pad.thrust > 0.0 or not is_zero_approx(pad.trim) or _frame.boost > 0.0)
+	# Keyboard trim persists after release. Count a later gain only if this
+	# pilot actually set that throttle, never a restored or automatic one.
+	if _braking or pad.thrust > 0.0:
+		_trimmed = false
+	elif not is_zero_approx(pad.trim):
+		_trimmed = true
+	_drive = not _braking and (pad.thrust > 0.0 or _trimmed or _frame.boost > 0.0)
 
 
 func after_tick() -> void:
@@ -229,7 +250,7 @@ func after_tick() -> void:
 	if f.expedition.away() or a.raid.pulling:
 		return
 	if f.mode == f.Mode.BERTH:
-		if not _locked.is_empty() and Route.at_yard(f) and _ship.store.berth == Route.BERTH:
+		if not _locked.is_empty() and _observed("land") and Route.at_yard(f) and _ship.store.berth == Route.BERTH:
 			_witness("dock", LOCK[_locked], "deck")
 		_locked = ""
 		_paid = -1
@@ -270,9 +291,9 @@ func _departure() -> void:
 			or a.drive_output() <= 0.0 or f.from.origin.distance_to(f.landing_point(f.berth)) > 0.02:
 		return
 	var rise: float = f.location.y - f.from.origin.y
-	if f.mode == f.Mode.DEPARTING and f.transition > 0.0 and rise > 0.0:
+	if f.mode in [f.Mode.DEPARTING, f.Mode.FLYING] and f.transition > 0.0 and rise > 0.0:
 		_witness("start", "engines_running", "deck")
-	elif f.mode == f.Mode.FLYING and f.transition >= 1.0 and rise >= 5.99:
+	if f.mode == f.Mode.FLYING and f.transition >= 1.0 and rise >= 5.99:
 		_witness("undock", "berth_cleared")
 
 
@@ -280,11 +301,12 @@ func _motion() -> void:
 	var f = _flight
 	var a = f.avionics
 	var speed: float = f.velocity.length()
-	if _manual and not f.autopilot.active() and a.enabled[0]:
+	if _manual and not f.autopilot.active() and a.enabled[0] and a.drive_output() > 0.0:
 		if _drive and speed >= Guide.THRUST and speed > _frame.speed \
 				and (not is_zero_approx(f.throttle) or _frame.boost > 0.0):
 			_witness("thrust", "speed_gained")
-		elif _braking and _frame.speed >= Guide.BRAKE and speed < _frame.speed:
+		elif (_braking or (_trimmed and absf(f.throttle) < absf(_frame.throttle))) \
+				and _frame.speed >= Guide.BRAKE and speed < _frame.speed:
 			_witness("brake", "speed_reduced")
 	# A toggle, a boost and swerving at cruise speed with the drive off are
 	# different from paying for a powered cruise leg. A chosen AP can fly it.
@@ -299,21 +321,20 @@ func _navigation(charging: bool) -> void:
 		return
 	var f = _flight
 	var a = f.avionics
-	var id := Route.selected(f)
-	if id != _course or id < 0:
+	if not Route.on_course(f, _course):
 		return
-	var local_leg: bool = id == Route.HOME and a.sector == Route.SECTOR and a.route < 0
-	if not local_leg and not Route.corridor(a.sector, a.route):
-		return
+	var local_leg: bool = a.route < 0
 	var steering: bool = (_manual and not _frame.auto) or _frame.directed
 	var toward: Vector3 = a.course_vector().normalized()
-	if not _observed("heading") and (steering or charging) and (-f.attitude.z).dot(toward) >= 0.95:
+	var aligning: bool = (-f.attitude.z).dot(toward) >= 0.95
+	var closing: bool = steering and f.velocity.dot(toward) > 0.0
+	if not _observed("heading") and ((aligning and (charging or closing)) or (local_leg and _frame.directed and closing)):
 		_witness("heading", "course_set")
 		return
 	# Recompute, don't trust the old chart quotation. A charge drawing power
 	# or an actual local run back to the pad validates the live reserve.
-	if not _observed("fuel") and (charging or (local_leg and steering and f.velocity.dot(toward) > 0.0)):
-		var plan := Route.quote(f, id)
+	if not _observed("fuel") and (charging or (local_leg and closing)):
+		var plan := Route.quote(f, Route.HOME if a.sector == Route.LANTERN else _course)
 		if not plan.is_empty() and plan.enough:
 			_witness("fuel", "reserve_checked")
 
@@ -327,6 +348,9 @@ func _passage() -> void:
 				and (not _frame.auto or _frame.directed) \
 				and Route.corridor(_frame.sector, a.route) and a.Regions.linked(_frame.sector, a.route) \
 				and is_equal_approx(_frame.fuel - a.fuel, a.JUMP_COST):
+			# Even a short final charge still needs the accepted course. The
+			# debit arms the gate observer, never an arrival on its own.
+			_navigation(true)
 			_paid = a.route
 		return
 	if _paid >= 0 and _frame.sector != a.sector and a.sector == _paid and _frame.route == _paid \
@@ -368,20 +392,26 @@ func _approach() -> void:
 
 
 func _descent() -> void:
-	if (_observed("assist") and _observed("land")) or not _on_final(false):
+	if (_observed("assist") and _observed("land") and _observed("heading")) or not _on_final(false):
 		return
 	var pad = _flight.landing
 	# A real service stop can demonstrate the chosen aid, never the yard's
 	# approach, touchdown or berth. Traffic holds are not pilot progress.
 	if pad.traffic.waiting:
 		return
-	if _flight.location != _frame.at or pad.stage == pad.CAPTURE:
+	var moved: bool = _flight.location != _frame.at or pad.stage == pad.CAPTURE
+	if moved:
 		_witness("assist", ASSIST[pad.method])
-		# Loading a cancelled approach places the pilot 70 m above the
-		# pad. Actual progress on that new approach is sufficient.
-		if pad.site == Route.BERTH and not _observed("approach") and _flight.in_approach(Route.BERTH):
-			_witness("approach", "cleared_approach")
-	if pad.site == Route.BERTH and pad.stage == pad.CAPTURE and pad.hold.is_empty():
+	if pad.site != Route.BERTH or not _observed("transit"):
+		return
+	# A resumed approach starts above the pad. Following a newly accepted
+	# local course on the descent is valid, the restored target alone is not.
+	if not _observed("heading") and _course == Route.HOME and Route.on_course(_flight, _course) \
+			and _flight.location.distance_squared_to(pad.goal) < _frame.at.distance_squared_to(pad.goal):
+		_witness("heading", "course_set")
+	if moved and _flight.in_approach(Route.BERTH):
+		_witness("approach", "cleared_approach")
+	if pad.stage == pad.CAPTURE and pad.hold.is_empty() and _observed("approach"):
 		_witness("land", "gear_contact")
 
 
@@ -398,6 +428,36 @@ func clamped() -> void:
 	_locked = pad.method
 
 
+# Called only for an explicit helm action, before the normal Landing sheet.
+# True consumes this press, including a rejected approach with live feedback.
+# An explicit landing choice never doubles as a navigation command.
+func operate(method := "") -> bool:
+	if not direct_controls or not active() or not _matching_plate() or _ship.training._covered():
+		return false
+	var f = _flight
+	var a = f.avionics
+	if f.mode != f.Mode.FLYING or _inherited or _manoeuvring() or f.autopilot.active() \
+			or f.expedition.away() or f.expedition.pending >= 0 or a.raid.block() != "" or a.incoming > 0 \
+			or a.airlock_busy or a.plant.deployed or a.deployed or not a.enabled[0]:
+		return false
+	if method.is_empty():
+		var row := card()
+		if row.get("action") == "course":
+			# navigate_to emits course_set on acceptance. As on the Atlas,
+			# relinquish mission guidance only after that succeeds.
+			if a.navigate_to(row.contact):
+				a.manual_course.emit()
+			return true
+		# Keep the normal landing selector, including the one-off Auto
+		# option. It already opens on the saved manual/assisted choice.
+		return false
+	if method not in f.landing.METHODS or not f.landing.offer(f) or not _observed("transit") \
+			or a.sector != Route.SECTOR or a.target != Route.HOME or f.destination != Route.BERTH:
+		return false
+	f.request_landing(method)
+	return true
+
+
 func return_to_yard() -> bool:
 	if not active() or not _matching_plate() or _flight.mode != _flight.Mode.FLYING:
 		return false
@@ -412,8 +472,7 @@ func return_to_yard() -> bool:
 	if id == Route.HOME and Route.local_recovery(f, Route.quote(f, id)):
 		# Keep manual control in local range. Engage would refuse this leg.
 		return a.navigate_to(id)
-	if f.autopilot.active() and f.autopilot.destination == id:
-		_plotted(id)
+	if f.autopilot.active() and f.autopilot.destination == id and _course == id:
 		return true
 	return f.autopilot.engage(f, id)
 
@@ -422,7 +481,7 @@ func card() -> Dictionary:
 	if _writing or not _owns_helm():
 		return {}
 	var failure: String = "" if _pending.is_empty() else _pending.keys()[0]
-	return Guide.card(_ship, _pilot.course, failure, _course)
+	return Guide.card(_ship, _pilot.course, failure, _course, direct_controls)
 
 
 func hint() -> String:

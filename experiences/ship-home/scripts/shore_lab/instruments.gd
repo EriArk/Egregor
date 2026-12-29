@@ -384,7 +384,9 @@ func take(hit: Dictionary) -> Dictionary:
 	if _replay:
 		_lifted = true
 		_arrange(true)
-		return _proof("lab", "collect", "loose_taken")
+		var result := _ok()
+		result.repeat = true
+		return result
 	if not _pending.is_empty() or "collect" in _events or _carried:
 		return _reject("taken")
 	_pending = "collect"
@@ -395,10 +397,10 @@ func give(hit: Dictionary, data_only := false) -> Dictionary:
 	var why := _touch(hit, "tray")
 	if not why.is_empty():
 		return _reject(why)
-	if "collect" not in _events or (_replay and not _lifted):
-		return _reject("collect")
 	if "scan" not in _events:
 		return _reject("scan")
+	if not data_only and (not _lifted if _replay else "collect" not in _events):
+		return _reject("collect")
 	var proof := "data_received" if data_only else "sample_received"
 	if _replay:
 		_bench.arrange(_events, proof, false, false, true)

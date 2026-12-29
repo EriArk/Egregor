@@ -18,6 +18,7 @@ var motor: Motor
 var flat: Basis
 var locked := false
 var hooked := false
+var obstructed := false
 var hook := Vector3.INF
 var line_taken := 0.
 var lifted := 0.
@@ -86,7 +87,9 @@ func engage() -> bool:
 		return false
 	_previous = feet()
 	_entry = _previous
-	_speed = Vector2.ZERO
+	# Catch the strip in stride, using the last swept ground velocity.
+	var incoming := flat.inverse()*motor.ground_velocity
+	_speed = Vector2(-incoming.z,incoming.x).limit_length(motor.run_speed)
 	support = ""
 	travel = 0.
 	locked = true
@@ -156,7 +159,9 @@ func ride(dt: float, direction: Vector3) -> bool:
 
 
 func inverted() -> bool:
-	return locked and support == "reverse" and body.up_direction.dot(shore.global_basis.y) < -.98 \
+	return locked and support == "reverse" and body.is_on_floor() \
+			and body.get_floor_normal().dot(shore.global_basis.y) < -.98 \
+			and body.up_direction.dot(shore.global_basis.y) < -.98 \
 			and travel >= Plan.ARC-.08 and feet().y - _entry.y > Plan.RADIUS*1.95
 
 
@@ -171,24 +176,34 @@ func _clear_hub(from: Vector3, point: Vector3) -> bool:
 			and hit.normal.dot(shore.global_basis.x) < -.93
 
 
-func sight(eye: Vector3, look: Vector3, assist: bool) -> Vector3:
-	if locked or hooked or motor.crouched or not look.is_finite() or not eye.is_finite():
-		return Vector3.INF
-	var start := shore.to_local(eye)
+func in_range() -> bool:
 	var local := shore.to_local(socket())
 	var distance := local.distance_to(P.anchor)
-	if local.x > P.anchor.x-.8 or distance > RANGE or distance < 2.1:
+	return local.x <= P.anchor.x-.8 and distance <= RANGE and distance >= 2.1
+
+
+func sight(eye: Vector3, look: Vector3, assist: bool) -> Vector3:
+	obstructed = false
+	if locked or hooked or motor.crouched or not look.is_finite() or not eye.is_finite():
 		return Vector3.INF
+	if not in_range():
+		return Vector3.INF
+	var start := shore.to_local(eye)
 	var dir := (shore.global_basis.inverse()*look).normalized()
 	var hit: Dictionary = yard.anchor_hit(start,start+dir*(RANGE+4.))
 	# A small angular capture zone helps a short stick and the shoulder
 	# camera. Both rays must still hit the actual front of the hub.
 	if hit.is_empty() and assist and dir.dot(start.direction_to(P.anchor)) > cos(deg_to_rad(11.)):
 		hit = yard.anchor_hit(start,P.anchor+start.direction_to(P.anchor)*.1)
-	if hit.is_empty() or not _clear_hub(eye,hit.position):
+	if hit.is_empty():
 		return Vector3.INF
+	if not _clear_hub(eye,hit.position):
+		obstructed = true
+		return Vector3.INF
+	var local := shore.to_local(socket())
 	var grip: Dictionary = yard.anchor_hit(local,hit.position+local.direction_to(hit.position)*.1)
 	if grip.is_empty() or not _clear_hub(socket(),grip.position):
+		obstructed = true
 		return Vector3.INF
 	return grip.position
 
@@ -269,8 +284,11 @@ func release() -> bool:
 
 
 func safe_feet() -> Vector3:
-	var preferred: Vector3 = yard.respawn(feet())
-	var pads := [preferred,P.start,P.boots,P.catch_mat,P.ramp_foot]
+	var from := feet()
+	var pads := [P.start,P.boots,P.catch_mat,P.ramp_foot]
+	# If the nearest mat is blocked, try the next nearest clear footing.
+	pads.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+		return a.distance_squared_to(from) < b.distance_squared_to(from))
 	for p: Vector3 in pads:
 		for offset: Vector3 in [Vector3.ZERO, Vector3.LEFT*.64, Vector3.RIGHT*.64, Vector3.BACK*.62]:
 			var at := shore.to_global(p+offset)

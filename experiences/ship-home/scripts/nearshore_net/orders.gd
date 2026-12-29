@@ -13,7 +13,7 @@ static func course_action(course: Course, data: Dictionary) -> Dictionary:
 	var done := {}
 	for id: String in data.lessons:
 		done[id] = true
-	if course.graduated and not data.issued and done.has_all(Course.rules().required):
+	if course.graduated and not data.issued and Course.Plan.eligible(done):
 		return {"action": "issue"}
 	var additions := []
 	for id: String in course.summary().events:

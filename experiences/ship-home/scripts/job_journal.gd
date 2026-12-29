@@ -4,6 +4,7 @@ extends "seeker_book.gd"
 ## the right page, preserving the chosen assignment and its entry point.
 const Entries=preload("journal_entries.gd")
 const Voyage=preload("voyage_journal.gd")
+const Academy=preload("journal_academy.gd")
 const Album=preload("frontier_album.gd")
 const R=Entries.R
 const TEAL=Color("187766")
@@ -34,6 +35,7 @@ var back:Button
 var prev:Button
 var next:Button
 const POSTCARDS={
+ "threshold": "res://assets/academy/plates/threshold.jpg",
  "orchard": "res://assets/academy/plates/orchard.jpg",
  "cabin": "res://assets/academy/plates/cabin.jpg",
  "docking": "res://assets/academy/plates/docking.jpg",
@@ -42,6 +44,7 @@ const POSTCARDS={
  "yard": "res://assets/academy/plates/yard.jpg",
  "rod": "res://assets/academy/plates/rod.jpg"}
 var photo:Texture2D
+var academy:=Academy.new()
 var recording:=preload("return_flight_page.gd").new()
 var take:=Album.Player.new()
 var letter=preload("journal_letter.gd").new()
@@ -156,6 +159,7 @@ func section(which:int,save_place:=true):
  var story=ship.training.trip.story
  if story.tab()==tab:pages.append({"key":story.KEY,"recording":true,"art":"receiver"})
  Voyage.append_pages(self)
+ academy.append_pages(self)
  if ship.get(&"study"):ship.study.append_pages(self)
  var found:=pages.find_custom(func(row):return row.key==bookmarks[tab])
  if found<0 and tab==ACTIVE and bookmarks[tab]=="":
@@ -198,6 +202,7 @@ func present(focus:=0):
  var labels:=[]
  var echo:bool=not pages.is_empty() and pages[index].has("recording")
  var starter:bool=not pages.is_empty() and pages[index].has("voyage")
+ var course:bool=not pages.is_empty() and pages[index].has("academy")
  var souvenir:bool=archive and not pages.is_empty() and pages[index].has("album")
  if take.biome!="" and (not souvenir or pages[index].album!=take.biome):take.stop()
  if not echo and recording.visible:recording.stop()
@@ -207,8 +212,11 @@ func present(focus:=0):
  else:
   var row:Dictionary=pages[index]
   if (starter or row.art in ["orchard","cabin","rod"]) and not row.has("plan") and POSTCARDS.has(row.art):photo=load(POSTCARDS[row.art])
+  if course and (row.serial.is_empty() or row.story.act not in ["flight","handover","issued"]):
+   photo=load(POSTCARDS.threshold)
   if echo:labels=recording.present()
   elif starter:labels=Voyage.labels(self,row)
+  elif course:labels=academy.actions(self,row)
   elif souvenir:labels=["Listen" if take.biome=="" else "Stop","Mark in atlas"]
   elif mode=="replay":labels=["Back","Start replay"]
   elif mode=="leave":labels=["Keep job","Abandon"]
@@ -245,7 +253,8 @@ func present(focus:=0):
    if row.drop!="" and not (ship.crew.bridge.guest or ship.flight.remote_helm or ship.eva.active or ship.fighter.active):labels.append("Abandon")
  # Keep semantic actions independent of the current language.
  action_keys=[] if echo or starter or pages.is_empty() else labels.duplicate()
- if not action_keys.is_empty():labels=action_keys.map(t)
+ if course:labels=action_keys.map(func(key):return academy.label(key,pages[index]))
+ elif not action_keys.is_empty():labels=action_keys.map(t)
  if souvenir:labels[0]=Album.t(action_keys[0])
  var fitted:=echo or starter or labels!=action_keys
  var font:Font=recording.bold if echo else heavy
@@ -287,6 +296,7 @@ func trigger(slot:int):
  message=""
  if row.has("recording"):recording.act(slot);return
  if row.has("voyage"):Voyage.act(self,row,slot);return
+ if row.has("academy"):academy.act(self,row,slot);return
  if row.has("album"):
   if not is_visible_in_tree() or not archive:return
   if not ship.store.frontier.album.owns_page(ship,row):
@@ -380,6 +390,7 @@ func trigger(slot:int):
 func dismiss()->bool:
  if recording.visible and recording.back():return true
  if letter.visible:letter.hide();return true
+ if academy.dismiss(self):return true
  if mode=="":return false
  var focus:=selected if mode=="replay" else 1 if mode=="route" else 2
  mode="";message="";present(focus)
@@ -472,6 +483,7 @@ func left_page(row:Dictionary):
    sketch.fade(Rect2(10,10,421,206),Color("e8ebcb"),Color("c4dfca"))
    var portraits=preload("res://assets/fabricator/field_wildlife.res")
    draw_texture_rect_region(portraits,Rect2(118,11,204,204),portraits.get_meta("plates")["reedhare"])
+ elif row.has("academy"):Academy.postcard(self,row)
  elif row.has("album"):Album.postcard(self,row.album)
  elif row.has("letter"):postcard(row)
  elif row.has("plan"):schematic(row)
@@ -483,12 +495,14 @@ func left_page(row:Dictionary):
  var tracked:bool=not archive and row.key==ship.store.tracked_job
  var badge:="FOR LATER" if row.has("resume") else "SAVED CALL" if tab==LATER else "TRACKING" if tracked else "LOGGED" if archive else "NEXT STEP"
  if row.has("voyage"):badge=row.get("badge",t("Completed" if archive else "Next step"))
+ elif row.has("academy"):badge=Academy.landmark(row)
  elif row.has("album"):badge=Album.t("Private recording")
  else:badge=t(badge)
  if row.get("replay",false):badge=t("REPLAY")+"  ·  "+badge
  Icons.draw(self,"pin" if not archive else "assigned",Vector2(163,508),26,PLUM)
  text(Vector2(187,515),badge,17,PLUM,405)
- paragraph(Vector2(152,531),row.tip,440,72,21)
+ if row.has("academy"):Paper.lines(self,Rect2(152,531,440,72),row.tip,21,INK)
+ else:paragraph(Vector2(152,531),row.tip,440,72,21)
 
 func survey_map(id:int):
  var flight=ship.flight
@@ -560,6 +574,7 @@ func mark_color(row:Dictionary,i:int)->Color:
  return Color("7ae2b3") if archive or row.steps[i+1][1] else Color("ffcf63")
 
 func checklist(row:Dictionary):
+ if row.has("academy"):academy.checklist(self,row);return
  if row.has("album"):ship.store.frontier.album.notes(self,row);return
  text(Vector2(693,166),t("Record" if archive else "Objectives"),30,INK,263)
  if row.pay>0:

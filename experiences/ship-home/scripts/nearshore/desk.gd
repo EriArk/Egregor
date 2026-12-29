@@ -217,6 +217,8 @@ func _at_counter() -> bool:
 # on confirmation, including when a change of scene interrupted a modal.
 func _at_storage(page: String) -> bool:
 	if page == "wall":
+		if h.day.pilot.course.graduated:
+			return h.day.deck.personal_storage()
 		return not h.outside and not h.walker.seated
 	if page != "locker" or not h.day.ashore() or h.riding or h.walker.seated \
 			or not Recess._open(Recess.LOCKER,h.day.pilot.course):

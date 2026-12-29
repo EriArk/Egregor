@@ -1190,6 +1190,8 @@ func _pause(value:bool) -> void:
  if paused==value:return
  paused=value
  day.trial.pause(paused or suspended_for_focus)
+ if paused and day.trial.has_pending() and not suspended_for_focus:
+  day.trial.retry()
  if paused:
   # Photo mode can cross decks while the regular visibility pass is paused.
   _service_visible(true);_salon_visible(true)
@@ -1310,6 +1312,9 @@ func _pilot_interact() -> void:
   store.systems=flight.avionics.snapshot()
   if not store.save(rows):notify(store.error)
  stabilizing=false
+ # A dedicated course hint can accept just that course. A landing always
+ # keeps its normal selector and the actual pilot's preferred mode.
+ if day.trial.operate():return
  # The same physical helm action opens the approach selector for touch,
  # keyboard and gamepad. Radio permission never confirms a manoeuvre.
  if flight.landing.offer(flight):
@@ -3006,7 +3011,7 @@ func _interact(quick_helm:=false) -> void:
    _ride(studio.lift,Art.LOWER_Y if lift_destination_is_below() else 0.0)
   "dock_lift":
    if eva.in_space():eva.open()
-   elif flight.mode==flight.Mode.BERTH and (not outside or day.can_board()):_ride(studio.exit_lift,Art.LOWER_Y if outside else flight.GROUND_Y)
+   elif flight.mode==flight.Mode.BERTH and (not outside or day.board_at_lift()):_ride(studio.exit_lift,Art.LOWER_Y if outside else flight.GROUND_Y)
 
 
 func fish_stock() -> Array:

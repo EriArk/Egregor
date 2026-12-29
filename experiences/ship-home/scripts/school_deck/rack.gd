@@ -90,13 +90,19 @@ func caption(key: String) -> String:
 func status() -> String:
 	if _gear.in_range():
 		return Fit.t("Return loan gear at the range first.")
-	return Fit.t("On the wall · %d   /   Personal weapons · %d") % [_gear.wall().size(), _ids.size()]
+	return Fit.t("On the wall · %d   /   Personal weapons · %d") % [_wall.filter(func(id): return id in _ids).size(), _ids.size()]
+
+# The rack is personal equipment after handover. Skipping the guided
+# tour must neither lock a rack nor create a visit later in the history.
+static func first_lesson(p) -> bool:
+	return not p.course.graduated and not p.course.completed("stow")
+
 
 func move(p, serial: String, putting: bool) -> bool:
 	# Recheck the exact item when the hand reaches the catch. An open wheel,
 	# a new loan or an intervening change must not transfer another item.
 	if not p.active() or _gear != p.gear or _gear.in_range() or _chosen.is_empty() \
-			or not p.course.completed("armory") or p.course.serial() != serial:
+			or (not p.course.graduated and not p.course.completed("armory")) or p.course.serial() != serial:
 		return false
 	var item := _gear.item(_chosen)
 	if item.is_empty() or item.source == "loan" or item.on_wall == putting \
@@ -119,7 +125,7 @@ func move(p, serial: String, putting: bool) -> bool:
 	var ok: bool = changed.get("on_wall") == putting and (_chosen in _gear.wall()) == putting
 	# The first hang and the lesson share ONE profile write. Keep the same
 	# Loadout instance for Action, gestures, the wheel and loadout observers.
-	if ok and putting and not p.course.completed("stow"):
+	if ok and putting and first_lesson(p):
 		ok = p.witness("stow", "deck", "item_stored", serial)
 	elif ok:
 		ok = p.active() and p.commit.call()

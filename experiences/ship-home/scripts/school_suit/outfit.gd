@@ -137,16 +137,23 @@ func animate(w, dt: float, pulling: bool, reduced: bool) -> void:
 				pressure.arms[i].rotation.x = -stride*.6
 
 
+static func battery(w) -> Vector2i:
+	var v = w.vitals
+	if not is_finite(v.max_energy) or v.max_energy <= 0. or not is_finite(v.energy) \
+			or v.energy < 0. or v.energy > v.max_energy:
+		return Vector2i(-1,-1)
+	return Vector2i(floori(v.energy),floori(v.max_energy))
+
+
 static func reading(h) -> Vector2i:
 	var hud = h.suit_hud
-	var v = h.walker.vitals
-	if hud.walker != h.walker or not hud.is_visible_in_tree() or not hud.resources \
-			or v.max_energy <= 0. or not is_finite(v.energy) or v.energy < 0. or v.energy > v.max_energy:
+	var sample := battery(h.walker)
+	if sample.x < 0 or hud.walker != h.walker or not hud.is_visible_in_tree() or not hud.resources:
 		return Vector2i(-1,-1)
 	hud.sync(0.,true)
-	if hud.readings[2] != floori(v.energy) or not is_equal_approx(hud.capacity[2],v.max_energy):
+	if hud.readings[2] != sample.x or not is_equal_approx(hud.capacity[2],h.walker.vitals.max_energy):
 		return Vector2i(-1,-1)
-	return Vector2i(hud.readings[2],floori(hud.capacity[2]))
+	return sample
 
 
 static func _usable(item: Dictionary, device: String) -> bool:
