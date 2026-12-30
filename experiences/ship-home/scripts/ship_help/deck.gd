@@ -47,13 +47,13 @@ static func _instrument(h, id: String) -> Dictionary:
 		"workbench":
 			return Cue.line(h, "instrument", "use", "Pick a blueprint", "Check the parts list before printing.")
 		"refinery":
-			return Cue.line(h, "instrument", "use", "Ore or plants?", "Check the yield of cartridges or pigments.")
+			return Cue.line(h, "instrument", "use", "Ore or plants?", "Check how many cartridges or how much pigment you’ll get.")
 		"radio-scanner":
 			if h.flight.avionics.world.calls.download == null:
-				return Cue.line(h, "instrument", "use", "Look for new signals", "Tune the receiver on the right of the bridge desk.")
+				return Cue.line(h, "instrument", "use", "Look for new signals", "Tune the receiver to the right of the bridge console.")
 		"sorter":
 			if h.store.model == h.store.Fleet.INDUSTRIAL and h.flight.avionics.world.devices.online():
-				return Cue.line(h, "instrument", "use", "Check the ore bonus", "The Bison sorter works with the cargo hold.")
+				return Cue.line(h, "instrument", "use", "Check the ore bonus", "Bison’s sorter brings in extra ore when the hold is online.")
 	return {}
 
 static func offer(h, station: String, seen: Dictionary, requested: bool) -> Dictionary:
@@ -75,20 +75,20 @@ static func offer(h, station: String, seen: Dictionary, requested: bool) -> Dict
 		if (seen.has("module") and not requested) or slots.blocked(h, id) != "":
 			return {}
 		if id == Slots.CARGO:
-			return Cue.line(h, "module", "use", "Enable the hold", "Fit the compression board on the right of the middle shelf.")
+			return Cue.line(h, "module", "use", "Enable the hold", "Fit the compression board in the slot on the right of the middle shelf.")
 		if id == "wardrobe":
 			return Cue.line(h, "module", "use", "Hold to enable dyeing", "A short press keeps the current function.")
 		if id == "radio-scanner" and h.training.trip.story.available():
 			return Cue.line(h, "module", "use", "Hold for new signals", "A short press keeps the current function.")
-		return Cue.line(h, "module", "use", "Reconnect this device", "One press fits the matching board from your inventory.")
+		return Cue.line(h, "module", "use", "Reconnect this device", "Press once to fit the matching board from your inventory.")
 	if id == Slots.CARGO and (requested or not seen.has("cargo")) and h.store.writable and can_stow(h):
-		return Cue.line(h, "cargo", "inventory", "Inventory → Move to cargo", "Select a personal item. It stays on this ship.")
+		return Cue.line(h, "cargo", "inventory", "Inventory → Move to cargo", "Choose a personal item to stow. It stays aboard this ship.")
 	if a.plant.health.get(id, 100.0) < 100.0 and (requested or not seen.has("repair")):
-		return Cue.line(h, "repair", "use", "Inspect wear · %s", "For full repairs, use station services or a spacewalk.", false, Labels.name_for(id))
+		return Cue.line(h, "repair", "use", "Inspect wear · %s", "For full repairs, dock at a station or go on a spacewalk.", false, Labels.name_for(id))
 	if id in INSTRUMENTS and (requested or not seen.has("instrument")):
 		return _instrument(h, id)
 	# Never invite ordinary passers-by to pull a working board.
 	if requested and station != Slots.CARGO and slots.blocked(h, id) == "" \
 			and h.store.personal_modules.get(Slots.FACTORY[id], 0) < 999:
-		return Cue.line(h, "module", "use", "Hold to return the board", "The device goes offline until a matching board is fitted.")
+		return Cue.line(h, "module", "use", "Hold to return the board", "The device stays off until you fit a matching board.")
 	return {}

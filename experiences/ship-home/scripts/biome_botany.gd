@@ -34,17 +34,11 @@ const BARK_CUT:={
 # pose, anchor and root pressure, including the compatibility renderer.
 static func planted_batch(label:String,model:Mesh,frames:Array[Transform3D],material:ShaderMaterial,
  drops:=PackedFloat32Array())->MultiMeshInstance3D:
- var group:=MultiMesh.new()
- group.transform_format=MultiMesh.TRANSFORM_3D
- group.use_custom_data=true
- group.use_colors=RenderingServer.get_current_rendering_method()=="gl_compatibility"
- group.mesh=model
- group.instance_count=frames.size()
+ var group:=preload("scenery_lod.gd").painted(model,frames.size())
  for i in frames.size():
   var f:=frames[i]
   var p:=f.origin
   group.set_instance_transform(i,f)
-  if group.use_colors:group.set_instance_color(i,Color.WHITE)
   group.set_instance_custom_data(i,Color(p.x,p.y if drops.is_empty() else drops[i],p.z,atan2(f.basis.z.x,f.basis.z.z)))
  var draw:=MultiMeshInstance3D.new()
  draw.name=label

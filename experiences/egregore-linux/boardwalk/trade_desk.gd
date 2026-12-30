@@ -185,7 +185,7 @@ func received(method:String,value:Dictionary):
    var line:Dictionary=order.lines[key]
    if line.after!=cursor:continue
    if not items.any(func(row):return row.id==key and row.revision==line.revision and int(row.price)==line.price):
-    order.lines.erase(key);receipt_message=t("A listing changed. Check the remaining items.")
+    order.lines.erase(key);receipt_message=t("A listing changed. We removed it from your basket. Check the rest.")
  super(method,value)
 
 func switch(target:String):
@@ -217,7 +217,7 @@ func _process(delta:float):
    var done:=order.phase=="complete"
    var pending:=order.phase=="uncertain"
    receipt_message=t("Purchased %d · In your profile")%paid if done else (t("Payment pending · Check receipt") if pending else order.message)
-   if paid>0 and not done:receipt_message=t("%d bought. ")%paid+receipt_message
+   if paid>0 and not done:receipt_message=t("%d bought. ")%paid+t(receipt_message)
    resolve_needed=pending
    if pending or done:reset_cart()
    else:order.phase="browse";order.message=""
@@ -548,7 +548,7 @@ func select_seller(index:int):
  var fee:=int(world_data.get("seller_price",0))
  var valid:bool=fee>0 and row.get("weekly_price")!=null and row.has("revision") and row.get("tenant_id")==null and seller_offers.any(func(x):return x.id==SELLERS[index] and x.price!=null and int(x.price)==fee)
  if not valid:
-  Paper.label(detail,t("Checking availability…") if loading else t("Choose a free stall and an available keeper."),18)
+  Paper.label(detail,t("Checking availability…") if loading else t("Pick a vacant stall and an available keeper to run it."),18)
   detail.add_spacer(false)
   Paper.button(detail,t("View stalls"),switch.bind("places")).custom_minimum_size.y=Counter.ACTION.size.y;return
  var cost:=int(row.weekly_price)
@@ -599,7 +599,7 @@ func render_goods():
   elif in_cart:draw_order()
   else:
    stall_heading(detail,t("Listing") if mine else t("Item"),"ticket")
-   Paper.label(detail,t("List an item at your stall.") if mine else t("Select a listing to see its details."),18,Paper.MUTED)
+   Paper.label(detail,t("Something to sell? List it at your stall.") if mine else t("When items are listed, select one to see the details."),18,Paper.MUTED)
   return
  var saved:Dictionary=bookmarks.get(bookmark(),{})
  if not saved.is_empty():

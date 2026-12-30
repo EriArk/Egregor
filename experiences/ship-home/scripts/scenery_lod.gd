@@ -4,6 +4,20 @@ extends RefCounted
 ## distance from its centre, including on a rotating ship and in photo mode.
 const GROUP:=&"scenery_lod"
 
+# A custom-data stream with no colour stream can zero vertex pigment on
+# GLES. Always give painted batches a white multiplier there. Vulkan needs
+# neither the extra stream nor the writes for the individual instances.
+static func painted(model:Mesh, count:int) -> MultiMesh:
+ var data:=MultiMesh.new()
+ data.transform_format=MultiMesh.TRANSFORM_3D
+ data.use_custom_data=true
+ data.use_colors=RenderingServer.get_current_rendering_method()=="gl_compatibility"
+ data.mesh=model
+ data.instance_count=count
+ if data.use_colors:
+  for i in count:data.set_instance_color(i,Color.WHITE)
+ return data
+
 static func band(view:GeometryInstance3D,bounds:AABB,first:float,last:float) -> void:
  view.custom_aabb=bounds
  view.visibility_range_begin=first

@@ -2,6 +2,7 @@
 extends "island_trail.gd"
 ## The spine is always traversable on its own. Stairwells fold two
 ## non-adjacent joints together. Thresholds only fire on interaction.
+const L=preload("game_language.gd")
 const PAD_HALF:=2.9
 const MOUTH:=2.78
 const SIGN:=["Sun","Moon"]
@@ -58,7 +59,10 @@ func branch(n:int) -> void:
  rooms[hall]=n;veils[hall]=seal
  pair(ends[0],run.front());pair(ends[1],run.back());pair(seal,hall)
  wings.append({"a":a,"b":b,"ends":ends,"run":run,"base":base,"hall":hall,"seal":seal,"open":false,"sign":signum})
- places[nodes[seal].kind]="Take either gate on axis %d or %d. Follow the steps to the engraved landing."%[a,b]
+ places[nodes[seal].kind]=_stairs_note(a,b)
+
+func _stairs_note(a:int,b:int) -> String:
+ return L.t("The gates on axes %d and %d lead to the same stairs. Look for the engraving on the landing.","relic")%[a,b]
 
 func wire() -> void:
  for mouth:int in shoulders:
@@ -83,7 +87,7 @@ func reveal(n:int) -> void:
  var wing:=wings[n]
  wing.open=true
  guide.set_point_disabled(wing.hall,false)
- places[nodes[wing.hall].kind]="Scan the suspended dial. Step back through the same ring to return."
+ places[nodes[wing.hall].kind]=L.t("Scan the dial overhead. The same ring takes you back to the stairs.","relic")
 
 func faces_at(id:int) -> Array:
  if rooms.has(id):return [0]

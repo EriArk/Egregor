@@ -21,15 +21,15 @@ static func title(job: String) -> String:
 
 static func brief(job: String) -> String:
 	match job:
-		"batch_verified": return M.t("Inspect and deliver at least two units from one producer.")
-		"outlet_opened": return M.t("Open a repeat order. The buyer must use stock before reordering.")
-		"shortage_relieved": return M.t("Choose two buyers and their shares. Clear a shortage from zero for full credit.")
-		"exchange_restored": return M.t("Remove blocked output or supply an input. Check the next batch at the workshop.")
-		"transfer_kept": return M.t("Meet the ferry within 180 s of arrival. Late pickup keeps the fee but costs 1 trust.")
-		"special_cargo": return M.t("Deliver sealed canisters of 8 to one or two pumps.")
-		"transfer_rerouted": return M.t("If a ferry leaves full, collect at origin or select another crossing.")
-		"line_opened": return M.t("Set a reorder level. Make a second delivery after real consumption.")
-		"line_restored": return M.t("Supply an empty pump. Check back after a hauler refuels and departs.")
+		"batch_verified": return M.t("Inspect the lot. Deliver at least two units from one producer to a buyer in this sector.")
+		"outlet_opened": return M.t("Make the first delivery. The buyer can order again once they’ve used some of that stock.")
+		"shortage_relieved": return M.t("Deliver to both buyers. Cover one buyer’s entire shortage. Their stock must be zero at signing and on arrival.")
+		"exchange_restored": return M.t("Clear space by hauling finished goods out, or bring the missing input. Verify the next batch at the workshop.")
+		"transfer_kept": return M.t("Collect within 180 s of the ferry’s arrival. Late pickup earns the same fee but costs 1 trust.")
+		"special_cargo": return M.t("Each sealed canister holds 8 units of fuel. Deliver them to one pump or split the load between two.")
+		"transfer_rerouted": return M.t("No room on the ferry? Take the lot yourself from the supplier or book another crossing.")
+		"line_opened": return M.t("Set the reorder level. Deliver again when the buyer has drawn stock down to that level or lower.")
+		"line_restored": return M.t("Supply an empty pump. Once a hauler refuels there and takes off, go back to verify it.")
 	return ""
 
 
@@ -93,16 +93,16 @@ static func invoice(w, r: Dictionary) -> String:
 
 static func state(w, r: Dictionary) -> String:
 	match r.phase:
-		"reserved": return M.t("Reserved. Load here or cancel for free.")
-		"waiting": return M.t("Waiting for spare space · departure in %d s") % maxi(0, Records.voyage(r).leave - w.now)
+		"reserved": return M.t("We’ve set the lot aside. Load it here or cancel at no cost.")
+		"waiting": return M.t("Waiting for room on the ferry · Sails in %d s") % maxi(0, Records.voyage(r).leave - w.now)
 		"crossing": return M.t("Aboard the ferry · arrival in %d s") % maxi(0, Records.voyage(r).arrive - w.now)
 		"quay":
 			var left: int = Records.voyage(r).arrive + M.WINDOW - w.now
-			return M.t("Pickup window · %d s left") % left if left >= 0 else M.t("Late pickup · fee protected · trust −1")
-		"blocked": return M.t("Ferry full. The lot is still at the supplier.")
-		"aboard": return M.t("Deliver in order or return the remainder to the supplier.")
+			return M.t("Pickup window · %d s left") % left if left >= 0 else M.t("Late pickup · Same fee · Trust −1")
+		"blocked": return M.t("No room on the ferry. Your lot stayed with the supplier.")
+		"aboard": return M.t("Follow the stops in order. You can take any undelivered cargo back to the supplier.")
 		"audit":
 			if r.done:
-				return M.t("Result ready to verify.")
+				return M.t("The work’s done. Verify the result on site.")
 			return brief(r.job)
 	return ""

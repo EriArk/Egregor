@@ -13,6 +13,8 @@ const MENU=[
 const LOAF := ["bread","Atoll sourdough","",{"energy":18}]
 const MEALS := MENU + [LOAF]
 const CAP=8
+const PARTS:=1
+const SERVICE_INTERVAL:=180
 var towns:={}
 var pantry:={}
 var meals:={}
@@ -22,9 +24,12 @@ var last_convoy:=-1
 static func meal_name(row:Array)->String:
  return preload("game_language.gd").t(row[1],"bread") if row[0]==LOAF[0] else row[1]
 
+func read_town(site:int)->Dictionary:
+ return towns.get(str(site),{"comfort":70,"habitat":90,"herd":12,"basket":-1})
+
 func town(site:int)->Dictionary:
  var key:=str(site)
- if not towns.has(key):towns[key]={"comfort":70,"habitat":90,"herd":12,"basket":-1}
+ if not towns.has(key):towns[key]=read_town(site)
  return towns[key]
 
 func snapshot()->Dictionary:
@@ -39,6 +44,7 @@ static func valid(d,sites:Dictionary,now:int)->bool:
   if not key is String or str(int(key))!=key or not sites.has(int(key)):return false
   var t=d.towns[key]
   if not t is Dictionary or not bounded(t.get("comfort"),0,100) or not bounded(t.get("habitat"),0,100) or not bounded(t.get("herd"),0,12) or not bounded(t.get("basket"),-1,now):return false
+  if t.has("serviced") and (sites[int(key)][1]!=PARTS or not bounded(t.serviced,1,now) or int(t.serviced)%30!=0):return false
  for kind in ["pantry","meals"]:
   var bag=d.get(kind)
   if not bag is Dictionary:return false
@@ -68,12 +74,16 @@ func shift(w,site:int,info:Dictionary,stock:Array,held:int):
  if w.now%int(info.period)!=0:return
  var t:=town(site)
  var supplied:bool=stock[info.need]-held>=w.League.shift_cost(info)
- # A near-full warehouse pauses production. The town still needs one
- # uncommitted unit for maintenance every three minutes.
+ # A maintenance interval is covered by a real parts kit used in a shift.
+ # The town still takes one spare after three minutes of idle machinery.
+ # Food and lab supplies have their own consumption, even during downtime.
  # Keep room for promised output, even when it is still being processed.
  var capacity:int=stock[info.output]+w.stock_room(site,info.output)
  var idle:=awaiting_collection(info,stock,capacity)
- var upkeep:bool=idle and w.now%180==0
+ var machinery:bool=info.need==PARTS
+ var covered:bool=machinery and w.now-t.get("serviced",-SERVICE_INTERVAL)<SERVICE_INTERVAL
+ var service_due:bool=w.now%SERVICE_INTERVAL==0 and not covered
+ var upkeep:bool=idle and service_due
  if idle:supplied=stock[info.need]>held
  var industrial:bool=info.id in ["mine","exchange"]
  var care:=0
@@ -100,8 +110,12 @@ func shift(w,site:int,info:Dictionary,stock:Array,held:int):
  if active and site==ShoreRoutes.CONTACT[9] and info.id=="fishery":
   pressure-=ShoreRoutes.buffer(w.record.marks,w.now,info.period)
  t.habitat=clampi(t.habitat+care+(1-pressure if active else 4),0,100)
+ if machinery and inputs>stock[info.need] and w.now>0:t.serviced=w.now
+ # Every short shift still loses output. A missed service affects the
+ # residents once when due, not once per attempt to restart the sorter.
  if not idle or upkeep:
-  t.comfort=clampi(t.comfort+(3 if supplied else -6)+int(active and supplied)-int(t.habitat<40)*3,0,100)
+  var welfare:=3+int(active) if supplied else (-6 if not machinery or service_due else 0)
+  t.comfort=clampi(t.comfort+welfare-int(t.habitat<40)*3,0,100)
  if w.now%1800==0 and t.habitat>=55:t.herd=mini(12,t.herd+1)
  elif t.habitat<20:t.herd=maxi(0,t.herd-1)
 

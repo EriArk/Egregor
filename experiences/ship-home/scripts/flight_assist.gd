@@ -5,7 +5,7 @@ var simple:=true
 
 # Direct gestures are reversible observations. Decisions that spend fuel,
 # change cargo or accept people open the existing Contact choices instead.
-const LABELS:={"approach_lamp":"Approach beacon","blink":"Flash lights back","fragment":"View chart fragment",
+const LABELS:={"hail":"Hail","approach_lamp":"Approach beacon","blink":"Flash lights back","fragment":"View chart fragment",
  "scan_contact":"Scan lifeform","inspect_case":"Scan freight case",
  "answer_caller":"Answer caller","pod":"Hail escape pod","visitor":"Hail Lumi",
  "crew":"Rescue options","cat":"Cargo options","return":"Return options",
@@ -24,6 +24,9 @@ func contact_intent(f)->String:
  if id==a.Rescue.POD:return "crew" if a.world.lark_phase()=="answered" else "pod"
  if id==a.Cat.CACHE:return "cat" if a.world.cat_phase()=="found" else "inspect_case"
  if id==a.Cat.CALLER:return "return" if a.world.cat_phase()=="called" else "answer_caller"
+ if id==a.Regions.SISKIN and not a.world.siskin.released():
+  if not a.world.siskin.met() or (a.world.siskin.stranded() and not a.world.siskin.known()):return "hail"
+  return ""
  if a.local_distress(id):return "rescue"
  var item:Dictionary=a.CATALOG[id]
  if item.has("visitor"):return "visitor"
@@ -37,7 +40,7 @@ func contact_intent(f)->String:
 
 func reason(f,intent:String)->String:
  match intent:
-  "pod","signal","visitor","listen":return f.avionics.blocker("hail")
+  "hail","pod","signal","visitor","listen":return f.avionics.blocker("hail")
   "crew","cat","return","rescue","fragment","":return ""
  return f.avionics.blocker(intent)
 
@@ -63,7 +66,7 @@ func action(f) -> String:
   return "Autopilot" if simple else ""
  var intent:=contact_intent(f)
  if intent!="":return LABELS[intent] if reason(f,intent)=="" else ""
- if a.CATALOG[a.target].has("drift"):
+ if a.eva_stop(a.target):
   return "Autopilot" if simple and not a.deployed and a.range_to(a.target)>4. else ""
  if not a.CATALOG[a.target].has("site"):return ""
  if f.guiding_to_pad():
@@ -111,7 +114,7 @@ func approach(f,command:Vector3,dt:float) -> Vector3:
  if a.route>=0 or a.deployed or a.boost>0:return command
  var mark:bool=f.autopilot.mark_sector==a.sector
  if mark and a.world.survey.guiding_cell(f)>=0:return command
- mark=mark or a.CATALOG[a.target].has("drift")
+ mark=mark or a.eva_stop(a.target)
  if not mark and a.target!=a.Regions.BERTH_CONTACT[f.destination]:return command
  var ray:Vector3=a.course_vector() if mark else f.landing_point(f.destination)-f.location
  var distance:=ray.length()

@@ -67,7 +67,7 @@ func sync(current,rescue:Dictionary={},observers:Array=[]) -> void:
   var seat:Node3D=deck.rescue_seat if id.begins_with("evac-") else deck.seats[deck.BOARDING_ORDER[i]]
   if not guests.has(id):
    var node:=Aboard.Rider.new();add_child(node)
-   Resident.dress(node,entry.model,entry.get("uniform",Color.TRANSPARENT),Resident.PASSENGER_HEIGHT,id,"",true)
+   Resident.dress(node,entry.model,entry.get("uniform",Color.TRANSPARENT),Resident.PASSENGER_HEIGHT,id,entry.get("wardrobe",""),true)
    var animator:AnimationPlayer=node.find_child("AnimationPlayer",true,false)
    var bubble:=Label3D.new();node.add_child(bubble);bubble.position.y=Resident.PASSENGER_HEIGHT+0.16
    bubble.billboard=BaseMaterial3D.BILLBOARD_ENABLED;bubble.pixel_size=0.0021;bubble.font_size=33;bubble.outline_size=7;bubble.hide()
@@ -182,24 +182,24 @@ func role(id:String) -> Array:
   return [duty.Orders.title(duty.job),duty.Orders.t(duty.order().task)]
  var a=home.flight.avionics
  if id.begins_with("lark/"):
-  return [Aboard.t("Survivor"),Aboard.t("The clinic at %s is expecting us.")%a.CATALOG[world.Rescue.INFIRMARY].name]
+  return [Aboard.t("Survivor"),Aboard.t("They’re expecting us at the clinic on %s. Think you can get us there?")%a.CATALOG[world.Rescue.INFIRMARY].name]
  if id.begins_with("evac-"):
-  return [Aboard.t("Survivor"),Aboard.t("At the receiving port, hand me over through Contacts.")]
+  return [Aboard.t("Survivor"),Aboard.t("When we reach the port, could you open Contacts? That’s how you hand me over to them.")]
  if id.begins_with("drift-rescue/") and world.orbital.ready():
-  return [Aboard.t("Survivor"),Aboard.t("Dock at %s to get us home.")%a.CATALOG[world.orbital.job.port].name]
+  return [Aboard.t("Survivor"),Aboard.t("If you can dock at %s, we’ll be home. Can you do that for us?")%a.CATALOG[world.orbital.job.port].name]
  if id.begins_with("orchard-field-"):
   if world.expedition.get("phase")=="back":
-   return [Aboard.t("Researcher"),Aboard.t("Take us and the case back to %s.")%a.CATALOG[world.Trip.LAB].name]
-  return [Aboard.t("Researcher"),Aboard.t("We need readings from the camp at %s.")%a.CATALOG[world.Trip.ISLAND].name]
+   return [Aboard.t("Researcher"),Aboard.t("Could you take us back to %s? The sample case comes with us.")%a.CATALOG[world.Trip.LAB].name]
+  return [Aboard.t("Researcher"),Aboard.t("We’re headed for the camp on %s. We’ve got some readings to take there.")%a.CATALOG[world.Trip.ISLAND].name]
  if id==world.Ticket.PARTY+"/0":
-  return [Aboard.t("Passenger"),Aboard.t("I’m taking the saplings to Nila on %s.")%a.CATALOG[world.Ticket.ATOLL].name]
+  return [Aboard.t("Passenger"),Aboard.t("These saplings are for Nila. I’m taking them to her on %s myself.")%a.CATALOG[world.Ticket.ATOLL].name]
  var party:Dictionary=world.guest_parties.get(id.get_slice("/",0),{})
  var ticket:Dictionary=party.get("ticket",{})
  if ticket.has("dest"):
   var place:String=a.CATALOG[int(ticket.dest)].name
-  if ticket.get("shift",false):return [Aboard.t("Worker"),Aboard.t("Our shift starts at %s.")%place]
-  return [Aboard.t("Passenger"),Aboard.t("Our fare is paid on arrival at %s.")%place]
- return [Aboard.t("Passenger"),Aboard.t("To share the controls, invite a pilot through Crew.")]
+  if ticket.get("shift",false):return [Aboard.t("Worker"),Aboard.t("We start our shift at %s. How long till we get there?")%place]
+  return [Aboard.t("Passenger"),Aboard.t("You’ll get the fare for all of us when we reach %s.")%place]
+ return [Aboard.t("Passenger"),Aboard.t("Want another pilot at the controls with you? Send an invite through Crew.")]
 
 func caption(id:String) -> String:
  if not guests.has(id):return Aboard.t("Talk")

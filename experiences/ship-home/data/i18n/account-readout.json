@@ -1,0 +1,19 @@
+[
+  ["Captain’s wallet","Кошелёк капитана","船长钱包","Cartera del capitán","Carteira do capitão","船長の財布"],
+  ["%d cr","%d кр.","%d 信用点","%d cr","%d cr","%d Cr"],
+  ["Payment pending","Проверка оплаты","付款待确认","Pago pendiente","Confirmando…","決済確認中"],
+  ["Offline · %d","Без сети · %d","离线 · %d","Sin red · %d","Offline · %d","オフライン · %d"],
+  ["Ship only · %d","На борту · %d","仅船上 · %d","A bordo · %d","A bordo · %d","船内のみ · %d"],
+  ["Checking…","Сверка…","查询中…","Consultando…","Consultando…","照会中…"],
+  ["Account confirmed · %d cr","На счёте подтверждено %d кр.","账户余额已确认 · %d 信用点","Saldo confirmado · %d cr","Saldo confirmado · %d cr","口座残高を確認済み · %d Cr"],
+  ["Waiting for payment confirmation.","Ждём подтверждения платежа.","正在等待付款确认。","Esperando confirmación del pago.","Aguardando confirmação do pagamento.","決済の確認待ちです。"],
+  ["Offline · Ship funds only.","Автономно · Только деньги на борту.","离线时只能用船上的钱。","Sin conexión · Solo fondos de la nave.","Offline · Só o dinheiro a bordo.","オフラインのため船内の資金のみ使えます。"],
+  ["Account unavailable · Ship funds only.","Счёт недоступен · Только деньги на борту.","账户暂不可用，只能用船上的钱。","Cuenta no disponible · Solo fondos de la nave.","Conta indisponível · Só o dinheiro a bordo.","口座に接続できません。船内の資金のみ使えます。"],
+  ["Waiting for the account balance…","Ждём ответа о балансе счёта…","正在查询账户余额…","Consultando el saldo de la cuenta…","Consultando o saldo da conta…","口座残高を照会中…"],
+  ["Aboard · %d cr","На борту · %d кр.","船上资金 · %d 信用点","A bordo · %d cr","A bordo · %d cr","船内資金 · %d Cr"],
+  ["For equipment, repairs, fuel and tickets.","На снаряжение, ремонт, топливо и билеты.","可用于购买装备、维修、加油和买票。","Para equipo, reparaciones, combustible y pasajes.","Para equipamentos, reparos, combustível e passagens.","装備、修理、燃料、乗船券に使えます。"],
+  ["Bazaar Island · %d cr for exchange","Остров Базара · Можно обменять %d кр.","集市岛 · 可兑换 %d 信用点","Isla del Bazar · %d cr para canjear","Ilha do Bazar · %d cr para trocar","バザール島で交換可能 · %d Cr"],
+  ["Starter credits are for purchases only.","Стартовые кредиты — только на покупки.","初始信用点只能用于购物。","Los créditos iniciales solo sirven para compras.","Os créditos iniciais só valem para compras.","初期クレジットは購入専用です。"],
+  ["Station budget · %s","Бюджет станции · %s","空间站预算 · %s","Presupuesto de la estación · %s","Orçamento da estação · %s","ステーション予算 · %s"],
+  ["%d cr available · %d cr reserved","Свободно %d кр. · В резерве %d кр.","可用 %d 信用点 · 预留 %d 信用点","%d cr disponibles · %d cr reservados","%d cr disponíveis · %d cr reservados","利用可 %d Cr · 確保済み %d Cr"]
+]

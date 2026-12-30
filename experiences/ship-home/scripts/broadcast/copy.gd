@@ -3,6 +3,7 @@ extends RefCounted
 ## Presentation of a fresh Edition.build card for its pilot. Never authorize
 ## a link here. The caller retains the original card for Edition.resolve.
 const Names = preload("names.gd")
+const Harbour = preload("harbour.gd")
 const Director = Names.Director
 const Line = Director.Line
 const Log = Names.Log
@@ -71,8 +72,9 @@ static func build(card: Variant, now: Variant = null) -> Dictionary:
 	var details := _describe(card.kind, card.status, card.facts, int(card.site), at)
 	if details.is_empty():
 		return _error("invalid")
-	var route := site
-	var location := Names.spoken_place(site)
+	var label := Harbour.place(site)
+	var route := label
+	var location := Names.spoken_place(label)
 	# Only read the endpoint the selected template needs. An incoming
 	# harbour request names the island the ferry is coming FROM.
 	var endpoint: String = details.endpoint
@@ -81,8 +83,8 @@ static func build(card: Variant, now: Variant = null) -> Dictionary:
 		if other.is_empty() or other == site:
 			return _error("invalid")
 		var incoming: bool = endpoint == "origin" or (card.kind == "harbour" and card.status == "requested")
-		var start := other if incoming else site
-		var finish := site if incoming else other
+		var start := Harbour.place(other) if incoming else label
+		var finish := label if incoming else Harbour.place(other)
 		route = "%s → %s" % [start, finish]
 		location = t("From %s to %s") % [Names.spoken_place(start), Names.spoken_place(finish)]
 	var stamp := t("Observed at %s") % Names.clock(at)
@@ -94,10 +96,10 @@ static func build(card: Variant, now: Variant = null) -> Dictionary:
 	var action: String = "" if labels.is_empty() else labels.keys()[0]
 	var lead: String = details.lead if not details.lead.is_empty() else details.title
 	return {"ok": true, "reason": "", "title": details.title, "subtitle": route,
-			"ticker": site + " · " + lead, "params": details.params,
+			"ticker": label + " · " + lead, "params": details.params,
 			"reading": Names.reading([location, details.title, details.speech]),
-			"stamp": stamp, "region": Names.region_name(region), "time": card.time,
-			"channel": "Trade Network" if card.channel == "trade" else "Egregore News",
+			"stamp": stamp, "region": Harbour.place(Names.region_name(region)), "time": card.time,
+			"channel": t("Trade Network" if card.channel == "trade" else "Egregore News"),
 			"scope": t("Personal edition"), "actions": labels, "action": action}
 
 
@@ -107,13 +109,13 @@ static func _story(title: String, params: Array = [], lead := "", speech := "", 
 
 static func _describe(kind: String, status: String, facts: Dictionary, site: int, at: int) -> Dictionary:
 	match kind:
-		"delivery", "batch": return _receipts(kind, status, facts, at)
+		"delivery", "batch": return _receipts(kind, status, facts, site, at)
 		"rescue":
 			if status == "ashore" and site == Director.Rescue.INFIRMARY and Director.whole(facts.get("people"), 2, 2):
 				return _story(t("Two survivors reached the station"), [t("Escape pod rescue")])
 		"assistance":
 			if status == "restarted":
-				return _story(t("Ship drive restarted"), [t("You assisted the crew")])
+				return _story(t("The crew got the drive running again"), [t("You helped with the restart")])
 		"mission":
 			if status in Director.Orders.TYPES and Director.Orders.station(site):
 				var titles := {"rescue": "Missing crew rescued", "recorder": "Flight log recovered",
@@ -121,14 +123,14 @@ static func _describe(kind: String, status: String, facts: Dictionary, site: int
 				if titles.has(status):
 					return _story(t(titles[status]), [t("Station contract paid")])
 		"ferry", "crew", "linden": return _transit(kind, status, facts, site, at)
-		"freight", "pump", "unfilled", "shortage": return _trade(kind, status, facts, at)
-		"shipyard", "workshop": return _production(kind, status, facts, at)
+		"freight", "pump", "unfilled", "shortage": return _trade(kind, status, facts, site, at)
+		"shipyard", "workshop": return _production(kind, status, facts, site, at)
 		"settlement", "project", "harbour": return _atlas(kind, status, facts)
 		"shift": return _shift(status, facts, at)
 	return {}
 
 
-static func _receipts(kind: String, status: String, facts: Dictionary, at: int) -> Dictionary:
+static func _receipts(kind: String, status: String, facts: Dictionary, site: int, at: int) -> Dictionary:
 	var good := Names.good(facts.get("good"))
 	if good.is_empty() or not Director.whole(facts.get("units"), 1, Director.RECEIPT_LIMIT * Director.LOT):
 		return {}
@@ -137,8 +139,13 @@ static func _receipts(kind: String, status: String, facts: Dictionary, at: int) 
 	if kind == "batch":
 		if status != "completed":
 			return {}
-		return _story(t("Batch completed"), [amount, Lang.t("Your shipment went into production.", "payday")],
-				t("Made · %s") % amount, t("%s, output %d") % [good, units])
+		var recipe := Director.port_service(site)
+		var output := good
+		if recipe.get("good") == facts.good:
+			output = Harbour.product(recipe.product)
+		return _story(t("The new batch is ready"), ["%s ×%d" % [output, units], Harbour.t("This batch used your supplies")],
+				t("New batch · %s") % amount, Names.reading([Harbour.t("This batch used your supplies"),
+				Harbour.t("%s. The batch came to %d") % [output, units]]))
 	if status != "received" or not Director.whole(facts.get("trips"), 1, mini(units, Director.RECEIPT_LIMIT)):
 		return {}
 	if not Director.whole(facts.get("first"), maxi(0, at - Names.Clips.AGE), at) \
@@ -151,8 +158,8 @@ static func _receipts(kind: String, status: String, facts: Dictionary, at: int) 
 	if trips > 1:
 		rows.append(t("First receipt · %s") % Names.clock(int(facts.first)))
 		rows.append(t("Last receipt · %s") % Names.clock(at))
-	return _story(t("Cargo received"), rows, t("Received · %s") % amount,
-			t("%s, quantity received %d") % [good, units], "origin")
+	return _story(t("Cargo checked in at the quay"), rows, t("Received · %s") % amount,
+			t("%s. The quay took in %d in all") % [good, units], "origin")
 
 
 static func _transit(kind: String, status: String, facts: Dictionary, site: int, at: int) -> Dictionary:
@@ -161,8 +168,8 @@ static func _transit(kind: String, status: String, facts: Dictionary, site: int,
 				or not Director.whole(facts.get("until"), at + 1, at + Director.Service.SHIFT):
 			return {}
 		var crew := t("Workers · %d") % int(facts.people)
-		return _story(t("Crew started a shift"), [crew, t("Shift ends · %s") % Names.clock(int(facts.until))],
-				"", t("Crew size, %d") % int(facts.people), "origin")
+		return _story(t("Relief crew on duty"), [crew, t("Shift ends · %s") % Names.clock(int(facts.until))],
+				"", t("There are %d on the team") % int(facts.people), "origin")
 	if not Director.whole(facts.get("line"), 0, Line.NAMES.size() - 1):
 		return {}
 	var line := int(facts.line)
@@ -189,15 +196,15 @@ static func _transit(kind: String, status: String, facts: Dictionary, site: int,
 		if status != "aboard" or leave != at or not Director.whole(facts.get("people"), 1, Line.CAPACITY - 1):
 			return {}
 		rows.push_front(t("Workers · %d") % int(facts.people))
-		return _story(t("Crew departed on %s") % name, rows, "", t("Crew size, %d") % int(facts.people), "destination")
+		return _story(t("%s has the next shift aboard") % name, rows, "", t("There are %d on the team") % int(facts.people), "destination")
 	if status not in ["boarding", "crossing"] or (status == "boarding") != (leave > at):
 		return {}
-	var title := t("%s at the pier") % name if status == "boarding" else t("%s in transit") % name
+	var title := t("%s at the pier") % name if status == "boarding" else t("%s has left the pier") % name
 	rows.push_front(Lang.t("Shuttle route", "ferries"))
 	return _story(title, rows, "", "", "destination")
 
 
-static func _trade(kind: String, status: String, facts: Dictionary, at: int) -> Dictionary:
+static func _trade(kind: String, status: String, facts: Dictionary, site: int, at: int) -> Dictionary:
 	if kind in ["pump", "freight"] and not is_same(facts.get("currency"), "cr"):
 		return {}
 	if kind == "pump":
@@ -206,10 +213,10 @@ static func _trade(kind: String, status: String, facts: Dictionary, at: int) -> 
 			return {}
 		var price := int(facts.unit_price)
 		var stock := int(facts.units)
-		var title := t("Fuel at the pump") if stock > 0 else t("No unreserved fuel")
+		var title := t("Fuel on sale") if stock > 0 else t("No fuel left for sale")
 		var quote := t("Fuel · %s per unit") % Names.credits(price)
-		return _story(title, [quote, t("Unreserved units · %d") % stock], quote if stock > 0 else title,
-				t("Local credits per unit, %d. Unreserved units, %d") % [price, stock])
+		return _story(title, [quote, t("For sale · %d units") % stock], quote if stock > 0 else title,
+				t("Price per unit in local credits, %d. Still for sale, %d") % [price, stock])
 	var good := Names.good(facts.get("good"))
 	if good.is_empty():
 		return {}
@@ -221,15 +228,15 @@ static func _trade(kind: String, status: String, facts: Dictionary, at: int) -> 
 			return {}
 		if not Director.whole(facts.get("born"), 0, at) or int(facts.goods_value) % int(facts.units) != 0:
 			return {}
-		var titles := {"open": "Freight order open", "claimed": "Your cargo awaits pickup", "aboard": "Your cargo is aboard"}
+		var titles := {"open": "Carrier wanted", "claimed": "Your load is set aside", "aboard": "Your cargo is aboard"}
 		var fee := int(facts.fee)
 		var amount := "%s ×%d" % [good, int(facts.units)]
-		var pay := t("Carrier fee on delivery · %s") % Names.credits(fee)
+		var pay := t("Paid on delivery · %s") % Names.credits(fee)
 		var rows := [amount, pay, t("Whole lot value · %s") % Names.credits(int(facts.goods_value)),
-				t("Listed · %s") % Names.clock(int(facts.born))]
+				t("Posted · %s") % Names.clock(int(facts.born))]
 		var rate := Lang.t("Carrier fee", "payday") + " · " + Names.credits(fee)
 		return _story(t(titles[status]), rows, rate if status == "open" else "",
-				t("%s, quantity %d. Carrier fee in local credits, %d") % [good, int(facts.units), fee], "origin")
+				t("%s. Units to haul, %d. Delivery pays %d in local credits") % [good, int(facts.units), fee], "origin")
 	if facts.good == Director.Board.FUEL:
 		return {}
 	if kind == "shortage":
@@ -239,37 +246,45 @@ static func _trade(kind: String, status: String, facts: Dictionary, at: int) -> 
 		var available := int(facts.available)
 		var required := int(facts.required)
 		var missing := Log.Ticket.t("Shortfall · %d") % (required - available)
-		return _story(t("Shortage for next shift"), [good, t("Unreserved · %d") % available,
+		var title := t("Next shift short of supplies")
+		if Director.port_service(site).is_empty() and Director.districts.has(site):
+			title = Harbour.t("Short of a full shift’s supplies")
+		return _story(title, [good, t("Free to use · %d") % available,
 				t("Required · %d") % required, missing], good + " · " + missing,
-				t("%s, available %d, required %d") % [good, available, required])
-	var reasons := {"storage": "Not enough storage space", "supply": "No stock for export",
-			"budget": "Order exceeds port budget", "busy": "No free carrier",
-			"fuel": "No feasible refuelling plan", "margin": "No viable freight rate"}
+				t("%s. We have %d to work with and need %d") % [good, available, required])
+	var reasons := {"storage": "Too little room at the receiving end", "supply": "No port has stock to spare",
+			"budget": "The port can’t cover goods and freight", "busy": "All carriers are busy",
+			"fuel": "No way to fuel the trip", "margin": "The run won’t pay at current rates"}
 	if not reasons.has(status) or not Director.whole(facts.get("since"), 0, at - Director.Service.SHIFT):
 		return {}
 	var reason := t(reasons[status])
-	return _story(t("Shipment on hold"), [good, reason, t("Waiting since · %s") % Names.clock(int(facts.since))],
+	return _story(t("Still waiting for freight"), [good, reason, t("Waiting since · %s") % Names.clock(int(facts.since))],
 			reason, Names.reading([good, reason]))
 
 
-static func _production(kind: String, status: String, facts: Dictionary, at: int) -> Dictionary:
+static func _production(kind: String, status: String, facts: Dictionary, site: int, at: int) -> Dictionary:
 	var good := Names.good(facts.get("good"))
 	if good.is_empty() or status not in ["working", "storage"]:
 		return {}
 	if not Director.whole(facts.get("stock"), 0, Director.MAX_STOCK + Director.LOT) \
 			or not Director.whole(facts.get("batches"), 0, at):
 		return {}
-	var rows := [good, t("In stock · %d") % int(facts.stock), t("Completed batches · %d") % int(facts.batches)]
+	var recipe := Director.port_service(site)
+	var known: bool = recipe.get("good") == facts.good and (kind == "shipyard") == Director.is_yard(site)
+	var output := Harbour.product(recipe.product) if known else good
+	var rows := [output, t("In stock · %d") % int(facts.stock), t("Completed batches · %d") % int(facts.batches)]
 	var yard := kind == "shipyard"
 	var title := t("Shipyard at work") if yard else t("Workshop at work")
 	if status == "working":
 		if not Director.whole(facts.get("due"), at + 1, Trial.FOREVER + Director.Service.SHIFT):
 			return {}
+		if known:
+			title = Harbour.work(recipe, title)
 		rows.append(t("Batch due · %s") % Names.clock(int(facts.due)))
 	else:
-		title = t("Shipyard on hold") if yard else t("Workshop on hold")
-		rows.append(t("No room for the next batch"))
-	return _story(title, rows, "", good if status == "working" else t("No room for the next batch"))
+		title = t("Yard waiting for storage space") if yard else t("Workshop waiting for space")
+		rows.append(t("Clear space for a full batch"))
+	return _story(title, rows, "", output if status == "working" else Harbour.t("The next batch needs more room"))
 
 
 static func _atlas(kind: String, status: String, facts: Dictionary) -> Dictionary:
@@ -329,7 +344,7 @@ static func _shift(status: String, facts: Dictionary, at: int) -> Dictionary:
 				return {}
 			title = t("Chart out of date") if status == "expired" else t("Ready for handover")
 			rows.append(t("Produced · %d") % int(facts.produced))
-			speech = t("%s, output %d") % [role, int(facts.produced)]
+			speech = t("%s. Output this shift, %d") % [role, int(facts.produced)]
 		"served":
 			if not Director.whole(facts.get("supplied"), 1, int(facts.need)):
 				return {}

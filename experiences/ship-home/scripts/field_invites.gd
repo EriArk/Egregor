@@ -274,11 +274,11 @@ func _controls(kind:String):
  Deck.mark(tune,icon,Deck.GOLD if here and link.muted else Deck.AQUA,21,10)
  Deck.selection(tune,here,Deck.AQUA)
  if confirm=="radio":
-  desk.info.text=desk.t("Create a Fluxer group for this roster and switch calls muted?" if link.voice else "Create a Fluxer group for this roster and join muted?")
+  desk.info.text=desk.t("Create a Fluxer group for the team and switch calls with your mic off?" if link.voice else "Create a Fluxer group for the team and join the call with your mic off?")
  elif radio.pending:desk.info.text=desk.t("Checking voice…")
  elif radio.notice:desk.info.text=radio.notice
  elif link.detail and (here or not latest):desk.info.text=link.detail
- elif here:desk.info.text=desk.t("Voice stays on when you close Online.")+"  ·  "+desk.t("Mic off" if link.muted else "Mic live")
+ elif here:desk.info.text=desk.t("Closing Online won’t end the call.")+"  ·  "+desk.t("Mic off" if link.muted else "Mic live")
 
 func mark_speakers():
  if not visible:return
@@ -339,13 +339,13 @@ func redraw():
    note("Everyone in the region must be friends on Fluxer.")
    if OS.has_environment("EGREGORE_TITLE") and desk.link.address_book.size()>desk.link.access.LIMIT:
     note(desk.t("Only %d contacts can be synced at once.")%desk.link.access.LIMIT,Deck.GOLD)
-  elif _policy()=="Public":note("Meet pilots in your region or invite a friend here.")
+  elif _policy()=="Public":note("Any pilot can drop by your region. You can invite a friend, too.")
  elif closed:
   note(bridge.access_notice(),Deck.GOLD)
  elif not members:
   if kind=="crew":_crew_card()
   else:_seats([],false)
-  note(["Travel together between regions. Each pilot flies their own ship.","Invite friends to unlock navigation, engineering and the fighter."][section])
+  note(["Fly from region to region together, each in your own ship.","Invite friends aboard to navigate and manage power. The fourth seat is for the fighter pilot."][section])
  if kind=="crew" and members and not leader and (not closed or bridge.guest or bridge.waiting):
   action("Return to my ship" if bridge.guest else ("Cancel boarding" if bridge.waiting else "Board captain’s ship"),"ship",board,Deck.GOLD)
  shore.campus.buttons(self,kind,stops)

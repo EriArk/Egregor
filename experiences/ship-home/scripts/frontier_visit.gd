@@ -73,7 +73,7 @@ func begin(h)->bool:
  var marker:=Log.site(trip.region,trip.selected)
  var code:int=h.store.frontier.studies.get(marker,0)
  if (candidate.kind=="relic" and not Shore.Relic.valid(candidate,code)) or (candidate.kind in ["tear","knot"] and not Shore.Fold.valid(candidate,code)):
-  f.avionics.say(t("The last reading is damaged. Your log is safe."));return false
+  f.avionics.say(t("Can’t read the last measurement. Your log is intact."));return false
  if not h.store.save(h.rows):f.avionics.say(t("Save failed. Nothing changed."));return false
  descent=Descent.new()
  ship=h;id=marker;entry=candidate
@@ -582,7 +582,7 @@ func desk_menu(where:="desk")->void:
   else:
    var lead:int=book.discover(ship.flight.expedition)
    if lead>=0:rows.append(["survey",t("Survey %s")%Log.address(lead),lead])
-   else:notify(t("Survey an uninhabited island to request a launch."))
+   else:notify(t("On an uninhabited island, check both survey stakes. Then request a launch at the beacon."))
   Lines.options(self,rows,where)
   var down:=["enter_lift",t("Lift to the exchange")]
   if book.freight.goal()==id or (book.yards.office==id and not book.yards.aboard()):rows.push_front(down)
@@ -599,11 +599,11 @@ func desk_menu(where:="desk")->void:
   if book.towing:rows.append(["land",t("Welcome the settlers")])
   else:
    rows.append(["cancel",t("Release launch")])
-   notify(t("Dock at any station. Collect the launch in the journal."))
+   notify(t("Dock at any station, then choose “Collect the launch” in your journal."))
  elif book.launches:LaunchDesk.openings(self,rows)
  else:
   if book.order<0:rows.append(["request",t("Escort the launch for free")])
-  else:notify(t("Launch assigned to %s")%Log.address(book.order))
+  else:notify(t("The launch is bound for %s")%Log.address(book.order))
   rows.append(["charter",Log.price(id)])
  LaunchDesk.attach(book,rows)
  book.freight.rows(self,rows,where)
@@ -772,8 +772,8 @@ func commit(action:String,shown:Dictionary={})->void:
   reset_position()
  shore.launch(book.towing)
  platform.refresh(self)
- var copy:={"request":"Dock at any station. Collect the launch in the journal.",
-  "load":"The crew pays for the jump to this island.","cancel":"Launch released",
+ var copy:={"request":"Dock at any station, then choose “Collect the launch” in your journal.",
+  "load":"The crew covers one jump to the island’s region.","cancel":"Launch released",
   "connect":"Freight line open","trade":"Exchange complete"}
  if action=="load" and book.launches:notify(LaunchDesk.load_note(book))
  elif action=="escort":notify(t(copy.request))

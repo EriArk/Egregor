@@ -28,9 +28,9 @@ static var PORTS:Dictionary={
 const ROUTES={7:14,8:20}
 const R=preload("res://scripts/egregore_regions.gd")
 const STAFF={
- 0:{"name":"Delegate Sola","model":"Kimono_Female","contact":R.ENVOY,"report":"Our envoy is running the Lantern passage.","color":Color("85b9a6")},
- 7:{"name":"Scout Ivo","model":"Casual_Female","contact":R.PATHFINDER,"report":"Threadrunner is surveying the atoll.","color":Color("778fb6")},
- 8:{"name":"Factor Orin","model":"OldClassy_Male","contact":R.HAULER,"report":"Hail Marigold for the convoy destination.","color":Color("b98966")}
+ 0:{"name":"Delegate Sola","model":"Kimono_Female","contact":R.ENVOY,"report":"Waiting for Vesper Envoy? Here’s the last word we had from the ship.","color":Color("85b9a6")},
+ 7:{"name":"Scout Ivo","model":"Casual_Female","contact":R.PATHFINDER,"report":"I like to keep tabs on Threadrunner. Want a look at the latest reading?","color":Color("778fb6")},
+ 8:{"name":"Factor Orin","model":"OldClassy_Male","contact":R.HAULER,"report":"Before you count on a delivery, check where Marigold Hauler is headed.","color":Color("b98966")}
 }
 const STAFF_POST:=Vector3(-1.86,0,15.72)
 const LANTERN_POST:=Vector3(-1.60,0,15.72)
@@ -520,6 +520,7 @@ func sync_teams(world,force:=false) -> void:
  crew_second=world.now
  if port==0:Hall.refresh(self,world)
  var site:int=R.BERTH_CONTACT[port]
+ if site==15:preload("linden_people/connection.gd").sync(self,world)
  sync_freight(world,site)
  var waiting:Dictionary=world.Service.Terms.waiting(world,site)
  if waiting.is_empty():

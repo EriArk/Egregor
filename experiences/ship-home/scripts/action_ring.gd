@@ -73,14 +73,14 @@ static func paint(c:Control,rows:Array,selected:int,title:String,detail:String,h
   if row.has("texture"):
    c.draw_texture_rect(row.texture,Rect2(pos-Vector2(17,29),Vector2(34,34)),false,tint)
   else:Deck.Icons.draw(c,row.icon,pos-Vector2(0,11),31,tint)
-  label(c,pos+Vector2(0,28),row.label,101,17,tint,on_foot)
+  label(c,pos+Vector2(0,28),L.t(row.label,"helm") if row.get("id","") in ["context/inspect_case","context/answer_caller","context/crew","context/cat","context/return"] else row.label,101,17,tint,on_foot)
   if hot:c.draw_circle(Vector2.from_angle(angle)*96,4,tint,true,-1,true)
  c.draw_arc(zero,99,0,TAU,80,Paper.LINE if on_foot else Color("679193"),1.7,true)
  var row:Dictionary={} if selected<0 else rows[selected]
  label(c,Vector2(0,-28),title,164,17,accent,on_foot)
- label(c,Vector2(0,8),row.get("label",L.t("Choose","fare-paper") if on_foot else "Choose"),176,23,ink,on_foot)
+ label(c,Vector2(0,8),L.t(row.label,"helm") if row.get("id","") in ["context/inspect_case","context/answer_caller","context/crew","context/cat","context/return"] else row.get("label",L.t("Choose","fare-paper") if on_foot else "Choose"),176,23,ink,on_foot)
  label(c,Vector2(0,38),detail,165,16,quiet,on_foot)
- var why:String=row.get("reason","")
+ var why:String=preload("helm_orders.gd").feedback(row.get("reason","")) if row.get("id","") in ["context/inspect_case","context/answer_caller","context/crew","context/cat","context/return"] else row.get("reason","")
  var text:=why if why!="" else ("Release to select" if selected>=0 else hint)
  if on_foot:text=L.t(text,"field-tools")
  var font:Font=Paper.face(850) if on_foot else ThemeDB.fallback_font

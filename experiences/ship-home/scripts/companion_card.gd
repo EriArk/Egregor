@@ -100,21 +100,21 @@ func page(id:String):
  screen=id;row=0;first=0;notice="";entries=[]
  asked="";answers.clear()
  if id=="ask":
-  notice="What’s on your mind?"
+  notice="What’s on your mind, Captain?"
   answers=Questions.list(link.facts)
   refresh_in=.38
  input.hide();input.release_focus();keys.hide()
- if id=="notes":notice="Choose what I can mention. I’ll wait for a quiet moment."
- if id=="forget":notice="Forget our trips? Your journal, promises and progress will stay."
+ if id=="notes":notice="Tell me what you’d like a nudge about. I’ll wait till you have a moment."
+ if id=="forget":notice="Forget our trips and clear the pier pin? Your journal, promises and progress stay."
  if id=="find":notice="Which station shall I show you?"
  if id=="preferences":
-  notice="These settings follow you between ships."
+  notice="If we change ships, I’ll remember your settings. I’ll carry my gyroscope myself."
   if link.memory.option_for("presence")!=3:link.voice.probe()
  if id=="name":
   input.text=link.memory.option_for("nickname")
   input.placeholder_text=t("Little fox")
   input.show();input.grab_focus();input.select_all()
-  notice="Pick a name, or leave it blank to use Little fox."
+  notice="What will you call me? Leave it blank if you like Little fox. I do."
   if link.ship.prompts.gamepad:keyboard()
  if id=="sound":choose_voice()
  rebuild()
@@ -154,7 +154,7 @@ func reply_done(answer:String):
   if resume and answer=="done" and link.motor:link.motor.play_cue("takeoff")
   return
  if screen=="ask" and answer=="" and asked!="":
-  asked="";notice="What’s on your mind?"
+  asked="";notice="What’s on your mind, Captain?"
  paper.show();rebuild()
 
 func message(value:String):
@@ -235,8 +235,8 @@ func rebuild():
     var active:bool=mem.option_for("presence") in [0,2] and spoken==mem.option_for("spoken") and accent==mem.option_for("voice")
     var label:="Use in headset" if enable else ("Enable speech" if mem.option_for("presence")==1 else "Use this voice")
     option("voice",label,"speaking",t("On") if active and not enable else "")
-    if notice in ["","Text only on this device.","Recorded lines. Other replies appear as text.","Synthetic voice on this device. Screen language stays the same."]:
-     notice="Recorded lines. Other replies appear as text." if bundled else "Synthetic voice on this device. Screen language stays the same."
+    if notice in ["","Text only on this device.","Recorded lines. Other replies appear as text.","This device synthesizes my voice. The text stays in your screen language."]:
+     notice="Recorded lines. Other replies appear as text." if bundled else "This device synthesizes my voice. The text stays in your screen language."
    elif notice=="":notice="Text only on this device."
    if mem.option_for("voice")!="":option("silent","Turn speech off","listen_off")
  for i in entries.size():
@@ -252,7 +252,7 @@ func question(key:String):
  # Recheck on activation, especially after another crew member handled it.
  var live:=Questions.list(link.facts)
  if not live.has(key) or not answers.has(key) or live[key]!=answers[key]:
-  answers=live;asked="";notice="Let’s check again.";rebuild();return
+  answers=live;asked="";notice="Oh, that’s changed. Let me look again.";rebuild();return
  var fact:Dictionary=live[key]
  if key=="pier" and asked==key:
   var clear:bool=link.memory.option_for("pier")==fact.site
@@ -269,7 +269,7 @@ func question(key:String):
  asked=key
  notice=Questions.answer(link.facts,fact)
  if not talk.begin(self,[fact.line],fact.args,t(fact.title)):
-  asked="";notice="Let’s check again.";rebuild();return
+  asked="";notice="Oh, that’s changed. Let me look again.";rebuild();return
  link.cue=1.44
  if link.motor and not link.motor.muted:link.motor.play_cue("chirp")
  rebuild()
@@ -285,7 +285,7 @@ func tick(_dt:float):
    if fresh!=answers:
     cancel_contact()
     if asked!="" and fresh.get(asked)!=answers.get(asked):
-     asked="";notice="Let’s check again.";talk.stop();link.quiet()
+     asked="";notice="Oh, that’s changed. Let me look again.";talk.stop();link.quiet()
     answers=fresh;rebuild()
  if talk.active():return
  if screen=="find":
@@ -328,7 +328,7 @@ func change(id:String,step:int):
   var mode:=posmod(int(mem.option_for(id))+step,mem.NOTES.size())
   if store({id:mode}):
    link.facts.reset()
-   notice="I’ll check after the next landing." if mode==1 else "Saved"
+   notice="I’ll hold that thought till we land." if mode==1 else "Saved"
  elif id in ["pulse","light","effects"]:
   if store({id:not mem.option_for(id)}):notice="Saved"
  elif id in ["frequency","character","presence"]:
@@ -366,7 +366,7 @@ func act(id:String,step:=1):
  if id=="clear":
   if screen!="forget":return
   if link.memory.forget_trips():
-   link.quiet();link.facts.reset();page("notes");notice="Shared trips forgotten."
+   link.quiet();link.facts.reset();page("notes");notice="I’ve cleared my trip memories and the pier pin."
   else:notice="Could not save. Try again."
   rebuild();return
  if id=="restore_tips":
@@ -381,7 +381,7 @@ func act(id:String,step:=1):
  if id=="keys":keyboard();return
  if id=="preview":
   var sentence:String=link.facts.text("Hello, Captain. Can you hear me?",spoken)
-  notice="Hello, Captain. Can you hear me?" if link.voice.preview(spoken,accent,sentence) else "Voice unavailable. Text is still on."
+  notice="Hello, Captain. Can you hear me?" if link.voice.preview(spoken,accent,sentence) else "I can’t use that voice just now. I’ll write instead."
   paper.queue_redraw();return
  if id in ["voice","silent"]:
   var settings:={"voice":accent,"spoken":spoken} if id=="voice" else {"voice":"","spoken":""}

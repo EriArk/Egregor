@@ -135,7 +135,9 @@ func acknowledge(key:String) -> void:
  while not pending.is_empty() and pending.front()[0]<=last:pending.pop_front()
  sequence=maxi(sequence,last)
 
-func reachable(_from:Vector3,_to:Vector3)->bool:return true
+# The shared rift overrides this with its own scene ray.
+func reachable(a:Vector3,b:Vector3) -> bool:
+ return _open_path(a,b)
 
 func commands(key:String,origin:Vector3,data:Array) -> void:
  # Last processed sequence, recovery, arc, frost, combo count and expiry in ticks.
@@ -163,16 +165,19 @@ func commands(key:String,origin:Vector3,data:Array) -> void:
   a[1]=tick+ceili((.46 if a[4]==3 else spec.delay)/STEP)
   var targets:={}
   var first:=Vector3.INF
-  for n in cmd.slice(2):
-   var id:=int(n)
+  for i in range(2,cmd.size()):
+   # A late Arc cannot promote a secondary if its original target is gone or hidden.
+   var hop:=index==6 and i>2
+   if hop and not first.is_finite():break
+   var id:=int(cmd[i])
    if targets.has(id) or not entities.has(id) or id>serial:continue
+   targets[id]=true
    var e:Dictionary=entities[id]
-   if index==6 and first.is_finite():
+   if hop:
     if e.p.distance_to(first)>9.:continue
    elif e.p.distance_to(origin+Vector3.UP*.8)>RANGE[index]+.65:continue
-   if not reachable(first if index==6 and first.is_finite() else origin+Vector3.UP*.94,e.p):continue
-   if not first.is_finite():first=e.p
-   targets[id]=true
+   if not reachable(first if hop else origin+Vector3.UP*.94,e.p):continue
+   if index==6 and not hop:first=e.p
    _hit(id,move,spec.power*(1.75 if a[4]==3 else 1.))
    if index<=2:break
   # New growth cannot be broken by the same area hit that seeded it.
@@ -199,14 +204,18 @@ func _hit(id:int,move:StringName,damage:float,freeze:=3.2) -> void:
   else:kills+=1
 
 func _open_path(a:Vector3,b:Vector3) -> bool:
- var steps:=maxi(1,ceili(a.distance_to(b)/.35))
- for i in steps:
-  var point:=a.lerp(b,float(i+1)/steps)
-  var flat:=xz(point)
-  var floor_y:=floor_point(flat).y
-  if is_finite(floor_y) and point.y<floor_y-.06:return false
-  var tree:=Fen.obstruction(flat,.04)
-  if tree.is_finite() and point.y>=tree.y and point.y<tree.y+4.:return false
+ if not a.is_finite() or not b.is_finite():return false
+ # A new host can receive an intent before spawning anything or visiting Crown.
+ if Fen.cells.is_empty():Fen.generate(coast,terrain)
+ if Fen.blocks(a,b):return false
+ # Keep the surface tolerance for low traces and centimetre-packed casts.
+ var start:=xz(a)
+ var finish:=xz(b)
+ var steps:=ceili(start.distance_to(finish)/.35)
+ if steps==0:return minf(a.y,b.y)>=floor_point(start).y-.06
+ for i in steps+1:
+  var t:=float(i)/steps
+  if lerpf(a.y,b.y,t)<floor_point(start.lerp(finish,t)).y-.06:return false
  return true
 
 func _at_floor(p:Vector3) -> Vector3:
@@ -216,10 +225,21 @@ func _gust_floor(p:Vector3) -> Vector3:
  if safe(xz(p)) or Fen.obstruction(xz(p),.68).is_finite():return Vector3.INF
  return _at_floor(p)
 
+# Fields.stride has no sight callback. Keep its height band and strongest
+# slow, tracing only a footprint that can still change this moth's stride.
+func _root_stride(p:Vector3) -> float:
+ var speed:=1.
+ for bed in fields.beds:
+  var slow:float=Spell.Fields.EFFECTS[bed.kind].get("slow",1.)
+  if slow>=speed:continue
+  var delta:Vector3=p-bed.p
+  if delta.y<-.1 or delta.y>2. or not Spell.Fields.contains(bed,delta):continue
+  if _open_path(bed.p,p):speed=slow
+ return speed
+
 func _step_spells() -> void:
  fields.step()
  if spells.is_empty():return
- Fen.generate(coast,terrain)
  var points:={}
  for id in entities:points[id]=entities[id].p
  for key in spells.keys():
@@ -269,6 +289,7 @@ func simulate() -> void:
   if not safe(xz(p)):active.append(p)
  delay-=STEP
  if active.is_empty():return
+ if Fen.cells.is_empty():Fen.generate(coast,terrain)
  if tick%20==0 and buds<CAP and (buds+harvested+1)*GOAL<=kills:spawn(active[0],true)
  if delay<=0 and entities.size()-buds<mini(MAX_FOES,2+2*active.size()):
   var focus:Vector3=active[0]
@@ -295,7 +316,7 @@ func simulate() -> void:
   if gap>55:entities.erase(id);continue
   var dir:=xz(e.p).direction_to(xz(focus))
   var speed:=clampf(gap-(2.5 if e.kind else 1.7),-1.,2.55)
-  var stride:=STEP*fields.stride(e.p)
+  var stride:=STEP*_root_stride(e.p)
   for spell:Spell in spells.values():
    if spell.binds(id):stride*=.45;break
   var next:=xz(e.p)+(dir*speed+dir.orthogonal()*sin(tick*.073+id)*.86)*stride
@@ -314,7 +335,9 @@ func simulate() -> void:
   if e.delay==0 and gap<10.:
    var foot:=floor_point(xz(focus))
    if absf(foot.y-focus.y)<.5:
-    e.aim=foot+Vector3.UP*.11;e.warning=WARN
+    if reachable(focus+Vector3.UP*.94,e.p):
+     e.aim=foot+Vector3.UP*.11;e.warning=WARN
+    else:e.delay=.2 # Keep circling without tracing a blocked windup every tick.
 
 static func pack(v:Vector3) -> Array:return [roundi(v.x*100),roundi(v.y*100),roundi(v.z*100)]
 static func unpack(v:Array) -> Vector3:return Vector3(v[0],v[1],v[2])*.01

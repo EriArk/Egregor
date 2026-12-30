@@ -88,4 +88,4 @@ static func ticket(bridge, car) -> Dictionary:
 
 
 static func reject(h) -> void:
-	h.notify(L.t("Wait for landing clearance from the captain.","crew-access"))
+	h.notify(L.t("Waiting for lift clearance from the captain.","crew-access"))

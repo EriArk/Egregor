@@ -3,12 +3,19 @@ extends RefCounted
 ## One opaque finish for Threshold joinery. Borrow just the Orchard grain field.
 ## UVs follow the cut, UV2 selects the trade and the age of the surface.
 const Wharf = preload("res://scripts/pier03/wharf/wharf.gd")
+const Crowns = preload("../city_gardens/dapple.gd")
+const Twigs = preload("../leaf_spray.gd")
 static var resident: WeakRef
+static var shoots: WeakRef
 
 const COAT := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D leaf_light : repeat_enable, filter_linear_mipmap;
+#ifdef FOLIAGE
+uniform sampler2D twig : repeat_disable, filter_linear_mipmap;
+#endif
 varying flat int trade;
 varying vec3 pigment;
 varying vec3 point;
@@ -16,6 +23,22 @@ void vertex() {
 	trade = int(round(UV2.x));
 	pigment = OUTPUT_IS_SRGB ? COLOR.rgb * .89 : pow(COLOR.rgb, vec3(2.2));
 	point = VERTEX;
+	if (trade == 9) {
+		vec3 pivot = vec3(UV.x,UV2.y,UV.y);
+		float range_m = length((MODELVIEW_MATRIX*vec4(pivot,1.)).xyz);
+		VERTEX = mix(pivot, point, .29 + .71*smoothstep(11.,31.,range_m));
+	}
+#ifdef FOLIAGE
+	if (trade == 12) {
+		float wind = sin(TIME * 1.61 + dot(point.xz,vec2(.83,1.56)) + point.y);
+		VERTEX.xz += vec2(.014,.005)*wind*(1.-UV.y);
+	}
+#endif
+	if (trade == 10) {
+		// The petiole is fixed. Only the free end turns in the breeze.
+		float breeze = sin(TIME * 1.83 + dot(VERTEX.xz, vec2(1.15,.83)));
+		VERTEX += NORMAL * (.012 * breeze * UV.y * UV.y);
+	}
 }
 void fragment() {
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
@@ -64,6 +87,33 @@ void fragment() {
 		rough = .26;
 		col *= .18;
 		shine = pigment*(1.37-.49*edge);
+	} else if (trade == 9) {
+		// Opaque, mip-filtered leaf shadows. No cutouts or subpixel veins.
+		vec2 leaf_uv = vec2(point.x+.42*point.z,point.y-.81*point.z);
+		float leaves = texture(leaf_light, .74*leaf_uv).r - .5;
+		col *= 1. + .67*leaves + .17*fleck.y;
+		col += vec3(.035,.027,.002) * max(0.,leaves);
+		shine = col * vec3(.14,.175,.115);
+		rough = .89;
+	} else if (trade == 10) {
+		float weight = 1. - smoothstep(3.,11.,length(VERTEX));
+		float vein = (1. - smoothstep(.008,.064,abs(UV.x-.5))) * weight;
+		col *= 1.+.18*vein+.06*fleck.z;
+		shine = col * (.155 + .085*edge);
+		rough = .65;
+#ifdef FOLIAGE
+	} else if (trade == 12) {
+		vec4 leaf = texture(twig,UV);
+		if (leaf.a < .42) { discard; }
+		col *= .39 + .67 * leaf.r;
+		shine = col * vec3(.19,.26,.164);
+		rough = .88;
+#endif
+	} else if (trade == 11) {
+		// Waxy peel and the much drier bloom along a plum's cheeks.
+		col *= 1. + .105*fleck.y + .076*fleck.z;
+		shine = col * (.147 + .14*edge);
+		rough = .46 + .31*patina + .063*fleck.x;
 	} else {
 		col *= 1.+fleck.y*.36+fleck.z*.27;
 		if (trade == 5) { shine = col*.14; }
@@ -82,16 +132,22 @@ void fragment() {
 }
 """
 
-static func shared() -> ShaderMaterial:
-	if resident:
-		var previous := resident.get_ref() as ShaderMaterial
+static func shared(foliage := false) -> ShaderMaterial:
+	var slot := shoots if foliage else resident
+	if slot:
+		var previous := slot.get_ref() as ShaderMaterial
 		if previous:
 			return previous
 	var shader := Shader.new()
-	shader.code = COAT
+	shader.code = "#define FOLIAGE\n"+COAT if foliage else COAT
 	var enamel := ShaderMaterial.new()
 	enamel.shader = shader
 	enamel.resource_name = "Nearshore joinery"
 	enamel.set_shader_parameter("grain", Wharf._map("grain"))
-	resident = weakref(enamel)
+	enamel.set_shader_parameter("leaf_light", Crowns.tile())
+	if foliage:
+		enamel.set_shader_parameter("twig", Twigs.texture())
+		shoots = weakref(enamel)
+	else:
+		resident = weakref(enamel)
 	return enamel

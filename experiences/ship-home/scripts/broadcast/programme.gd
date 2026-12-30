@@ -75,7 +75,7 @@ func _replace(card: Dictionary, text: Dictionary, direction: Vector2, position: 
 
 func _empty(reason: String, detail: bool, total := 0) -> bool:
 	var text := {"title": Copy.message(reason), "scope": Copy.t("Personal edition"),
-			"channel": "Egregore News" if channel == "news" else "Trade Network"}
+			"channel": Copy.t("Egregore News" if channel == "news" else "Trade Network")}
 	_replace({}, text, Vector2.ZERO, -1, total, detail, reason)
 	return false
 

@@ -124,7 +124,7 @@ func act(slot:int)->void:
     error("Could not save. Try again.");return
    ship._pause(false)
    if free_flight:_leave_receiver()
-   ship.notify(t("Recording saved in Journal → For later."))
+   ship.notify(t("Recording saved under “For later” in the journal."))
    return
   "hide":
    ship.training.stop()
@@ -133,9 +133,9 @@ func act(slot:int)->void:
    view="work"
   "voyage","survey","freight":
    if keys[slot]=="freight" and quote!=ship.training.trip.proposal():
-    error("The freight list changed. Check your current job.");return
+    error("The offer has changed. Check the latest details.");return
    if keys[slot]!="voyage" and not ship.training.trip.work_choice():
-    view="summary";error("The freight list changed. Check your current job.");return
+    view="summary";error("The offer has changed. Check the latest details.");return
    if not ship.training.voyage and ship.training.lesson!="":
     error("Finish or stop your current lesson in Training first.");return
    if not story.follow(keys[slot]=="survey"):
@@ -222,7 +222,7 @@ func playback()->void:
  Paper.pill(self,Rect2(701,210,239,39),Paper.LILAC if sound else Paper.SELECTED)
  line(714,236,t(label),213,19,ink,true)
  block(704,265,text[index],414,160,28,ink if sound else Paper.DARK,true)
- if book.message=="":line(695,487,t("The transcript includes sound cues."),431,17,Paper.MUTED)
+ if book.message=="":line(695,487,t("The text notes sounds and pauses too."),431,17,Paper.MUTED)
 
 func transcript()->void:
  var lines:=[DIALOGUE[0],DIALOGUE[1],PUNCH,DIALOGUE[2],PAUSE,DIALOGUE[3]]
@@ -239,14 +239,14 @@ func transcript()->void:
 
 func summary()->void:
  var data:Dictionary=story.record
- var learned:="The receiver saved a message addressed to my call sign. It was sent a day after it arrived."
- if data.heard:learned="Someone knows my call sign. They want me to sit by the left window on the way back."
+ var learned:="That’s my call sign. I check both dates again. The message reached me a whole day before it was sent."
+ if data.heard:learned="They know my call sign. They even tell me which ticket to buy for the trip back. What am I supposed to see out of that left window?"
  var next_px:=21
- var next:="Listen here or at the receiver behind the helm. Take any flight. This message will wait."
- if data.heard:next="Start your first voyage with a delivery or survey an island without cargo. The recording stays here."
+ var next:="This came in when Brin handed me Wayfarer. I can listen here or at the receiver behind the pilot’s seat. Or fly first."
+ if data.heard:next="Freight for my first run? I’d get paid on delivery. Or I could take my scanner out to an island. I can listen again later."
  var heading:=t("Freight" if view=="work" else ("What changed" if data.phase=="complete" else "What I can try"))
  if view=="work":
-  learned="Dr. Neri needs island readings. One scan from the field is enough. Leave the specimen where it is if you like."
+  learned="Dr. Neri needs one scan from an island. I could scan a flower, leave it growing and send her the reading from the ship."
   var trip=book.ship.training.trip
   if quote.is_empty():
    next=trip.description()
@@ -255,10 +255,10 @@ func summary()->void:
    next=trip.payday.forecast(quote,true)+"\n"
    if not book.ship.flight.avionics.world.devices.online():
     next+=t("Fit the compression module in the hold.")+" "
-   next+=t("Confirm at the port to take the job.")
+   next+=t("I can reserve the cargo at the port, then load it." if quote.shared else "If I take the job at the port, they’ll load it straight away.")
  elif data.phase=="complete":
-  next="First voyage complete. The recording and the original call sign are in History."
-  if data.get("outcome")=="survey":next="Island survey complete. The recording and the original call sign are in History."
+  next="My first voyage is behind me. I can still find the recording in History, right beside the original call sign."
+  if data.get("outcome")=="survey":next="I’ve finished the island survey. The recording is still in History, along with the original call sign."
   var chapter:String=book.ship.training.trip.next_chapter()
   if chapter!="":
    next=chapter

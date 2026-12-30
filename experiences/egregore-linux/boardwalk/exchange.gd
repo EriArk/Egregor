@@ -105,15 +105,15 @@ func refresh() -> void:
  trade.disabled=limit==0 or not receipt.is_empty()
  less.disabled=trade.disabled or lots<=1
  more.disabled=trade.disabled or lots>=limit
- if paying:note.text=t("Waiting for the last payment to clear.")
+ if paying:note.text=t("Waiting for confirmation of your last payment.")
  elif waiting:note.text=t("Checking with dispatch…")
  elif receipt!="":note.text=receipt
  elif not active:note.text=t("Connect to dispatch to exchange credits.")
- elif not docked:note.text=t("Dock your ship at Bazaar Island to exchange.")
+ elif not docked:note.text=t("Dock at Bazaar Island first to exchange credits.")
  elif not ready:note.text=t("Exchange unavailable") if feed.ready_manifest else t("Checking balance…")
  elif limit==0:
   note.text=t("%d cr eligible for exchange")%eligible
-  note.text+=t("\nStarter credits are for purchases only.") if feed.balance>eligible else t("\nEarn more from dispatch jobs, fishing or crafting.")
+  note.text+=t("\nStarter credits are for purchases only.") if feed.balance>eligible else t("\nTry a dispatch job, fishing or crafting to earn more credits.")
  else:
   note.text=t("%d cr eligible for exchange\nAfter exchange     %d cr")%[eligible,total-lots*quote.cost]
   if sparks>=0:note.text+=t("    ·    %d Sparks")%(sparks+lots*quote.sparks)
@@ -145,9 +145,9 @@ func finish(data:Dictionary,issue:String) -> void:
  waiting=false
  if issue=="":
   result_sparks=int(data.sparks)
-  receipt=t("Received %d Sparks  ·  Available across your account.")%int(data.received)
+  receipt=t("Received %d Sparks  ·  Shared across your account.")%int(data.received)
  else:
-  receipt=t("Reopen to check your balance.") if issue=="dispatch_timeout" else issue.replace("_"," ").capitalize()
+  receipt=t("Reopen the exchange to check your balance.") if issue=="dispatch_timeout" else issue.replace("_"," ").capitalize()
  refresh()
 
 func close() -> void:

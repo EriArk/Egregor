@@ -62,9 +62,9 @@ static func _title(id: String, packet: Dictionary) -> String:
 
 static func _purpose(id: String) -> String:
 	match id:
-		"uniform": return t("Put it on in Wardrobe. The training suit is issued separately.")
-		"key": return t("Opens your dorm room. Keep it for your next visit.")
-		"pass": return t("Use it to introduce yourself and enter areas as your course unlocks them.")
+		"uniform": return t("Put on your uniform in Wardrobe. You’ll get a separate suit for training.")
+		"key": return t("Your dorm key. It’ll still open your door when you come back.")
+		"pass": return t("Show your pass to introduce yourself. As you progress through the course, it opens more doors.")
 	return t("Find your uniform in Wardrobe and your key and pass in Documents.")
 
 

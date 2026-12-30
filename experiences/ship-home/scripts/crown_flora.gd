@@ -54,21 +54,6 @@ func geometry(kind:String) -> Mesh:
  elif kind=="leaves":
   whorl(10,.42,1.04,2.2,.15,Color("102445"),Color("269e93"))
   whorl(7,1.15,.85,1.66,.38,Color("183253"),MINT)
- elif kind=="moth":
-  for side in [-1.,1.]:
-   for wing in 2:
-    previous=[]
-    for row in 10:
-     var t:=row/9.
-     var v:=sin(t*PI)
-     var root:=Vector3(side*(.22+t*(1.02-.32*wing)),.1+(.78-1.39*wing)*t,-.1-.54*t*t)
-     var points:=[]
-     var tones:=[]
-     for col in 5:
-      var k:=(col-2)*.5
-      points.append(root+Vector3(-side*.14*k*v,.34*k*v,.22*absf(k)*v))
-      tones.append(Color("151f4b").lerp(Color("ff5384") if col!=2 else GOLD,t*t))
-     strip(points,tones)
  var mat:=StandardMaterial3D.new()
  mat.vertex_color_use_as_albedo=true;mat.cull_mode=BaseMaterial3D.CULL_DISABLED
  mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED

@@ -7,17 +7,21 @@ const STORES:=Vector3(-54.,6.54,22.)
 const WATCH:=Vector3(-76.,8.96,32.)
 const RADIUS:=6.18
 const CLEARING:=Rect2(-85.,13.,43.,44.)
+const WatchWords=preload("res://scripts/game_language.gd")
 const STOPS:={
- -2:["Hunters’ guild",HALL+Vector3(0,0,2.44),"Follow the amber lamps up from the pad. Ask the guild for local contracts."],
- -3:["Watch tree",WATCH+Vector3(-2.44,0,0),"See the current hunt. Track a closed bloom or find the start of the trail."],
- -4:["Supply roost",STORES+Vector3(0,0,-2.44),"The quartermaster handles the same cargo as the wharf below."],
- -5:["Fen trail",Vector3(-27.,0.,8.),"Leave the harbour to hunt moths. Five defeats grow a closed bloom."]
+ -2:["Hunters’ guild",HALL+Vector3(0,0,2.44),"Amber lamps lead up from the pad to Raven lodge. Pick up local contracts under the carved raven’s beak."],
+ -3:["Watch tree",WATCH+Vector3(-2.44,0,0),"The lamps tally the moths brought down on the island. The Bloom finder marks the nearest closed bud, or the start of the Fen trail if there are none."],
+ -4:["Supply roost",STORES+Vector3(0,0,-2.44),"Ask the quartermaster on the high bridge about provisions. She draws from the same stock as the wharf below."],
+ -5:["Fen trail",Vector3(-27.,0.,8.),"Hunt moths beyond the harbour. The whole island shares one tally. A closed bud grows for every five moths brought down."]
 }
 const LANES:=[[HALL,STORES],[STORES,WATCH],[WATCH,HALL]]
 const BRIDGE_WIDTH:=2.64
 var guide_from:=Vector3.INF
 var guide_code:=0
 var guide_point:=Vector3.INF
+
+static func watch_text(source:String) -> String:
+ return WatchWords.t(source,"crown-watch")
 
 static func reserved(point:Vector2) -> bool:
  return CLEARING.has_point(point) and (point.x>=-69. or point.y<43.)

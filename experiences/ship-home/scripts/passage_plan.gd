@@ -77,7 +77,7 @@ static func total_for(f,parts:Array,from_fuel:=-1.)->Dictionary:
   step.before=remaining
   step.missing=maxf(0.,step.minimum-remaining)
   step.price=Wallet.fuel_price(remaining,step.minimum) if step.station and step.minimum<=a.TANK else 0
-  step.added=minf(a.TANK-remaining,step.price*Wallet.FUEL_PER_CREDIT)
+  step.added=Wallet.Bill.tank_after(remaining,step.price)-remaining
   if step.minimum>a.TANK:result.beyond=true
   if step.missing>0. and not step.station:result.dry=true
   # A shortfall away from a pump is a demand on the captain's own
@@ -139,6 +139,21 @@ static func options(f,id:int,except:Array=[])->Array:
   if x.legs[0].jumps!=y.legs[0].jumps:return x.legs[0].jumps>y.legs[0].jumps
   return x.stops[0]<y.stops[0])
  return [direct]+alternatives
+
+# The map and a refused autopilot request must agree about a reachable
+# stop. Right after leaving the pump a berth is still nearby, but going
+# straight back there won't help if the pilot already spent the last wage.
+# Keep it in the list (e.g. for an intended return). Prefer another station
+# on the corridor when the ship can get there using its remaining fuel.
+static func preferred(f,choices:Array)->int:
+ if choices.size()<2 or choices[0].legs[0].need<=f.avionics.fuel:return 0
+ var a=f.avionics
+ if f.mode==f.Mode.FLYING and f.berth>=0 and f.berth<R.BERTH_CONTACT.size():
+  var last:int=R.BERTH_CONTACT[f.berth]
+  if port(a,last) and a.CATALOG[last].sector==a.sector and a.range_to(last)<=a.HAIL_RANGE:
+   for i in range(1,choices.size()):
+    if choices[i].stops[0]!=last:return i
+ return 1
 
 static func blocker(f,offer:Dictionary)->String:
  if offer.is_empty():return t("Destination unavailable")

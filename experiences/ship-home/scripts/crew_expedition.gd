@@ -157,7 +157,7 @@ func draw(hud):
  if not complete:
   if crown():
    var g=h.region_session.garden
-   text="Crew  ·  Open a bloom" if g.buds else "Crew  ·  Moths  %d / %d"%[g.kills%Bloom.GOAL,Bloom.GOAL]
+   text=Bloom.Lodge.watch_text("Crew · Crack open a bud") if g.buds else Bloom.Lodge.watch_text("Crew · Moths %d/%d")%[g.kills%Bloom.GOAL,Bloom.GOAL]
    glyph="focus"
   elif scans>0:
    text="Crew  ·  Gather or scan with a teammate"

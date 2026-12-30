@@ -261,7 +261,11 @@ func desk_journal(key:String):
  ship._pause(true)
  open_journal()
  journal_from_desk=true
- if journal.tab!=journal.ACTIVE:journal.section(journal.ACTIVE)
+ var section:int=journal.ACTIVE
+ if key==journal.Wharf.KEY and journal.Wharf.finished(ship.flight.avionics.world):section=journal.HISTORY
+ if key==journal.Cutter.KEY and journal.Cutter.archive(ship.flight.avionics.world):section=journal.HISTORY
+ if key==journal.Cutter.Refit.KEY and ship.flight.avionics.world.siskin.released():section=journal.HISTORY
+ if journal.tab!=section:journal.section(section)
  journal.select_job(key)
 
 func open_journal():

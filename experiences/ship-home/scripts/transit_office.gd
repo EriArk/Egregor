@@ -19,6 +19,7 @@ var due:=0
 var received:=0
 var action:=""
 var message:=""
+var read_failed:=false
 
 func poll(feed) -> bool:
  if not enabled or not feed.ready_manifest or feed.read_required or feed.site<0:return false
@@ -47,7 +48,8 @@ func receive(feed,data:Dictionary,issue:String) -> void:
  due=now+15000
  if issue=="" and (data.get("player_id")!=feed.account_id or data.get("project")!=PROJECT or data.get("phase") not in ["works","ballot","open"] or not data.has_all(["options","active","done","choice","left","winner","reason"])):
   issue="invalid_council_reply"
- if issue!="":
+ read_failed=issue!=""
+ if read_failed:
   message="Reconnecting to the council…" if issue in ["service_busy","backend_unavailable","dispatch_timeout","dispatch_unavailable"] else issue.replace("_"," ").capitalize()
   due=now+(3000 if pc.visible and pc.page==pc.WORKS else 60000)
   if action!="read":feed.next_poll=0;feed.read_required=true

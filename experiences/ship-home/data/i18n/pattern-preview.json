@@ -1,0 +1,20 @@
+[
+  ["Top","Верх","上装","Arriba","Blusa","トップス"],
+  ["Bottom","Низ","下装","Abajo","Calça","ボトムス"],
+  ["Boots","Обувь","鞋靴","Botas","Botas","靴"],
+  ["Hat","Шапка","帽子","Sombrero","Chapéu","帽子"],
+  ["Full set","Комплект","全套","Conjunto","Conjunto","一式"],
+  ["Plan owned","Есть чертёж","已有图纸","Plano propio","Já tem o plano","設計図あり"],
+  ["View item","Вещь отдельно","查看成品","Ver prenda","Ver peça","完成品を見る"],
+  ["Item only","Изделие отдельно","仅展示成品","Solo la prenda","Só a peça","完成品のみ"],
+  ["On your pilot","Примерка на пилоте","试穿效果","En tu piloto","No seu piloto","自分の姿で試着中"],
+  ["Item only · Pilot model unavailable","Только изделие · Модель пилота недоступна","飞行员模型不可用，仅展示成品","Solo la prenda · Piloto no disponible","Só a peça · Piloto indisponível","パイロットを表示できないため、完成品のみ表示"],
+  ["Materials","Материалы","材料","Materiales","Materiais","素材"],
+  ["Cartridges","Картриджи","耗材盒","Cartuchos","Cartuchos","カートリッジ"],
+  ["Held / Needed","Есть / Нужно","持有 / 所需","Hay / Hace falta","Tem / Precisa","所持数 / 必要数"],
+  ["Stock unknown","Нет данных","库存未知","Sin datos","Sem dados","在庫不明"],
+  ["In stock","Хватает","充足","Suficiente","Suficiente","在庫あり"],
+  ["Short by %d","Не хватает %d","还缺 %d","Falta · %d","Falta · %d","あと%d個必要"],
+  ["Try on without buying a blueprint or using materials.","Для примерки не нужно покупать чертёж или тратить материалы.","试穿无需购买图纸，也不会消耗材料。","Pruébate la ropa sin comprar el plano ni gastar materiales.","Experimente sem comprar o projeto nem gastar materiais.","設計図の購入や素材の消費なしで試着できます。"],
+  ["Reference recipe · Trying on uses no materials.","Справочный рецепт · Примерка не расходует материалы.","参考配方 · 试穿不消耗材料。","Receta de referencia · Probar la ropa no consume materiales.","Receita de referência · Experimentar não gasta materiais.","参考レシピ · 試着では素材を消費しません。"]
+]

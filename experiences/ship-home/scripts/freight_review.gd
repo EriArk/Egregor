@@ -40,7 +40,7 @@ static func minimum_fee(w,trip:Dictionary,dest:int,units:int,rate:int) -> int:
 # It can justify keeping the current terms, never pricing a new bid. Don't
 # count future earnings, a speculative stop or a ship awaiting rescue.
 static func inbound(w,old:Dictionary) -> bool:
- for id:int in w.FLEET:
+ for id:int in w.dispatchable():
   var s:Dictionary=w.ships[str(id)]
   if s.to!=old.source or s.phase not in ["fuel_stop","flight","queue","service"]:continue
   if s.phase!="fuel_stop" and w.jobs[s.job].phase!="aboard":continue
@@ -54,7 +54,7 @@ static func quote(w,dest:int,good:int,wanted:int,old:Dictionary,since:int) -> Di
  var budget:int=w.available_credits(dest,true)-w.GALLEY_FEE-w.Exchange.WAGE
  var sector:int=w.R.CONTACTS[dest].sector
  var idle:Array=[]
- for id:int in w.FLEET:
+ for id:int in w.dispatchable():
   if w.R.CONTACTS[id].sector!=sector:continue
   var s:Dictionary=w.ships[str(id)]
   if s.phase=="idle" and s.job=="" and s.until<=w.now:idle.append(s)

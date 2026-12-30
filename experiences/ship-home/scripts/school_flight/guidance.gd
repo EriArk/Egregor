@@ -64,7 +64,7 @@ static func _step(id: String, action: String, hint := "", mistake := "") -> Dict
 static func _final(f) -> Dictionary:
 	var pad = f.landing
 	if pad.stage == pad.CAPTURE:
-		return _step("dock", "", t("Contact. Let the clamps close."))
+		return _step("dock", "", t("Touchdown. Wait for the clamps."))
 	if pad.traffic.waiting:
 		return _step("land", "", pad.t("Holding for traffic"))
 	if pad.method == "manual":
@@ -78,7 +78,7 @@ static func _final(f) -> Dictionary:
 		return _step("land", "sink", pad.t("Descend gently"))
 	if pad.method == "auto":
 		return _step("land", "", t("Hands off during auto-landing."), t("Steering or braking cancels it."))
-	return _step("land", "", t("Release the controls to resume guidance."))
+	return _step("land", "", t("Let go of the controls to resume the approach."))
 
 
 static func _shortage(f, plan: Dictionary) -> Dictionary:
@@ -89,8 +89,8 @@ static func _shortage(f, plan: Dictionary) -> Dictionary:
 	if station < 0:
 		return _step("fuel", "stand", t("Use the splitter below deck."))
 	if f.mode == f.Mode.BERTH and f.Regions.BERTH_CONTACT[f.berth] == station:
-		return _step("fuel", "", t("Services · refuel before launch."), t("Empty wallet and low fuel? Try a dock shift."))
-	var note := t("Thrusters reach a local station on empty. Boost uses engine charge.")
+		return _step("fuel", "", t("Refuel in Services before launch."), t("Short on fuel money? Try a shift on the docks."))
+	var note := t("Even on empty, thrusters can get you to a local station. Boost runs on engine charge.")
 	if f.mode == f.Mode.BERTH:
 		return _step("fuel", "land", t("Launch for %s.") % a.CATALOG[station].name, note)
 	if f.autopilot.destination == station:
@@ -136,7 +136,7 @@ static func _launch(f, day, plan: Dictionary) -> Dictionary:
 	if plan.jumps > 0 and not a.enabled[4]:
 		return _step("start", "systems", Orders.feedback("Power shift drive"))
 	var mode: String = f.landing.t("Assisted" if f.assisted else "Manual")
-	var note := t("The crossing already counts.") if here and day.completed("transit") \
+	var note := t("No need to repeat the crossing.") if here and day.completed("transit") \
 			else t("Keep fuel for the flight back to the yard.")
 	return _step("start", "land", t("Launch · %.1f fuel · %s · return to 33") % [a.fuel, mode], note)
 
@@ -152,9 +152,9 @@ static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dic
 	if f.mode == f.Mode.LANDING:
 		if f.landing.site == Route.BERTH:
 			return _final(f)
-		return _step("approach", "", f.landing.status(f), t("Only pad 33 is the yard."))
+		return _step("approach", "", f.landing.status(f), t("For the trial, dock on pad 33."))
 	if f.mode == f.Mode.DEPARTING:
-		return _step("undock", "", t("Wait until clear of the pad."))
+		return _step("undock", "", t("Wait until the ship clears the pad."))
 	if a.transit > 0.0:
 		return _step("transit", "", t("Crossing to %s.") % a.SECTORS[a.route])
 	if a.charge > 0.0:
@@ -175,7 +175,7 @@ static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dic
 		# Only manual landing needs the tighter speed and height window.
 		# Both assisted modes own their braking and levelling.
 		if f.landing.offer(f):
-			return _step("approach", "land", t("Pad 33 · choose a landing mode."), t("Manual · within 8 m, height up to 9 m."))
+			return _step("approach", "land", t("Pad 33 · choose how to land."), t("Manual · within 8 m, height up to 9 m."))
 	if not plan.can_shift:
 		return _shortage(f, plan)
 	if f.autopilot.active():
@@ -188,21 +188,21 @@ static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dic
 			t("Rise first to clear the rooftops."))
 	if speed_due:
 		if not day.completed("thrust"):
-			return _step("thrust", "thrust", t("Accelerate past %d m/s.") % int(THRUST))
+			return _step("thrust", "thrust", t("Reach at least %d m/s.") % int(THRUST))
 		if f.velocity.length() < BRAKE:
-			return _step("brake", "thrust", t("Build speed before braking."))
-		return _step("brake", "brake", t("Brake while moving."), t("Coasting alone does not use the brake."))
+			return _step("brake", "thrust", t("Reach 1 m/s before braking."))
+		return _step("brake", "brake", t("Brake while moving."), t("A drop in speed is enough."))
 	# A pilot can accept an early selection by actually charging the
 	# aligned drive now. Do not loop on an already selected chart row.
 	if not selected:
-		return _plot(f, id, direct, t("No need to dock at Lantern.") if Route.outbound(f, id) else "")
+		return _plot(f, id, direct, t("You can turn back without docking in Lantern Reach.") if Route.outbound(f, id) else "")
 	if not local_leg:
 		var issue: String = a.blocker("jump")
 		if issue.is_empty():
 			return _step("transit", "jump", t("Jump to %s.") % a.SECTORS[a.route])
 		if issue == "Align with the course diamond":
 			var aid: bool = plan.enough and f.guidance.simple and f.guidance.action(f) == "Autopilot"
-			return _step("heading", "steer", Orders.feedback(issue), t("Let autopilot line up.") if aid else "")
+			return _step("heading", "steer", Orders.feedback(issue), t("Autopilot can line up the nose.") if aid else "")
 		return _step("heading", "", Orders.feedback(issue))
 	if f.guiding_to_pad():
 		if a.cruise:

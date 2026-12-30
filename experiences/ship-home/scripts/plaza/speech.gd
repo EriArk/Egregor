@@ -40,23 +40,23 @@ static func table(v,k,seat:=0)->void:
  match status:
   L.OPEN:
    rows.append(["meal_invite",t("Ring the supper bell"),v.id])
-   note+="   ·   "+t("We have everything here.")
+   note+="   ·   "+t("The kitchen’s stocked.")
   L.INVITED:
    rows.append(["meal_find",t("Choose a blend at the sideboard"),v.id,"meet_shelf"])
-   line=t("The jars are on your right as you come in.")
+   line=t("The jars? Just on your right as you come in.")
    note=t("House blend")+"   ·   "+Food.mix(site,Food.favourite(v.id,site))
   L.CHOSEN:
    rows.append(["meal_find",t("Warm the kettle"),v.id,"meet_stove"])
    rows.append(["meal_find",t("Choose another blend"),v.id,"meet_shelf"])
-   line=t("The kettle is on the other side of the room.")
+   line=t("The kettle? Over on the far side of the kitchen.")
    note=flavour(v,k)+"   ·   "+Food.request(v.id,k.choice(v))
   L.SERVED:
    rows.append(["meal_share",t("Raise a cup with the neighbours"),v.id,k.choice(v)])
-   line=t("You brought us all to the same table.")
+   line=t("How did you get us all to sit down at once?")
    note+="   ·   "+flavour(v,k)
   L.SHARED:
    rows.append(["meal_toast",t("Another toast"),v.id])
-   line=t("We still set a place for you.")
+   line=t("We still put a cup out for you.")
    note+="   ·   "+flavour(v,k)
  if status>=L.INVITED:
   if seat!=1:rows.append(["meal_chat",Food.Neighbour.person(v.id) if k.room.resident else t("The seat by the window"),v.id,1])
@@ -66,7 +66,7 @@ static func table(v,k,seat:=0)->void:
  rows.append(["meal_view",t("Look around the table"),v.id])
  list(v,rows,"meet_table")
  if seat==1:
-  line=Food.first_taste(v.id,v.entry,k.choice(v)) if status>=L.SERVED else t("My favourite is in the pantry.")
+  line=Food.first_taste(v.id,v.entry,k.choice(v)) if status>=L.SERVED else t("I’ve spotted my favourite on the pantry shelf.")
   note=t("House blend")+"   ·   "+Food.mix(site,Food.favourite(v.id,site))
  elif seat==2:
   line=t(Food.STOVE[Food.occupation(v.entry)])

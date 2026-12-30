@@ -96,7 +96,7 @@ static func hint(v, h, row: Array) -> String:
 		var why := Terminal.mandate(v.ship.flight.avionics.world)
 		if not why.is_empty():
 			return why + "  ·  " + t("The public ferry is open to all.")
-		return t("Keep this village connected if the ferry moves.")
+		return t("Give this village a line of its own in case the public ferry changes course.")
 	if row[0] == BACK:
 		return h.Desk.line(v, h)
 	var terms: Dictionary = row[2]
@@ -105,12 +105,12 @@ static func hint(v, h, row: Array) -> String:
 		return reason
 	match row[0]:
 		Slip.FIT:
-			return t("Return the signed plan to %s. Already paid.") % v.Log.address(terms.port)
+			return t("Take the signed plan back to %s. You’ve paid for both ends.") % v.Log.address(terms.port)
 		Slip.OPEN:
-			return t("This run stays on %s when the ferry moves.") % v.Log.address(terms.stop)
+			return t("Even if the public ferry changes route, your line to %s stays open.") % v.Log.address(terms.stop)
 		Slip.HOLD:
-			return t("Pay once and seal 1 relay for %s.") % v.Log.address(terms.stop)
-	return t("One payment covers both ends of the line.")
+			return t("Pay once. We’ll seal 1 relay from your hold for %s.") % v.Log.address(terms.stop)
+	return t("Pay here once. That covers the work at the station and ashore.")
 
 
 static func _refused(v, h, message: String) -> void:

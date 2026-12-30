@@ -12,25 +12,25 @@ const CALLS:={
  "assay":["Spectral anomaly","The luminous trail dispersed."]}
 const SCRIPTS:={
  "rescue":[
-  ["Trapped below","The hatch sealed when the hull split. Open the override, then get us out of the pod!",
-   ["Hatch override","Escape pod"],["Hatch released. We can hear you!","Survivors aboard"],"The survivors reached medical care."],
-  ["One breath left","We put the last oxygen in the nursery. Open the air valve before you unseal the pod!",
-   ["Oxygen valve","Nursery pod"],["Oxygen flowing. Pod unlocked.","Nursery pod aboard"],"The nursery pod is safe."]],
+  ["Trapped below","The hull split and the hatch slammed shut. Can you hear the banging? Try the override first. Then open the pod!",
+   ["Hatch override","Escape pod"],["It clicked! Right here, inside the pod!","Rescue complete · All aboard"],"The survivors reached medical care."],
+  ["One breath left","The last of the oxygen went to the nursery. Please, leave the pod sealed until you’ve opened the oxygen valve.",
+   ["Oxygen valve","Nursery pod"],["I can hear the air. You can open the pod now.","Nursery pod aboard"],"The nursery pod is safe."]],
  "power":[
-  ["Leave a light on","My sister is flying home blind. Please fix the battery first, then light our old beacon.",
-   ["Beacon battery","Home beacon"],["Battery charged. Find the beacon.","I see her running lights!"],"Two sisters reunited at the dock."],
-  ["The last garden","Dad’s seeds are thawing. Please mend the coolant loop, then restart his seed vault.",
-   ["Coolant loop","Seed vault"],["Coolant circulating","The vault is cold again!"],"The family seed stock survived."]],
+  ["Leave a light on","My sister’s flying home blind. She’d know our old beacon anywhere. Can you fix the battery and get it flashing again?",
+   ["Beacon battery","Home beacon"],["The battery’s holding. Try the beacon!","There! Those are her running lights!"],"Two sisters reunited at the dock."],
+  ["The last garden","Dad marked the year on every packet of seeds. They’re thawing. Fix the coolant loop first, then restart the vault. Please.",
+   ["Coolant loop","Seed vault"],["Coolant’s flowing. Now the vault.","Below freezing! It’s still dropping."],"The family seed stock survived."]],
  "recorder":[
-  ["Tomorrow’s echo","Your own call sign repeats with tomorrow’s date. Copy the three replies in order.",
-   ["First echo","Second echo","Final echo"],["… can you hear me?","… you already answered.","… see you yesterday."],"The echo contains your reply, sent a day early."],
-  ["An extra heartbeat","A dead ship is counting down. Copy each pulse as it wakes the next recorder.",
+  ["Tomorrow’s echo","It’s your call sign playing on a loop, but the date is tomorrow’s. Copy the three replies in the order they came in.",
+   ["First echo","Second echo","Final echo"],["…can you hear me?","…you already answered.","…see you yesterday."],"The echo contains your reply, sent a day early."],
+  ["An extra heartbeat","A dead ship has started counting down. Each pulse wakes another recorder. Copy the pulses one by one.",
    ["Third pulse","Second pulse","Last pulse"],["Three …","Two …","One … a heartbeat."],"The recording ends with a second heartbeat."]],
  "assay":[
-  ["The singing seam","A chord is moving through the rocks. Collect the low, middle and high notes in sequence.",
-   ["Bass shard","Alto shard","Treble shard"],["Low note held","A second voice joins","The chord resolves"],"The three shards sing in harmony."],
-  ["Light that swims","A trail of light doubles back against the current. Follow it and gather three glowing scales.",
-   ["Violet scale","Blue scale","Green scale"],["A blue glint answers","The trail turns green","The light slips away"],"The scales still change colour in the dark."]]}
+  ["The singing seam","Three rocks hum in harmony. Take a shard from each, from the lowest note to the middle one, then the highest.",
+   ["Bass shard","Alto shard","Treble shard"],["The shard holds the low note.","A second voice joins in.","The high note completes the chord."],"The three shards sing in harmony."],
+  ["Light that swims","A streak of light doubles back against the current. It’s shedding scales. Follow the trail and collect three glowing scales.",
+   ["Violet scale","Blue scale","Green scale"],["A flash of blue up ahead.","The trail turns green.","The light slips away."],"The scales still change colour in the dark."]]}
 const NAMES:=["Ari","Nima","Tavi","Ori","Meri","Lio","Rin","Mika"]
 const TOOLS:={"rescue":"user","power":"work","recorder":"scan","assay":"ore"}
 

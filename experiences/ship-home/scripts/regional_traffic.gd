@@ -6,6 +6,7 @@ const Director=preload("res://scripts/region_director.gd")
 const Hulls=preload("res://scripts/traffic_hulls.gd")
 const Saucer=preload("res://assets/ship/saucer.glb")
 const Frame=preload("res://scripts/shared_flight.gd")
+const News=preload("broadcast/harbour.gd")
 const RANGE:=1600.0
 const TTL_MS:=9000
 var flight
@@ -31,6 +32,8 @@ func _industrial_model() -> Node3D:
  return body
 
 const COMPANY_ID:="local/company"
+const WORKSHOP_ID:="local/workshop"
+const LOCAL_RUNS:={COMPANY_ID:"company",WORKSHOP_ID:"workshop"}
 var tracks:Dictionary={}
 var ports:Dictionary={}
 var models:Dictionary={}
@@ -161,10 +164,10 @@ func port_status(id:int) -> Dictionary:
 func port_summary(id:int) -> String:
  var report:=port_status(id)
  if report.is_empty():return ""
- if report.waiting>0:return "Service queue · %d waiting"%report.waiting
- if report.interrupted:return "Production disrupted"
- if not report.short.is_empty():return "Low stock · "+str(report.short[0]).capitalize()
- if report.capacity>0:return "Service bays · %d/%d busy"%[report.occupied,report.capacity]
+ if report.waiting>0:return News.freight("Service queue · %d waiting")%report.waiting
+ if report.interrupted:return News.freight("Production disrupted")
+ if not report.short.is_empty():return News.freight("Low stock · %s")%News.cargo(str(report.short[0]).capitalize())
+ if report.capacity>0:return News.freight("Service bays · %d/%d busy")%[report.occupied,report.capacity]
  return ""
 
 func bulletin() -> String:
@@ -173,10 +176,13 @@ func bulletin() -> String:
   var report:=port_status(id)
   if report.is_empty():continue
   var state:=PackedStringArray()
-  if report.interrupted:state.append("production disrupted")
-  if not report.short.is_empty():state.append("short of "+", ".join(report.short).replace("_"," "))
-  if report.waiting>0:state.append("%d waiting"%report.waiting)
-  if not state.is_empty():lines.append(Regions.CONTACTS[id].name+" · "+" · ".join(state))
+  if report.interrupted:state.append(News.freight("Production disrupted"))
+  if not report.short.is_empty():
+   var missing:=PackedStringArray()
+   for item in report.short:missing.append(News.cargo(str(item)))
+   state.append(News.freight("Short of %s")%(", ".join(missing)))
+  if report.waiting>0:state.append(News.freight("%d waiting")%report.waiting)
+  if not state.is_empty():lines.append(News.place(Regions.CONTACTS[id].name)+" · "+" · ".join(state))
   if lines.size()>=3:break
  return "\n".join(lines)
 
@@ -188,7 +194,7 @@ func priority(id:String) -> int:
 
 func contact_position(id:String) -> Vector3:
  if models.has(id):return models[id].position
- if id==COMPANY_ID:return tracks[id].from
+ if id in LOCAL_RUNS:return tracks[id].from
  var row:Dictionary=tracks[id]
  return interpolate(row,maxf(0,(Time.get_ticks_msec()-received)*.001))
 
@@ -218,29 +224,42 @@ func sync_pilots(poses:Dictionary,roster:Dictionary,stamps:Dictionary,details:Di
    "rotation":Basis(Quaternion(row[4],row[5],row[6],row[7]).normalized()),"duration":.25,"status":"In flight","port":-1}
  set_process(true)
 
+func has_local_flights() -> bool:
+ var w=flight.avionics.world
+ for id:String in LOCAL_RUNS:
+  var carrier=w.get(LOCAL_RUNS[id])
+  if carrier!=null and carrier.assigned()!="":return true
+ return false
+
 func update_models() -> void:
  var visible_ids:Dictionary={}
  var now:=Time.get_ticks_msec()
- if now-received>=TTL_MS:
+ var expired:=now-received>=TTL_MS
+ if expired:
   for id in tracks.keys():
-   if not live_ids.has(id):tracks.erase(id)
+   if id not in LOCAL_RUNS and not live_ids.has(id):tracks.erase(id)
   ports.clear()
-  if port==0 and live_ids.is_empty() and flight.avionics.world.company.assigned()=="":set_process(false)
- # Reconstruct the owner's registered ship from simulation time. It is not
- # a network pilot and must survive both snapshot expiry and a host change.
+ # Local runs already include the world's fractional tick in their position.
+ # Rebuild both after each manifest without adding either to the peer roster.
  var w=flight.avionics.world
- var local:Dictionary=w.company.track(w,flight.avionics.sector)
- if local.is_empty():tracks.erase(COMPANY_ID)
- else:tracks[COMPANY_ID]=local
- var current:bool=sector==Regions.NAMES[flight.avionics.sector] and now-received<TTL_MS
- if current or not live_ids.is_empty() or not local.is_empty():
+ var local_visible:=false
+ for id:String in LOCAL_RUNS:
+  var carrier=w.get(LOCAL_RUNS[id])
+  var run:Dictionary=carrier.track(w,flight.avionics.sector) if carrier!=null else {}
+  if run.is_empty():tracks.erase(id)
+  else:
+   tracks[id]=run
+   local_visible=true
+ if expired and port==0 and live_ids.is_empty() and not local_visible and not has_local_flights():set_process(false)
+ var current:bool=not expired and sector==Regions.NAMES[flight.avionics.sector]
+ if current or not live_ids.is_empty() or local_visible:
   var age:=maxf(0,(now-received)*0.001)
   for id:String in tracks:
    var row:Dictionary=tracks[id]
    var from:Vector3=row.from
    var end:Vector3=row.end
-   if not current and not live_ids.has(id) and id!=COMPANY_ID:continue
-   var position:Vector3=from if id==COMPANY_ID else interpolate(row,(now-int(live_ids[id]))*.001 if live_ids.has(id) else age)
+   if not current and not live_ids.has(id) and id not in LOCAL_RUNS:continue
+   var position:Vector3=from if id in LOCAL_RUNS else interpolate(row,(now-int(live_ids[id]))*.001 if live_ids.has(id) else age)
    if position.distance_squared_to(flight.location)>RANGE*RANGE:continue
    visible_ids[id]=true
    var heavy:bool=row.get("industrial",false)
@@ -262,7 +281,7 @@ func update_models() -> void:
    else:hull.position=position
    if row.kind=="captain":
     hull.get_node("Jets").set_power(clampf(from.distance_to(end)/maxf(.01,row.duration)/80.,0,1))
-   if row.rotation is Basis:hull.basis=row.rotation
+   if row.get("rotation") is Basis:hull.basis=row.rotation
    elif not from.is_equal_approx(end):
     var direction:=from.direction_to(end)
     if absf(direction.y)<0.999:hull.basis=Basis.looking_at(direction)

@@ -3,6 +3,8 @@ extends "district_quay.gd"
 ## One dispatch bench off the shoreward side of a quay. The public winch,
 ## net pen and original service counter all stay in their existing footprints.
 const Staff=preload("shift_worker.gd")
+const Shop=preload("workrooms/partner.gd")
+const L=preload("game_language.gd")
 const OFFSET:=Vector3(11.94,0,-1.48)
 const BENCH:=Vector3(.08,.69,-.36)
 const MOSS:="325656"
@@ -14,12 +16,17 @@ var signboard:Label3D
 var display:Label3D
 var packer:Staff
 var pilot:Staff
+var local_hand:Staff
+var local_pilot:Staff
 var parcel:=Node3D.new()
 var press:=Node3D.new()
 var lamp:=OmniLight3D.new()
 var open_title:String
 var packing:=false
 var in_range:=false
+var _loading_start:=0.
+var _loading_duration:=0.
+var _recalled:=false
 
 func install(quay:Node3D,art:ShipInterior,layer:int,site:int,district:Dictionary) -> void:
  contact=site;product_class=district.output;role=district.id;tone=district.color
@@ -179,56 +186,121 @@ func motion_parts(art:ShipInterior) -> void:
    for i in 3:drum(Vector3((i-1)*.12,.396,0),.046,.15,"4cb4c9")
  kit.flush(parcel,art,32.);kit.batches.clear()
 
-func show_team(hand:bool,flyer:bool) -> void:
- if packer and packer.visible!=hand:packer.duty(hand)
- if pilot and pilot.visible!=flyer:pilot.duty(flyer)
+func _duty(member:Staff,active:bool) -> void:
+ if member and member.visible!=active:member.duty(active)
+
+func show_team(hand:bool,flyer:bool,local:=false) -> void:
+ _duty(packer,hand and not local)
+ _duty(pilot,flyer and not local)
+ _duty(local_hand,hand and local)
+ _duty(local_pilot,flyer and local)
  if not in_range:parcel.hide()
 
-func worker(shop,job:String,at:Vector3,span:float) -> Staff:
+func worker(shop,job:String,at:Vector3,span:float,local:=false) -> Staff:
  var resident:=Staff.new()
- resident.place(parent,at,span,shop.person(job).portrait,Color(tone) if job=="hand" else Color(INK),float(contact),
-  "workroom/%d/%s"%[contact,job],"fitter" if job=="hand" else "attendant")
+ var info:Dictionary=Shop.resident(contact,job) if local else shop.person(job)
+ if local:
+  resident.resident_name=info.name
+  resident.bench_side=1 if job=="hand" else -1
+ var key:=("workshop/%d/%s" if local else "workroom/%d/%s")%[contact,job]
+ resident.place(parent,at,span,info.portrait,Color(tone) if job=="hand" else Color(INK),float(contact),
+  key,"fitter" if job=="hand" else "attendant")
  return resident
 
 func target() -> Vector3:
  return parent.to_global(BENCH)
 
+func _local_notice(order:Dictionary,flight:Dictionary) -> String:
+ var names:=L.t(local_hand.resident_name,"workrooms")
+ if flight.is_empty():names+="      ·      "+L.t(local_pilot.resident_name,"workrooms")
+ var note:=""
+ match flight.get("phase",""):
+  "pickup":note=L.t("Loading at the pier","workrooms")
+  "outbound":note=L.t("On delivery run","workrooms")
+  "return":note=L.t("Returning to port","workrooms")
+  "unload","cancel":note=L.t("Cargo recalled","workrooms")
+  _:
+   if order.get("stage")=="ready":note=L.t("On the pier","workrooms")+" × "+str(order.units)
+   elif order.get("stage")=="aboard":note=L.t("In your hold","workrooms")
+ return names if note.is_empty() else names+"\n"+note
+
 func sync(w,near:bool) -> void:
+ if not near and not in_range:return
  in_range=near
- lamp.visible=near
+ if lamp.visible!=near:lamp.visible=near
  if not near:
+  if local_hand and local_hand.visible:display.text=""
   show_team(false,false)
   return
  var shop=w.company
  var b:Dictionary=shop.book
  var ours:bool=b.get("home",-1)==contact
- var work:bool=ours and b.hand
- var flying:bool=ours and not b.flight.is_empty()
- var waiting:bool=ours and b.pilot and not flying
- if work and not packer:packer=worker(shop,"hand",Vector3(.66,.134,.68),.46)
- if waiting and not pilot:pilot=worker(shop,"pilot",Vector3(-1.21,.134,.73),.41)
- var stage:String=b.order.get("stage","idle") if ours else "vacant"
+ # Only offices get a bench. A first visit can meet the resident pair
+ # without opening their till or projecting another island's current order.
+ var partner=w.get("workshop") if not ours else null
+ var here:bool=partner!=null and partner.active(contact)
+ var local:bool=here or (partner!=null and partner.between_orders())
+ var order:Dictionary={}
+ var flight:Dictionary={}
+ if ours:
+  order=b.order;flight=b.flight
+ elif here:
+  order=partner.book.order;flight=partner.book.flight
+ var work:bool=local or (ours and b.hand)
+ var flying:=not flight.is_empty()
+ var waiting:bool=not flying and (local or (ours and b.pilot))
+ var stage:String=order.get("stage","idle")
  var title:String=shop.MARKS[b.mark].to_upper() if ours else open_title
  var state:String="FOR LEASE" if b.is_empty() else "LOCAL TRADE"
  if ours:
-  state="PILOT AWAY" if flying else "READY FOR ORDERS"
-  if stage=="packing":state=shop.person("hand").name+"   /   PACKING"
-  elif stage=="ready":state="READY   × "+str(b.order.units)
-  elif stage=="aboard":state="ON YOUR SHIP"
-  elif stage=="transit":state="IN TRANSIT"
-  elif b.has("agreement") and not flying:state="ON CONTRACT"
+  if work and not packer:packer=worker(shop,"hand",Vector3(.66,.134,.68),.46)
+  if waiting and not pilot:pilot=worker(shop,"pilot",Vector3(-1.21,.134,.73),.41)
+  var owner_face:=L.font_for(L.current())
+  if display.font!=owner_face:display.font=owner_face
+  state=L.t("Pilot away" if flying else "Taking orders","workrooms")
+  if stage=="packing":state=L.t("Packing · %s","workrooms")%L.t(shop.person("hand").name,"workrooms")
+  elif stage=="ready":state=L.t("Ready × %d","workrooms")%b.order.units
+  elif stage=="aboard":state=L.t("On your ship","workrooms")
+  elif stage=="transit":state=L.t("In transit","workrooms")
+  elif b.has("agreement") and not flying:state=L.t("On contract","workrooms")
+ elif local:
+  if not local_hand:local_hand=worker(partner,"hand",Vector3(.66,.134,.56),.46,true)
+  if waiting and not local_pilot:local_pilot=worker(partner,"pilot",Vector3(-1.21,.134,.58),.41,true)
+  state=_local_notice(order,flight)
+  var face:=L.font_for(L.current())
+  if display.font!=face:display.font=face
  if signboard.text!=title:signboard.text=title
- if display.text!=state:display.text=state
- show_team(work,waiting)
- packing=stage=="packing"
- if not packing:press.position.y=1.28
- parcel.visible=stage in ["packing","ready"]
+ if display.text!=state:
+  display.font_size=30 if state.contains("\n") else 42
+  display.text=state
+ show_team(work,waiting,local)
+ packing=ours and stage=="packing"
+ if not packing and not is_equal_approx(press.position.y,1.28):press.position.y=1.28
+ var ashore:=packing or stage=="ready"
+ if parcel.visible!=ashore:parcel.visible=ashore
+ _loading_duration=0.
+ if stage=="ready":
+  # A counter shift is already packed. Roll that same crate out only
+  # during pickup, reversing the paid leg on a recall before departure.
+  if local and flight.get("phase") in ["pickup","cancel"]:
+   _loading_start=flight.start-flight.offset
+   _loading_duration=flight.duration
+   _recalled=flight.phase=="cancel"
+  else:
+   var shelf:=Vector3(.66 if local else -1.70,.63,-.29)
+   if parcel.position!=shelf:parcel.position=shelf
  animate(w.now+w.fraction)
 
 func animate(clock:float) -> void:
+ if not in_range:return
  if packer and packer.visible:packer.step(clock)
  if pilot and pilot.visible:pilot.step(clock+4.)
- if parcel.visible:
-  var u:=fposmod(clock,5.)/5. if packing else .98
+ if local_hand and local_hand.visible:local_hand.step(clock)
+ if local_pilot and local_pilot.visible:local_pilot.step(clock+4.)
+ if packing:
+  var u:=fposmod(clock,5.)/5.
   parcel.position=Vector3(1.32-smoothstep(.25,.94,u)*3.02,.63,-.29)
   press.position.y=1.32-.12*sin(PI*smoothstep(.0,.25,u))
+ elif _loading_duration>0.:
+  var u:=clampf((clock-_loading_start)/_loading_duration,0.,1.)
+  parcel.position=Vector3(lerpf(.66,-1.70,1.-u if _recalled else u),.63,-.29)

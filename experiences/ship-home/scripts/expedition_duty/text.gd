@@ -54,15 +54,15 @@ static func hint(e: Dictionary) -> String:
 	match Plan.step(e):
 		"ready": return t("Pier 03 · Take Reed to Echo Orchard.")
 		"out": return t("Meet the team at the camp by Pier 03.")
-		"assign": return t("At the desk, choose who takes the first sample.")
-		"first": return t("Scan %s and return to the desk.") % site(Plan.first(e))
+		"assign": return t("At the camp desk, pick who gets the first sample. The other researcher takes the control.")
+		"first": return t("Scan %s at the ▼ marker, then return to the desk.") % site(Plan.first(e))
 		"handoff": return t("At the desk, give %s to #%d.") % [sample(Plan.first(e)), Plan.receiver(e) + 1]
-		"control": return t("Scan %s for #%d.") % [site(Plan.control(e)), 2 - Plan.receiver(e)]
-		"seal": return t("Give %s to #%d and seal the case at the desk.") % [sample(Plan.control(e)), 2 - Plan.receiver(e)]
-		"packed": return t("Pier 03 · Return on Reed.") if e.carrier == "reed" else t("At camp, board the team on your ship.")
+		"control": return t("Control sample · Scan %s for #%d.") % [site(Plan.control(e)), 2 - Plan.receiver(e)]
+		"seal": return t("Back at the desk, hand %s to #%d and seal the case.") % [sample(Plan.control(e)), 2 - Plan.receiver(e)]
+		"packed": return t("Pier 03 · Return on Reed.") if e.carrier == "reed" else t("At camp, take both researchers and the case aboard your ship.")
 		"back": return t("Disembark at Lantern Biostation.")
-		"file": return t("File the sealed case at the Lantern field office.")
-		"done": return t("Case filed. Grant paid.")
+		"file": return t("File the sealed case at Lantern to collect your fee. Use the field office or your ship’s terminal.")
+		"done": return t("Samples archived. Fee paid.")
 	return ""
 
 

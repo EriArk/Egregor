@@ -43,7 +43,7 @@ func open(r) -> void:
 			_say(r, [Orders.t("Team safe · Objective missed · No pay or credit"),
 					Orders.t(Orders.BRIEF[w.job])], [_option("report", Orders.t("Stand down"))])
 			return
-		var pages := [Orders.t("Everyone is back. Confirm the report to restore your suit and record your work.")]
+		var pages := [Orders.t("All accounted for. Confirm the report and we’ll log your work, patch you up and recharge your suit.")]
 		for id in ["ground", "magic"]:
 			var titles := PackedStringArray()
 			for event: String in events:
@@ -54,7 +54,7 @@ func open(r) -> void:
 		_say(r, pages, [_option("report", Orders.t("Confirm return") + " · " + _fund(r)),
 				_option("withdraw", Orders.t("Stand down"))])
 	elif w.active():
-		_say(r, [Orders.t("End this watch now? You will receive no pay or credit.")],
+		_say(r, [Orders.t("Call it off? No pay or credit if we stop here.")],
 				[_option("stay", Orders.t("Keep going")), _option("abort", Orders.t("Recall the team"))])
 	else:
 		var pilot = r.ship.store.pilot
@@ -62,7 +62,7 @@ func open(r) -> void:
 				_option("ground", Orders.Career.career_name("ground"))]
 		if Orders.wand(pilot):
 			choices.append(_option("magic", Orders.Career.career_name("magic")))
-		_say(r, [Orders.t("Our scouts need cover at the rift. Come along or lead a specialist assignment.")], choices)
+		_say(r, [Orders.t("The scouts are going in for a sample. Cover them at the rift, or lead a specialist run.")], choices)
 
 
 func _answer(answer: String, r, visit: int, stamp: Array, offer: String) -> void:
@@ -76,7 +76,7 @@ func _answer(answer: String, r, visit: int, stamp: Array, offer: String) -> void
 		if answer == "report" and w.returned:
 			w.report(r)
 		elif answer == "withdraw" and w.returned:
-			_say(r, [Orders.t("End this watch now? You will receive no pay or credit.")],
+			_say(r, [Orders.t("Call it off? No pay or credit if we stop here.")],
 					[_option("stay", Orders.t("Keep going")), _option("abort", Orders.t("Stand down"))])
 		elif answer == "abort":
 			w.interrupt(r)
@@ -93,14 +93,14 @@ func _answer(answer: String, r, visit: int, stamp: Array, offer: String) -> void
 			var prefix := "%d · " % Orders.Career.Catalog.STEPS[i] if locked else ""
 			choices.append(_option(id, prefix + Orders.title(id), locked))
 		var score := "%s · %d" % [Orders.Career.career_name(answer), p.career.score(answer)]
-		_say(r, [score + "   " + Orders.t("Numbers show the required professional score.")], choices)
+		_say(r, [score + "   " + Orders.t("The number beside a job is the score you need in this profession.")], choices)
 	elif Orders.allowed(p, answer):
-		var lines := [Orders.t("Stay close to the scouts. Reach the rift, defeat both waves and return here together.")]
+		var lines := [Orders.t("Stay with the team. Beat back one wave on the way to the rift, one on the way out. Return here together.")]
 		if answer != Orders.HELP:
-			lines.append(Orders.t("Hit foes in both waves with your weapon and score a kill.") if Orders.track_of(answer) == "ground"
+			lines.append(Orders.t("Land a weapon hit in each wave. Finish off at least one foe with your weapon.") if Orders.track_of(answer) == "ground"
 					else Orders.t("Land a wand spell in each wave."))
 		lines.append(Orders.t(Orders.BRIEF[answer]))
-		lines.append(Orders.t("Red circles hit you and the scouts. Evacuation, leaving or missing the objective forfeits the reward."))
+		lines.append(Orders.t("Blasts in the red circles can hit you and the scouts. No reward if you leave the area, evacuate or miss the objective."))
 		_say(r, lines, [_option("accept", Orders.t("Start watch") + " · " + _fund(r))], answer)
 
 

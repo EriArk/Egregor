@@ -127,7 +127,7 @@ func review_order(order,reply:Callable):
   Paper.art(row,item.info,42)
   Paper.label(row,item.title,18,Paper.INK,HORIZONTAL_ALIGNMENT_LEFT)
   Paper.label(row,t("%d Sparks")%item.price,18,Paper.INK,HORIZONTAL_ALIGNMENT_RIGHT)
- if order.units()>1:Paper.label(column,t("Each item is paid separately. If stock changes, the order stops."),16,Paper.MUTED)
+ if order.units()>1:Paper.label(column,t("We charge for each item separately. If stock changes, we stop the order."),16,Paper.MUTED)
  buttons(t("Buy for %d Sparks")%order.total(),"confirm")
 
 func present(state:Dictionary):
@@ -154,14 +154,14 @@ func present(state:Dictionary):
   if origin!="":Paper.label(column,origin,17,Paper.MUTED)
  var price:=int(state.get("price",0))
  if retry:
-  Paper.label(column,t("Check the original receipt. A payment that already went through will not be charged twice."),17,Paper.MUTED)
+  Paper.label(column,t("Check the original receipt. If the payment went through, you won’t pay twice."),17,Paper.MUTED)
  if operation in ["list","reprice","weekly"] and not retry:
   keypad(price);return
  if operation=="rent":
   line(t("7 days"),t("%d Sparks")%price)
   line(str(state.get("keeper",t("Keeper"))),t("%d Sparks")%int(state.seller_price))
   price+=int(state.seller_price)
-  Paper.label(column,t("Expires automatically after 7 days."),17,Paper.MUTED)
+  Paper.label(column,t("Your rental ends automatically after 7 days."),17,Paper.MUTED)
  if operation=="inventory":
   Paper.label(column,t(str(state.get("state","")).capitalize()),18)
   buttons("","");return

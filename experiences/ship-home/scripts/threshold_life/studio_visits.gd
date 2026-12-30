@@ -13,16 +13,16 @@ const VISITS := {
 		"title":"Coil · Simulator technician",
 		"reverse_on":"check",
 		"pages":[
-			"Both cabins are free. One bar marks flight. After the second ring, hold the brake until you're below 1 m/s.",
-			"Two bars mark the emergency cabin. In the storm drill, set shields to 3. After the storm, set engines to 3."
+			"Both cabins are free. One bar means flight practice. Past the second ring? Keep that brake down till you’re under 1 m/s.",
+			"Two bars for emergencies. In the storm drill, get the shields up to 3 before the storm hits. Once it’s past, engines back to 3."
 		]
 	},
 	"chime": {
 		"place":"studios", "actions":["study","sketch"], "name":"Chime",
 		"title":"Chime · Field student",
 		"pages":[
-			"I kept missing the rings in the one-bar cabin. Short bursts towards the diamond did the trick.",
-			"Both cabins are free. Try rescue under the two bars. Start braking about 35 m from the escape pod."
+			"In the one-bar cabin I could fly anywhere except through a ring. Then I tried short bursts straight at the diamond. That did it!",
+			"I keep going back for the rescue drill. Two bars on the cabin, see? Brake about 35 m from the pod. You can practise for free in either one."
 		]
 	}
 }

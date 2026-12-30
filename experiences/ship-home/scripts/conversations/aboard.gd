@@ -52,7 +52,7 @@ static func begin(ship,identity:String,title:String,kind:String,actor:Node3D,con
   # the first encounter. Keep the current leg after the new anecdote.
   pages=pages.slice(-2)+[opening]
  elif context.get("autopilot",false) and visit%3==1:
-  pages=[t("Is that our stop on the chart, Captain?")]+pages.slice(-2)
+  pages=[t("Captain, that spot on the chart… is that where we get off?")]+pages.slice(-2)
  options.species="Citizen"
  options.mood=Neighbours.mood(identity,kind,visit)
  return ship.speech.begin(identity,title,pages,actor,options)

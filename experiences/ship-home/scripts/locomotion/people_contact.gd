@@ -2,7 +2,7 @@
 extends RefCounted
 ## Survey only a passive slip off a resident. Explicit steering still uses
 ## the walker's own sweep. No exceptions are added to either physics body.
-const Person = preload("../threshold_life/people/actor.gd")
+const Person = preload("resident_body.gd")
 const UP := Vector3.UP
 const TURNS := [0,1,-1,2,-2,3,-3,4]
 var _column := CylinderShape3D.new()

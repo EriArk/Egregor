@@ -52,8 +52,8 @@ func unavailable()->bool:
  return not crew.telemetry.is_empty() and not crew.telemetry.has("vessel")
 
 func access_notice()->String:
- if net.legacy:return Language.t("Boarding is unavailable on this link.","crew-access")
- return Language.t("Boarding opens when the captain receives a personal ship.","crew-access")
+ if net.legacy:return Language.t("This connection doesn’t support boarding.","crew-access")
+ return Language.t("The crew can board once the captain has a ship of their own.","crew-access")
 
 func cancel_on_loss():
  if waiting:decline(Language.t("Crew link lost. Boarding cancelled.","crew-access"))
@@ -65,14 +65,14 @@ func decline(reason:String):
   h.notify(reason)
 
 func ready_to_board()->String:
- if not crew.group or crew.captain:return "Only guests can board."
+ if not crew.group or crew.captain:return Language.t("Only guests can board the captain’s ship.","crew-access")
  if unavailable():return access_notice()
  if guest:return ""
  if h.day.in_school() and not h.day.can_board():return h.day.pilot.course.current().hint
  if h.outside or h.riding or h.walker.seated or h.walker.helm_transfer.active or h.fighter.active or h.eva.active or h.rover.driving or h.flight.mode!=h.flight.Mode.BERTH:
-  return "Park your ship and stand inside to board."
+  return Language.t("Land your ship and stand in the cabin to board.","crew-access")
  if h.flight.remote_helm or h.transit_locked or h.editing or h.fitting.active or h.computer.visible or h.fabricator.visible or h.store.shore_berth>=0 or h.store.recall or h.flight.avionics.world.passage:
-  return "Finish your current activity first."
+  return Language.t("Finish what you’re doing before you board.","crew-access")
  return ""
 
 func request_board(transfer:=false)->String:
@@ -121,7 +121,7 @@ func _embark():
   var at=landing[posmod(net.members.keys().find(net.visit)-1+i,landing.size())]
   if h.walker.can_stand(at):h.walker.position=at;break
  h.walker.reset_physics_interpolation()
- h.notify("Aboard  ·  "+str(net.members.get(net.host,"Captain"))+"   /   Field link → Crew to return")
+ h.notify(Language.t("Aboard with %s · Return via Field link → Crew","crew-access")%str(net.members.get(net.host,Language.t("Captain","online"))))
 
 func return_home(reason:="",temporary:=false):
  if not temporary:transfer_until=0
@@ -164,7 +164,7 @@ func return_home(reason:="",temporary:=false):
 
 func reset(temporary:=false):
  cancel_on_loss()
- return_home("Crew link ended  ·  Back on your ship",temporary)
+ return_home(Language.t("Crew link closed. You’re back on your ship.","crew-access"),temporary)
  ashore=[];details.clear();visitors.clear();field.reset();activity.until=0
 
 func sample()->Array:
@@ -246,15 +246,15 @@ func _follow(dt:float):
  f.sync_view()
 
 func launch_blocker()->String:
- if guest:return "Captain has the helm"
- if ashore:return "Waiting for crew  ·  "+str(ashore.size())+" at the landing"
+ if guest:return Language.t("Captain has the helm","crew-access")
+ if ashore:return Language.t("Waiting for crew at the landing · %d","crew-access")%ashore.size()
  return ""
 
 func request_exit():
  if h.outside:h._ride(h.studio.exit_lift,h.Art.LOWER_Y);return
- if not docked:h.notify("Wait for the captain to land");return
+ if not docked:h.notify(Language.t("Wait for the captain to land.","crew-access"));return
  if not pending_exit:
-  pending_exit=Time.get_ticks_msec()+4000;h.notify("Calling the boarding lift…")
+  pending_exit=Time.get_ticks_msec()+4000;h.notify(Language.t("Calling the lift…","crew-access"))
 
 func _clearance():
  ashore=[]
@@ -279,15 +279,15 @@ func step(dt:float):
   decline(access_notice());return
  elif guest:
   if not net.admitted or net.releasing or epoch!=net.generation or visit!=Dock.binding(self) or now-net.last_snapshot>Wire.SILENCE_MS or not crew.telemetry.has("vessel"):
-   return_home("Crew link lost  ·  Back on your ship",true);return
+   return_home(Language.t("Crew link lost. You’re back on your ship.","crew-access"),true);return
   if (h.outside or h.riding and h.ride_platform==h.studio.exit_lift) and (not crew.telemetry.vessel[0] or h.flight.berth!=crew.telemetry.vessel[1]):
-   return_home("The captain departed  ·  Back on your ship");return
+   return_home(Language.t("The captain has departed. You’re back on your ship.","crew-access"));return
   _follow(dt)
   if pending_exit:
    if not docked or now>pending_exit or h._station()!="dock_lift":
-    pending_exit=0;h.notify("Lift cancelled")
+    pending_exit=0;h.notify(Language.t("Lift request cancelled.","crew-access"))
    elif net.visit in crew.telemetry.ashore:
-    pending_exit=0;h.notify("Landing cleared");h._ride(h.studio.exit_lift,h.flight.GROUND_Y)
+    pending_exit=0;h.notify(Language.t("Cleared to go down.","crew-access"));h._ride(h.studio.exit_lift,h.flight.GROUND_Y)
  elif waiting and now>wait_until:
   decline(Language.t("Boarding timed out. Try again in Crew.","crew-access"))
  elif waiting and net.linked and crew.telemetry.has("vessel") and not h.paused:

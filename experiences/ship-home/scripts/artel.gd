@@ -6,11 +6,12 @@ const R=preload("egregore_regions.gd")
 const Fleet=preload("fleet.gd")
 const Yard=preload("yard_production.gd")
 const Duty=preload("res://scripts/registry/duty.gd")
+const Receipt=preload("workrooms/receipt.gd")
 const TRIPS:=3
 const MARKS:=["Blue Heron","Amber Kite","Silver Fern"]
-const LIMITS:=[0,12,24,48,96]
-const SHIFT:=4
-const PILOT:=5
+const LIMITS:=Receipt.LIMITS
+const SHIFT:=Receipt.SHIFT
+const PILOT:=Receipt.PILOT
 const HISTORY:=8
 const ROLES:=["hand","pilot"]
 const NAMES:=["Anri","Lio","Mira","Nell","Kiri","Yu","Pia","Kian","Remy","Juno"]
@@ -20,6 +21,7 @@ var book:Dictionary={}
 func restore(value:Dictionary) -> void:
  book=value.duplicate(true)
  if book.is_empty():return
+ Receipt.normalize(book)
  for row:Dictionary in [book,book.order,book.flight,book.get("agreement",{})]:
   for k in row:
    if row[k] is float:row[k]=int(row[k])
@@ -70,6 +72,9 @@ func register_at(w,site:int,mark:int) -> bool:
   "order":{},"flight":{},"journal":[]}
  note(w,"Opened at "+R.CONTACTS[site].name)
  return true
+
+func business_name() -> String:
+ return MARKS[book.mark]
 
 func note(w,line:String) -> void:
  book.journal.push_front("%02d:%02d  %s"%[w.now/60,w.now%60,line])
@@ -150,6 +155,7 @@ func _pack(w,site:int,offer:Dictionary,delegate:bool) -> bool:
  elif site!=book.home:return false
  var source:Dictionary=w.ports[str(book.home)]
  source.stock[good(w)]-=offer.units
+ w.supply.draw(book.home,good(w),offer.units)
  source.credits+=offer.raw
  w.ports[str(offer.dest)].credits-=offer.raw+offer.pay
  book.order=offer.duplicate()
@@ -160,13 +166,21 @@ func _pack(w,site:int,offer:Dictionary,delegate:bool) -> bool:
   book.order.spent=SHIFT
   note(w,"%s · packing −%d cr"%[person("hand").name,SHIFT])
  else:note(w,"Packed × %d · %s"%[offer.units,R.CONTACTS[offer.dest].name])
- w.keel.packed(w)
+ Receipt.begin(w,self,book.order.spent)
+ if w.company==self:w.keel.packed(w)
  return true
+
+func loading_block(w) -> String:
+ const Words=preload("game_language.gd")
+ if not w.devices.online():return Words.t(w.devices.HINT,"school-map")
+ if w.get("trade_office") and w.trade_office.aboard():return w.trade_office.hint()
+ if w.get("workshop") and w.workshop!=self and w.workshop.aboard():return Words.t("Cargo locker in use","workrooms")
+ return ""
 
 func carry(w,site:int) -> bool:
  if book.is_empty() or book.has("agreement") or site!=book.home or not book.flight.is_empty():return false
  if book.order.get("stage","")=="ready":
-  if w.get("trade_office") and w.trade_office.aboard():return false
+  if not loading_block(w).is_empty():return false
   book.order.stage="aboard";note(w,"Loaded into your ship")
  elif aboard():
   book.order.stage="ready";note(w,"Returned to "+storage(w))
@@ -184,11 +198,12 @@ func settle(w,delegated:bool) -> void:
  w.ports[str(order.dest)].stock[good(w)]+=order.units
  book.cash+=order.pay
  book.sold+=order.units
+ Receipt.sign(w,self,delegated)
  if delegated:
   book.runs+=1
-  w.record.Post.occasion(w.record.post,"company","company/"+str(book.runs),order.dest,w.now,person("pilot").name)
+  if w.company==self:w.record.Post.occasion(w.record.post,"company","company/"+str(book.runs),order.dest,w.now,person("pilot").name)
  note(w,"%s · %s +%d cr"%[person("pilot").name if delegated else "You",R.CONTACTS[order.dest].name,order.pay])
- w.report(order.dest,"%s delivered %s × %d to %s."%[MARKS[book.mark],product(w),order.units,R.CONTACTS[order.dest].name])
+ w.report(order.dest,"%s delivered %s × %d to %s."%[business_name(),product(w),order.units,R.CONTACTS[order.dest].name])
  book.order={}
  if book.has("agreement"):
   book.agreement.left-=1
@@ -277,6 +292,7 @@ func _launch(w,plan:Dictionary) -> void:
  yard.fuel-=plan.fuel;yard.credits+=plan.cost
  book.cash-=plan.cost
  book.order.spent+=plan.cost
+ Receipt.launch(self,plan)
  book.flight={"hull":plan.hull,"yard":plan.yard}
  leg(w,"pickup",plan.yard,book.home)
  note(w,"%s · pilot & fuel −%d cr"%[Fleet.MODELS[plan.hull].title,plan.cost])
@@ -291,6 +307,7 @@ func recall(w) -> bool:
  var f:Dictionary=book.get("flight",{})
  if f.get("phase","") not in ["pickup","outbound"]:return false
  stop(w)
+ Receipt.recall(book.order)
  var elapsed:int=w.now-f.start
  var previous:int=f.origin
  f.origin=f.target;f.target=previous
@@ -322,11 +339,15 @@ func tick(w) -> void:
    note(w,Fleet.MODELS[f.hull].title+" back in port")
    book.flight={}
 
+func holding_slot() -> int:
+ return 41
+
 func track(w,sector:int) -> Dictionary:
  if assigned()=="" or R.CONTACTS[book.home].sector!=sector:return {}
  var f:Dictionary=book.flight
- var a:Vector3=w.port_position(f.origin,41)
- var b:Vector3=w.port_position(f.target,41)
+ var slot:=holding_slot()
+ var a:Vector3=w.port_position(f.origin,slot)
+ var b:Vector3=w.port_position(f.target,slot)
  var t:float=clampf((w.now+w.fraction-f.start+f.offset)/f.duration,0,1)
  return {"from":a.lerp(b,t),"end":b,"duration":f.duration*(1.-t),"rotation":null,"kind":"captain",
   "name":MARKS[book.mark]+" · "+person("pilot").name,"role":Fleet.MODELS[f.hull].title,
@@ -337,7 +358,7 @@ func track(w,sector:int) -> Dictionary:
 static func number(v:Variant,lo:int,hi:int) -> bool:
  return (v is int or v is float) and v>=lo and v<=hi and v==int(v)
 
-static func valid(b:Variant,now:int,ports:Dictionary,districts:Dictionary,prices:Array) -> bool:
+static func valid(b:Variant,now:int,ports:Dictionary,districts:Dictionary,prices:Array,local_pier:=false) -> bool:
  if not b is Dictionary:return false
  if b.is_empty():return true
  if not number(b.get("home"),0,R.CONTACTS.size()-1) or int(b.home)==R.BAZAAR_CONTACT or not districts.has(int(b.home)):return false
@@ -362,6 +383,10 @@ static func valid(b:Variant,now:int,ports:Dictionary,districts:Dictionary,prices
   if stage=="packing":
    if not b.hand or o.spent!=SHIFT or not number(o.get("due"),now+1,now+35):return false
   elif not number(o.get("due"),0,0):return false
+ if not Receipt.valid(b,now,ports,prices):return false
+ if b.has("receipt"):
+  if not buyer(ports,int(b.home),int(b.receipt.dest)):return false
+  if b.receipt.expenses.has("delivery")!=(local_pier and not b.receipt.delegated):return false
  if b.has("agreement"):
   var a:Variant=b.agreement
   if not a is Dictionary or not b.hand or not b.pilot or not number(a.get("left"),1,TRIPS):return false
@@ -380,7 +405,9 @@ static func valid(b:Variant,now:int,ports:Dictionary,districts:Dictionary,prices
  if not b.pilot or not f.get("hull") is String or not Fleet.MODELS.has(f.hull):return false
  for k in ["yard","origin","target"]:
   if not number(f.get(k),0,R.CONTACTS.size()-1) or int(f[k]) not in ports or R.CONTACTS[int(f[k])].sector!=R.CONTACTS[int(b.home)].sector:return false
- if not R.CONTACTS[int(f.yard)].get("shipyard",false):return false
+ if local_pier:
+  if f.yard!=b.home:return false
+ elif not R.CONTACTS[int(f.yard)].get("shipyard",false):return false
  if not number(f.get("start"),0,now) or not number(f.get("duration"),1,3600) or not number(f.get("offset"),0,int(f.duration)-1):return false
  var distance:float=R.CONTACTS[int(f.origin)].p.distance_to(R.CONTACTS[int(f.target)].p)
  if f.duration!=maxi(6,ceili(distance/R.CRUISE_SPEED)):return false

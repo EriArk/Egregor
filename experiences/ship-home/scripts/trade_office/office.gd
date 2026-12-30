@@ -48,7 +48,7 @@ func aboard() -> bool:
 
 
 func hint() -> String:
-	return M.t("Deliver or return the supply lot first.")
+	return M.t("Deliver the supply office’s cargo or take it back to the supplier first.")
 
 
 func _stop(site: int) -> Dictionary:
@@ -97,7 +97,7 @@ func fits(w) -> bool:
 		return false
 	if r.mill >= 0 and w.port_service(r.mill).is_empty():
 		return false
-	if r.hauler >= 0 and not w.FLEET.has(r.hauler):
+	if r.hauler >= 0 and not w.carriers().has(r.hauler):
 		return false
 	var origin: int = Line.other(r.source, r.quoted) if r.quoted >= 0 else r.source
 	if r.line >= 0:
@@ -190,7 +190,7 @@ func _action(w, site: int, op: String, req: Dictionary) -> Dictionary:
 		if recipe.get("good") == order.good:
 			room -= (int(port.batch_due > 0) + int(w.Yard.cast_waiting(port))) * int(recipe["yield"])
 		if room < remaining():
-			return {"error": M.t("No return space here. Deliver to the reserved buyer.")}
+			return {"error": M.t("We’ve no room to take it back. Deliver to the buyer on the order.")}
 		return {"release": remaining()}
 	if op == "deliver" and aboard() and order.stops[order.step].dest == site:
 		var standing: Dictionary = M.Duty.current(w).snapshot().clients

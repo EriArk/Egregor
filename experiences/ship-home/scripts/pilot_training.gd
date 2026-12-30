@@ -11,9 +11,9 @@ const FLIGHT={
  "deck":["Finding your way","terminal","Visit the ship computer and take the pilot seat.",2],
  "power":["Cockpit instruments","charge","Read the scope and move a unit of power between systems.",3],
  "flight":["First takeoff","launch","Lift off, change heading, apply thrust and brake.",4],
- "local":["Fly to a landing pad","pad","Set a local course, fly to an island or station and land.",4],
- "region":["Between regions","chart","Plot a route to a distant port, make the jumps and dock.",5],
- "scanner":["Field scanner","scan","Leave a docked ship, equip the scanner and take a reading.",4]}
+ "local":["Fly to a landing pad","pad","Island or station? Plot a course in this region and bring the ship in to land.",4],
+ "region":["Between regions","chart","Plot a course to a station in another region. Fly the whole route, from first jump to docking.",5],
+ "scanner":["Field scanner","scan","Ship docked? Step ashore, take out your scanner and get a reading.",4]}
 const OPERATIONS=preload("res://scripts/operations_training.gd").LESSONS
 const DRILLS=preload("holo_course.gd").DRILLS
 const PARKOUR_TAB=3
@@ -259,7 +259,7 @@ func _next() -> void:
 func _result_hint()->void:
  var finished:=Card.title(LESSONS[_result][0])
  var complete:=Card.L.t("Training complete","shore")
- var progress:=Card.L.t("%s   ·   %d / %d complete. Open Training for another lesson.","shore")
+ var progress:=Card.L.t("%s   ·   %d / %d complete. More lessons in Training.","shore")
  _hint("",complete,progress%[finished,done.size(),LESSONS.size()-1])
 
 func _pause_key() -> String:return Card.pause_key(ship.prompts,pad)
@@ -287,6 +287,9 @@ func _top() -> float:
  if display and display.meter.visible:return 56.
  return 18.
 
+func _encounter_display() -> bool:
+ return ship.outside and not _compact() and (ship.echoes.on_crown() or (ship.echoes.started and ship.echoes.gate!=null))
+
 func _position() -> void:
  var screen:=get_viewport_rect().size
  # Keep within the original 408 × 121 safe area. Only the receiver
@@ -294,6 +297,8 @@ func _position() -> void:
  size=Vector2(408,121 if trip.story.preview>0. else 80 if not _objective.is_empty() else 64)
  scale=Vector2.ONE*minf(1.0,screen.x/900.0)
  position=Vector2(18,_top())
+ if _encounter_display():
+  position=ship.echo_hud.ribbon_origin(position,screen,size*scale)
  if ship.eva.active or ship.fighter.active or ship.rover.driving:
   position.y=maxf(position.y,87.*minf(screen.x/1152.,screen.y/648.))
 
@@ -326,7 +331,7 @@ func _hint(key:String,action:String,why:String,station_note:=false,short:="",obj
   action=Card.field_action(action) if lesson in OPERATIONS or lesson in WORK or lesson in MISSIONS else Card.caption(action)
   why=Card.caption(why)
  var alternate:=trip.alternative() if voyage and not signal_hint and not ship.quick.visible and not _compact() and ship.instruments.page=="" else ""
- var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,_top(),ship.eva.phase,ship.fighter.active,ship.rover.driving,alternate]
+ var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,_top(),ship.eva.phase,ship.fighter.active,ship.rover.driving,alternate,_encounter_display()]
  var blocked:=_covered() or _redundant(key,action,signal_hint)
  var symbol:="" if ship.prompts.touch and not pad else key
  var language:=Card.L.current()
@@ -678,21 +683,21 @@ func _scanner(dt:float) -> void:
  if not ship.outside:
   if ship.walker.seated:_stand_hint();return
   if ship.flight.mode!=ship.flight.Mode.BERTH:
-   _hint(_pause_key(),"Land before fieldwork","Use the landing lesson to reach an island or station. Then restart Field scanner.");return
+   _hint(_pause_key(),"Land before fieldwork","Land on an island or station, then restart Field scanner. Try the landing lesson if you need it.");return
   _visit("dock_lift","Disembark","Use the boarding lift to reach the surface.");return
  if not kit.available():hide();return
  if step==0:_next();return
  if kit.slot!=1:
   step=1;motion=0
   if ship.foot.wheel:_hint("LS / RS","Choose Scanner","Point the stick at Scanner and release the button.")
-  elif pad and ship.desktop_input:_hint(ship.prompts.glyph("field_swap"),"Hold to open the tool wheel","Choose Scanner to study a sample without collecting it.")
-  elif pad:_hint("Hold "+ship.prompts.glyph("field_swap"),"Open the tool wheel","Choose Scanner to study a sample without collecting it.")
+  elif pad and ship.desktop_input:_hint(ship.prompts.glyph("field_swap"),"Hold to open the tool wheel","Use the scanner to study a specimen without taking it with you.")
+  elif pad:_hint("Hold "+ship.prompts.glyph("field_swap"),"Open the tool wheel","Use the scanner to study a specimen without taking it with you.")
   else:_hint(_key(0,13,"E"),"Equip the scanner","Cycle through your tools until Scanner is selected.")
   return
  if step==1:_next();return
  if step==2:
   if ship.walker.field_aiming or kit.locked!="":_next();return
-  _hint(ship.prompts.trigger(true) if pad else _key(0,11,"RMB"),"Hold to focus","Look closely at a plant, creature or survey marker to identify it.");return
+  _hint(ship.prompts.trigger(true) if pad else _key(0,11,"RMB"),"Hold to focus","Focus on a plant, creature or survey marker to identify it.");return
  if kit.locked=="":
   motion=0;seen_scan=""
   _hint("RS" if pad else Shore.t(ship,"Mouse","controls"),"Centre a specimen",_nearest_sample());return
@@ -700,7 +705,7 @@ func _scanner(dt:float) -> void:
   if kit.held:motion+=dt
   if motion>.35 or seen_scan==kit.locked:_next();return
  else:seen_scan=kit.locked if kit.held else ""
- _hint(ship.prompts.trigger(false) if pad else _key(0,10,"LMB"),"Hold to scan","Keep the object centred. A complete reading is saved in the library.")
+ _hint(ship.prompts.trigger(false) if pad else _key(0,10,"LMB"),"Hold to scan","Keep it centred. The full reading goes into your library.")
 
 
 func _nearest_sample() -> String:
@@ -717,5 +722,5 @@ func _nearest_sample() -> String:
  var direction:="Ahead"
  if offset.z>0:direction="Behind"
  elif absf(offset.x)>-offset.z*.25:direction="Right" if offset.x>0 else "Left"
- var tip:="Move within 6 m to identify a sample." if distance>ship.kit.RANGE else "Aim at the sample with a clear view."
+ var tip:="Move within 6 m to identify a sample." if distance>ship.kit.RANGE else "Aim at the specimen with nothing in the way."
  return Shore.t(ship,"%s  ·  %d m   —   %s")%[trip.text(direction),ceili(distance),Shore.t(ship,tip)]

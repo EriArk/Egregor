@@ -29,6 +29,8 @@ static var first_ports:Array=[0,1,2,8,11,12,15,16,17,18,19,20,9,10,13,14]+fronti
 # Keep the original Twin Spurs contact, site and orbit for saves and tickets.
 const BAZAAR_CONTACT:=10
 const ISLAND_OFFSET:=Vector3(30,-5.352,-48)
+const GROUND_Y:=-5.35
+const PIER_OFFSET:=Vector3(4.58,0.0,7.15)
 const FLIGHT_RADIUS:=39000.0
 const CRUISE_SPEED:=155.0
 const AUTHORED_CONTACTS:=[
@@ -76,7 +78,10 @@ static var fields:=Drift.build(settled,legacy_regions)
 static var RAID_START:int=settled.size()+fields.size()
 const Optical=preload("lumi_contact.gd")
 static var BEACON:int=RAID_START+legacy_regions.size()
-static var CONTACTS:Array=settled+fields+reserve_raiders()+Optical.entries()+nearshore.contacts
+# Pilot campaign contacts append after the server-exported addresses.
+const SISKIN := 81
+static var CONTACTS:Array=settled+fields+reserve_raiders()+Optical.entries()+nearshore.contacts+[
+ {"name":"Siskin","role":"Courier","kind":"ship","sector":0,"p":Vector3(-335,185,-344),"service":true,"postal":true}]
 
 # Append transient contacts so all persisted ports, survey and drift IDs remain stable.
 static func reserve_raiders()->Array:

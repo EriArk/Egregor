@@ -51,7 +51,7 @@ func _source_id(sku: String) -> String:
 func _order_link(kind: String, thing: Dictionary) -> Dictionary:
 	var refit := kind == Orders.REFIT
 	var label := duty_text(LABELS[kind])
-	var sub := duty_text("Repair and fit for sustained use") if refit else t("Uses your own materials")
+	var sub := duty_text("Repair wear and fit missing modules") if refit else t("Uses your own materials")
 	if not refit and thing.id != "":
 		label = duty_text("S · Make another")
 		sub = duty_text("Use %s as a pattern") % title(thing)
@@ -64,7 +64,7 @@ func _order_link(kind: String, thing: Dictionary) -> Dictionary:
 		return blocked(entry, t("Learn this plan first."))
 	var parts: Array = Orders.missing(thing) if refit else thing.mods
 	if refit and parts.is_empty():
-		return blocked(entry, duty_text("Already equipped. Use Repair for wear."))
+		return blocked(entry, duty_text("Refit modules in place. For wear, choose Repair."))
 	if parts.is_empty():
 		parts = [Orders.standard(thing.sku)]
 	var page := {"page": "style", "item": thing, "kind": kind, "picks": {}, "design": {}}
@@ -97,7 +97,7 @@ func _order_row(kind: String, thing: Dictionary, options: Dictionary, preview: D
 				if source == "":
 					purchases += 1
 				elif not _loose(sku, source):
-					return blocked(entry, duty_text("Module in use. Choose another."))
+					return blocked(entry, duty_text("Module unavailable. Pick another."))
 			if book.parts.size() + purchases > Binding.Loadout.Save.MAX_PARTS:
 				why = t("No space for another module.")
 		return blocked(entry, why)
@@ -134,7 +134,7 @@ func _sockets(page: Dictionary, preview: Dictionary) -> Array:
 		elif selected != OMIT:
 			sub = t("Loose module") + "  ·  №" + selected.get_slice("-", 1)
 			if not _loose(sku, selected):
-				sub = duty_text("Module in use. Choose another.")
+				sub = duty_text("Module unavailable. Pick another.")
 		var entry := row("socket/" + sku, card(sku).name, sub, preview, "modules")
 		var detail := page.duplicate(true)
 		detail.page = "socket"

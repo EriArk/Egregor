@@ -6,32 +6,32 @@ const Site = preload("stations.gd")
 const Works = Site.Works
 const Career = Works.Duty.Career
 const JOBS := {
-	"ore_sorted": ["Hopper rollers", "Open terminal 04 south of the press. Scan the press display. Match the sorter to the free stock."],
-	"order_milled": ["Set the die", "Scan the centre pin on the gallery, then the press display. Fit one die for a stock run or a plate casting."],
-	"shaft_secured": ["Crane supports", "Scan both outer pins on the gallery. Set the guides for carriage travel or a heavy lift."],
-	"plant_restarted": ["Hot restart", "Scan the park meter, open terminal 04 and scan the press. Choose where to keep the heat."],
-	"dock_drive": ["Dock drives", "Open terminal 04 south of the press. Scan the copper breaker by the west bank. Tune the berth or the carriers."],
-	"load_repair": ["Feeder bypass", "Scan the meter and the copper and teal breakers. Compare the two live loads before routing the bypass."],
-	"plant_commissioned": ["Heat exchanger", "Scan the red valve on the west tower and the load meter. Route heat to the baths or cool the press."],
-	"grid_restored": ["Inverter pair", "Scan the west and east battery displays, then the meter. Trim losses on charge or discharge."]
+	"ore_sorted": ["Hopper rollers", "Open terminal 04 south of the press. Scan the press display. Leave reserved stock out when setting the sorter."],
+	"order_milled": ["Set the die", "Scan the gallery’s centre pin, then the press display. Fit a die for one batch from samples or melted plates."],
+	"shaft_secured": ["Crane supports", "Scan the gallery’s end pins, west first, then east. Set the guides for moving the carriage or lifting plates."],
+	"plant_restarted": ["Hot restart", "Scan the park meter, open terminal 04, then scan the press. Keep it warm at idle or reuse heat on each stroke?"],
+	"dock_drive": ["Dock drives", "Open terminal 04 south of the press. Scan the copper breaker by the west battery. Shore drive or carrier brakes?"],
+	"load_repair": ["Feeder bypass", "Scan the meter, then the copper and teal breakers. Compare the loads. Which line gets the bypass, yard or tram?"],
+	"plant_commissioned": ["Heat exchanger", "Scan the red valve on the west tower, then the load meter. We can heat the public baths or cool the press."],
+	"grid_restored": ["Inverter pair", "Scan both battery displays, west to east, then the meter. Cut losses on charge or discharge?"]
 }
 const SETTINGS := {
-	"idle": ["Coast between feeds", "Stop the empty rollers between stock runs. Save 3 kW, including during plate casting."],
-	"feed": ["Match the feed", "Synchronise the rollers with the sample hopper. Save 7 kW on stock runs."],
-	"stock": ["Component die", "One stock run in 30 s instead of 60. The yard still needs both inputs and a free slot. Staffed shifts go first."],
-	"plate": ["Plate die", "One plate run in 30 s instead of 60. Waits for a real mould. No order is placed. Staffed shifts go first."],
-	"travel": ["Align the carriage", "Set the guide spacing for a loaded trolley. Save 10 kW during stock runs."],
-	"hoist": ["Brace the lift", "Lock the shaft against side thrust. Save 16 kW during plate casting."],
-	"jacket": ["Seal the jacket", "Close the return loop between shifts. Save 5 kW while the press is idle."],
-	"return": ["Recirculate heat", "Preheat the next stroke with the last one. Save 12 kW while the press runs."],
-	"berth": ["Shore drive", "Match the shore drive to the mooring. Save 6 kW while your ship is docked."],
-	"air": ["Carrier brakes", "Recover braking energy on the freight line. Save 3 kW per airborne carrier."],
-	"yard": ["Bridge the yard", "Bypass the long feeder. Save 2 kW at idle and 8 kW during production."],
-	"rail": ["Bridge transit", "Use the short tram feeder. Save 2 kW plus up to 10 kW as cars move."],
-	"bath": ["Warm the baths", "Preheat the public baths with the water plant return. Save up to 9 kW as flow rises."],
-	"coolant": ["Cool the die", "Route the cold return through the press jacket. Save up to 17 kW during production."],
-	"charge": ["Day charging", "Raise charging efficiency from 92% to 96%. Keep the protected storage schedule."],
-	"draw": ["Night supply", "Raise discharge efficiency from 92% to 96%, within the inverter limit. Keep the protected storage schedule."]
+	"idle": ["Coast between feeds", "Why spin empty rollers? Stop them between sample runs. Save 3 kW, even when the press is working with plates."],
+	"feed": ["Match the feed", "Match roller speed to the sample hopper. Save 7 kW when making components from samples."],
+	"stock": ["Component die", "One batch in 30 s instead of 60. Have provisions, samples and storage space ready. A crew on shift takes priority."],
+	"plate": ["Plate die", "Order the casting separately. Once the mould is ready, assemble one batch in 30 s instead of 60. Crews go first."],
+	"travel": ["Align the carriage", "Space the guides for a loaded carriage. Save 10 kW on batches made from samples."],
+	"hoist": ["Brace the lift", "Brace the shaft against sideways movement. Save 16 kW while the press works a batch from plates."],
+	"jacket": ["Seal the jacket", "Close the return loop to keep the jacket warm between shifts. Save 5 kW while the press is idle."],
+	"return": ["Recirculate heat", "Use the heat left over from one stroke to preheat the next. Save 12 kW while the press runs."],
+	"berth": ["Shore drive", "Tune the shore drive for your mooring. We save 6 kW for as long as your ship is tied up."],
+	"air": ["Carrier brakes", "Feed braking energy back into the freight line. Each carrier in the air saves 3 kW."],
+	"yard": ["Bridge the yard", "Switch the yard to the short feeder. Save 2 kW with the press idle and 8 kW when it’s running."],
+	"rail": ["Bridge transit", "The short tram feeder saves 2 kW even at a standstill. Once the cars move, save up to 10 kW more."],
+	"bath": ["Warm the baths", "Warm the public baths with return water from the desalination plant. Higher flow saves more, up to 9 kW."],
+	"coolant": ["Cool the die", "Run the cold return through the press jacket. We save up to 17 kW while the press is working."],
+	"charge": ["Day charging", "Charging efficiency rises from 92% to 96%. Same schedule, same reserve at dawn."],
+	"draw": ["Night supply", "Discharge efficiency rises from 92% to 96%. The inverter limit, schedule and dawn reserve stay the same."]
 }
 
 
@@ -84,7 +84,7 @@ static func _job(p, job: String, frame: Dictionary, live: Dictionary, ticket: Ar
 		status = t("Requires %s") % stage
 		if job == "dock_drive":
 			status = t("Control requires %s") % stage
-			summary = t("Repair the crane at a trade harbor workshop. Bring the hoist drum and connect the pipes yourself.")
+			summary = t("A courier can take the hoist drum to the trade harbor workshop. Connect the crane pipes yourself.")
 	elif Site.Outfit.personal(p.gear, Site.SCANNER).is_empty():
 		op = ""
 		status = t("Bring a working scanner.")

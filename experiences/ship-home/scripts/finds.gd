@@ -7,6 +7,11 @@ const Catalogue=preload("field_catalogue.gd")
 const Shore=preload("shore_text.gd")
 const Hold=preload("drift_hold.gd")
 const Bloom=preload("crown_bloom.gd")
+const Words=preload("game_language.gd")
+const RESERVE_NOTES=[
+ "On Crown Isle, nectar kicks in at 20% health or less.",
+ "On Crown Isle, pollen restores mana on its own at 20% or less.",
+ "On Crown Isle, resin patches your shield at 20% or less."]
 var ship
 var known:Dictionary={}
 var waiting:Array[Dictionary]=[]
@@ -33,7 +38,7 @@ func add(id:String,icon:String,title:String,where:String,why:String,count:=1):
 
 func sample(sku:String):
  if sku=="reedhare":
-  add(sku,"bag","Reedhare hide & steak","Cargo  /  Field harvest","Use hide for clothing and cook the steak in the galley.")
+  add(sku,"bag","Reedhare hide & steak","Cargo  /  Field harvest","The hide goes into guild shoes. Take the steak to the galley.")
  else:
   add("sample/"+sku,"ore" if sku in ship.mine.ORES else "paint",sku.capitalize(),"","")
 
@@ -56,7 +61,7 @@ func cargo(sku:String,count:int):
  add("salvage/"+sku,"cargo",item[0],"Cargo  /  Space salvage",item[3],count)
 
 func reserve(index:int,count:int):
- add("reserve/"+str(index),"life",Bloom.NAMES[index],"Cargo  /  Field harvest","Automatically restores low %s on Crown Isle."%Bloom.SAP[index],count)
+ add("reserve/"+str(index),"life",Bloom.NAMES[index],"Cargo  /  Field harvest",RESERVE_NOTES[index],count)
 
 func _process(dt:float):
  if current.is_empty() and waiting.is_empty():return
@@ -67,6 +72,14 @@ func _process(dt:float):
   if waiting.is_empty():current={};hide();return
   current=waiting.pop_front()
   if current.id.begins_with("sample/"):describe_sample()
+  elif current.id=="reedhare" or current.id.begins_with("reserve/") or current.id.begins_with("salvage/"):
+   current.title=Words.t(current.title,"field-tools" if current.id=="reedhare" else "goods")
+   current.where=Words.t(current.where,"field-tools")
+   current.why=Words.t(current.why,"devices" if current.id.begins_with("salvage/") else "field-tools")
+  elif current.id=="game":
+   current.title=Words.t(current.title,"goods")
+   current.where=Words.t(current.where,"shore")
+   current.why=Words.t(current.why,"field-meals")
   elif current.id.begins_with("fish/") or current.id=="fillet":
    if current.id=="fillet":current.title=Shore.t(ship,current.title,"goods")
    current.where=Shore.t(ship,current.where)

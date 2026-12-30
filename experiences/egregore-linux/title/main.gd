@@ -549,7 +549,7 @@ func _read() -> void:
      next="name"
      if not data.detail.begins_with("Choose a single-line") and not data.detail.begins_with("Could not") and not data.detail.begins_with("Your profile changed"):_caption(detail,"Choose a display name for your OctoFox profile. You can use up to 24 characters.")
     elif data.needsAvatar:
-     next="new";_caption(detail,"Start in casual clothes or pick a look. Your spacesuit is in the lower deck airlock.")
+     next="new";_caption(detail,"What’ll you wear through the portal? They’ll fit you for a training suit at the Academy.")
     elif data.canPlay:
      next="profile";_caption(detail,"Your OctoFox profile is ready.")
    if next=="loading" and mode=="name":return

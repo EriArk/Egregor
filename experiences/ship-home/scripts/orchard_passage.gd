@@ -17,13 +17,13 @@ const MODEL:="Kimono_Female"
 const STOPS:={"met":ORCHARD,"asked":ORCHARD,"boarded":ORCHARD,"arranged":ORCHARD,
  "later":ORCHARD,"shuttle":ORCHARD,"arrived":ATOLL,"archive":COUNCIL,"mechanic":COUNCIL,"recorder":ORCHARD,"thanks":ATOLL}
 const CLUES:={
- "archive":["Test timetable","Meridian archives","The timetable lists a departure, an empty row and an arrival. The pilot signed for three stops."],
- "mechanic":["A mechanic remembers","Meridian · Pier 04","“We had the door open for forty seconds. I remember the smell of apples. There was no platform on the chart.”"],
- "recorder":["Waterlogged recorder","Echo Orchard · fishing pier","The flight log plays two chimes. A voice calls for passengers to board. Both engines were still running."]}
-const REQUEST:="“My daughter Nila lives on Glass Atoll. I promised her a piece of our orchard. Reed only goes to the biostation. Can you help me get there?”"
-const REASON:="Reed and Iris never agreed where to meet or who would pay for the pier. The trial crew also logged an extra stop."
-const AT_HOME:="Nila planted the saplings by the east canal. Visit the two planters south of the bakery on Glass Atoll."
-const NOTE:="“Nila kept a place for both trees. Come and see them by the canal.”"
+ "archive":["Test timetable","Meridian archives","Between departure and arrival the timetable has one blank line. I count again. The pilot signed for three stops."],
+ "mechanic":["A mechanic remembers","Meridian · Pier 04","“Forty seconds we had that door open. Funny what sticks with you. Apples. I could smell apples. No platform there on the chart.”"],
+ "recorder":["Waterlogged recorder","Echo Orchard · fishing pier","Two chimes on the flight recording, then a boarding call. Under the voice I can still hear both engines running."]}
+const REQUEST:="“I promised my daughter Nila a bit of our orchard. Here it is, all packed. But Reed only goes as far as the biostation and she lives on Glass Atoll. Can you get us there?”"
+const REASON:="Where would the lines meet? Who’d pay for the pier? Reed and Iris couldn’t settle either question. And the trial crew logged one stop too many."
+const AT_HOME:="Nila’s planted both saplings by the east canal on Glass Atoll. I’ll look for the two tubs just south of the bakery."
+const NOTE:="“Nila saved room by the canal for the pair of them. Come and see how they’re doing.”"
 
 static func passenger() -> Dictionary:
  return {"id":PARTY+"/0","label":NAME,"model":MODEL,"uniform":COAT}

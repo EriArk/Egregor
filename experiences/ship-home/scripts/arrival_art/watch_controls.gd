@@ -10,8 +10,8 @@ const VOLUME := "Game volume"
 const SUBTITLES := "Subtitles"
 # Half-open intervals match the two voice poses in watch_cast.gd.
 const CUES := [
-	[29.8, 32.24, "Ves", "Orri, the ring’s lit. Deck’s clear."],
-	[32.72, 35.86, "Orri", "I see it, Ves. Bring them over when they wake up."]
+	[29.8, 32.24, "Ves", "Orri, the ring’s lit. All clear down here."],
+	[32.72, 35.86, "Orri", "I see it, Ves. Bring them to me when they wake up."]
 ]
 
 var _ship

@@ -5,6 +5,11 @@ extends "res://market/plaza/scripts/square.gd"
 const People=preload("merchants.gd")
 const Counter=preload("counter.gd")
 const Greeting=preload("greeting.gd")
+const Punch=preload("res://scripts/bazaar_stamp/encounter.gd")
+var proof:Dictionary={}
+var rook_tool:Node3D
+var tea_tool:Node3D
+var window_case:Node3D
 const PLAZA:=Vector3(30,0,-48)
 const REACH:=2.12
 var counters:Dictionary={}
@@ -63,7 +68,12 @@ func _ready() -> void:
  add_child(dressing);dressing.setup(self)
  add_child(landscape)
  park_market();dressing.park()
- path(Vector3(25,0,0),Vector3(30,0,6));path(Vector3(38,0,-9),Vector3(6,0,22))
+ # Approach the town along the west wall of the rental office. The
+ # former centre line at x=38 ran straight through that building.
+ const WEST := TOWN.x-13.
+ path(Vector3((WEST+10.)*.5,0,0),Vector3(WEST-10.,0,6))
+ path(Vector3(WEST-2.5,0,-13.),Vector3(5.,0,20.))
+ signpost(Vector3(WEST-5.7,0,-3.5),0,"CURIOS    ·    TEA   ↑")
  path(Vector3(-25,0,0),Vector3(30,0,6));path(Vector3(-39,0,-11),Vector3(6,0,25))
  town_square()
  # Connect pad A to the north/south festival avenue, with a fork for the pier.
@@ -134,18 +144,17 @@ func spot(_title:String,_detail:String,_at:Vector3) -> void:
 
 func shop(title:String,at:Vector3,yaw:float,index:int) -> void:
  house(at,4,3,2,yaw,["468377","ad6152","586887","b38658"][index])
- dressing.storefront(at,yaw,index)
+ dressing.storefront(at+Vector3.UP*Punch.Front.DECK,yaw,index)
  var front:=Vector3.BACK.rotated(Vector3.UP,yaw)
  var stand:=at+front*3.67
- block(stand+Vector3.UP*.42,Vector3(3.6,.84,.61),"905e42").rotation.y=yaw
- block(stand+Vector3.UP*.86,Vector3(3.76,.09,.65),"edc78e",false).rotation.y=yaw
- var board:=block(at+front*2.74+Vector3.UP*2.64,Vector3(4.45,.63,.16),"28585b",false)
+ var board:=block(at+front*2.74+Vector3.UP*(2.64+Punch.Front.DECK),Vector3(4.45,.63,.16),"28585b",false)
  board.rotation.y=yaw;text3d(title,Vector3(0,0,.1),.008,board)
  var clerk:String=["Moss","Wisp","Rook","Vale"][index]
  lamp(at+front*4.2+Vector3.UP*2.18,5.6)
- var seller:=at+front*3.06
+ var seller:=stand-front*Punch.Front.WORKSPACE+Vector3.UP*Punch.Front.DECK
  var row:={"title":title,"position":stand+front*1.15,"seller":seller,"yaw":yaw,"attention":seller+Vector3.UP*1.14,"service":["tea","tailor","curios","office"][index]}
  counters[clerk]=row;destinations.append(row)
+ Punch.Front.build(self,stand,yaw,row.service)
  if index==1:
   fitting_booth=preload("res://market/plaza/scripts/fitting_booth.gd").new()
   fitting_booth.position=at+Vector3(-3.25,0,3.38)
@@ -182,15 +191,31 @@ func mount(flight,harbor) -> void:
   flight.solid(center+bounds.get_center(),bounds.size)
  process_mode=Node.PROCESS_MODE_DISABLED
 
+func refresh_punch() -> void:
+ if not on_foot or not counters.has("Rook") or not counters.has("Moss"):return
+ if not is_instance_valid(rook_tool):rook_tool=Punch.counter(self,"Rook",true)
+ var gift:Dictionary=ship.flight.avionics.world.record.punch
+ var commissioned:bool=gift.get("tea",{}).has("served")
+ if commissioned and not is_instance_valid(tea_tool):tea_tool=Punch.counter(self,"Moss",false)
+ if is_instance_valid(tea_tool):tea_tool.visible=commissioned
+ Punch.display_case(self,gift)
+
 func visit(present:bool) -> void:
  if present==on_foot:return
  on_foot=present
  if present:
   process_mode=Node.PROCESS_MODE_INHERIT
   if not people:
+   for row:Dictionary in counters.values():
+    var display:=Node3D.new()
+    add_child(display)
+    display.rotation.y=row.yaw
+    display.position=row.position-Vector3.BACK.rotated(Vector3.UP,row.yaw)*1.15+Vector3.UP*Punch.Front.TOP
+    preload("res://scripts/bazaar_stamp/counter_goods.gd").set_out(display,row.service)
    people=People.new();add_child(people);people.setup(self,ship.walker)
   desk=Counter.new()
   desk.square=self;add_child(desk)
+  refresh_punch()
  else:
   if not speaking.is_empty():ship.speech.interrupt()
   stand_up()
@@ -270,18 +295,32 @@ func talk(row:Dictionary) -> void:
  var person:=Greeting.profile(actor,People)
  var visit:int=ship.speech.visits(person.id)
  var pages:=Greeting.pages(actor.speaker,visit)
+ var ticket:=Punch.offer(self,row)
+ var replies:=[]
+ if row.has("counter"):
+  replies=[{"id":"bye","title":Greeting.t("See you!")},{"id":"service","title":Greeting.service(row.counter)}]
+  if not ticket.is_empty():replies.append(Punch.opening(ticket))
+ tell(row,pages,replies,ticket)
+
+func tell(row:Dictionary,pages:Array,replies:Array,ticket:Dictionary) -> void:
+ if not speaking.is_empty() or not _still_here(row):return
+ var actor:Dictionary=row.actor
+ var person:=Greeting.profile(actor,People)
+ var visit:int=ship.speech.visits(person.id)
  # The plaza rigs are 1.4–1.66 m tall before hats. Keep the shared lens
  # below the awning and the face above the counter and the dialogue card.
  var options:={"species":person.species,"mood":Greeting.mood(actor.speaker,visit),
   "height":1.42 if person.species=="Yeti" else 1.33,"alive":_still_here.bind(row),"done":_farewell}
  if row.has("counter"):
+  options.shop_front=global_basis*Vector3.BACK.rotated(Vector3.UP,row.counter.yaw)
   # The visitor stands up to REACH metres from the approach; the seller
   # stands up to another two metres behind it. Recheck both on return.
   options.range=REACH+2.1
-  options.choices=[{"id":"bye","title":Greeting.t("See you!")},{"id":"service","title":Greeting.service(row.counter)}]
+  options.choices=replies
  if ship.speech.begin(person.id,person.name,pages,actor.node,options):
   ship.kit.cancel_use()
   speaking=row
+  proof=ticket
   if person.species=="Citizen":ship.speech.page.animate(self)
 
 # The vendor's root is a plain Node3D. Forward the shared voice's animation
@@ -296,8 +335,12 @@ func rest(_seconds:=0.) -> void:
 
 func _farewell(answer:String) -> void:
  var row:=speaking
+ var ticket:=proof
  speaking={}
- if answer=="service" and row.has("counter") and _still_here(row):
+ proof={}
+ if answer.begins_with("punch-"):
+  Punch.answer(self,row,ticket,answer)
+ elif answer=="service" and row.has("counter") and _still_here(row):
   desk.open(row.counter)
 
 func interact() -> void:

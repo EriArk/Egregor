@@ -18,6 +18,7 @@ var change:=0
 var archive:bool
 var origin:Node3D
 var sample_at:Vector3
+var _note_locale:=""
 
 func generate(identity:String,inverted:bool) -> bool:
  guide=Compass.new()
@@ -37,7 +38,7 @@ func generate(identity:String,inverted:bool) -> bool:
   pattern.append(2 if i==ceiling else options[floori(sample("axis/"+str(i))*options.size())])
  var point:=Vector3.ZERO
  add_node("Threshold",point,2.2,"exit")
- places.exit="Return to the entrance bridge."
+ places.exit=""
  for i in pattern.size():
   var kit:=int(sample("gallery/"+str(i))*TYPES.size())
   if i>0 and kit==legs.back().kit:kit=(kit+1)%TYPES.size()
@@ -74,21 +75,33 @@ func generate(identity:String,inverted:bool) -> bool:
  return true
 
 func refresh() -> void:
+ places.exit=L.t("This gate takes you back to the entrance bridge.","relic")
+ if _note_locale!=L.current():
+  _note_locale=L.current()
+  for n in wings.size():
+   var wing:=wings[n]
+   places[nodes[wing.seal].kind]=_stairs_note(wing.a,wing.b)
+   if wing.open:_describe_dial(n)
+  for room in chambers:
+   if room.shown:_describe_cell(room)
  title="Gravity   ·   "+AXES[face]+"   /   "+str(roundi(gravity_scale()*100.))+"%"
  if active>=0:
   var cell:=chambers[active]
   title=nodes[cell.entry].name+"   ·   "+str(cell.level)+" / "+str(wings[cell.wing].cells.size())
  for i in legs.size():
   var node:=nodes[i+1]
-  var label:String=TYPES[legs[i].kit]+"   ·   "+AXES[legs[i].face]
-  places[node.kind]=label+"     "+("Scan the light, then leave through the gate." if i==legs.size()-1 else "Rotate here to connect "+AXES[legs[i+1].face]+". Rotate again to return.")
+  var label:String=L.t(TYPES[legs[i].kit],"atlas-paper")+"   ·   "+AXES[legs[i].face]
+  if i==legs.size()-1:
+   places[node.kind]=label+"     "+L.t("Scan the light, then go through the gate to return to the entrance bridge.","relic")
+  else:
+   places[node.kind]=label+" → "+AXES[legs[i+1].face]+"     "+L.t("Turn gravity here to bring the next bridge underfoot. Turn it again to go back.","relic")
 
 func gravity_scale() -> float:
  return .52 if face==2 else (.74 if face!=0 else 1.)
 
 func open(h,machine) -> void:
  if not generate(machine.key,machine.archive):
-  h.fold_space=null;h.notify("Chamber unstable  ·  Bridge remains open");return
+  h.fold_space=null;h.notify(L.t("The chamber is unstable. You can still cross the bridge.","relic"));return
  for n in wings.size():
   if h.kit.known(heart_id(n)):
    reveal(n)
@@ -106,7 +119,7 @@ func open(h,machine) -> void:
   stairs.build(self,h.flight.WALK_LAYER)
  h.kit.stow()
  place(h,0)
- h.notify("Gravity chamber  ·  Follow the illuminated bridge")
+ h.notify(L.t("Gravity chamber  ·  Follow the lights along the bridge.","relic"))
 
 func record_id(n:int) -> String:
  return "dial-"+key+"-"+str(n)
@@ -151,6 +164,7 @@ func at(pos:Vector3) -> int:
   if local.distance_squared_to(nodes[i].p)<nodes[i].r*nodes[i].r:return i
  for i:int in gates:
   if local.distance_squared_to(nodes[i].p)<nodes[i].r*nodes[i].r:return i
+ if watch and regulator>=0 and local.distance_squared_to(nodes[regulator].p)<nodes[regulator].r*nodes[regulator].r:return regulator
  for i in legs.size()+1:
   if local.distance_squared_to(nodes[i].p)<4.84:return i
  return -1
@@ -160,6 +174,7 @@ func other(id:int) -> int:
 
 func caption(id:int) -> String:
  if id==0 or id==legs.size():return "Return to entrance bridge"
+ if id>=0 and id==regulator:return Ledger.t("access")
  if inner.has(id) or hatches.has(id):return chamber_caption(id)
  if shoulders.has(id):
   var wing:=wings[rooms[gates[id]]]
@@ -175,6 +190,8 @@ func use(h,id:int) -> void:
  h.kit.stow()
  if id==0 or id==legs.size():
   close(h,true);return
+ if id==regulator and watch:
+  watch.examine(h);return
  if drives.has(id):
   drive(h,id);return
  if gates.has(id):
@@ -186,7 +203,9 @@ func use(h,id:int) -> void:
   h.walker.motor.gravity=saved_gravity*gravity_scale()
   h.walker.require_neutral=true
   place(h,to);refresh()
-  if active>=0:h.notify(title+"  ·  Follow the lit rim" if not chambers[active].joined else title+"  ·  Bridge ready")
+  if active>=0:
+   var hint:=L.t("Follow the lights around the rim.","relic") if not chambers[active].joined else L.t("Bridge ready","atlas-paper")
+   h.notify(title+"  ·  "+hint)
   else:h.notify(nodes[to].name+"  ·  "+caption(to))
   return
  var target:=other(id)
@@ -197,6 +216,7 @@ func use(h,id:int) -> void:
  h.walker.velocity=Vector3.ZERO
 
 func tick(h,dt:float) -> void:
+ if _note_locale!=L.current():refresh()
  if turning:
   elapsed=minf(1.,elapsed+dt/(1.42 if absi(change)==2 else .94))
   rolling.rotation.z=-QUARTER*(face+change*smoothstep(0.,1.,elapsed))
@@ -227,7 +247,7 @@ func tick(h,dt:float) -> void:
     if p.distance_squared_to(nodes[id].p)<5.:bearing=id
  if lost:
   place(h,bearing)
-  h.notify("Recovered at "+nodes[bearing].name)
+  h.notify(L.t("You’re back at %s.","relic")%nodes[bearing].name)
   return
  var node:=at(h.walker.global_position)
  if node>=0 and h.walker.is_on_floor():

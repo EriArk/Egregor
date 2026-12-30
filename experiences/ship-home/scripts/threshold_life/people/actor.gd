@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 @abstract
-extends StaticBody3D
-## The portrait excludes the speaker's own RID. A static contact follows
-## the staged pose without imparting platform velocity to the walker.
-const PERSON_LAYER := 1 << 20
-const RADIUS := .24
-const HEIGHT := 1.30
+extends "../../locomotion/resident_body.gd"
 const Walk = preload("../walk.gd")
 const Work = preload("shift_hands.gd")
 const WardrobeLOD = preload("wardrobe_lod.gd")
@@ -34,23 +29,6 @@ var _ack := 0.
 var _seated := false
 var _clip := &""
 var _height := HEIGHT
-var _shape := CapsuleShape3D.new()
-var _contact := CollisionShape3D.new()
-
-func _init() -> void:
-	hide()
-	collision_layer = 0
-	collision_mask = 0
-	input_ray_pickable = false
-	add_to_group(&"egregore_person")
-	_shape.radius = RADIUS
-	_contact.name = "Torso"
-	_contact.shape = _shape
-	add_child(_contact)
-	visibility_changed.connect(_visibility)
-
-func _visibility() -> void:
-	collision_layer = PERSON_LAYER if is_visible_in_tree() else 0
 
 func _fit(path: Walk, reduced: bool) -> void:
 	var seat := path.seat if activity == "meal" else 0.
@@ -58,9 +36,7 @@ func _fit(path: Walk, reduced: bool) -> void:
 	var high := lerpf(_height, Walk.CUSHION + _height * .54, seat)
 	if activity == "help" or (activity == "steady" and path.age < 1.4) or (activity == "fall" and reduced):
 		high = _height * .72
-	if not is_equal_approx(_shape.height, high - low):
-		_shape.height = high - low
-		_contact.position.y = (high + low) * .5
+	_fit_torso(low,high)
 
 # Both local variants call Art.present and then bind the very same IK
 # instance. The ferry guest has a different skeleton and no wardrobe.

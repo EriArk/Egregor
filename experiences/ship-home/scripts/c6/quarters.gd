@@ -174,7 +174,7 @@ func sync() -> bool:
 	var records := world.orbital
 	var sealed: bool = records.collected() > 0 and records.job.family in ["assay", "recorder"]
 	var shared = _home.computer.captain_freight
-	var freight: bool = world.manifest() != "" or (shared.profile == _profile \
+	var freight: bool = world.consignment_aboard() or (shared.profile == _profile \
 		and (shared.active.get("stage", 0) == 2 or shared.service_cargo()))
 	var field: bool = world.Trip.aboard(world.expedition) and world.expedition.carrier == "private"
 	racks.sync_state(a, _home.store.locker.stacks(_home), sealed, freight, field)

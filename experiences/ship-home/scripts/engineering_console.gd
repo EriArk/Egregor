@@ -121,7 +121,7 @@ func can_service() -> bool:
 
 func fuel_preview(price:int) -> String:
  var a=ship.flight.avionics
- var after:=minf(a.TANK,a.fuel+price*ship.computer.wallet.FUEL_PER_CREDIT)
+ var after:float=ship.computer.wallet.Bill.tank_after(a.fuel,price)
  return "%.1f → %.1f / %d"%[a.fuel,after,a.TANK]
 
 func can_patch() -> bool:

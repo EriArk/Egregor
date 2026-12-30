@@ -64,6 +64,7 @@ var _height:=1.02
 var _line:=EYE_LINE
 var _half_view:=.56
 var _unit:=1.
+var _counter_front:=Vector3.ZERO
 var _lumi:=false
 var _focus:=Vector3.INF
 var _bearing:=Vector3.ZERO
@@ -73,6 +74,7 @@ var _last_site:=Vector3.INF
 var _angle:=-.24
 var _rise:=.18
 var _reach:=1.22
+var _bounce:OmniLight3D
 
 # Only presentation nodes borrow a turn. Never rotate a seat, route root,
 # mail stand or a scripted performer's rig to solve a camera problem.
@@ -88,6 +90,18 @@ func reserve(clear_height:float)->void:
  var filled:=clampf((492.-clear_height)/160.,0.,1.)
  _line=lerpf(EYE_LINE,.237,filled)
  _half_view=lerpf(.56,.735,filled)
+
+# Only a physical shopfront sets this. Give the worker enough space for
+# hands and shoulders above the existing replies. A customer standing off
+# to the side still sees the goods on both ends of the same counter.
+func at_counter(normal:Vector3,two_rows:bool)->void:
+ _counter_front=normal.normalized()
+ # Reserve headroom for high crowns as well as the greeting animation.
+ _line=.234 if two_rows else .254
+ _half_view=.784 if two_rows else .748
+ _angle=0.
+ _reach=1.34
+ _rise=.24
 
 func bind(w:CollisionObject3D,who:Node3D,eye_height:float,species:String)->void:
  _actor=who
@@ -116,6 +130,7 @@ func bind(w:CollisionObject3D,who:Node3D,eye_height:float,species:String)->void:
  _probe.collision_mask=w.collision_mask
 
 func release()->void:
+ if _bounce:_bounce.visible=false
  if _body_turn and is_instance_valid(_citizen):_body_turn.release(_citizen)
  if _neck_turn and is_instance_valid(_head):_neck_turn.release(_head)
  _body_turn=null;_neck_turn=null
@@ -156,6 +171,31 @@ static func frame_eyes(eye:Vector3,site:Vector3,up:Vector3,half_tangent:float,li
  var down:=-atan((1.-2.*line)*half_tangent)
  return Transform3D(Basis.looking_at(eye-site,up),site).rotated_local(Vector3.RIGHT,down)
 
+# A short, shadowless bounce from the visitor's side in dim exteriors.
+# Its band comes from island_biome's night fill (.155–.175). No island
+# light, material or rig is changed. Dials and other inanimate faces stay dark.
+func _light_face(eye:Vector3,front:Vector3,up:Vector3)->void:
+ if _height<=0. or (not _citizen and not _lumi and not _actor.has_method(&"syllable")):return
+ var sky:=environment if environment else get_world_3d().environment
+ if not sky:return
+ var low:=1.-smoothstep(.174,.22,sky.ambient_light_energy)
+ if low<=.01:
+  if _bounce:_bounce.visible=false
+  return
+ if not _bounce:
+  _bounce=OmniLight3D.new()
+  _bounce.name="ConversationBounce"
+  _bounce.light_color=Color("ffe7c7")
+  _bounce.light_specular=.12
+  _bounce.light_cull_mask=cull_mask
+  _bounce.shadow_enabled=false
+  add_child(_bounce)
+ var reach:=clampf(_unit,.76,1.32)
+ _bounce.visible=true
+ _bounce.omni_range=1.52*reach
+ _bounce.light_energy=.66*reach*reach*low
+ _bounce.global_position=eye+(front*.68+up*.205+front.cross(up)*.32)*reach
+
 func follow(w:CollisionObject3D,eye_offset:Vector3,dt:float)->bool:
  if w!=get_parent() or _actor.get_world_3d()!=w.get_world_3d():return false
  if _bone>=0 and (not is_instance_valid(_head) or not _head.is_visible_in_tree()):return false
@@ -163,6 +203,9 @@ func follow(w:CollisionObject3D,eye_offset:Vector3,dt:float)->bool:
  var up:=_actor.global_basis.y.normalized()
  var front:=face.basis.z.slide(up).normalized()
  if front.is_zero_approx() or not face.is_finite() or _unit<.01:return false
+ if not _counter_front.is_zero_approx():
+  var from_stall:=_counter_front.signed_angle_to(front,up)
+  front=_counter_front.rotated(up,clampf(from_stall,-.21,.21))
  # Keep the natural nod and breathing inside the shot. Follow translations
  # in the speaker's frame so a moving ferry carries both eyes and lens.
  var local:=_actor.to_local(face.origin)
@@ -196,4 +239,5 @@ func follow(w:CollisionObject3D,eye_offset:Vector3,dt:float)->bool:
   # Preserve the same projected size when the wall requires a shorter shot.
   fov=rad_to_deg(2.*atan(_half_view/_reach))
  global_transform=frame_eyes(eye,site,up,_half_view/_reach,_line)
+ _light_face(eye,_bearing,up)
  return true

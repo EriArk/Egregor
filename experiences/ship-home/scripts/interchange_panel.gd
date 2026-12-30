@@ -4,6 +4,8 @@ extends "station_counter.gd"
 ## action can reserve a shift, submit a vote or open a freight order.
 const Line=preload("public_line.gd")
 const Office=preload("transit_office.gd")
+const Plans=preload("linden_plans/schedule.gd")
+const Builders=preload("linden_plans/builders.gd")
 const PORTS:=[0,1,15,19,14]
 const STAGES:=["Construction","Services","Network"]
 const CENTRES:=[Vector2(178,292),Vector2(178,455),Vector2(333,373),Vector2(478,373),Vector2(618,457)]
@@ -19,6 +21,8 @@ var remembered:Dictionary={}
 var pilot:=""
 var account:=""
 var last_stage:=-1
+var last_phase:=""
+var check_after:=0
 
 func setup(computer):
  super.setup(computer)
@@ -36,6 +40,31 @@ func clear_focus():
  remembered.clear()
  pilot="";account=""
  last_stage=-1
+ last_phase=""
+
+# The manifest can disappear without an office reply. While the book is
+# open, invalidate stale rows locally. The existing office owns every poll.
+func _process(dt:float):
+ if not is_visible_in_tree() or pc.instrument!=self or pc.items.is_empty():return
+ if pc.notice.text!=message:pc.notice.text=Plans.t(pc.notice.text)
+ super._process(dt)
+ var now:=Time.get_ticks_msec()
+ if now<check_after:return
+ check_after=now+250
+ if pc.TransitDesk.update_reading(pc):return
+ var row:Dictionary=pc.items[pc.index]
+ var feed=pc.captain_freight
+ if row.works not in ["","route"] and pc.action.visible:
+  var blocked:bool=not row.available or Plans.busy(feed)
+  if pc.action.disabled!=blocked:
+   pc.action.disabled=blocked
+   queue_redraw()
+ if pc.index==0 and row.phase=="ballot":
+  var left:int=feed.office.remaining(int(feed.office.state.left))
+  var stamp:=Plans.t("Closes in %s")%Plans.clock_text(left)
+  if pc.figures.text!=stamp:
+   pc.figures.text=stamp
+   queue_redraw()
 
 func inspect(i:int):
  if i<ids.size() and ids[i]>=0:pc.select(ids[i])
@@ -102,12 +131,16 @@ func move_selection(dir:Vector2i):
  elif dir.y<0:open_overview()
  elif dir.x>0 and cancel.visible:review_release()
 
+func job_title(row:Dictionary)->String:
+ var name_text:String=row.name.get_slice("   ·   ",0)
+ return Builders.t(name_text) if row.item in Builders.CARDS else port_sign(name_text)
+
 func present():
  arrange_counter()
  for b in buttons+arrows+nodes+tabs:b.hide()
  var row:Dictionary=pc.items[pc.index]
  var office=pc.captain_freight.office
- var opened:bool=pc.ship.flight.avionics.world.corridor!=""
+ var phase:String=pc.items[0].phase
  if pilot!=pc.ship.profile or account!=pc.captain_freight.account_id or row.item=="refresh":
   clear_focus()
   pilot=pc.ship.profile;account=pc.captain_freight.account_id
@@ -117,7 +150,9 @@ func present():
   var group:Array[int]=[]
   for key in keys:group.append(pc.items.find_custom(func(r):return r.item==key))
   groups.append(group)
- stage=2 if opened else (1 if office.state.get("phase")=="ballot" else 0)
+ if last_phase!=phase:last_stage=-1
+ last_phase=phase
+ stage=1 if phase=="ballot" else (0 if phase=="works" or row.item=="refresh" else 2)
  if row.item=="overview" and last_stage>=0 and groups[last_stage].any(func(idx):return idx>=0):stage=last_stage
  if row.item=="cancel":stage=0
  for i in groups.size():
@@ -131,7 +166,7 @@ func present():
  for i in groups.size():
   if not groups[i].any(func(idx):return idx>=0):continue
   var area:=P.tab_area(P.GRID,P.CATALOGUE.size.x,used,slot)
-  tabs[i].accessibility_name=Services.t(STAGES[i])
+  tabs[i].accessibility_name=Plans.t("Timetables") if i==1 else Services.t(STAGES[i])
   tabs[i].position=area.position;tabs[i].size=area.size;tabs[i].show()
   slot+=1
  overview.visible=used>0
@@ -141,14 +176,17 @@ func present():
  for i in ids.size():
   var b:=nodes[i]
   if ids[i]<0:continue
-  b.show();b.accessibility_name=port_sign(pc.items[ids[i]].name.get_slice("   ·   ",0))
+  b.show();b.accessibility_name=job_title(pc.items[ids[i]])
   match stage:
    0:
     b.position=Vector2(99+i%2*300,256+(i/2)*87);b.size=Vector2(287,77)
    1:
-    b.position=Vector2(99,256+i*116);b.size=Vector2(587,106)
+    b.position=Vector2(99,256 if phase=="" else 256+i*116);b.size=Vector2(587,106)
+    b.accessibility_name+="  "+pc.items[ids[i]].measure
    2:
     b.position=CENTRES[i]-Vector2(66,31);b.size=Vector2(132,90)
+ if stage==0 and row.item in Builders.CARDS:
+  pc.action.text=Builders.action(pc.action.text)
  pc.atlas_count.text=pc.wallet.caption()
 
 func _draw():
@@ -167,7 +205,7 @@ func _draw():
    var b:=tabs[i]
    if not b.visible:continue
    var ink:=P.tab_pill(self,b.get_rect(),stage==i,b.is_hovered())
-   centered(b.get_rect().get_center().x,b.get_rect().get_center().y+7,Services.t(STAGES[i]),b.size.x-16,19,ink)
+   centered(b.get_rect().get_center().x,b.get_rect().get_center().y+7,b.accessibility_name,b.size.x-16,19,ink)
   match stage:
    0:construction()
    1:plans()
@@ -196,27 +234,20 @@ func construction():
   var c:=r.position+Vector2(38,39)
   draw_circle(c,25,P.SOFT if complete else (P.SUN if busy else P.BLUE),true,-1,true)
   S.Icons.draw(self,"assigned" if complete else item.symbol,c,28,P.HEAD if complete else (HONEY if busy else OCEAN))
-  P.print_at(self,r.position+Vector2(76,34),port_sign(item.name.get_slice("   ·   ",0)),197,20,INK)
+  P.print_at(self,r.position+Vector2(76,34),job_title(item),197,20,INK)
   P.print_at(self,r.position+Vector2(76,59),port_sign(label),197,17,P.HEAD if complete or chosen else P.MUTED)
 
 func plans():
- var office=pc.captain_freight.office
- var w=pc.ship.flight.avionics.world
  for i in ids.size():
   if ids[i]<0:continue
-  var key:String=pc.items[ids[i]].item
-  var plan:Dictionary=Line.PLANS[key]
+  var row:Dictionary=pc.items[ids[i]]
+  var plan:Dictionary=Line.PLANS[row.item]
   var r:=nodes[i].get_rect()
   var chosen:bool=ids[i]==pc.index
   P.row(self,r,chosen,false,false,21)
-  P.print_at(self,r.position+Vector2(24,37),plan.title,278,24,INK)
-  var votes:int=office.state.get("options",{}).get(key,0)
-  var status:=port_sign("1 vote") if votes==1 else port_sign("%d votes")%votes
-  if w.corridor==key:status=port_sign("In service")
-  elif office.state.get("choice")==key:status=port_sign("Your vote")
-  elif office.state.get("phase")=="works":status=port_sign("Proposed")
+  P.print_at(self,r.position+Vector2(24,37),row.name,348,24,INK)
   P.pill(self,Rect2(r.position+Vector2(387,13),Vector2(178,35)),P.CREAM)
-  centered(r.end.x-111,r.position.y+37,status,159,18,P.HEAD)
+  centered(r.end.x-111,r.position.y+37,row.badge,159,18,P.HEAD)
   var n:int=plan.cargo
   var captions:=[port_sign("%d s flight")%plan.time,port_sign("%s seats")%plan.seats,
    port_sign("1 crate") if n==1 else port_sign("%d crates")%n]
@@ -230,6 +261,8 @@ func network():
  dots(Rect2(112,263,557,315),P.HEAD,16)
  for i in Line.ROUTES.size():
   var edge:Array=Line.ROUTES[i]
+  # Alder continues outside this five-stop inset.
+  if edge[0] not in PORTS or edge[1] not in PORTS:continue
   var a:Vector2=CENTRES[PORTS.find(edge[0])]
   var b:Vector2=CENTRES[PORTS.find(edge[1])]
   draw_line(a,b,COLOURS[i],8,true)
@@ -245,12 +278,42 @@ func network():
   S.Icons.draw(self,pc.items[ids[i]].symbol,c,29,P.CREAM if selected else INK)
   P.pill(self,Rect2(c.x-64,c.y+30,128,31),P.SEA if selected else P.CREAM)
   centered(c.x,c.y+52,pc.TransitDesk.SHORT[PORTS[i]],119,18,P.CREAM if selected else INK)
- centered(392,565,port_sign("Pier 05")+"  ·  "+Line.PLANS[pc.ship.flight.avionics.world.corridor].title,518,20,P.HEAD)
+ var service:String=pc.ship.flight.avionics.world.corridor
+ var origin:=port_sign("Pier 05") if pc.items[0].phase=="open" else Plans.t("Saved aboard")
+ if service in Line.PLANS:centered(392,565,origin+"  ·  "+Plans.t(Line.PLANS[service].title),518,20,P.HEAD)
+
+# Keep the worker, the ferry's own cargo and a separate order legible
+# even when they concern identical parts. No new focus targets.
+func activity(groups:Array,top:int,bottom:int):
+ var rows:=0
+ for group:Array in groups:rows+=group[1].size()
+ if rows==0:return
+ var stride:=minf(32.,float(bottom-top-5*(groups.size()-1))/rows)
+ var size:=clampi(floori(stride*.8),16,21)
+ var y:=float(top)
+ for group:Array in groups:
+  if y>top:
+   draw_dashed_line(Vector2(815,y+2),Vector2(1181,y+2),P.RULE,1.5,6.)
+   y+=5.
+  var ink:=OCEAN if group[0]=="ship" else HONEY if group[0]=="cargo" else P.HEAD
+  S.Icons.draw(self,group[0],Vector2(793,y+stride*.5),23,ink)
+  for i in group[1].size():
+   P.print_at(self,Vector2(815,y+stride*.5+size*.335),group[1][i],366,size,ink if i==0 else INK,0,900 if i==0 else 800)
+   y+=stride
 
 func details(row:Dictionary):
  var data:Dictionary=pc.captain_freight.office.state
- heading(port_sign(row.name.get_slice("   ·   ",0)),row.symbol,P.BLUE,OCEAN)
- P.print_at(self,Vector2(780,218),pc.figures.text,401,20,P.HEAD)
+ var caption:=job_title(row)
+ var measure:String=pc.figures.text
+ var body:String=pc.description.text
+ if stage==0 and row.item in Builders.CARDS:
+  measure=Builders.t(measure)
+  body=Builders.details(row.item,pc.ship.flight.Regions.CONTACTS,data.get("done",{}))
+ elif row.item=="cancel":
+  measure=Builders.t(measure.get_slice("   ·   ",0))+"  ·  "+port_sign("Your crew")
+  body=Builders.t(body)
+ heading(caption,row.symbol,P.BLUE,OCEAN)
+ P.print_at(self,Vector2(780,218),measure,401,20,P.HEAD)
  var y:=245
  if row.has("traffic"):
   var widget=pc.previews.get_child(0)
@@ -262,18 +325,19 @@ func details(row:Dictionary):
    centered(r.position.x+82,270,str(info[1]),74,22,INK)
    centered(r.position.x+65,298,info[2],119,16,P.MUTED)
   y=323
- elif row.item not in Line.PLANS and not data.is_empty() and stage==0:
+ elif row.item not in Line.PLANS and pc.items[0].phase!="" and stage==0:
   var completed:int=data.get("done",{}).size()
   for i in Office.JOBS.size():
    P.pill(self,Rect2(780+51*i,236,44,9),P.SEA if i<completed else P.RULE)
   y=264
  else:divider(235)
- var bottom:=469 if cancel.visible or row.item=="cancel" or message!="" else 522 if pc.action.visible else 591
- P.lines(self,Rect2(780,y,401,bottom-y),pc.description.text,20,INK)
+ var bottom:=469 if cancel.visible or row.item=="cancel" or message!="" or row.has("hint") else 522 if pc.action.visible else 591
+ if row.has("traffic"):activity(pc.previews.get_child(0).activity,y,bottom)
+ else:P.lines(self,Rect2(780,y,401,bottom-y),body,20,INK)
  if cancel.visible:
   P.row(self,cancel.get_rect(),false,false,true)
   centered(980,507,Services.t("Review release"),352,18,RUST)
  elif row.item=="cancel":
   P.row(self,cancel.get_rect(),true,false,true)
   centered(980,507,Services.t("Release reservation"),352,18,RUST)
- else:note()
+ else:note(row.get("hint",""))

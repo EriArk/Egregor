@@ -3,6 +3,7 @@ extends "office_strip.gd"
 ## The helm's live readouts and circuit selectors share the engineering model.
 ## All buttons are navigation only. Power changes still require the console.
 const Fleet=preload("fleet.gd")
+const BridgeWords=preload("bridge_words.gd")
 const MODULE_ICONS:=["boost","shield","radar","radio","jump","extend"]
 const LINKS:={"logbook":"list","dispatch":"globe","local-credits":"bag","fuel-supply":"fuel","guest-seats":"friends","freight-pallet":"cargo","scout":"launch","buggy":"manual","office":"pin","passage-status":"course","shared-dispatch":"radio"}
 const SYSTEM_AREAS:=[Rect2(49,160,536,345),Rect2(603,420,626,166),Rect2(49,517,262,69),Rect2(322,517,263,69)]
@@ -42,14 +43,29 @@ func move_selection(dir:Vector2i):
  pc.select(NEIGHBOURS[pc.index][step])
 
 func present():
+ var face:=BridgeWords.font()
+ if heading_font.base_font!=face:heading_font.base_font=face
  var systems:bool=pc.page==0
  var single:bool=pc.page in [pc.CLAN,pc.BUSINESS]
  display(507,81,Vector2(910,332))
  if systems or single:
   for b in buttons+arrows:b.hide()
+ else:
+  for i in arrows.size():
+   arrows[i].accessibility_name=BridgeWords.t("Previous page" if i==0 else "Next page")
+  for i in buttons.size():
+   if not buttons[i].visible:continue
+   var data:=card(pc.items[first+i])
+   buttons[i].accessibility_name=data[2]+"  "+data[3]
  for i in quick.size():
   quick[i].visible=systems
-  if systems:quick[i].accessibility_name=pc.items[i].name+" "+pc.items[i].measure
+  if systems:
+   var row:Dictionary=pc.items[i]
+   var reading:String=row.measure
+   if row.has("circuit"):
+    var a=pc.ship.flight.avionics
+    reading=BridgeWords.t("%d MW")%a.MODULE_MW[row.circuit] if a.enabled[row.circuit] else BridgeWords.t("Offline")
+   quick[i].accessibility_name=BridgeWords.t(row.name)+" "+reading
  if pc.page==pc.CLAN and clan_art.is_empty():
   for name in ["island","station"]:
    var path:String="res://market/plaza/assets/transit/arrival-"+name+".jpg"
@@ -65,9 +81,22 @@ func tick(now:int):
 func card(row:Dictionary)->Array:
  var symbol:String=LINKS.get(row.id,row.get("symbol","course"))
  if row.has("field_op"):symbol="launch" if row.field_op in ["fighter","fighter-bay"] else "manual"
- return [symbol,mint,row.name,row.measure]
+ # The survey office's measure is a station name. Route,
+ # wallet and supply reports already arrive in the captain's language.
+ var title:String=row.name
+ if row.id in ["office","logbook","passage-status","guest-seats","freight-pallet","hangar","scout"]:
+  title=BridgeWords.t(title)
+ return [symbol,mint,title,_measure(row.id,row.measure)]
+
+func _measure(id:String,value:String)->String:
+ return BridgeWords.t(value) if id in ["logbook","freight-pallet","hangar"] else value
 
 func style_tab(button:Button,i:int,active:bool):
+ # Language may change without a change of focus. Always use the source tab.
+ var caption:=BridgeWords.t(pc.TABS[i])
+ if button.text!=caption:button.text=caption
+ var face:=BridgeWords.font()
+ if button.get_theme_font("font")!=face:button.add_theme_font_override("font",face)
  if button.get_meta("bridge_active",-1)==int(active):return
  button.set_meta("bridge_active",int(active))
  var fill:=Color("f6e8c8") if active else Color("254950")
@@ -92,10 +121,22 @@ func block(r,fill,border=Color.TRANSPARENT,radius=14,b=1,depth=0):
  draw_style_box(s,r)
 func line(x1,y1,x2,y2,col,w=1.):
  draw_line(Vector2(x1,y1),Vector2(x2,y2),col,w,true)
-func label(x,y,value,sz,col=cream,align=0,bold=false):
- var f=heading_font if bold else ThemeDB.fallback_font
- var extent=f.get_string_size(value,0,-1,sz).x
- draw_string(f,Vector2(roundf(x-extent*align),roundf(y+sz*.34)),value,0,-1,sz,col)
+# The strip's regular face needs the same CJK fallbacks as its headings.
+func text(at:Vector2,value:String,width:float,px:int,tint:Color,align:=HORIZONTAL_ALIGNMENT_LEFT):
+ var face:=heading_font.base_font
+ while px>14 and face.get_string_size(value,align,-1,px).x>width:px-=1
+ draw_string(face,at,value,align,width,px,tint)
+
+func prose(r:Rect2,value:String,px:int,tone:Color):
+ var face:=heading_font.base_font
+ while px>14 and face.get_multiline_string_size(value,0,r.size.x,px).y>r.size.y:px-=1
+ draw_multiline_string(face,r.position+Vector2(0,face.get_ascent(px)),value,0,r.size.x,px,-1,tone)
+
+func label(x,y,value,sz,col=cream,align=0,bold=false,width:=-1.):
+ var f:Font=heading_font if bold else heading_font.base_font
+ while width>0 and sz>14 and f.get_string_size(value,0,-1,sz).x>width:sz-=1
+ var extent:=f.get_string_size(value,0,-1,sz).x
+ draw_string(f,Vector2(roundf(x-extent*align),roundf(y+sz*.34)),value,0,width,sz,col)
 func edge(r,c=trim,rad=13):
  block(Rect2(r.position+Vector2(0,2),r.size),Color("92d2bd38"),Color.TRANSPARENT,rad,0)
  block(r,seam,seam,rad,1,2)
@@ -125,7 +166,7 @@ func chassis():
  var p=Vector2(81,57)
  draw_circle(p,24,seam);draw_circle(p,22,brass);draw_circle(p,20,night)
  icon(81,57,"terminal",26,mint)
- label(119,56,"Deck equipment" if pc.page==pc.DECK else "Ship computer",31,cream,0,true)
+ label(119,56,BridgeWords.t("Deck equipment" if pc.page==pc.DECK else "Ship computer"),31,cream,0,true,356)
  block(Rect2(525,46,230,22),seam,Color("59716b"),9)
  draw_texture_rect(mesh,Rect2(530,50,220,14),false,Color("bf9e84"))
  for i in 3:
@@ -168,15 +209,15 @@ func vessel(r:Rect2,a):
   var value:float=[a.hull,a.shield,a.fuel][i]
   var limit:float=a.TANK if i==2 else 100.
   var t:Color=S.ROSE if value<limit*.2 else [mint,blue,gold][i]
-  label(x,y,["Hull","Shield","Fuel"][i],18,mute)
+  label(x,y,BridgeWords.t(["Hull","Shield","Fuel"][i]),18,mute)
   label(x+dx-20,y,"%d / %d"%[floori(value),limit] if i==2 else "%d%%"%roundi(value),18,t,1,true)
   gauge(Rect2(x,y+17,dx-20,8),value,limit,t)
 
 func instruments(a):
  vessel(quick[0].get_rect(),a)
  edge(Rect2(603,160,626,249),trim,17)
- label(626,191,"Components",23,cream,0,true)
- label(1201,191,"%d / %d MW"%[a.reactor_draw(),a.REACTOR_MW],20,gold,1,true)
+ label(626,191,BridgeWords.t("Components"),23,cream,0,true)
+ label(1201,191,BridgeWords.t("%d / %d MW")%[a.reactor_draw(),a.REACTOR_MW],20,gold,1,true)
  for i in a.MODULES.size():
   var r:=quick[4+i].get_rect()
   var x:=r.position.x
@@ -185,17 +226,19 @@ func instruments(a):
   var tint:Color=mint if a.enabled[i] and not missing else S.ROSE
   block(r,Color("18373b"),Color("305459"),11)
   icon(x+24,y,MODULE_ICONS[i],22,tint)
-  label(x+45,y,a.MODULES[i],18)
-  label(x+249,y,"No mod" if missing else ("%d MW"%a.MODULE_MW[i] if a.enabled[i] else "Off"),17,tint,1)
+  var status:String=BridgeWords.t("No mod") if missing else (BridgeWords.t("%d MW")%a.MODULE_MW[i] if a.enabled[i] else BridgeWords.t("Off"))
+  var room:=minf(80.,heading_font.base_font.get_string_size(status,0,-1,17).x)
+  label(x+45,y,BridgeWords.t(a.MODULES[i]),18,cream,0,false,196.-room)
+  label(x+249,y,status,17,tint,1,false,80.)
   light(x+265,y,tint)
  edge(quick[1].get_rect(),trim,16)
- label(626,454,"Power distribution",22,cream,0,true)
- label(1165,454,"Auto" if a.auto_power() else "Manual",18,mint,1)
+ label(626,454,BridgeWords.t("Power distribution"),22,cream,0,true)
+ label(1165,454,BridgeWords.t("Auto" if a.auto_power() else "Manual"),18,mint,1)
  icon(1196,454,"next",20,brass)
  for i in 3:
   var x:=627+i*194
   var tint:Color=[mint,gold,blue][i]
-  label(x,502,["Systems","Engines","Weapons"][i],18,mute)
+  label(x,502,BridgeWords.t(["Systems","Engines","Weapons"][i]),18,mute,0,false,112)
   label(x+164,502,"%d / 4"%a.pips[i],18,tint,1,true)
   for j in 4:block(Rect2(x+42*j,527,37,25),tint if j<a.pips[i] else Color("214047"),Color.TRANSPARENT,5,0)
  for i in 2:
@@ -205,11 +248,11 @@ func instruments(a):
   icon(x+31,551,"modules" if i==0 else "tune",26,gold)
   if not i:
    var count:int=pc.KITS.filter(func(key):return key in a.installed).size()
-   label(x+55,539,"Outfitting",20,cream,0,true)
-   label(x+55,564,"%d / %d installed"%[count,pc.KITS.size()],16,mint)
+   label(x+55,539,BridgeWords.t("Outfitting"),20,cream,0,true,171)
+   label(x+55,564,BridgeWords.t("%d / %d installed")%[count,pc.KITS.size()],16,mint,0,false,171)
   else:
-   label(x+55,539,"Deck equipment",20,cream,0,true)
-   label(x+55,564,"Cabin & bays",16,mint)
+   label(x+55,539,BridgeWords.t("Deck equipment"),20,cream,0,true,171)
+   label(x+55,564,BridgeWords.t("Cabin & bays"),16,mint,0,false,171)
   icon(r.end.x-23,551,"next",18,brass)
  block(quick[pc.index].get_rect().grow(1),Color("ffd8860c"),gold,20 if pc.index==0 else 14,3)
 
@@ -218,9 +261,9 @@ func destination(row:Dictionary):
  var tint:=mint if clan else gold
  edge(Rect2(49,167,1180,416),trim,20)
  badge(Vector2(109,231),"station" if clan else "work",tint,31)
- strong(Vector2(165,231),row.name,620,33,cream)
- text(Vector2(166,262),row.measure,660,21,tint)
- prose(Rect2(81,287,1093,80),row.body,22,S.INK)
+ strong(Vector2(165,231),BridgeWords.t(row.name) if clan else row.name,620,33,cream)
+ text(Vector2(166,262),BridgeWords.t(row.measure) if clan else row.measure,660,21,tint)
+ prose(Rect2(81,287,1093,80),BridgeWords.t(row.body) if clan else row.body,22,S.INK)
  if clan:
   for i in clan_art.size():
    var p:=Vector2(80+566*i,354)
@@ -231,7 +274,7 @@ func destination(row:Dictionary):
    crop.x=crop.y*rect.size.x/rect.size.y
    draw_texture_rect_region(art,rect,Rect2((art.get_size()-crop)*.5,crop))
    block(Rect2(p+Vector2(14,148),Vector2(173 if i else 108,38)),Color(WELL,.92),trim)
-   text(p+Vector2(31,174),"Island" if i==0 else "Orbital station",145,19,cream)
+   text(p+Vector2(31,174),BridgeWords.t("Island" if i==0 else "Orbital station"),145 if i else 80,19,cream)
   return
  if pc.ship.crew.bridge.guest:return
  var b:Dictionary=pc.ship.flight.avionics.world.company.book
@@ -240,11 +283,11 @@ func destination(row:Dictionary):
   block(r,Color("18373b"),trim,15)
   if b.is_empty():
    badge(r.position+Vector2(45,47),["station","cargo","ship"][i],mint,23)
-   strong(r.position+Vector2(25,106),["Find a workroom","Pack an order","Make a delivery"][i],305,22,cream)
-   text(r.position+Vector2(25,137),["On an island wharf","Choose a local buyer","Fly or hire a pilot"][i],305,18,mute)
+   strong(r.position+Vector2(25,106),pc.Business.t(["Find a workroom","Pack an order","Make a delivery"][i]),305,22,cream)
+   text(r.position+Vector2(25,137),pc.Business.t(["On an island wharf","Choose a local buyer","Fly or hire a pilot"][i]),305,18,mute)
   else:
    badge(r.position+Vector2(45,47),["station","friends","ship"][i],mint,23)
-   text(r.position+Vector2(83,54),["Home port","Employees","Trips"][i],240,19,mute)
+   text(r.position+Vector2(83,54),pc.Business.t(["Home port","Employees","Pilot deliveries"][i]),240,19,mute)
    strong(r.position+Vector2(25,123),[pc.Business.name_at(b.home),str(int(b.hand)+int(b.pilot)),str(b.runs)][i],310,26,cream)
 
 func readouts(id:String):
@@ -264,14 +307,14 @@ func readouts(id:String):
     var pos:=Vector2(x+12+69*(j%2),222 if j<2 else 361)
     block(Rect2(pos,Vector2(55,47)),mint if occupied else Color("16353b"),mint if occupied else trim,12)
     if occupied:icon(pos.x+27,pos.y+23,"user",23,ink)
-  label(982,446,"Available seats   %d"%(seats-taken),19,mint,.5)
+  label(982,446,BridgeWords.t("Available seats   %d")%(seats-taken),19,mint,.5)
   return
  var counters:Array
  if id=="logbook":
   counters=[["tune","Service receipts",str(world.record.maintenance.size())],["cargo","Delivery receipts",str(world.deliveries.size())],["station","Survey reports",str(world.survey.reports.size())]]
  for i in counters.size():
   var value:Array=counters[i]
-  label_box(Rect2(81+374*i,350,360,94),value[0],value[1],value[2],mint)
+  label_box(Rect2(81+374*i,350,360,94),value[0],BridgeWords.t(value[1]),value[2],mint)
 
 func _draw():
  if not visible or pc.items.is_empty():return
@@ -286,7 +329,9 @@ func _draw():
   var data:=card(row)
   edge(Rect2(46,161,1188,330),trim,19)
   badge(Vector2(109,219),data[0],data[1],26)
-  strong(Vector2(157,220),row.name,720,26,cream)
-  text(Vector2(155,256),pc.figures.text,1003,20,gold)
-  prose(Rect2(81,277,531 if has_chart else 670 if row.id=="guest-seats" else 1100,191),pc.description.text,20,S.INK)
+  strong(Vector2(157,220),data[2],720,26,cream)
+  text(Vector2(155,256),_measure(row.id,pc.figures.text),1003,20,gold)
+  var body:String=pc.description.text
+  if row.id in ["office","logbook","guest-seats","freight-pallet","hangar","scout"]:body=BridgeWords.t(body)
+  prose(Rect2(81,277,531 if has_chart else 670 if row.id=="guest-seats" else 1100,191),body,20,S.INK)
   if not has_chart:readouts(row.id)

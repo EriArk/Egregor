@@ -17,10 +17,10 @@ const TABS := {
 }
 const SOUNDS := {
 	Visit.Traffic.QUIET: "The fish slips over a beam and disappears. The spoon lies still. All you hear is the breeze.",
-	Visit.Traffic.FERRY_IN: "Two high notes against the cup. The Alder ferry is coming down over the pier.",
-	Visit.Traffic.FERRY_OUT: "Two high notes against the cup. The Alder ferry is lifting off from the pier.",
+	Visit.Traffic.FERRY_IN: "Ping, ping. The spoon taps the rim of the cup as the Alder ferry settles over the pier.",
+	Visit.Traffic.FERRY_OUT: "The Alder ferry lifts off from the pier. The spoon rings twice against the cup, high and clear.",
 	Visit.Traffic.FREIGHT_IN: "The spoon hums one low note. A freighter is coming in over the harbour.",
-	Visit.Traffic.FREIGHT_OUT: "One low note fades along the spoon. A freighter is heading out from the harbour.",
+	Visit.Traffic.FREIGHT_OUT: "A freighter heads out of the harbour. The spoon holds its low note a moment longer, then falls quiet.",
 }
 const LEAVE := "Get up"
 const TABLE_END := [LEAVE,"Sit a little longer"]
@@ -142,11 +142,11 @@ func _line() -> Array:
 		"tray":
 			if index == 1:
 				return ["A spoon in the sun", "Light from the window pools in the spoon. Tilt it a little and a bright fish swims along the ceiling.", "Catch the light"]
-			return ["Soup and a warm roll", "Green onion curls on top of the broth. The roll leaves flour on your fingers." if garnish else "A thin broth today. The crust of the roll still crackles when you press it.", "Break the roll"]
+			return ["Soup and a warm roll", "Green onion curls on top of the broth. The roll leaves flour on your fingers." if garnish else "Light broth with no green onions today. Press the crust of the warm roll and you can hear it crackle.", "Break the roll"]
 		"bread":
 			if index == 1:
-				return ["The crisp heel", "Keep the heel out of the soup. Save the crunch for the last mouthful.", "Eat the soup and bread"]
-			return ["A boat of bread", "The middle of the roll is hollow. Just the right shape to scoop up the broth.", "Dip and eat"]
+				return ["The crisp heel", "You put the crust on the saucer, well clear of the broth. That last bite’s going to crunch.", "Eat the soup and bread"]
+			return ["A boat of bread", "There’s a little hollow inside the roll. A spoonful of broth fits nicely.", "Dip and eat"]
 		"dipped": return ["A blue sail", "The last bite melts on your tongue. A little blue boat comes into view at the bottom of the bowl.", LEAVE]
 		"crust": return ["The last crumb", "Crunch! For a second it’s louder than the yard. There’s a little blue boat at the bottom of the bowl.", LEAVE]
 		"still": return ["A quiet minute", SOUNDS[traffic], LEAVE]
@@ -161,13 +161,13 @@ func _line() -> Array:
 		"boat": return ["A harbour of your own", "The little boat rides the folds of the quilt. The lamp above your pillow makes a fine lighthouse.", LEAVE]
 		"glider": return ["A soft landing", "One loop past the wardrobe, a dip of the wing and a perfect landing on the pillow.", LEAVE]
 		"rested": return ["A moment to yourself", "You let your shoulders sink into the pillow. The curtain brushes the quilt and drifts away.", LEAVE]
-		"scroll": return ["Under the roll", "There’s a pinhole at the end of a path. A sheet of tracing paper shows the courtyard as it is today.", "Unroll the tracing"]
+		"scroll": return ["Under the roll", "Someone stuck a pin through the end of the path. On the tracing paper above it you can make out the courtyard as it is today.", "Unroll the tracing"]
 		"trace":
 			return [["The first roof","The old arch","The timber slipway"][index],
-				"Slide a landmark over the red pinhole. Look for the point where both ends of the path line up.", "Hold it to the light"]
-		"roof": return ["A roof for the next arrival", "The roof fits the start of the path. The hole is farther east, at the other end. Someone drew a pair of boots there.", "Shift the tracing"]
-		"yard": return ["A boat on rollers", "The slipway sits well south of the path. The boat has no mast yet. Two small figures are already pushing.", "Shift the tracing"]
-		_: return ["The same landing place", "Both ends line up. Under the soft mat, the old paving is still there. The arch was already standing when the first roof went up.", CLOSE]
+				"Slide the tracing until a landmark covers the red pinhole. Do both ends of the path match up?", "Hold it to the light"]
+		"roof": return ["A roof for the next arrival", "The roof lines up with the start of the path. The pin went in at the other end, farther east. Look closely. Someone drew a pair of boots there.", "Shift the tracing"]
+		"yard": return ["A boat on rollers", "The slipway is much farther south than the path. The boat hasn’t even got a mast yet and two tiny figures are already pushing it along.", "Shift the tracing"]
+		_: return ["The same landing place", "Both ends fit. The old paving is still under that soft mat. And the arch? It was standing here before anyone put up the first roof.", CLOSE]
 
 
 func field_page() -> bool:
@@ -178,9 +178,9 @@ func page() -> Dictionary:
 	var line := _line()
 	var note := ""
 	match place:
-		"cafe": note = Visit.t("The kitchen shares this pot with everyone. Lunch is on the house.")
+		"cafe": note = Visit.t("One big pot for everyone. Lunch is free.")
 		"dorm": note = Visit.t("Bunk tag · %s") % _name
-		"archive": note = Visit.t("In the margin, in another hand, “Leave a dry blanket here.”")
+		"archive": note = Visit.t("Another hand has added a line in the margin. ‘Leave a dry blanket here.’")
 	var titles := []
 	for title: String in choices():
 		titles.append(Visit.t(title))

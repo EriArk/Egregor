@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "mission_tickets.gd"
 ## The three offices route existing jobs. No extra ledger or reward currency.
+const Tales=preload("signal_tales/words.gd")
 const Rooms=preload("station_rooms.gd")
 const Board=preload("drift_board.gd")
+const Siskin=preload("siskin/radio.gd")
 const DESKS=["All","Operations","Research","Logistics"]
 # Office filters are archetypes, not the passenger or sender in a selected job.
 const CAST=[{},{"id":"office/operations","model":"Kimono_Female"},
@@ -55,7 +57,7 @@ func biology(active_only:bool):
  for key in survey.JOBS:
   if survey.complete(key) or (active_only and not survey.accepted(key)):continue
   var job:Dictionary=survey.request(key)
-  pc.add_entry(job.name,"Dr. Neri   ·   "+("Active" if job.active else "Echo Orchard"),job.tip if job.active else job.offer,key)
+  pc.add_entry(t(job.name),t("Dr. Neri")+"   ·   "+(t("Active") if job.active else "Echo Orchard"),t(job.tip if job.active else job.offer),key)
   pc.items.back().merge({"biology":true,"active":job.active,"symbol":job.symbol})
 
 func research(site:int) -> void:
@@ -65,6 +67,7 @@ func research(site:int) -> void:
  if site==w.Trip.LAB:
   biology(false)
   pc.add_expedition(w)
+  if pc.page==pc.RESEARCH:preload("meridian_watch/study.gd").offer(pc)
  label_rows(start,2,"scan")
 
 # A priced recommendation is an actual offer. A link without a quoted lot
@@ -148,8 +151,8 @@ func logbook() -> void:
  pc.PassageDesk.logbook(pc,w)
  pc.add_delivery_log(w)
  Board.history(pc)
- if w.rescue_story=="delivered":pc.add_entry("The Lark",w.Rescue.LABEL["delivered"],w.Rescue.JOURNAL["delivered"],"lark")
- if w.cat_story=="returned":pc.add_entry("Black Cat",w.Cat.LABEL["returned"],w.Cat.JOURNAL["returned"],"black-cat")
+ if w.rescue_story=="delivered":pc.add_entry(Tales.t("The Lark"),Tales.t(w.Rescue.LABEL["delivered"]),Tales.t(w.Rescue.JOURNAL["delivered"]),"lark")
+ if w.cat_story=="returned":pc.add_entry(Tales.t("Black Cat"),Tales.t(w.Cat.LABEL["returned"]),Tales.t(w.Cat.JOURNAL["returned"]),"black-cat")
  for i in range(w.record.maintenance.size()-1,-1,-1):
   var receipt:Dictionary=w.record.maintenance[i]
   var kind:int=pc.wallet.SERVICES.find(receipt.kind)
@@ -162,11 +165,12 @@ func signals() -> void:
  var w=a.world
  for packet in w.calls.inbox(w):
   Board.add_work(pc,packet.plan,false,packet)
+ if Siskin.recorded(w):pc.items.append(Siskin.entry())
  if a.received_from>=0 and a.received_waypoint>=0 and w.FLEET.has(a.received_from):
   var sos:bool=w.phase_of(a.received_from)=="distress"
   pc.add_entry(a.CATALOG[a.received_from].name,("Distress call" if sos else "Flight plan received"),w.transmission(a.received_from),"transmission")
   pc.items.back().merge({"symbol":"sos" if sos else "radio","source":a.received_from,"waypoint":a.received_waypoint,
    "contact":a.received_from if sos else a.received_waypoint,"cta":"Track ship" if sos else "Track destination"})
- if w.lark_phase()=="answered":pc.add_entry("Distress call · The Lark",w.Rescue.LABEL[w.lark_phase()],w.Rescue.JOURNAL[w.lark_phase()],"lark")
- if w.cat_phase() in ["found","called"]:pc.add_entry("Unknown transmission",w.Cat.LABEL[w.cat_phase()],w.Cat.JOURNAL[w.cat_phase()],"black-cat")
+ if w.lark_phase()=="answered":pc.add_entry("Distress call · The Lark",Tales.t(w.Rescue.LABEL[w.lark_phase()]),Tales.t(w.Rescue.JOURNAL[w.lark_phase()]),"lark")
+ if w.cat_phase() in ["found","called"]:pc.add_entry("Unknown transmission",Tales.t(w.Cat.LABEL[w.cat_phase()]),Tales.t(w.Cat.JOURNAL[w.cat_phase()]),"black-cat")
  pc.add_entry("Radio scanner","Tune manually","","quiet")

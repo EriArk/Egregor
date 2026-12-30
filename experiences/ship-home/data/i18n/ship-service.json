@@ -1,0 +1,12 @@
+[
+ ["Dock shift","Дежурство в доке","码头值班","Turno en el muelle","Turno no cais","ドック当番"],
+ ["Missiles","Ракеты","导弹","Misiles","Mísseis","ミサイル"],
+ ["Port drive","Левый двиг.","左舷引擎","Motor de babor","Motor esq.","左舷エンジン"],
+ ["Starboard drive","Правый двиг.","右舷引擎","Motor de estribor","Motor dir.","右舷エンジン"],
+ ["Shield generator","Генератор щита","护盾发生器","Gen. de escudo","Ger. de escudo","シールド発生器"],
+ ["Service estimate","Смета","检修预估","Presupuesto","Orçamento","整備見積もり"],
+ ["Current    →    After","Сейчас    →    Будет","当前    →    检修后","Ahora    →    Después","Agora    →    Depois","現在    →    整備後"],
+ ["%s units","%s ед.","%s 单位","%s uds.","%s un.","%s 単位"],
+ ["All systems healthy","Все системы исправны","所有系统正常","Todos los sistemas en buen estado","Todos os sistemas em ordem","全システム正常"],
+ ["Damaged systems  %d%s","Повреждено систем  %d%s","受损系统  %d%s","Sistemas dañados  %d%s","Sistemas danificados  %d%s","損傷したシステム  %d%s"]
+]

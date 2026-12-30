@@ -88,10 +88,10 @@ func dialogue(desk, id: String, chat: Dictionary, speaker: Node3D) -> void:
 			if scanner == "issue":
 				choices.append(_option("scanner", "Take the field scanner"))
 			elif scanner == "ready" or c.completed("scan"):
-				choices.append(_option("practise", "Thanks, Fenlo!" if handed_in else "I’ll try"))
-			choices.append(_option("demo", "Show me the wire"))
+				choices.append(_option("practise", "Thanks, Fenlo!" if handed_in else "Let me try."))
+			choices.append(_option("demo", "Can you show me the wire?"))
 			if handed_in:
-				choices.append(_option("rehearse", "Another sample for practice"))
+				choices.append(_option("rehearse", "Can I try the glass again?"))
 			choices.append(_option("leave", "Another time"))
 		"magic":
 			if not c.graduated:
@@ -103,12 +103,12 @@ func dialogue(desk, id: String, chat: Dictionary, speaker: Node3D) -> void:
 			else:
 				choices = [_option("leave", "Another time")]
 				if c.completed("release") and not c.has_wand():
-					choices.append(_option("bind_wand", "Accept my wand"))
+					choices.append(_option("bind_wand", "I’ll take the wand."))
 				else:
-					choices.append(_option("practise", "I’ll try"))
+					choices.append(_option("practise", "Let me try."))
 			if c.completed("release"):
-				choices.append(_option("flow_again", "Practise stopping the flow"))
-			choices.append(_option("demo", "Watch the water"))
+				choices.append(_option("flow_again", "Let me try stopping it again."))
+			choices.append(_option("demo", "Can I watch you do it?"))
 	if choices.size() > 4:
 		return
 	desk.water.cancel(desk)
@@ -131,9 +131,9 @@ func tray(desk, can_give: bool) -> void:
 	choices.append(_option("leave", "Keep both for now" if can_give and not desk._replay else "Another time"))
 	var line := "Send Fenlo the saved reading."
 	if desk._replay:
-		line = "This is a practice sample. Your bag stays as it is."
+		line = "Practice sample. Everything in your bag stays put."
 	elif can_give:
-		line = "No current. Send just the reading to keep the glass."
+		line = "No current. Send the reading alone and the glass stays with you."
 	elif not desk.h.day.pilot.course.completed("collect"):
 		line = "No current. Send the reading and leave the glass here?"
 	var opts := {"choices": choices, "camera": false}

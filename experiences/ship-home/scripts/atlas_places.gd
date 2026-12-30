@@ -68,7 +68,7 @@ func enter(c) -> void:
   var known:=PackedInt32Array()
   for contact:int in c.helm.a.chart_contacts(atlas.ports[id]):
    var item:Dictionary=c.helm.a.CATALOG[contact]
-   if item.has("site") or item.has("drift") or item.has("stand_off"):known.append(contact)
+   if c.helm.a.pilot_stop(contact):known.append(contact)
   contacts[id]=known
  var current:int=c.remote if c.remote>=0 and atlas.zones[c.remote]>=0 else Map.chart_id(c.region)
  var zone:=atlas.zones[current]
@@ -414,7 +414,7 @@ func details(c,row:Dictionary,tint:Color)->Array[Dictionary]:
  lines.append(Card.entry(place,c.INK))
  var arrival:=Card.t("Landing available" if entry.has("site") else "Flyby")
  if entry.kind=="station":arrival=Card.t("Docking available")
- if entry.has("drift"):arrival=Card.t("Spacewalk")
+ if a.eva_stop(row.contact):arrival=Card.t("Spacewalk")
  if not c.helm.f.expedition.away():
   if region==a.sector:
    var metres:float=c.helm.f.location.distance_to(a.position_of(row.contact))
@@ -422,7 +422,7 @@ func details(c,row:Dictionary,tint:Color)->Array[Dictionary]:
    if Card.L.current() in ["ru","es","pt_BR"]:distance=distance.replace(".",",")
    arrival+="   ·   "+Card.t("%s from ship")%distance
   lines.append(Card.entry(arrival,c.INK))
-  if entry.has("site") or entry.has("drift") or entry.has("stand_off"):
+  if a.pilot_stop(row.contact):
    lines.append(Card.entry(Pilot.cost_line(c.helm.f,row.contact),c.INK))
  if entry.has("drift"):
   var materials:=PackedStringArray()

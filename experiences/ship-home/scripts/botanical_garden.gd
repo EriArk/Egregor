@@ -207,7 +207,7 @@ func open(authorized:=false) -> void:
   work.request(work.PLANT);return
  prepare_flowers()
  if harvested():
-  home.notify(Shore.t(home,"Picked today · new blossoms tomorrow (UTC)"));return
+  home.notify(Shore.t(home,"Picked today · Fresh blooms after midnight UTC"));return
  if not authorized and not work.request(work.PLANT):return
  previous_mouse=Input.mouse_mode;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  active=true;message="Pick two open flowers with pollen"
@@ -279,8 +279,8 @@ func control(event:InputEvent) -> void:
   guide.abort_contacts();focus_flower((selected+1)%BLOOMS);return
  elif direct or Activity.primary(event):
   guide.abort_contacts()
-  if selected not in ripe:message="Closed bud · leave it to open"
-  elif selected in picked:message="This flower has been picked"
+  if selected not in ripe:message="Still a bud. Look for golden pollen."
+  elif selected in picked:message="Just a stem now. That flower’s been picked."
   else:
    if picked.size()==1:
     var work=home.region_session.shore.work

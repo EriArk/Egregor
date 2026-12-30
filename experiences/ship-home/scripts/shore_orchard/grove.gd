@@ -85,15 +85,21 @@ func plant(origin: Node3D, layer: int, land: Survey, houses: Dictionary, trees: 
 	if pool.is_finite():
 		if not flowers.terrace(pool,Vector2.UP,Vector2(3.39,1.56),"magic",false,true):
 			flowers.terrace(pool+Vector2(.32,.35),Vector2.UP,Vector2(2.73,1.31),"magic",false,true)
+	var missed := PackedInt32Array()
 	for i in trees.size():
 		var row: Vector4 = trees[i]
 		var p := Vector2(row.x,row.y)
-		if not orchard.tree(p,row.z,i%3,row.w):
-			orchard.tree(p,row.z*.84,i%3,row.w)
+		if not orchard.tree(p,row.z,i%3,row.w) and not orchard.tree(p,row.z*.84,i%3,row.w):
+			missed.append(i)
 	var walls: Array = []
 	for bed: Array in beds:
 		if flowers.terrace(bed[0],bed[1],bed[2],bed[3],bed[4]):
 			walls.append(bed)
+	for i in missed:
+		if not kit.has_room(5700) or kit.hulls.size()>=Terrace.MAX_HULLS:
+			break
+		var row:Vector4=trees[i]
+		orchard.gap(Vector2(row.x,row.y),row.z,i%3,row.w)
 	for h: Vector3 in hedges:
 		if not kit.has_room(3300):
 			break

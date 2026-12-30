@@ -129,7 +129,7 @@ static func _list(c: Control, pages: Entries, state: Dictionary, rows: Array) ->
 				tint = P.ROSE
 		if line == "" and state.page == "rack":
 			if pages.book.dorm:
-				line = t("Stored gear moves to your ship at graduation.")
+				line = t("At graduation, everything in this locker goes aboard with you.")
 			else:
 				line = t("Return to bag") if row.thing.on_wall else pages.book.store_label()
 		if line == "" and state.page == "style":
@@ -140,7 +140,7 @@ static func _list(c: Control, pages: Entries, state: Dictionary, rows: Array) ->
 			if row.thing.engraving != "":
 				line += "  ·  " + row.thing.engraving
 			if row.thing.condition < 200:
-				line = t("Below 20%, blows weaken or shots spread. Visit Rusk.")
+				line = t("Below 20%, expect weaker blows or wider spread. Rusk does repairs.")
 				tint = P.ROSE
 			elif row.thing.ammo_source in ["reserve", "range", "cell"]:
 				var supply := t("Cell %d / %d") if row.thing.ammo_source == "cell" else t("Magazine %d / %d")

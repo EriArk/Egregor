@@ -2,7 +2,9 @@
 extends RefCounted
 ## Journal views of the existing voyage checkpoint and first paid job or
 ## study. These aren't new contracts. Never create an order, item or payout.
+const Notes=preload("captain_notes/words.gd")
 const Entries=preload("journal_entries.gd")
+const Grass=preload("search_party/journal.gd")
 const KEY:="return-flight/voyage"
 const PAYDAY:="return-flight/payday"
 
@@ -19,6 +21,14 @@ static func section(book)->int:
  return -1
 
 static func append_pages(book)->void:
+ _append_voyage(book)
+ Grass.append_pages(book)
+ Entries.Dinner.append_pages(book)
+ Entries.Cutter.append_pages(book)
+ Entries.Wharf.append_pages(book)
+ Entries.MarketLead.append_pages(book)
+
+static func _append_voyage(book)->void:
  var coach=book.ship.training
  var trip=coach.trip
  if not trip.story.available():return
@@ -35,8 +45,9 @@ static func append_pages(book)->void:
   steps.append([trip.text("COLLECTED" if pay.facts.study.sample else "DISCOVERY")+"  ·  "+pay.study_name(pay.facts.study),true])
  elif pay.research_done():steps.append([trip.text("Discoveries"),true])
  var hint:String=pay.t("Sella is by the pier on Echo Orchard. She has two apple trees and a long way to go. Ask her about them.")
+ var field:=Grass.snapshot(book.ship) if lead else {}
  if lead:
-  steps.append([Entries.Through.t(book.ship,"To the pier"),false])
+  if field.is_empty():steps.append([Entries.Through.t(book.ship,"To the pier"),false])
   if coach.voyage and book.ship.store.tracked_job=="":
    hint=Entries.Through.t(book.ship,"Sella needs a ride for two apple trees. Follow this lead to pause the guide. Resume in Journal.")
  else:hint=Entries.Through.t(book.ship,"Two apple trees")
@@ -44,6 +55,19 @@ static func append_pages(book)->void:
  # delivery in History already owns the displayed credit award.
  var page:=Entries.entry(PAYDAY,pay.t("Fieldwork" if delivery.is_empty() else pay.CHAPTER),"orchard",-1,0,hint,steps)
  page.voyage=["pier"] if lead else []
+ if not field.is_empty():
+  page.voyage.append("grass")
+  page.leads=field
+  page.badge=steps[0][0]
+  if not delivery.is_empty():
+   page.art="freight"
+   page.origin=Entries.place(delivery.source)
+   page.endpoint=Entries.place(delivery.dest)
+   page.tip=pay.route_label(delivery)
+  else:
+   page.art="scanner"
+   page.badge=trip.text("Voyage report")
+   page.tip=steps[0][0]
  page.pilot=coach.pilot
  page.session=book.ship.store.pilot.get_instance_id()
  book.pages.append(page)
@@ -70,7 +94,7 @@ static func voyage(book)->Dictionary:
   if p.decision!="started":
    commands.append("start")
    if trip.work_choice():
-    hint=trip.text("Take a delivery or go straight to an island survey. Pause and resume whenever you like.")
+    hint=Notes.t("A delivery or an island survey? You can pause the voyage and pick it up here later.")
     commands.append("survey_now")
   elif coach.voyage:
    commands.append("continue")
@@ -95,14 +119,14 @@ static func voyage(book)->Dictionary:
     steps.append([trip.receipt() if trip.paid!="" else pay.route_label(proof),true])
     if not proof.is_empty() and (id!="finish" or trip.lot==proof.id):
      terms=[pay.t("Paid  ·  +%d cr")%proof.fee,pay.received_note(proof.dest,true)]
-   if book.ship.outside:hint=trip.text("Return aboard for your voyage report.")
+   if book.ship.outside:hint=trip.text("To file your voyage report, return to the deck while docked.")
   elif not order.is_empty():
    route=order
    art="freight"
    stage=trip.text("Delivery")
    steps.append([pay.route_label(order),false])
    terms=[pay.offer_status({"shipment":order})]
-   hint=pay.route_note(order) if order.stage==2 or book.ship.flight.avionics.world.devices.online() else trip.description()
+   hint=pay.route_note(order) if order.stage==2 or book.ship.flight.avionics.world.devices.online() else Notes.voyage_hint(trip.description())
   elif p.field_only or (p.decision=="unset" and (trip._recorded_scan()!="" or not trip._stock().is_empty())):
    art="scanner";stage=trip.text("Island survey")
    var scan:String=trip._recorded_scan()
@@ -110,11 +134,11 @@ static func voyage(book)->Dictionary:
    if not stock.is_empty():
     var key:String=book.ship.store.last_scan if book.ship.store.last_scan in stock else stock[0]
     steps.append([trip.text("COLLECTED")+"  ·  "+trip.good(key),true])
-    hint=trip.text("A recorded discovery or a sample is enough. You keep the sample.")
+    hint=Notes.t("A scan or a sample will do for Dr. Neri. You keep the sample.")
    elif scan!="":
     steps.append([trip.text("DISCOVERY")+"  ·  "+trip.good(scan),true])
     hint=trip.reading_hint(scan)
-   else:steps.append([trip.text("Dr. Neri can use a reading from any island."),false])
+   else:steps.append([Notes.t("One scan from any island is enough for Dr. Neri."),false])
   else:
    var quote:Dictionary=trip.proposal()
    art="boarding"
@@ -125,7 +149,7 @@ static func voyage(book)->Dictionary:
     terms=[pay.offer_status({"shipment":quote}),trip.story.text("Confirm at the port to take the job.")]
     if not book.ship.flight.avionics.world.devices.online():
      terms.append(trip.story.text("Fit the compression module in the hold."))
-    hint=trip.story.text("Dr. Neri also needs field readings. One scan is enough.")
+    hint=trip.story.text("Prefer fieldwork? One scan from any island will do for Dr. Neri.")
     if p.decision=="started":
      hint=pay.t("The dispatch desk still needs a carrier.") if pay.name_for(quote.dest)=="" else pay.forecast(quote)
  var title:String="Replay voyage" if not book.archive and not trip.first_report.is_empty() else "First voyage"
@@ -151,7 +175,8 @@ static func labels(book,row:Dictionary)->Array:
    "survey","survey_now":result.append(trip.text(trip.SURVEY))
    "scan":result.append(trip.text(trip.READING))
    "hide":result.append(trip.story.text("Hide guide"))
-   "pier":result.append(Entries.Through.t(book.ship,"To the pier"))
+   "pier":result.append(Entries.Through.t(book.ship,"Two apple trees" if row.has("leads") else "To the pier"))
+   "grass":result.append(Grass.title())
  return result
 
 static func act(book,row:Dictionary,slot:int)->void:
@@ -159,9 +184,18 @@ static func act(book,row:Dictionary,slot:int)->void:
  var coach=h.training
  var trip=coach.trip
  if slot<0 or slot>=row.voyage.size():return
- if row.pilot!=h.profile or not trip.story.available() or row.get("session")!=h.store.pilot.get_instance_id():
+ if row.pilot!=h.profile or not trip.story.available() or not is_instance_valid(h.store.pilot) or row.get("session")!=h.store.pilot.get_instance_id():
   book.section(book.ACTIVE,false);return
  var action:String=row.voyage[slot]
+ if action=="grass":
+  if row.key!=PAYDAY or book.tab!=book.ACTIVE or not Grass.visible_slot(book,row,slot):return
+  if book.reader!=h.profile or book.mode!="" or book.actions[slot].text!=Grass.title():return
+  if not Entries.Through.can_refer(h) or Grass.snapshot(h).is_empty():
+   book.section(book.ACTIVE,false);return
+  book.highlight(slot)
+  book.remember()
+  Grass.open_page(book,true)
+  return
  if action=="pier":
   if not Entries.Through.can_refer(h):
    book.section(book.ACTIVE,false);return

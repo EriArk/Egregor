@@ -38,8 +38,8 @@ func requests():
   var item:Dictionary=pc.items[first+i]
   if item.id.begins_with("sounding-"):
    var active:bool=pc.ship.flight.avionics.world.survey.active==item.id.trim_prefix("sounding-").to_int()
-   tile(i,item.name.get_slice(" · ",0),item.name.get_slice(" · ",1),"radar",P.BLUE,OCEAN,item.measure if active else "Survey")
-  elif item.has("biology"):tile(i,item.name,"Dr. Neri",item.symbol,P.SOFT,P.HEAD,"Active" if item.active else "Echo Orchard")
+   tile(i,item.name.get_slice(" · ",0),item.name.get_slice(" · ",1),"radar",P.BLUE,OCEAN,item.measure if active else pc.desk.t("Survey"))
+  elif item.has("biology"):tile(i,item.name,pc.desk.t("Dr. Neri"),item.symbol,P.SOFT,P.HEAD,pc.desk.t("Active") if item.active else "Echo Orchard")
   elif item.has("meal"):preload("field_meals/paper.gd").tile(self,i,item)
   elif item.has("field_plan"):
    tile(i,item.name,item.field_pair,"scan",P.LILAC,PLUM,item.get("field_pay",""))
@@ -64,16 +64,17 @@ func _draw():
    for key:String in pc.ship.survey.NOTES:
     var x:=780.+i*203
     box(Rect2(x,194,194,159),P.BLUE.lerp(P.CREAM,.28),P.BLUE,20)
-    centered(x+97,336,pc.ship.Catch.SPECIES[key][0],179,19,P.HEAD)
+    centered(x+97,336,pc.desk.t(pc.ship.Catch.SPECIES[key][0]),179,19,P.HEAD)
     i+=1
   else:
    box(Rect2(780,194,401,159),P.SOFT,P.RULE,20)
    draw_texture_rect_region(PORTRAITS,Rect2(906,198,149,149),PORTRAITS.get_meta("plates")["reedhare"])
   P.lines(self,Rect2(780,367,401,105),row.body,19,INK)
-  note("Hand in at the lab aquarium." if row.active else "")
+  note(pc.desk.t("Hand in at the lab aquarium.") if row.active else "")
+ elif row.id=="reed-study":preload("meridian_watch/study.gd").draw(self)
  elif row.id=="empty":
-  heading("No open requests","scan",P.BLUE,P.HEAD)
-  note("Try the mission board at another port.")
+  heading(preload("game_language.gd").t("No open requests","contact-signs"),"scan",P.BLUE,P.HEAD)
+  note(pc.desk.t("Try the mission board at another port."))
  else:field_case(row)
 
 func coverage(w,id:int):
@@ -83,22 +84,22 @@ func coverage(w,id:int):
  var mask:int=survey.mask if active else 0
  var next:int=survey.next_cell() if active else -1
  var c:int=survey.surveyed(mask)
- heading("Aerial survey","radar",P.BLUE,OCEAN)
+ heading(pc.desk.t("Aerial survey"),"radar",P.BLUE,OCEAN)
  for i in survey.SIDE*survey.SIDE:
   var pos:=Vector2(781,201)+Vector2(i%survey.SIDE,i/survey.SIDE)*39.
   var done:=bool(mask&(1<<i))
   box(Rect2(pos,Vector2(34,34)),P.SEA if done else P.SUN if next==i else P.PAPER,P.RULE,9,0)
   if done or next==i:S.Icons.draw(self,"assigned" if done else "focus",pos+Vector2(17,17),22,P.CREAM if done else HONEY)
   else:draw_circle(pos+Vector2(17,17),2,P.RULE)
- var stats:=[["Mapped","%d / %d"%[c,survey.REQUIRED]],["Above ground","%d–%d m"%[survey.MIN_ALT,survey.MAX_ALT]],["Chart fee","+%d cr"%w.CHART_FEE]]
+ var stats:=[[pc.desk.t("Mapped"),"%d / %d"%[c,survey.REQUIRED]],[pc.desk.t("Above ground"),pc.desk.t("%d–%d m")%[survey.MIN_ALT,survey.MAX_ALT]],[pc.desk.t("Chart fee"),"+"+pc.desk.t("%d cr")%w.CHART_FEE]]
  for i in stats.size():
   P.print_at(self,Vector2(998,219+67*i),stats[i][0],182,18,P.MUTED)
   P.print_at(self,Vector2(998,248+67*i),stats[i][1],182,25,HONEY if i==2 else INK)
  divider(407)
- P.lines(self,Rect2(780,420,401,53),brief[2],19)
- var tip:="Fly parallel passes with sensors on."
- if active:tip="Map the gold cell next." if next>=0 else "File at %s."%w.R.CONTACTS[brief[0]].name
- note(tip)
+ P.lines(self,Rect2(780,420,401,53),pc.desk.t(brief[2]),19)
+ var tip:="Use normal thrust and fly parallel passes with sensors on."
+ if active:tip="Map the gold cell next." if next>=0 else pc.desk.t("File at %s.")%w.R.CONTACTS[brief[0]].name
+ note(pc.desk.t(tip))
 
 func field_case(row:Dictionary):
  if row.id=="field-idle":

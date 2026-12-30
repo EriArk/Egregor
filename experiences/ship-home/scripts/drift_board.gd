@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
+const Tales=preload("signal_tales/words.gd")
 const Orders=preload("drift_orders.gd")
 const Style=preload("terminal_style.gd")
 const R=Orders.R
@@ -21,17 +22,18 @@ static func history(pc) -> void:
  rows.sort_custom(func(l,r):return l.at>r.at)
  for past in rows.slice(0,4):
   var order:=Orders.plan(past.port,past.slot,past.family)
-  pc.add_entry("Completed   ·   "+order.title,"Paid   ·   %d cr"%past.paid,
+  pc.add_entry(Tales.t("Completed   ·   %s")%Tales.title(order.title) if order.has("outcome") else "Completed   ·   "+order.title,
+   Tales.t("Paid   ·   %d cr")%past.paid if order.has("outcome") else "Paid   ·   %d cr"%past.paid,
    R.CONTACTS[order.port].name+"   /   "+R.CONTACTS[order.target].name+"\n"+result(order),"orbit-paid")
   pc.items.back().symbol=order.symbol
 
 static func result(job:Dictionary) -> String:
- if job.has("outcome"):return job.outcome
+ if job.has("outcome"):return Tales.t(job.outcome)
  match job.family:
-  "rescue":return "Crew transferred   ·   %d survivors"%job.seats
-  "power":return "Auxiliary power restored. Exit lights have 30 minutes of backup charge."
-  "recorder":return "Flight log delivered to station archives."
- return "%s   × %d   ·   Received by assay office"%[job.steps[0].label,job.steps.size()]
+  "rescue":return preload("game_language.gd").t("Crew safe ashore   ·   %d rescued","station")%job.seats
+  "power":return preload("game_language.gd").t("Auxiliary power is back. The exit lights can run for 30 minutes on the reserve.","station")
+  "recorder":return preload("game_language.gd").t("The station archive now has the log of the last flight.","station")
+ return preload("game_language.gd").t("%s × %d   ·   Samples accepted for assay","station")%[preload("game_language.gd").t(job.steps[0].label,"station"),job.steps.size()]
 
 static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void:
  var w=pc.ship.flight.avionics.world
@@ -46,7 +48,7 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
   phase=_label(localized,"Progress   %d / %d")%[ledger.collected(),job.steps.size()]
  if job.seats:body+="   ·   "+_label(localized,"%d seats")%job.seats
  elif job.family=="assay":body+="   ·   %s × %d"%[_label(localized,job.steps[0].label),job.steps.size()]
- if job.has("message"):body=job.message
+ if job.has("message"):body=Tales.t(job.message)
  if finished:
   phase=_label(localized,"Ready to deliver")
   body=_label(localized,"Dock at %s for automatic handover.")%R.CONTACTS[job.port].name
@@ -57,7 +59,7 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
  var blocked:=""
  if job.seats and not finished and w.passengers()+job.seats>w.seat_limit:blocked=_label(localized,"Free %d seats first")%job.seats
  if not pc.ship.flight.avionics.enabled[2] and not finished:blocked="Power up sensors first"
- var title:String=job.title
+ var title:String=Tales.title(job.title) if job.has("message") else job.title
  if not packet.is_empty():
   title=w.Calls.CALLS[job.family][0]
   phase=R.NAMES[packet.region]
@@ -70,7 +72,7 @@ static func select(pc,row:Dictionary) -> void:
  var blocked:String=row.get("blocked","")
  pc.action.visible=row.get("cta","")!=""
  pc.action.disabled=blocked!=""
- pc.action.text=row.get("cta","")
+ pc.action.text=Tales.Language.t(row.get("cta",""),"payday") if row.has("signal_offer") else row.get("cta","")
  if blocked!="":pc.notice.text=blocked
  if not row.has("plan"):return
  if row.active and row.cta!="Complete handover":
@@ -109,12 +111,12 @@ static func update_terms(pc,row:Dictionary) -> void:
 static func signal_blocked(h,job:Dictionary)->String:
  var a=h.flight.avionics
  var w=a.world
- if h.crew.bridge.guest or h.flight.remote_helm:return "Only the captain can accept"
- if h.eva.active or h.fighter.active:return "Return to the ship first"
- if not w.orbital.job.is_empty():return "Finish active EVA job first"
- if not a.enabled[2]:return "Power up sensors first"
- if job.seats and w.passengers()+job.seats>w.seat_limit:return "Free %d seats first"%job.seats
- if not w.orbital.funded(w,job):return "Funding unavailable"
+ if h.crew.bridge.guest or h.flight.remote_helm:return Tales.t("Only the captain can accept")
+ if h.eva.active or h.fighter.active:return Tales.t("Return to the ship first")
+ if not w.orbital.job.is_empty():return Tales.t("Finish active EVA job first")
+ if not a.enabled[2]:return Tales.Language.t("Power up sensors first","station")
+ if job.seats and w.passengers()+job.seats>w.seat_limit:return Tales.Language.t("Free %d seats first","station")%job.seats
+ if not w.orbital.funded(w,job):return Tales.t("Funding unavailable")
  return ""
 
 # Both views reserve the very same decoded incident. Never select a route here.
@@ -123,10 +125,10 @@ static func take_signal(h,job:Dictionary)->String:
  if reason!="":return reason
  var w=h.flight.avionics.world
  var before:Dictionary=w.snapshot()
- if not w.calls.accept(w,job.id):return "Signal no longer available"
+ if not w.calls.accept(w,job.id):return Tales.t("Signal no longer available")
  if h.computer.save_order():return ""
  w.restore(before);h.store.region_state=before
- return "Could not save assignment"
+ return Tales.Language.t("Could not save assignment","station")
 
 static func activate(pc,row:Dictionary) -> void:
  var a=pc.ship.flight.avionics
@@ -143,7 +145,7 @@ static func activate(pc,row:Dictionary) -> void:
    pc.refresh();pc.notice.text=error;return
   pc.refresh()
   pc.select(pc.items.size()-1)
-  pc.notice.text="Accepted  ·  Start → Journal"
+  pc.notice.text=Tales.Language.t("Accepted  ·  Start → Journal","contact-signs")
   return
  var before:Dictionary=w.snapshot()
  var changed:=false

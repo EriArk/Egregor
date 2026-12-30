@@ -84,13 +84,15 @@ func in_space() -> bool:
  return f.mode==f.Mode.FLYING and f.location.distance_to(f.landing_point(f.berth))>12.
 
 func blocker() -> String:
+ if home.crew.bridge.guest:return Field.Rescue.t("Return to your own airlock")
  if home.flight.expedition.away():return "Return via Atlas before deploying"
  var f=home.flight;var a=f.avionics
  if home.transit_locked or not home.store.recall.is_empty():return "Wait for the ship"
  if not in_space() or home.outside or home.riding or home.walker.seated or f.remote_helm:return "Return to your own airlock"
  if home.fighter.active or a.plant.deployed:return "Recover the fighter"
- if f.autopilot.active() or a.cruise or a.charge>0 or a.transit>0:return "Exit cruise and autopilot first"
- if f.velocity.length()>1.:return "Brake to a stop first"
+ if f.autopilot.active() or a.cruise or a.charge>0 or a.transit>0:
+  return Field.Rescue.t("Disengage autopilot and cruise") if a.world.siskin.stranded() else "Exit cruise and autopilot first"
+ if f.velocity.length()>1.:return Field.Rescue.t("Brake to a stop first") if a.world.siskin.stranded() else "Brake to a stop first"
  if f.hits_island(f.to_local(HATCH)) or f.hits_structure(f.location,f.to_local(HATCH),false):return "Move clear of the surface"
  return ""
 
@@ -197,7 +199,7 @@ func finish() -> void:
   equipment.unequip();equipment.finish_switch()
   if is_instance_valid(suit):suit.queue_free()
   suit=null
-  if field:field.queue_free();field=null
+  if field:field.detach();field.queue_free();field=null
   for n in marks.values():n.queue_free()
   marks.clear();path.clear()
  pickup.hide();targets.clear();approach={}
@@ -256,8 +258,11 @@ func options() -> Array:
  for id in marks:
   marks[id].visible=health(id)<100.
   if marks[id].visible:list.append(repair_site(id,ports[id]))
- for target in field.detail.targets:
-  if home.flight.avionics.world.orbital.actionable(target.step) and at.distance_to(target.at)<=target.radius+APPROACH:list.append(target)
+ if field.detail.rescue:
+  field.detail.rescue.offer(self,list)
+ else:
+  for target in field.detail.targets:
+   if home.flight.avionics.world.orbital.actionable(target.step) and at.distance_to(target.at)<=target.radius+APPROACH:list.append(target)
  for site in field.sites:
   if not field.available(site):continue
   if field.room!="":
@@ -287,6 +292,9 @@ func refresh() -> void:
    if not hit.is_empty() and hit.position.distance_to(end)>.25:continue
   var priority:=alignment-.15*d+(1.8 if entry.has("id") or entry.has("sku") else 0.)
   if entry.has("contract"):priority+=3.
+  if entry.has("siskin"):
+   # Favour the face under the reticle when both pod controls are reachable.
+   priority=3.-camera.global_basis.z.dot((entry.at-camera.global_position).normalized())
   if d>REACH:
    if priority>best:best=priority;approach=entry
    continue
@@ -305,6 +313,7 @@ func loot_id() -> String:
 func cue_id() -> String:
  if phase==Phase.LOCKER:return "eva/launch"
  if phase not in [Phase.SPACE,Phase.WORK] or task.is_empty():return ""
+ if task.has("siskin"):return "eva/siskin/"+str(task.slot)
  if task.has("contract"):return "eva/job/%s/%s"%[task.contract,task.step]
  if task.has("id"):return "eva/mend/"+task.id
  if task.has("sku"):return loot_id()
@@ -312,6 +321,7 @@ func cue_id() -> String:
 
 func cue_label() -> String:
  if phase==Phase.LOCKER:return "Seal & exit"
+ if task.has("siskin"):return task.cue
  if task.has("contract"):
   if task.has("cue"):return task.cue
   return {"power":"Hold to restore power","rescue":"Evacuate crew","recorder":"Download flight log","assay":"Extract crystal"}[task.family]
@@ -325,6 +335,9 @@ func interact(expected:="") -> void:
  refresh()
  if expected!="" and (cue_id()!=expected or task.has("id")):return
  if task.is_empty():return
+ if task.has("siskin"):
+  if not task.has("id"):field.detail.complete(self,task)
+  return
  if task.has("id"):
   if at.distance_to(HATCH)<1.4:_board()
   return
@@ -361,6 +374,12 @@ func mend(dt:float) -> void:
  if not ready_tool or not hold:
   if inside:home.walker.sight.level=0.
   progress=0.;beam.hide();contact.hide();return
+ var origin:=model.to_global(Vector3(0,.098,-.242))
+ if inside:origin=home.walker.sight.emitter(origin)
+ if task.has("siskin") and not field.detail.rescue.clear_beam(self,origin):
+  progress=0.;beam.hide();contact.hide()
+  message=Field.Rescue.t("Aim Mender at the jumper");message_time=1.
+  return
  var hold_seconds:=Traits.repair_hold(Traits.current(home),2.,inside,speed.length())
  progress=minf(1.,progress+dt/hold_seconds)
  if inside:home.walker.sight.level=progress
@@ -368,14 +387,16 @@ func mend(dt:float) -> void:
  contact.global_position=task.at-delta.normalized()*.09
  contact.light_cull_mask=home.Exterior.CABIN_LAYER if inside else 1|home.Exterior.OWNER_HULL_LAYER
  contact.light_energy=.86+.12*sin(clock*31.);contact.show()
- var origin:=model.to_global(Vector3(0,.098,-.242))
- if inside:origin=home.walker.sight.emitter(origin)
  beam.position=origin.lerp(task.at,.5)
  if beam.position.distance_squared_to(task.at)>.00001:
   beam.look_at(task.at,Vector3.RIGHT if absf(aim.z.y)>.97 else Vector3.UP,true)
  var width:=.25 if inside and home.walker.sight.active else 1.
  beam.scale=Vector3((1.9+sin(clock*47.)*.5)*width,1.7*width,maxf(.01,origin.distance_to(task.at)))
  if progress<1.:return
+ if task.has("siskin"):
+  field.detail.complete(self,task)
+  beam.hide();contact.hide();ready_tool=false;progress=0.
+  return
  beam.hide();contact.hide();ready_tool=false;progress=0.
  if task.has("contract"):field.detail.complete(self,task);return
  var id:String=task.id
@@ -437,7 +458,8 @@ func steer(dt:float) -> void:
    speed=speed.slide(away.normalized());next=at+speed*dt
  var f=home.flight
  if next.distance_to(HATCH)>LIMIT:
-  message="Tether limit";message_time=1.;speed=Vector3.ZERO;return
+  message=Field.Rescue.t("Tether limit") if field.detail.rescue else "Tether limit"
+  message_time=1.;speed=Vector3.ZERO;return
  if f.hits_island(f.to_local(next)) or f.hits_structure(f.to_local(at),f.to_local(next),false) or not ray(at,next).is_empty():
   speed=Vector3.ZERO;return
  at=next
@@ -523,4 +545,6 @@ func present() -> void:
   Phase.SPACE:
    var actions:=[["field_jump","Up"],["field_aim","Down"],["eva_boost","Boost"],["quick_ship","Reel in"]]
    if task.has("id") and at.distance_to(HATCH)<1.4:actions.push_front(["field_interact","Board"])
+   if field.detail.rescue:
+    for row:Array in actions:row[1]=Field.Rescue.t(row[1])
    p.actions(actions)

@@ -138,8 +138,8 @@ func rebuild(c,initial:=false):
   if not saved.is_empty():choices.insert(1,saved)
  if not old.is_empty():
   choice=maxi(0,choices.find_custom(func(item):return item.stops==old))
- elif initial and choices.size()>1 and choices[0].legs[0].need>a.fuel:
-  choice=1
+ elif initial:
+  choice=Plan.preferred(f,choices)
  # A refreshed forecast can reuse the same tab index for a different port.
  if not initial:
   if previous.size()!=choices.size():face.hits.clear();pressed.clear()
@@ -193,7 +193,7 @@ func advice(c)->String:
   return t("Check the fuel system on the lower deck")
  if offer.total>wallet.total():return t("Plan to earn %d cr before refuelling")%(offer.total-wallet.total())
  if offer.legs.size()>1 and offer.total>0:return t("Dock and refuel at the stop · No automatic payment")
- if a.itinerary.active() and a.itinerary.pending!=offer.stops:return t("This will replace the saved trip")
+ if a.itinerary.active() and a.itinerary.pending!=offer.stops:return t("This route will replace your current one.")
  return t("Ready · Engage the autopilot separately")
 
 func choose(c,index:int):
@@ -545,7 +545,7 @@ class PaperTicket extends Face:
   label(c,508,89,"%.1f / %d"%[a.fuel,a.TANK],136,21)
   Paper.pill(c,Rect2(670,65,217,49),Paper.PEACH)
   wallet_coin(c,Vector2(697,89))
-  label(c,720,89,t("%d cr")%wallet.total(),151,21,Paper.DARK)
+  label(c,720,89,wallet.caption(),151,21,Paper.DARK)
   var n:int=card.choices.size()
   if n>1:
    button(c,"left",LEFT,"","back",false)
@@ -569,7 +569,7 @@ class PaperTicket extends Face:
    label(c,149,157,t("Direct") if offer.stops.size()==1 else t("Stops")+" · "+str(offer.stops.size()),700,20,Paper.HEAD)
   rail(c,offer,f)
   c.draw_dashed_line(Vector2(97,341),Vector2(1056,341),Paper.RULE,2.,6.)
-  var data:=[[t("Jumps"),"%d  ×  %d  =  %d"%[offer.jumps,int(a.JUMP_COST),offer.shift],"jump"],
+  var data:=[[t("Jumps")+" × "+str(offer.jumps),"%d · "%offer.shift+t("%d cr")%(offer.shift*Plan.Wallet.FUEL_PRICE),"jump"],
    [t("Cruise"),"≈ %.1f"%offer.cruise,"auto"],
    [t("Reserve"),"+%d"%f.autopilot.RESERVE,"shield"]]
   for i in data.size():

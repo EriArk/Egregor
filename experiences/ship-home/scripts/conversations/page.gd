@@ -3,6 +3,7 @@ extends RefCounted
 ## Only a conversation owns its voice. A drawn frame, a caption or an
 ## exchange price cannot advance the page. Buttons stay usable at any speed.
 const L=preload("../game_language.gd")
+const Flow=preload("flow.gd")
 const Paper=preload("../world_paper.gd")
 const Murmur=preload("../quay_speech/murmur.gd")
 const PLAQUE:=Rect2(162,492,956,188)
@@ -20,6 +21,9 @@ var role:=-1
 var species:="Citizen"
 var pages:Array[String]=[]
 var page:=0
+var _leaves:=PackedStringArray()
+var _owners:=PackedInt32Array()
+var _cursor:=0
 var reviewing:=false
 var _type:=24
 var _lines:Array[Vector2i]=[]
@@ -45,31 +49,41 @@ func visible()->String:return body.left(seen)
 static func t(key:String)->String:
  return L.t(key,"conversation")
 
-# Authored conversations usually supply their own page boundaries. For older
-# quest paragraphs keep the translated sentences intact, including punctuation.
+# Explicit line breaks separate dramatic beats. A comma or short sentence
+# by itself isn't a reason to interrupt a speaker.
 static func sections(text:String)->Array:
- var source:=text.strip_edges()
- if source.length()<=64 and not source.contains("\n"):return [source]
- var parts:=[]
- var start:=0
- var quotes:="”»’」』\""
- var min_length:=15
- for i in source.length():
-  if i<start:continue
-  var end:=i+1
-  var ch:=source[i]
-  if ch not in ".?!。！？…\n":continue
-  if ch=="." and (source.left(end).ends_with("Dr.") or (end<source.length() and source[end] not in " \n"+quotes)):continue
-  while end<source.length() and source[end] in quotes:end+=1
-  var line:=source.substr(start,end-start).strip_edges()
-  if line.is_empty():start=end;continue
-  if line.length()<min_length and ch!="\n":continue
-  if source.length()-end<10:break
-  parts.append(line);start=end
-  if parts.size()==2:break
- var rest_text:=source.substr(start).strip_edges()
- if not rest_text.is_empty():parts.append(rest_text)
- return parts
+ return Array(text.strip_edges().split("\n",false))
+
+# Keep the authored index stable for camera changes, voiced lines, and
+# updates to an open offer. Only the reader tracks turns within one beat.
+func _paginate(allow:=true)->void:
+ _leaves.clear();_owners.clear();_cursor=0
+ for i in pages.size():
+  if allow:_append(i,pages[i])
+  else:
+   _leaves.append(pages[i])
+   _owners.append(i)
+ _select(0)
+
+func _append(owner:int,line:String)->void:
+ for leaf in Flow.turns(line,Paper.face(800),locale,TEXT.size):
+  _leaves.append(leaf)
+  _owners.append(owner)
+
+func _select(index:int)->void:
+ _cursor=index
+ page=_owners[index]
+ body=_leaves[index]
+
+func restate(line:String,values:Dictionary)->void:
+ # Orri's optional reply can have its own turns without changing the
+ # name being entered, or making the earlier line the new source.
+ var first:=_owners.find(page)
+ if first<0 or line.strip_edges().is_empty():return
+ _owners.resize(first);_leaves.resize(first)
+ _append(page,line)
+ _select(first)
+ read(values)
 
 func begin(panel:Control,ship,who:String,title:String,paragraphs:Array,options:Dictionary={})->bool:
  dismiss()
@@ -78,15 +92,14 @@ func begin(panel:Control,ship,who:String,title:String,paragraphs:Array,options:D
  if pages.is_empty():return false
  var keys=ship.get("prompts")
  _keys=keys if keys is Node and keys.has_method("menu_key") else null
- page=0
- body=pages[0]
+ locale=L.current()
+ _paginate(options.get("paginate",true))
  name_tag=title
  identity=who
  role=options.get("role",-1)
  species=options.get("species","Citizen")
  note=options.get("note","")
  mood=options.get("mood","warm")
- locale=L.current()
  if not is_instance_valid(voice):
   voice=Murmur.new()
   panel.add_child(voice)
@@ -95,7 +108,8 @@ func begin(panel:Control,ship,who:String,title:String,paragraphs:Array,options:D
  read(ship.preferences.values)
  return true
 
-func last()->bool:return page+1>=pages.size()
+func last()->bool:
+ return page+1>=pages.size() if _leaves.is_empty() else _cursor+1>=_leaves.size()
 
 # Revealing the line or turning a page must never also pick an answer.
 func consume(values:Dictionary)->bool:
@@ -104,8 +118,10 @@ func consume(values:Dictionary)->bool:
   seen=body.length()
   silence()
  elif not last():
-  page+=1
-  body=pages[page]
+  if _leaves.is_empty():
+   page+=1
+   body=pages[page]
+  else:_select(_cursor+1)
   read(values)
  else:return false
  return true
@@ -148,6 +164,7 @@ func dismiss()->void:
  silence()
  disconnect_actor()
  body="";name_tag="";note="";identity="";role=-1;seen=0
+ _leaves.clear();_owners.clear();_cursor=0
  pages.clear();page=0;reviewing=false;species="Citizen";_fit="";_lines.clear()
  _at=0;_ends.clear()
 
@@ -329,10 +346,7 @@ func _layout()->void:
  var best:TextParagraph
  var px_best:=26
  for px in range(26,13,-1):
-  var text:=TextParagraph.new()
-  text.break_flags=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
-  text.width=TEXT.size.x
-  text.add_string(body,f,px,locale)
+  var text:=Flow.shape(body,f,px,locale,TEXT.size.x)
   var count:=text.get_line_count()
   if f.get_height(px)*count>TEXT.size.y and px>14:continue
   if not best or count<best.get_line_count():
@@ -389,9 +403,10 @@ func paint(panel:Control,turn:=true,hot:=-1,replies:=0,guide:=false,detail:="",w
    Paper.lines(panel,Rect2(232,550,816,54),explanation,18,ink,850,HORIZONTAL_ALIGNMENT_CENTER)
  elif not note.is_empty():
   Paper.print_at(panel,Vector2(TEXT.position.x,end-20.),note,TEXT.size.x,18,Paper.MUTED,HORIZONTAL_ALIGNMENT_CENTER,850)
- elif pages.size()>1:
-  var count:=mini(pages.size(),6)
+ elif _leaves.size()>1:
+  var count:=mini(_leaves.size(),6)
+  var dot:=roundi(float(_cursor)*(count-1)/(_leaves.size()-1))
   for i in count:
    var centre:=Vector2(640.+(i-(count-1)*.5)*19.,end-23.)
-   panel.draw_circle(centre,5. if i==page%count else 3.5,Paper.HEAD if i==page%count else Color("cabc9e"),true,-1,true)
+   panel.draw_circle(centre,5. if i==dot else 3.5,Paper.HEAD if i==dot else Color("cabc9e"),true,-1,true)
  if turn:_turn(panel,hot==TAP,turn_area(replies,guide))

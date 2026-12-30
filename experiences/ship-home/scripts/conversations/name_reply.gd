@@ -35,11 +35,11 @@ static func issue(text: String, profile: String) -> String:
 	if text.length() > Draft.LIMIT:
 		return t("Use at most %d characters.") % Draft.LIMIT
 	if text == profile or text == Draft.Passport.label(profile):
-		return t("Choose a name different from your profile ID.")
+		return t("Your profile ID can’t be your name. Pick another one.")
 	if Draft.trim(text) != text or text.contains("  "):
-		return t("Use single spaces only between words.")
+		return t("Leave just one space between words, none at either end.")
 	if not Draft.valid(text):
-		return t("Use visible characters without brackets.")
+		return t("Use visible characters. Leave out square and angle brackets.")
 	return ""
 
 func _init(options: Dictionary, profile: String) -> void:
@@ -58,7 +58,7 @@ func area(i: int) -> Rect2:
 func hint() -> String:
 	if error != "":
 		return error
-	return t("Select the name to edit it.") if _value != "" else ""
+	return t("Select your name to change it.") if _value != "" else ""
 
 func hit(at: Vector2) -> int:
 	for i: int in (Editor.ENTRY + 1 if editor else ROWS.size()):
@@ -81,7 +81,7 @@ func ignore_tap(at: Vector2, target: int, repeated: bool) -> bool:
 func _problem() -> String:
 	if editor.rejected:
 		return t("Use at most %d characters.") % Draft.LIMIT if editor.field.text.length() >= Draft.LIMIT \
-			else t("Use visible characters without brackets.")
+			else t("Use visible characters. Leave out square and angle brackets.")
 	return issue(editor.field.text, _profile)
 
 func _stop_edit() -> void:
@@ -141,8 +141,7 @@ func activate(panel, target: int) -> bool:
 			_answering = not _answering
 			# Read the alternate line through the existing speaker and
 			# reveal clock. The authored pages and the draft stay intact.
-			panel.page.body = _memory if _answering else panel.page.pages.back()
-			panel.page.read(panel.ship.preferences.values)
+			panel.page.restate(_memory if _answering else panel.page.pages.back(), panel.ship.preferences.values)
 			panel.cursor = EDIT
 			panel.stamp += 1
 		CONFIRM:
@@ -217,7 +216,7 @@ func paint(panel: Control, selected: int, hot: int, pressed: int) -> void:
 		var problem := _problem()
 		var count := "%d / %d" % [editor.field.text.length(), Draft.LIMIT]
 		Paper.print_at(panel, Editor.STATUS.position + Vector2(0, 21),
-			problem if problem != "" else t("Done returns to your reply."), Editor.STATUS.size.x - 114,
+			problem if problem != "" else t("Choose Done to return to your reply."), Editor.STATUS.size.x - 114,
 			20, Paper.ROSE if problem != "" else Paper.MUTED)
 		Paper.print_at(panel, Editor.STATUS.position + Vector2(Editor.STATUS.size.x - 110, 21),
 			count, 110, 20, Paper.HEAD, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -237,6 +236,6 @@ func paint(panel: Control, selected: int, hot: int, pressed: int) -> void:
 		rect.size.x - 130, 27, Paper.INK if _value != "" else Paper.MUTED, HORIZONTAL_ALIGNMENT_LEFT, 900)
 	Paper.Icons.draw(panel, "next", rect.end - Vector2(30, 29), 22, Paper.HEAD)
 	_button(panel, area(CONFIRM), t("Confirm"), true, focus == CONFIRM, hot == CONFIRM, pressed == CONFIRM)
-	_button(panel, area(MEMORY), t("Back to the question") if _answering else t("What if I don't remember?"),
+	_button(panel, area(MEMORY), t("Ask me again") if _answering else t("What if I can’t remember my name?"),
 		false, focus == MEMORY, hot == MEMORY, pressed == MEMORY)
 	_button(panel, area(LEAVE), t("Leave"), false, focus == LEAVE, hot == LEAVE, pressed == LEAVE)

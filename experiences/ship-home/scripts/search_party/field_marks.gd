@@ -97,6 +97,8 @@ func sync(h, field: Dictionary) -> void:
 		_person.install(_kit, land.plan, spring, visitor, field.stage)
 	else:
 		_person.attend(visitor, field.stage)
+	if is_instance_valid(_person) and h.walker is CharacterBody3D:
+		_person.bind_walker(h.walker)
 
 static func _matches(land, field: Dictionary) -> bool:
 	for key: String in ["person", "bower", "spring"]:

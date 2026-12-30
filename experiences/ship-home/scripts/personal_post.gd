@@ -7,60 +7,56 @@ const PORTS:=[0,1,2,8,9,10,11,12,13,14,15,16,17,18,19,20]
 const WRITERS:=["Jori","Alma","Davi","Ena","Bo","Pia","Sil","Kito","Tavi","Ari","Im","Fia","Neri","Gus","Lou","Niko"]
 # The occasion determines who is writing and what survived. The object and
 # recipient stay bound to the original event even when recent receipts roll off.
+const Language=preload("game_language.gd")
 const SOURCES:={
- "freight":["From the loading bay","I was counting the crates you delivered.","a wooden bird under a packing strap","a wedding invitation tucked into the manifest"],
- "passengers":["After landing","I met your passengers at the gate.","a tiny left mitten","a pocket atlas full of bad drawings"],
- "rescue":["All accounted for","I took the names of the people you brought back.","a dented lunch tin","a watch with a photograph inside"],
- "field":["After the survey","I opened the field case you filed.","a hand lens wrapped in a shopping list","a paper flower in the sample tray"],
- "recorder":["Between two voices","I transcribed the recorder you recovered.","a lullaby between the weather reports","a voice reading a shopping list"],
- "assay":["The sample drawer","I weighed your mineral samples.","a little carved fish","a glass bead shaped like a moon"],
- "power":["When the lights returned","I was on duty when you got the power back.","a child's drawing behind the fuse chart","a pressed leaf in the service book"],
- "aid":["Second ignition","Your repair got a ship moving again. I logged the restart.","a note in the log addressed to a missing friend","a sketch of two pilots in the margin"],
- "works":["A shift at Linden","I signed the works sheet after your contribution.","a folded paper ferry","a wish written on the back of a receipt"],
- "company":["The other end","I unloaded the shipment your pilot {pilot} brought us.","a hand-painted carton label","a thank-you note in three different hands"]
+ "freight":["From the loading bay","I was checking your load against the manifest and look what turned up. Can you account for {find}?","a wooden bird caught under a strap","a wedding invitation tucked inside the manifest"],
+ "passengers":["After landing","After I met your passengers at the gate I found {find} on a bench.","a tiny left mitten","a pocket atlas full of terrible drawings"],
+ "rescue":["All accounted for","I took down the names of everyone you brought back. Once the room was empty I found {find}.","a dented lunch tin","a watch with a photograph inside"],
+ "field":["After the survey","I’m sorting through your field case. Do we file {find} under local flora or personal effects?","a hand lens wrapped in a shopping list","a paper flower from the sample tray"],
+ "recorder":["Between two voices","I’m transcribing the recorder you brought back. Listen past the static and you’ll hear {find}.","a lullaby between two weather reports","somebody reading out a shopping list"],
+ "assay":["The sample drawer","My scales are out by a few grams. I suspect you forgot to declare {find} among the mineral samples.","a little carved fish","a glass bead shaped like a moon"],
+ "power":["When the lights returned","When you brought the lights back on I was still on watch. The first thing I saw was {find}.","a child’s drawing behind the fuse chart","a leaf pressed in the maintenance log"],
+ "aid":["Second ignition","Your repair held. I was logging the restart when I spotted {find}.","a note to a missing friend in the log","a sketch of two pilots in the margin"],
+ "works":["A shift at Linden","The Linden crew have put your contribution on the books. I went to sign the sheet and found {find}.","a little ferry folded out of paper","a wish on the back of a receipt"],
+ "company":["The other end","Give my regards to your pilot, {pilot}. I unloaded that last shipment myself and kept {find}.","a hand-painted label from one of the crates","a thank-you written in three different hands"]
 }
-# Separate motives and witnesses by occupation, so a rescue does not
-# encounter the same clerk or request as a shipment on the same route.
 const LEADS:={
- "freight":["The knot is the one {kin} taught me. Who packed it? Try the depot at {port}.","A return label covers the sender's name. Under it are the initials of two people who stopped speaking years ago."],
- "passengers":["This used to belong to {kin}. Was anyone travelling alone? Ask around at {port}.","The ticket clerk remembers a pair of strangers who swapped seats halfway through the trip. One was carrying a gift."],
- "rescue":["It reminds me of {kin}. They used to volunteer at {port}. Would you check the old roster?","Two people took turns on a single shift for years. Each thought the other was looking after someone at home."],
- "field":["The notes are in my handwriting. The expedition was led by {kin}. Who else was there? Start at {port}.","A name was pencilled in below the official team. The same hand measured the footprints beside every sample."],
- "recorder":["I think I can hear {kin}. Could you check the signal against the old call at {port}?","You turn the volume down. Beneath the voices, someone taps a table, counting off the bars."],
- "assay":["That mark looks like the one {kin} leaves on everything. The assay office has contacts at {port}.","The trader remembers a second stone with a matching mark, sold for the price of a hot dinner."],
- "power":["I promised {kin} I'd keep a list of who helped when we went dark. The last page is at {port}.","The names stop in the middle of a line. Someone has drawn a little floor plan where a signature should be."],
- "aid":["I recognise the mark of {kin}. Could you ask who signed the last service sheet at {port}?","There are two signatures on the sheet. One belongs to a student who was thought to have left the trade."],
- "works":["The sketch reminds me of {kin}. Who drew it? Ask the crew changing shifts at {port}.","The foreman remembers someone coming in early every morning just to watch the light move under the pier."],
- "company":["I think {kin} started a game with your crew. Ask who had the empties at {port}.","Someone used the same blue pencil on eight different labels. Side by side they form a line of verse."]}
-
+ "freight":["{kin} taught me that knot. Ask at the depot in {port} who packed the crates.","The return label peels back to reveal two sets of initials. Nobody in the depot has seen those two speak in years."],
+ "passengers":["{kin} used to own it. Was anybody travelling alone? Could you ask around at {port}?","The clerk remembers two strangers swapping seats halfway across. One had brought a present."],
+ "rescue":["It reminds me of the days when {kin} volunteered at {port}. Would you check the old duty roster?","For years two volunteers shared a shift. Each took half so the other could look after someone at home. Each believed the other needed it."],
+ "field":["I know my own handwriting, and {kin} led that expedition. Could you check at {port} who else went along?","Below the team roster someone has pencilled in a name. In the same hand, the length of the footprints beside each specimen."],
+ "recorder":["I’d swear that’s {kin}. Could you compare it with the old call on file at {port}?","As you turn the volume down, you can make out a finger tapping time on a tabletop beneath the voices."],
+ "assay":["That little stamp looks familiar. {kin} puts it on everything. The assay office knows people at {port}.","The trader once had another stone with the same mark. It went for the price of a hot meal."],
+ "power":["I owe {kin} a list of everyone who pitched in during the blackout. The last page ended up at {port}.","The list stops halfway across a line. Where the next signature should be, someone has drawn a tiny floor plan."],
+ "aid":["I know that mark. {kin} uses it. Would you ask at {port} who signed off on the last service?","There are two signatures. Half the shop was sure the apprentice who signed second had given up the trade."],
+ "works":["There’s a drawing on it. {kin} draws like that. Will you ask who made it at the shift change in {port}?","The foreman remembers someone who came in early every morning to watch the sunlight slip under the pier."],
+ "company":["I suspect {kin} has your crew in on a game. Who handled the empties at {port}?","Eight labels, all in the same blue pencil. Lay them side by side and you have a line of verse."]
+}
 const LINKS:=["my sister","my oldest friend","my former apprentice","my neighbour"]
 const ENDINGS:=[
- ["Pass it along","A family at {port} has been waiting for news. Let them tell the story.",
- "They recognise the little mark in the corner. Someone adds today's date. There is room for at least ten more dates before the page fills up.",
- "A dated page","Another date appeared yesterday. I know whose hand it is."],
- ["Keep it between us","Meet me at {port}. I'd rather tell you the rest in person.",
- "You listen over tea until the ferry lights come on. By the time you leave, the two of you have agreed on the parts you'll keep to yourselves.",
- "Two tea rings","I got a letter back. Just a circle left by a wet cup. I knew exactly what it meant."],
- ["Ask the night crew","Leave a description with the late shift at {port}.",
- "Three workers turn up, each claiming to have made it. One remembers the day, one the ink, and one the argument over lunch. All three sign the receipt.",
- "Three signatures","They still disagree about lunch. Now the three of them eat together."],
- ["Try the old address","Someone at {port} still gets mail for the former tenant.",
- "The tenant left a forwarding address on the back of the door. It's this very door, one floor up. You hear two people laughing through the ceiling.",
- "A bent door number","They cut a little slot in the stairwell for our letters. It's only a few steps, but I like the walk."]]
-# One route is tied to the trade, the other follows a social connection.
-# The trade-specific outcome has a visible effect in the album and a callback.
+ ["Pass it along","There’s a family in {port} waiting for news. Let them tell it in their own words.","The family spot the little mark in the corner straight away. Below it they add today’s date. There’s space for another ten at least.","A dated page","There’s a new date on the page as of yesterday. I’d know that handwriting anywhere."],
+ ["Keep it between us","Meet me in {port}. I’d like to tell you the rest in person.","The tea goes cold before the ferry lights come on. By then the two of you have settled how much of the story stays at this table.","Two tea rings","The reply came today. A wet cup had left a ring on a blank page. That told me all I needed to know."],
+ ["Ask the night crew","Leave a description for the night shift at {port}. See who remembers it.","Three workers claim the credit. One remembers the date, one the ink, the third a blazing row over lunch. All three sign the receipt.","Three signatures","They still argue about that lunch. They’ve taken to doing it over lunch, the three of them."],
+ ["Try the old address","Try the old address in {port}. Letters for the last tenant still turn up there.","On the back of the door the old tenant has left a new address. Same door, one floor up. Two people are laughing just above your head.","A bent door number","They cut us a letter slot on the landing. It’s only a few steps from here. I’ve grown rather fond of the walk."]
+]
 const TRADE:={
- "freight":["Trace the packing stamp","Check the reused cartons at {port}.","A packer recognises the notches. Each crossing, a different dockhand adds one. You get to cut the next.","A notched label","There's another notch. It came back by way of a port neither of us has seen."],
- "passengers":["Check lost property","Ask the ticket clerk at {port}.","The clerk brings out a box of sketches. Every passenger drew the person opposite. One picture is unmistakably you.","A pencil portrait","The artist apologises for the nose. I think it's a very good nose."],
- "rescue":["Visit the waiting room","Show the mark at the help desk in {port}.","A relative recognises it from a game the family used to play during long crossings. They teach you the rules before the reunion.","A paper counter","We finally played with all the pieces. Nobody wanted to win."],
- "field":["Repeat the survey","Check the field notebooks at {port}.","A volunteer shows you a second set of notes in the margins. Someone small was recording the heights of the scientists.","A paper ruler","She measured me again today. Apparently I'm shrinking."],
- "recorder":["Play the quiet channel","Ask the radio watch at {port} to separate the tracks.","A second voice joins the first, always two beats late. The radio watch knows that delay. Two siblings used to practise from opposite ends of a relay.","A strip of tape","We got them on the same channel. They still leave the gap."],
- "assay":["Split the sample","Compare the inclusions under a lamp at {port}.","Inside the stone is the same mark, repeated at every scale. The assayer stamps a copy on a thin sheet of copper for you.","A copper impression","We got a bigger lens. Still no end to it."],
- "power":["Test the old switch","Visit the relay room at {port}.","The switch lights a square in the floor. Under the panel, a handwritten list of the people who kept this place warm during the blackout.","A lamp stencil","One of them stopped by. We left a light on for her."],
- "aid":["Look up the mechanic","Check the repair bench at {port}.","The mechanic's old teacher wrote the same mark on every tool lent to a student. One space in the cabinet has been empty for thirty years.","A tool outline","It came back today, sharpened and oiled."],
- "works":["Meet the pier crew","Ask the Linden crew at {port} about the mark.","It is a tiny drawing of the ramp viewed from below. The work crew added a little star for every unfamiliar hand that helped them.","A star stencil","We missed a star. Come and see which one."],
- "company":["Check the return load","Ask the freight office at {port} about the empty crates.","The packers have been writing a poem on the bottoms of the boxes, one line per trip. You sign the last couplet.","A crate poem","The next load came back rhyming. The pilot denies everything."]}
-
+ "freight":["Trace the packing stamp","At {port}, look for the packing stamp on boxes that have made the crossing before.","‘See those notches?’ A packer hands you a knife. Every time the box makes the crossing, a different dockhand adds one. It’s your turn.","A notched label","Another notch! This time the box came back by way of a port neither of us has ever seen."],
+ "passengers":["Check lost property","Ask the ticket clerk at {port} if anyone handed anything in after that crossing.","Everybody on that crossing drew the passenger opposite. The clerk tips the sketches onto the counter and there you are.","A pencil portrait","The artist asked me to apologise for the nose. Personally, I think it’s a very good nose."],
+ "rescue":["Visit the waiting room","Show the mark at the information desk in {port}. Does anyone in the waiting room know it?","A relative recognises the mark from a game the family used to play on long crossings. By the time everyone’s back together, you know all the rules.","A paper counter","We finally had all the pieces. Funny, nobody was in any hurry to win."],
+ "field":["Repeat the survey","Look through the field notebooks at {port}. Do you recognise the handwriting in pencil?","A volunteer shows you the margins. While the scientists were measuring specimens, the smallest member of the party was measuring the scientists.","A paper ruler","She measured me again today. If her figures are right, I’m getting shorter."],
+ "recorder":["Play the quiet channel","Ask the radio watch at {port} to play the two voices separately.","The second voice comes in two beats late every time. The operator remembers a brother and sister practising together at opposite ends of the relay.","A strip of tape","We put them on the same channel. They still wait those two beats."],
+ "assay":["Split the sample","Hold the samples under a lamp at {port} and compare the flecks inside.","The mark runs right through the stone. Magnify any part of it and there it is again. The assayer presses you a copy in copper foil.","A copper impression","We borrowed a stronger lens. I give up. It goes on forever."],
+ "power":["Test the old switch","Try the old switch in the relay room at {port}. What does it light up?","The switch lights up one square of floor. Tucked underneath it is a list, in longhand, of everyone who kept the building warm through the blackout.","A lamp stencil","One of those names came by in person. We left the light on for her."],
+ "aid":["Look up the mechanic","Look for the mechanic’s mark on the tools at the repair bench in {port}.","The mechanic’s teacher marked every tool he lent his students. One outline on the tool board has been waiting thirty years for a match.","A tool outline","It came back this morning. Whoever had it all those years had sharpened and oiled it."],
+ "works":["Meet the pier crew","Show the drawing to the Linden crew at {port}. See if they recognise the spot.","From underneath, the ramp looks just like the drawing. The crew pencilled in a star for every stranger who stopped to help.","A star stencil","We’ve counted twice. One star short. Come and see whose."],
+ "company":["Check the return load","Ask the freight office at {port} who handles the empty crates on the way back.","The packers have a poem going on the bottoms of the crates. One more line with every crossing. You put your name to the last couplet.","A crate poem","The next load came back in rhyme. Your pilot denies all involvement."]
+}
+const REPLIES:=[
+ "Remember the postcard we called “{token}”? Word’s come from {kin} again. There’s a parcel for you at {port}.",
+ "Someone has used a copy of your first note to wrap {find}. This time the return address is yours.",
+ "Tucked into a copy of your first note is a little reel. You play it and hear {find}. The return address is yours.",
+ "Your pilot {pilot} brought another load this morning."
+]
 const PENDING:=3
 
 static func sender_port(site:int) -> bool:
@@ -83,32 +79,47 @@ static func occasion(posts:Dictionary,track:String,proof:String,site:int,at:int,
 static func place(site:int) -> String:
  return R.CONTACTS[site].name
 
-static func generate(posts:Dictionary,key:String) -> Array:
+# Keep the route and receipt canonical. Only compose prose in the reader's
+# language, before inserting the real place, pilot or earlier keepsake.
+static func _line(source:String,local:bool)->String:
+ return Language.t(source,"letters-parcels") if local else source
+
+static func _with_writer(line:String,tie:String)->String:
+ var start:=line.find("{kin}")
+ if start<0:return line
+ var left:=line.left(start).strip_edges()
+ if not left or left.right(1) in [".","?","!"]:tie=tie.left(1).to_upper()+tie.substr(1)
+ return line.replace("{kin}",tie)
+
+static func generate(posts:Dictionary,key:String,local:=false) -> Array:
  var event:Dictionary=posts[key]
  var s:Array=SOURCES[event.track]
  var previous:Dictionary=posts["post/"+event.track]
  var first:int=str(previous.proof).sha256_text().left(7).hex_to_int()
  var seed_value:int=str(event.proof).sha256_text().left(7).hex_to_int()
  var writer:String=WRITERS[first%WRITERS.size()]
- var tie:String=LINKS[(first/17)%LINKS.size()]
+ var tie:=_line(LINKS[(first/17)%LINKS.size()],local)
  var house:int=event.site
  var pool:=PORTS.duplicate()
  pool.erase(house)
  var lead:int=pool.pop_at((seed_value/13)%pool.size())
  var title:String=s[0]
- var hello:String=str(s[1]).replace("{pilot}",event.pilot)
- var find:String=s[2+(seed_value/7)%2]
- var question:String="I found "+find+". "+LEADS[event.track][0].replace("{kin}",tie).replace("{port}",place(lead))
- var turn:String=LEADS[event.track][1]
+ var find:=_line(s[2+(seed_value/7)%2],local)
+ var sep:="" if local and Language.current() in ["zh_Hans","ja"] else " "
+ var hello:=_line(s[1],local).replace("{find}",find).replace("{pilot}",event.pilot)
+ var question:=_with_writer(_line(LEADS[event.track][0],local),tie).replace("{port}",place(lead))
+ var turn:=_line(LEADS[event.track][1],local)
  var offset:=seed_value%ENDINGS.size()
  if key.ends_with("/reply"):
   var old:Array=generate(posts,"post/"+event.track)
   var token:String=old[6+int(previous.path)][4]
   title="Re: "+title
-  question="Do you remember %s? We heard from %s again. A parcel is waiting for you at %s."%[token.to_lower(),tie,place(lead)]
-  turn="Inside is a copy of your first note, folded around %s. This time the return address is yours."%find
+  hello=_line(REPLIES[3],local).replace("{pilot}",event.pilot) if event.track=="company" else ""
+  var card:=caption(token) if local and Language.current()!="en" else token.to_lower()
+  question=_with_writer(_line(REPLIES[0],local),tie).replace("{token}",card).replace("{port}",place(lead))
+  turn=_line(REPLIES[2 if event.track=="recorder" else 1],local).replace("{find}",find)
   offset=(first+2)%ENDINGS.size()
- var story:=[title,writer,house,hello+" "+question,lead,turn]
+ var story:=[title,writer,house,question if hello.is_empty() else hello+sep+question,lead,turn]
  for i in 2:
   var route:Array=ENDINGS[(offset+i)%ENDINGS.size()].duplicate()
   if i==0 and not key.ends_with("/reply"):route=TRADE[event.track].duplicate()
@@ -118,6 +129,7 @@ static func generate(posts:Dictionary,key:String) -> Array:
     if stop!=house and stop!=lead:
      goal=stop;pool.erase(stop);break
   route[1]=route[1].replace("{port}",place(goal))
+  for column in [2,4]:route[column]=_line(route[column],local)
   route.insert(2,goal)
   story.append(route)
  return story
@@ -125,6 +137,16 @@ static func generate(posts:Dictionary,key:String) -> Array:
 static func story(posts:Dictionary,key:String) -> Array:
  if key in Stories.TALES:return Stories.TALES[key]
  return generate(posts,key)
+
+# Only the text of the invitation, discovery, postcard and postscript
+# is adapted here. A translated place or subject is never a route key.
+static func reading(posts:Dictionary,key:String)->Array:
+ if key not in Stories.TALES:return generate(posts,key,true)
+ var text:Array=Stories.TALES[key].duplicate(true)
+ for column in [3,5]:text[column]=Language.t(text[column],"letters-paper")
+ for choice in [6,7]:
+  for column in [3,5]:text[choice][column]=Language.t(text[choice][column],"letters-paper")
+ return text
 
 # Presentation only. The journal and the original port invitation share a
 # writer, subject, route and keepsake without translating saved identities.

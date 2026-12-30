@@ -91,7 +91,7 @@ func bind_pilot() -> void:
 	h.fitting.uniform_save = pilot.change_uniform
 	h.fitting.equipped_set = pilot.card.uniform
 	if not desk.dressing.install(self):
-		h.notify(Intake.t("Could not load your saved look. It’s still on file."))
+		h.notify(Intake.t("Your look is still saved. We couldn’t load it this time."))
 	_sync_in = .45
 	_restore_watch = true
 	suit.bind(self)
@@ -627,7 +627,7 @@ func _yard_funds(action: String) -> bool:
 	var order: Dictionary = pilot.world.keel.display(pilot.actor)
 	var i := Pilot.Fund.Rules.ACTIONS.find(action)
 	if order.get("fund",{}).get("cash",0) < Pilot.Fund.Rules.price(i):
-		return _order_error("The yard fund is short. Check deliveries with Brin, then retry.")
+		return _order_error("The yard fund can’t cover the cost yet. Check deliveries with Brin and try again.")
 	return true
 
 func _release(serial: String, radio: bool) -> void:
@@ -648,11 +648,11 @@ func _release(serial: String, radio: bool) -> void:
 	if not pilot.course.recorded("hull") and not _yard_funds("frame"):
 		return
 	if not pilot.release_trial(serial):
-		_order_error("Order not saved. Ask Brin again.")
+		_order_error("Couldn’t save your trial clearance. Ask Brin to try again.")
 		return
 	_refresh()
 	_present(grounds())
-	h.notify(Guide.route("Brin · %s checks out. The lift is yours.") % serial)
+	h.notify(Guide.route("Brin · %s, that’s her. Lift’s open. Up you go.") % serial)
 
 func launch_interlock() -> String:
 	if not in_school() or (ready() and trial.active()):
@@ -787,7 +787,7 @@ func tick(dt: float) -> void:
 					refresh_guide()
 					_report_tried = _talk("clinic",false)
 				elif ready() and h.store.error.is_empty():
-					h.notify(fixtures.text("Reading not saved. Try the ring again."))
+					h.notify(fixtures.text("Reading not saved. Stand still in the ring and try again."))
 			"treated":
 				desk.report()
 			"stood":
@@ -1009,7 +1009,7 @@ func caption(station: String) -> String:
 	if id.begins_with("freight/") and grounds():
 		return grounds().freight.caption(id)
 	if id in ["frame","plate"]:
-		return fixtures.text("Read the frame number" if id == "frame" else "Check the gangway plate")
+		return fixtures.text("Read the hull number" if id == "frame" else "Check the gangway plate")
 	if id == "reader" and not pilot.course.completed("stabilize"):
 		return Intake.t("Start the scan")
 	if fixtures.objects.has(id):
@@ -1082,9 +1082,9 @@ func _inspect(key: String) -> void:
 		return
 	var options := {"camera":false,"blocked":true,"alive":_at_object.bind(visit),"done":_object_answer.bind(visit)}
 	var pages: Array[String] = []
-	pages.append(fixtures.text("The boards stop short. A stone bird shows through the gap."))
+	pages.append(fixtures.text("These boards are a little shorter than the rest. A little stone bird peeks through the gap."))
 	if pilot.course.completed("sketch"):
-		pages.append(fixtures.text("The path ends here. Ves might know why the sketch mentions a dry blanket."))
+		pages.append(fixtures.text("This is where the path ends. But why leave a dry blanket here? Maybe Ves can explain that note on the sketch."))
 	else:
 		pages.append(fixtures.text("Olin keeps the first sketch of this shore in the archive."))
 	var action := "Note the find" if not pilot.course.examined("old_mat") else ""
@@ -1103,7 +1103,7 @@ func _object_answer(answer: String, visit: Dictionary) -> void:
 		return
 	if key == "old_mat" and not pilot.course.examined(key):
 		if pilot.visit("portal",key):
-			h.notify(fixtures.text("Noted the stone bird at the first landing."))
+			h.notify(fixtures.text("Stone bird by the portal · noted"))
 		elif h.store.error.is_empty():
 			h.notify(fixtures.text("Couldn’t save the note. Inspect the boards again."))
 
@@ -1169,6 +1169,41 @@ func _card_answer(answer: String, address: Dictionary, hand: int) -> void:
 		h.notify(Presentation.t("The timetable is unavailable just now."))
 
 
+const QuayOrder = preload("quay_order.gd")
+
+func _quay_order(chat: Dictionary) -> void:
+	var address := card_counter()
+	if address.is_empty():
+		return
+	var shown := QuayOrder.read(self)
+	if shown.is_empty():
+		return
+	chat.pages.append(QuayOrder.line(h,shown))
+	if not chat.options.has("choices"):
+		chat.options.choices = [
+			{"id":"ferry","title":Intake.t("Ferry times")},
+			{"id":"later","title":Pilot.Course.Voices._text("Another time")},
+		]
+	if shown.has("lot"):
+		var replies: Array = chat.options.choices
+		replies.insert(replies.size()-1,{"id":"waybill","title":QuayOrder.t("See waybill")})
+		chat.options.alive = _same_counter.bind(address)
+		chat.options.done = _quay_answer.bind(address,shown,chat.options.done)
+
+
+func _quay_answer(answer: String, address: Dictionary, shown: Dictionary, ordinary: Callable) -> void:
+	if answer != "waybill":
+		ordinary.call(answer)
+		return
+	if h.paused or h.speech.visible or not _same_counter(address):
+		return
+	address.clear()
+	if not pilot.course.met("quay"):
+		pilot.visit("quay")
+	if not QuayOrder.open(self,shown):
+		h.notify(QuayOrder.t("That waybill’s changed. Ask Idra for the latest."))
+
+
 func _has_procedure() -> bool:
 	if not pilot.course.graduated:
 		return false
@@ -1200,7 +1235,7 @@ func _talk(id: String, greeting: bool, radio := false, phase := "") -> bool:
 	elif id == "court" and pilot.course.completed("reach"):
 		chat.options.choices = suit.choices()
 	elif id == "quay" and not pilot.gear.issued_field("rod") and not pilot.gear.in_range():
-		chat.pages.append(Intake.t("There’s a spare rod here. Take it if you like. The fish bite when the ferry’s gone."))
+		chat.pages.append(Intake.t("Fancy a bit of fishing? Take my spare rod. I like to cast just as the ferry pulls away."))
 		chat.options.choices = [
 			{"id":"ferry","title":Intake.t("Ferry times")},
 			{"id":"rod","title":Intake.t("Take the fishing rod")},
@@ -1227,19 +1262,19 @@ func _talk(id: String, greeting: bool, radio := false, phase := "") -> bool:
 			and not pilot.course.completed("clearance"):
 		serial = grounds().slip.gangway_order() if grounds() else ""
 		if boarding.bound(self,h.studio.dock_gate,serial):
-			chat.pages = [Guide.route("Order %s. I’ll unlock the lift for your trial flight. When you’re back, meet me by the crane to sign for the ship.") % serial]
+			chat.pages = [Guide.route("Let’s see… %s. Matches the hull. Give me the word and I’ll unlock the lift for your trial. Bring her back here and we’ll sign the papers by the crane.") % serial]
 			chat.options.choices = [
 				{"id":"later","title":fixtures.text("Come back later")},
-				{"id":"release","title":Guide.route("Take her out for a trial")},
+				{"id":"release","title":Guide.route("Let’s take her up.")},
 			]
 		else:
-			chat.pages = [Guide.route("Your order is %s. The hull on this lift has a different number. I can’t clear it.") % serial]
+			chat.pages = [Guide.route("Hold on. %s… I can’t match the hull over the lift to your order. I can’t let you aboard yet.") % serial]
 	elif id == "yard" and pilot.course.ready_to_graduate() and parked():
 		serial = pilot.course.serial()
 		chat.pages.append("Wayfarer · "+serial)
 		chat.options.choices = [
 			{"id":"later","title":fixtures.text("Come back later")},
-			{"id":"sign","title":fixtures.text("Sign for Wayfarer")},
+			{"id":"sign","title":fixtures.text("I’ll sign for Wayfarer.")},
 		]
 	chat.options["done"] = _answer.bind(id,pilot.actor,_ward,greeting,serial,radio)
 	if radio:
@@ -1251,7 +1286,11 @@ func _talk(id: String, greeting: bool, radio := false, phase := "") -> bool:
 	h.study.dialogue(id,chat,_cast[id])
 	h.weapons.dialogue(id,chat)
 	suit.dialogue(id,chat)
-	if id == "academy":
+	if id == "quay" and pilot.course.graduated:
+		_quay_order(chat)
+	# Give Kit the first word about Tavi. The harbour recap is still
+	# available on the walk and when the pilot comes back to ask Kit.
+	if id == "academy" and pilot.course.met(id):
 		walk.catch_up(chat,self)
 	if greeting:
 		chat.options["camera"] = false

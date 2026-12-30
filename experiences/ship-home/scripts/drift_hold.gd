@@ -4,17 +4,17 @@ extends RefCounted
 ## Account samples still use their genuine harvest date and the standard outbox.
 const YardParts=preload("res://scripts/yard_catalog.gd")
 const SCRAP:="hull_scrap"
-const GOODS:={SCRAP:["Hull scrap",0,"Foundry","Recovered hull plates. Recycle two at a shipyard for drive spares or sell them for component production."],
+const GOODS:={SCRAP:["Hull scrap",0,"Foundry","The shipyard can recast two salvaged hull plates as drive spares or buy them to make components."],
  "copper":[YardParts.NAMES.copper,480,"View fittings","Conductors for the cruise drive, boost and cooling loop."],
  "quartz":[YardParts.NAMES.quartz,600,"View fittings","Clear crystals for field optics and the shield regulator."],
  "titanium":[YardParts.NAMES.titanium,660,"View fittings","Lightweight metal for drive and shield fittings."],
  "coolant":[YardParts.NAMES.coolant,720,"View fittings","Sealed coolant for the loop radiator."],
  "relay":[YardParts.NAMES.relay,780,"View fittings","Control electronics for optics, shields and boost."],
  "weave":[YardParts.NAMES.weave,720,"View fittings","Reinforced insulation for a drive inductor."],
- "ice":["Volatile ice",300,"Open splitter","One block yields 8 fuel. Also used in the loop radiator."],
- "spares":["Drive spares",720,"Repair Kite +25%","Restore up to 25% integrity to the fighter in its cradle."],
- "bauxite":["Bauxite",420,"Send sample","Transfer one ore sample to the refinery inventory."],
- "magnetite":["Magnetite",540,"Send sample","Transfer one ore sample to the refinery inventory."]}
+ "ice":["Volatile ice",300,"Open splitter","Split a block for 8 units of fuel or save it for the loop radiator."],
+ "spares":["Drive spares",720,"Repair Kite +25%","In the cradle, one spare repairs up to 25% of Kite’s hull."],
+ "bauxite":["Bauxite",420,"Send sample","Move one ore sample to your inventory for refining."],
+ "magnetite":["Magnetite",540,"Send sample","Move one ore sample to your inventory for refining."]}
 var stock:={}
 var deadlines:={}
 

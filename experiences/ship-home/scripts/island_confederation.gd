@@ -54,7 +54,9 @@ static func shift(info:Dictionary,stock:Array,now:int,held:int,capacity:int) -> 
  if now%int(info.period)!=0:return
  var available:int=stock[info.need]-held
  var cost:=shift_cost(info)
- var used:=clampi(available,0,cost)
+ # A skeleton shift can work without a kit. Keep incomplete sets on
+ # their original shelf until the missing piece arrives.
+ var used:=cost if available>=cost else 0
  stock[info.need]-=used
  var produced:int=info.units if used==cost else 1
  stock[info.output]=mini(capacity,stock[info.output]+produced)

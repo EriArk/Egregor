@@ -29,6 +29,9 @@ void fragment(){
  vec3 n=normalize(normal);
  vec3 tint=COLOR.rgb;
  float kind=UV2.x;
+ // Match the colour of solid leaves, flowers and fruit to the sprigs
+ // on GLES. Bark has its own source_color texture and separate gain.
+ if(OUTPUT_IS_SRGB && (kind<.5 || kind>1.5))tint=sqrt(tint);
  float wrap=.24;
  float rough=.78;
  vec3 glow=vec3(0.);

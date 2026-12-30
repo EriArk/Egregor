@@ -10,26 +10,26 @@ const TITLES := {
 	"net": "Drifting net", "launch": "Missing launch"
 }
 const RELEASES := {
-	"shoal": "Return young fish to the shallows.",
-	"bed": "Settle the first spawners on the bed.",
-	"reeds": "Move the second group into the reeds.",
+	"shoal": "Let the young fish go in the shallows.",
+	"bed": "Release the first group on the spawning bed.",
+	"reeds": "Let the second group go among the reeds.",
 	"channel": "Check that fish can pass upstream.",
 	"ray": "Help the ray out of the shallows.",
 	"net": "Free the catch from the torn net.",
-	"tag": "Read the launch tag on the ray."
+	"tag": "Read the tag on the ray. It’s from the missing launch."
 }
 const TASKS := {
-	"crown": "Mark the fan with the most new tips.",
+	"crown": "Count the new tips. Mark the fan with the most.",
 	"holdfast": "Brace the fan with the fewest roots.",
-	"counter": "Log the channel with the most surviving fry.",
+	"counter": "Where did the most fry survive? Log that channel.",
 	"sill": "Open the gate at the middle depth.",
 	"estuary": "Divert water into the channel with moderate flow.",
 	"intake": "Connect the intake with the strongest airflow.",
-	"oxygen": "Supply the diver with the least air left.",
+	"oxygen": "Give air to the diver with the lowest reserve.",
 	"pulse": "Guide the ray into the moderate current.",
 	"snare": "Cut the slackest strand first.",
 	"relay": "Relay the strongest distress signal.",
-	"lights": "Light the deepest channel for the returning crew."
+	"lights": "Light the deepest channel to guide the crew home."
 }
 
 
@@ -42,7 +42,7 @@ static func task(step: String) -> String:
 		return t(TASKS[step])
 	var band: Array = Routes.BANDS[step]
 	var fish := Language.t(Catch.SPECIES[band[1]][0], "goods")
-	return t("%s · Cast %d–%d m and release alive.") % [fish, band[2], band[3]]
+	return t("%s · Cast %d–%d m. Release your catch alive.") % [fish, band[2], band[3]]
 
 
 static func describe(book, marks: Dictionary, id: String) -> String:
@@ -54,7 +54,7 @@ static func describe(book, marks: Dictionary, id: String) -> String:
 	var here: String = Catch.WATERS[Routes.site(step)]
 	if not Routes.admitted(book, id):
 		var level: int = Career.rules().responsibility[entry[1]]
-		var hint := t("Keep a catch or study wildlife.") if entry[0] == "biology" else t("Help ships in distress.")
+		var hint := t("Keep your catch, send it to the galley or scan local plants and wildlife.") if entry[0] == "biology" else t("Locate a distress signal or bring aid to a ship.")
 		return "%s · %d / %d\n%s · %s" % [track, book.score(entry[0]), Career.Catalog.STEPS[level - 1], here, hint]
 	var purpose := t(RELEASES[step]) + "\n" if RELEASES.has(step) else ""
 	return "%s · %s · %d/%d\n%s%s" % [track, here, entry[2].find(step) + 1, entry[2].size(), purpose, task(step)]

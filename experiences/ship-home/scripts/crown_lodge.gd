@@ -6,12 +6,16 @@ const Resident=preload("res://scripts/atoll_resident.gd")
 const HUNTS:="raven_jobs"
 const FOOD:="raven_supplies"
 const FIND:="raven_watch"
+const Tape=preload("crown_signal/station.gd")
+var recorder:Tape
 const PERCH:=Plan.HALL+Vector3(3.384,0.,1.933)
 var flock:Array[Node3D]=[]
 var climate
 var counters:={}
 var staff:Array[Node3D]=[]
+const RANGERS:=["Fern","Tess","Nox","Rue"]
 var crew:Array[Resident]=[]
+var sign_language:=""
 var active:=false
 var finder:=Node3D.new()
 var bulbs:Array[Node3D]=[]
@@ -30,7 +34,7 @@ func kiosk(code:int,yaw:float,action:String) -> void:
  pavilion(point,yaw,hunt)
  var clerk:=Worker.new()
  var counter:=f*Vector3(0,.382,-.709)
- var sign_on:=plaque(counter,yaw,3.823,"LOCAL  CONTRACTS" if hunt else "PROVISIONS",45)
+ var sign_on:=plaque(counter,yaw,3.823,"Local contracts" if hunt else "PROVISIONS",45)
  if not hunt:supplies=sign_on
  clerk.place(parent,f*Vector3(0,.272,-1.944),.612,"OldClassy_Male" if hunt else "Casual_Female",Color(DYE if hunt else TILE),staff.size()*3.14,"crown/desk/%d"%code)
  clerk.rotation.y=PI+yaw
@@ -48,13 +52,13 @@ func instrument() -> void:
   pipe(foot,foot+U*.967,.103,BARK)
   pipe(foot+U*.827,foot+U*.946,.174,GOLD)
   oval(foot+U*1.081+X*.653,Vector3.ONE*.159,SHADE)
- tally=plaque(at+U*.501+X*.872,PI*.5,3.97,"BLOOM  WATCH",42)
+ tally=plaque(at+U*.501+X*.872,PI*.5,3.97,"Watch tree",42)
  for s:float in [-1.,1.]:
   var pole:=at+Z*s*2.199
   pipe(pole,pole+U*4.016,.139,BARK)
   pipe(pole+U*3.804,at+U*4.184,.119,GOLD)
   pendant(pole+U*3.357+X*.217,.877,MOON)
- plaque(at+U*3.817,PI*.5,4.797,"BLOOM  WATCH",55,VINE)
+ plaque(at+U*3.817,PI*.5,4.797,"Watch tree",55,VINE)
  fire(at+U*2.31+X*.49,5.81,"79ebb6")
  Scan.attach(parent,"crown-beacon",at+U*2.142+X*.29)
  # The scope and the individual count lamps have their own instance buffers.
@@ -92,12 +96,20 @@ func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
  great_tree(Plan.WATCH+Vector3(-3.317,0,-4.665),12.55,1.1)
  great_tree(Vector3(-64.,0.,34.),16.32,1.08)
  kiosk(-2,PI-.429,HUNTS);kiosk(-4,0.,FOOD);instrument()
+ recorder=Tape.new()
+ parent.add_child(recorder)
+ recorder.name="FieldRecorder"
+ recorder.position=Plan.WATCH-Z*3.46
+ recorder.build()
+ solid(recorder.position+U*.84,Vector3(1.36,1.68,.78))
+ counters[Tape.ACTION]=recorder.position+U*.98+Z*.28
  Scan.attach(parent,"crown-cap",Plan.GATE+Vector3(.724,1.03,-1.927))
  lookout_details()
  bird(PERCH,-2.218);bird(Plan.WATCH+Vector3(-.561,0.,4.931),2.77)
  bird(Plan.STORES+Vector3(3.19,0.,1.014),-1.413)
  Scan.attach(parent,"crown-raven",PERCH+U*1.618)
  patrol()
+ translate_lodge()
  crowns.flush(parent,true)
  kit.flush(parent,art,201.);kit.batches.clear()
 
@@ -138,8 +150,18 @@ func patrol() -> void:
    for end:Vector3 in [Plan.end_at(a,b),Plan.end_at(b,a)]:path.append([Vector2(end.x,end.z),0.,0.,""])
   if i%2==1:path.reverse()
   var walker:=Resident.new()
-  walker.setup(parent,i,["Fern","Tess","Nox","Rue"][i],[DYE,TILE,BRASS,VINE][i],Vector2(0.,24.) if i!=3 else Vector2(17.,6.),path,false,"crown")
+  walker.setup(parent,i,RANGERS[i],[DYE,TILE,BRASS,VINE][i],Vector2(0.,24.) if i!=3 else Vector2(17.,6.),path,false,"crown")
   walker.surface=surface;crew.append(walker)
+
+func translate_lodge()->void:
+ sign_language=Plan.WatchWords.current()
+ for sign:Label3D in wayboards:
+  write_sign(sign,Plan.watch_text(wayboards[sign][0]).to_upper())
+ for i in crew.size():
+  # Player-facing title only. Keep the route, outfit and conversation id.
+  crew[i].title=Plan.watch_text(RANGERS[i])
+ last_tick=-1
+ last_count=-1
 
 func duty(near:bool) -> void:
  if active==near:return
@@ -157,6 +179,7 @@ func tick(home,clock:float,position:Vector3) -> void:
  var p:=parent.to_local(position)
  duty(p.distance_squared_to(Plan.HALL)<73.*73.)
  if not active:return
+ if sign_language!=Plan.WatchWords.current():translate_lodge()
  for i in flock.size():
   var head:=flock[i]
   var phase:=clock*1.23+2.34*i
@@ -176,7 +199,7 @@ func tick(home,clock:float,position:Vector3) -> void:
   last_count=count
   for i in bulbs.size():bulbs[i].visible=i<count
   nearest=closest_bud(garden)
-  tally.text="%d / %d MOTHS   ·   %d CLOSED"%[count,garden.GOAL,garden.buds]
+  write_sign(tally,Plan.watch_text("MOTHS %d/%d · CLOSED BUDS %d")%[count,garden.GOAL,garden.buds])
  var target:Vector3=garden.entities[nearest].p if nearest else Plan.STOPS[-5][1]
  var heading:=atan2(target.x-finder.position.x,target.z-finder.position.z)
  finder.rotation.y=rotate_toward(finder.rotation.y,heading,clampf(clock-previous,0.,.15)*1.839) if previous>=0. else heading
@@ -187,7 +210,7 @@ func tick(home,clock:float,position:Vector3) -> void:
  var site:int=home.passage_site()
  var output:int=world.districts[site].output
  var ready:=maxi(0,world.ports[str(site)].stock[output]-world.reserved_exports(site,output))
- supplies.text="PROVISIONS" if home.computer.use_shared_freight() else "PROVISIONS   /   %d READY"%ready
+ write_sign(supplies,Plan.watch_text("PROVISIONS") if home.computer.use_shared_freight() else Plan.watch_text("PROVISIONS · %d READY")%ready)
 
 func closest_bud(garden) -> int:
  var chosen:=0
@@ -202,26 +225,32 @@ func closest_bud(garden) -> int:
 func nearby(at:Vector3) -> String:
  var p:=parent.to_local(at)
  for key:String in counters:
+  if key==Tape.ACTION and (p.z<recorder.position.z+.34 or absf(p.x-recorder.position.x)>1.36):continue
   if p.distance_to(counters[key])<(1.482 if key.begins_with("ranger/") else 1.988):return key
  return ""
 
 func caption(action:String) -> String:
+ if action==Tape.ACTION:return Tape.Words.t("approach")
  match action:
-  HUNTS:return "Hunters’ guild · Contracts"
-  FOOD:return "Provisions · Freight"
-  FIND:return "Track nearest bloom" if nearest else "Mark fen trail"
-  _:return "Talk to "+crew[action.get_slice("/",1).to_int()].title
+  HUNTS:return Plan.watch_text("Hunters’ guild · Contracts")
+  FOOD:return Plan.watch_text("Provisions · Freight")
+  FIND:return Plan.watch_text("Track nearest bud") if nearest else Plan.watch_text("Mark Fen trail")
+  _:return Plan.watch_text("Talk to %s")%crew[action.get_slice("/",1).to_int()].title
 
 func interact(home,action:String) -> void:
+ if action==Tape.ACTION:
+  recorder.listen(home)
+  return
  if action==FIND:
   var next:=closest_bud(home.region_session.garden)
   home.echoes.tracked=next if next else -5
-  home.notify("Tracking bloom %02d"%next if next else "Fen trail marked  ·  Defeat five moths to grow a bloom")
+  home.notify(Plan.watch_text("Closed bud %02d marked on your visor.")%next if next else Plan.watch_text("No closed buds. Fen trail marked. A new bud grows for every five moths down."))
   return
  if action.begins_with("ranger/"):
   var member:=crew[action.get_slice("/",1).to_int()]
   member.speak(parent.to_local(home.walker.global_position))
   home.walker.acknowledge(parent.to_global(counters[action]))
+  if member==crew[Tape.RANGER] and recorder.ranger(home,member):return
   member.chat(home,"ranger",action.get_slice("/",1).to_int())
   return
  home.walker.walking=false;home.walker.velocity=Vector3.ZERO;home.walker.attend(null)

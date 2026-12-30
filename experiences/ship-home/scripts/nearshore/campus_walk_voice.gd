@@ -34,7 +34,7 @@ func free_to_speak(day, isle) -> bool:
 
 func say(h, chat: Dictionary, line: String, cue: int, actor: Node3D) -> bool:
 	if chat.get("identity") != KIT or line.is_empty() or not h.speech.page.begin(
-			h.speech,h,KIT,chat.name_tag,[line],chat.options):
+			h.speech,h,KIT,chat.name_tag,[line],chat.options.merged({"paginate":false},true)):
 		return false
 	_home = weakref(h)
 	_stamp = h.speech.stamp

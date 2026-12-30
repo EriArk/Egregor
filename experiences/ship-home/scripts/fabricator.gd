@@ -5,6 +5,7 @@ const Garment = preload("res://scripts/fitting_garment.gd")
 const Mine=preload("res://scripts/ore_outcrop.gd")
 const Garden=preload("res://scripts/botanical_garden.gd")
 const Plate = preload("res://scripts/fabricator_plate.gd")
+const Words=preload("game_language.gd")
 const MATERIALS = ["Cotton","Plastic","Aluminium","Steel"]
 const PARTS = ["Top","Bottom","Footwear","Headwear","Full set"]
 const SET_PART = 4
@@ -27,7 +28,10 @@ const IVORY=Style.INK
 const MUTED=Style.MUTED
 const GOLD=Style.GOLD
 var workshop
-var surface:=preload("workbench_surface.gd").new()
+var surface:=preload("pattern_preview/surface.gd").new()
+var trying_on:=false
+var before_fitting:=Vector2i.ZERO
+var before_parts:=false
 var recipe_costs:Dictionary={}
 var ship:Node
 var processor:=false
@@ -80,6 +84,21 @@ var caption:Label
 var note:Label
 var print_button:Button
 var bold_font:=FontVariation.new()
+
+func item_text(source:String)->String:
+ return Words.t(source,"field-tools")
+
+func material_title(source:String)->String:
+ return Words.t(source,"shore") if source in Mine.METALS else item_text(source)
+
+func cartridge_title(source:String,pigment:=false)->String:
+ if source=="Empty":return item_text("Empty cartridge")
+ if source=="Reedhare hide":return item_text(source)
+ return Words.t("%s cartridge","voyage")%[Words.t(source,"activities-paper") if pigment else material_title(source)]
+
+func plan_title(sku:String)->String:
+ if sku=="empty":return item_text("Empty cartridge blueprint")
+ return item_text("%s blueprint")%Words.t(sku.capitalize(),"activities-paper")
 
 func block(rect:Rect2, tone:Color) -> void:
  var panel:=ColorRect.new();panel.color=tone
@@ -180,14 +199,25 @@ func open(use_processor:=false,material:String="") -> void:
  if not powered(use_processor):
   ship.notify(ship.flight.avionics.world.devices.hint("refinery" if use_processor else "workbench"))
   return
+ leave_fitting()
  print_quote.clear();queue_product="";processor=use_processor
  material_filter=material;refinery_return_page=-1;return_recipe=Vector2i(-1,-1);shell_origin=Vector2i(-1,-1)
- station_title.text="Refinery" if processor else "Fabricator"
+ station_title.text=Words.t("Refinery" if processor else "Fabricator","devices")
+ var face:=Words.font_for(Words.current())
+ station_title.add_theme_font_override("font",face)
  Style.heading(station_title,"ore" if processor else "work",Style.AQUA,36)
  tabs[0].set_meta("tab_symbol","ore" if processor else "work")
  tabs[1].set_meta("tab_symbol","life" if processor else "cargo")
- tabs[0].text="Ore" if processor else "Craft"
- tabs[1].text="Plants" if processor else "Cartridges"
+ var labels:=[item_text("Ore" if processor else "Craft"),
+  item_text("Plants") if processor else Words.t("Cartridges","devices"),
+  Words.t("In progress","port-signs"),Words.t("Ready","city-freight")]
+ for i in tabs.size():
+  var button:Button=tabs[i]
+  button.text=labels[i]
+  button.add_theme_font_override("font",face)
+  var px:=22
+  while px>17 and face.get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>button.size.x-51:px-=1
+  button.add_theme_font_size_override("font_size",px)
  ore_index=0;page=0;blueprint=-1 if material!="" else 0;part=0;material_index=0;pigment_index=0;on_parts=false
  if is_instance_valid(workshop):workshop.notice=""
  last_ready.clear();show();refresh()
@@ -208,6 +238,7 @@ func case_recipe() -> bool:
  return not processor and page==0 and blueprint==Garment.STYLES.size()
 
 func print_selected() -> void:
+ if trying_on:return
  if page>=2:
   queue.collect();return
  if case_recipe():
@@ -261,7 +292,7 @@ func show_quote() -> void:
  if print_quote.is_empty():return
  if print_button.disabled or workshop.busy or workshop.inventory.get("revision")!=print_quote.revision or workshop.inventory.get("player_id")!=print_quote.player or ship.profile!=print_quote.profile or print_button.text.begins_with("Collect"):
   print_quote.clear();return
- shortcut_button.hide()
+ shortcut_button.hide();surface.try_button.hide()
  print_button.text="Confirm";note.text="Use %s   ·   %s h   ·   %s"%[print_quote.cost,print_quote.args.hours,heading.text]
 
 func seconds_left(job:Dictionary) -> int:
@@ -294,6 +325,9 @@ func update_print_status() -> void:
  print_button.disabled=workshop.busy or (not ready and (not has_materials or hours<=0))
 
 func _process(_delta:float) -> void:
+ if trying_on:
+  if visible and surface.stand.source_changed(ship):refresh()
+  return
  if visible and page>=2:
   if Time.get_ticks_msec()>=next_tick:
    next_tick=Time.get_ticks_msec()+1000
@@ -326,9 +360,11 @@ func _process(_delta:float) -> void:
   else:update_print_status();surface.part_status();show_quote();surface.decorate_action()
 
 func close() -> void:
+ leave_fitting()
  if visible:print_quote.clear();hide();dismissed.emit()
 
 func back() -> void:
+ if trying_on:leave_fitting();refresh();return
  if not print_quote.is_empty():print_quote.clear();refresh();return
  if return_recipe.x>=0:
   var target:=return_recipe
@@ -346,22 +382,47 @@ func back() -> void:
  return_recipe=recipe;select_page(previous_page)
 
 func select_page(index:int) -> void:
+ leave_fitting()
  print_quote.clear();material_filter="";page=index;on_parts=false;refresh()
 
 func select_entry(index:int) -> void:
- if page>=2:return
+ if page>=2 or (trying_on and index not in available_plans):return
  print_quote.clear();on_parts=false
  if processor:
   if refining():ore_index=index
   else:pigment_index=index
  elif page==0:
-  if blueprint!=index:part=0
+  if blueprint!=index and not trying_on:part=0
   blueprint=index
  else:material_index=index
  refresh()
 
 func select_part(index:int) -> void:
+ if trying_on and index not in available_parts:return
  print_quote.clear();on_parts=true;part=index;refresh()
+
+func can_try_on() -> bool:
+ return is_visible_in_tree() and not trying_on and not processor and page==0 and material_filter=="" and print_quote.is_empty()
+
+# Only the already open workbench can enter a fitting. A story hint may
+# point to a specific garment without opening a shop or reissuing an order.
+func preview_pattern(style_id:String="",slot:String="") -> bool:
+ if not can_try_on():return false
+ var plan:=Garment.STYLES.find(style_id) if style_id!="" else blueprint
+ if style_id=="" and (plan<0 or plan>=Garment.STYLES.size()):plan=0
+ var piece:=part if slot=="" else (SET_PART if slot=="set" else Garment.SLOTS.find(slot.capitalize()))
+ if plan<0 or plan>=Garment.STYLES.size() or piece<0 or piece>SET_PART:return false
+ before_fitting=Vector2i(blueprint,part);before_parts=on_parts
+ trying_on=true;blueprint=plan;part=piece;on_parts=slot!="" or before_parts
+ surface.begin_fitting()
+ refresh()
+ return true
+
+func leave_fitting() -> void:
+ if not trying_on:return
+ trying_on=false
+ surface.end_fitting()
+ blueprint=before_fitting.x;part=before_fitting.y;on_parts=before_parts
 
 func can_preview(plan:int) -> bool:
  if processor or page!=1 or plan not in uses_plans or not shortcut_button.visible or shortcut_button.disabled:return false
@@ -411,6 +472,8 @@ func build_recipe():
  for i in tabs.size():Style.tab(tabs[i],i,i==page)
  shortcut_button.hide();collect_all_button.hide();note.size.x=900
  empty_catalogue=false;queue.visible=page>=2
+ if trying_on:
+  surface.preview_recipe();return
  if page>=2:
   print_button.visible=false
   queue.update_jobs(page==3,processor)
@@ -463,10 +526,10 @@ func build_recipe():
   list[i].visible=(i in available_plans) if browsing_sets else i<MATERIALS.size()
   if not list[i].visible:continue
   if browsing_sets and i==Garment.STYLES.size():
-   names[i].text="Empty cartridge";list[i].tooltip_text="Reusable cartridge shell blueprint"
+   names[i].text=item_text("Empty cartridge");list[i].tooltip_text=item_text("Reusable cartridge shell blueprint")
    subtitles[i].text=("Owned" if workshop.units("blueprint","empty")>0 else "Blueprint needed") if connected else "1 recipe"
    thumbs[i].pigment(Color("#b6b9aa"));highlight(list[i],i==index,i==index);continue
-  var title:String=Garment.STYLES[i].capitalize() if browsing_sets else MATERIALS[i]
+  var title:String=Words.t(Garment.STYLES[i].capitalize(),"activities-paper") if browsing_sets else material_title(MATERIALS[i])
   names[i].text=title
   if browsing_sets:
    subtitles[i].text=("Owned" if workshop.units("blueprint",Garment.STYLES[i])>0 else "Blueprint needed") if connected else "4 parts"
@@ -488,23 +551,24 @@ func build_recipe():
   rows[i].text="";amounts[i].text="";ingredients[i].hide()
  if case_recipe():
   for b in parts:b.hide()
-  caption.text="Reusable utility blueprint";heading.text="Empty cartridge"
+  caption.text=item_text("Reusable cartridge shell blueprint");heading.text=item_text("Empty cartridge")
   art.pigment(Color("#b6b9aa"));section.text="Required cartridges";columns.text="Material";quantity_heading.text="Held / Needed"
   recipe_costs={"Plastic":1}
-  ingredients[0].present(1,0,true);ingredients[0].show();rows[0].text="Plastic"
+  ingredients[0].present(1,0,true);ingredients[0].show();rows[0].text=material_title("Plastic")
   amounts[0].text=("%d / 1"%workshop.units("material","Plastic")) if connected else "— / 1"
   var job:Dictionary=workshop.inventory.get("prints",{}).get("material.Empty",{}) if connected else {}
   var ready:=not job.is_empty() and seconds_left(job)==0
   part_label.text="Print time · %d h"%int(workshop.inventory.get("case_hours",1)) if job.is_empty() else ("Ready to collect" if ready else "Printing   "+time_text(seconds_left(job)))
   print_button.text="Collect cartridge" if ready else "Print cartridge"
   print_button.disabled=not connected or not workshop.inventory.has("case_hours") or workshop.busy or not (ready or (workshop.units("blueprint","empty")>0 and workshop.units("material","Plastic")>=1))
-  note.text="An empty shell for an additional refinery batch."
+  note.text=item_text("An empty shell for an additional refinery batch.")
   if not connected:note.text="Connect to see your blueprints and cartridges."
   elif not ready and workshop.units("blueprint","empty")==0:note.text="Empty cartridge blueprint required."
   elif not ready and workshop.units("material","Plastic")<1:note.text="Missing 1 Plastic cartridge."
  elif browsing_sets:
-  caption.text=style_id.capitalize()+"   /   Reusable set blueprint"
-  heading.text=style_id.capitalize()+" set" if part==SET_PART else Garment.NAMES[style_id][part]
+  var style_title:=Words.t(style_id.capitalize(),"activities-paper")
+  caption.text=item_text("%s   /   Reusable set blueprint")%style_title
+  heading.text=item_text("%s set")%style_title if part==SET_PART else item_text(Garment.NAMES[style_id][part])
   art.present(blueprint,0 if part==SET_PART else part+1,false)
   section.text="Required materials";columns.text="Material";quantity_heading.text="Held / Needed"
   var costs:Dictionary={} if part==SET_PART else REQUIREMENTS[style_id][part]
@@ -520,14 +584,14 @@ func build_recipe():
    if material_name==ship.hare.HIDE:ingredients[i].hide_skin()
    else:ingredients[i].present(MATERIALS.find(material_name),0,true)
    ingredients[i].show()
-   rows[i].text=material_name
+   rows[i].text=material_title(material_name)
    var held:int=workshop.units("material",material_name) if connected else 0
    amounts[i].text=("%d / %d"%[held,costs[material_name]]) if connected else "— / %d"%costs[material_name]
    var deficit:=int(costs[material_name])-held
    if deficit>0:
     if missing_ore<0 and material_filter=="" and refinery_return_page<0 and connected and workshop.inventory.has("refining_hours") and ship.sample_player()!="":
      missing_ore=Mine.METALS.find(material_name)
-    missing.append("%d %s"%[deficit,material_name])
+    missing.append("%d %s"%[deficit,material_title(material_name)])
     sources[i].text=ship.hare.region_name() if material_name==ship.hare.HIDE else Mine.source_hint(material_name,ship.flight.avionics.sector)
     if not sources[i].text.is_empty():
      rows[i].vertical_alignment=VERTICAL_ALIGNMENT_TOP;sources[i].show()
@@ -547,7 +611,7 @@ func build_recipe():
    elif not missing.is_empty():note.text="Missing materials · "+", ".join(missing)
  else:
   var selected:String=MATERIALS[material_index]
-  caption.text="Printer cartridge";heading.text=selected;art.present(material_index,0,true)
+  caption.text=item_text("Printer cartridge");heading.text=material_title(selected);art.present(material_index,0,true)
   section.text="Used in";columns.text="Set";quantity_heading.text="Parts"
   uses_plans.clear()
   for plan in Garment.STYLES.size():
@@ -559,10 +623,10 @@ func build_recipe():
     if costs.has(selected):uses+=1
    if uses:
     var i:=uses_plans.size();uses_plans.append(plan)
-    rows[i].text=outfit.capitalize();amounts[i].text=str(uses)+(" part" if uses==1 else " parts")
+    rows[i].text=Words.t(outfit.capitalize(),"activities-paper");amounts[i].text=str(uses)+(" part" if uses==1 else " parts")
   if selected=="Plastic":
    var i:=uses_plans.size();uses_plans.append(Garment.STYLES.size())
-   rows[i].text="Empty cartridge";amounts[i].text="1 shell"
+   rows[i].text=item_text("Empty cartridge");amounts[i].text="1 shell"
   if connected and ship.sample_player()!="":
    shortcut_button.text=selected+" recipes"
    shortcut_button.disabled=workshop.busy;shortcut_button.show()
@@ -588,20 +652,20 @@ func refresh_refinery() -> void:
   if not list[i].visible:continue
   var sku:String=catalogue[i]
   var count:int=ship.store.field_cargo(sku).get(sku,{}).get("days",[]).size()
-  names[i].text=sku.capitalize()
+  names[i].text=Words.t(sku.capitalize(),"goods")
   subtitles[i].text="Ship %d   ·   Inventory %d"%[count,workshop.units("ore" if metal else "botanical",sku)] if connected else "On ship   %d"%count
   thumbs[i].specimen(sku)
-  list[i].tooltip_text=shores[i]
+  list[i].tooltip_text=item_text(shores[i])
   highlight(list[i],i==selected,i==selected)
- caption.text=catalogue[selected].capitalize()+"   →   "+("Metal cartridge" if metal else "Colour cartridge")+"    ·    "+shores[selected]
+ caption.text=Words.t(catalogue[selected].capitalize(),"goods")+"   →   "+item_text("Metal cartridge" if metal else "Colour cartridge")+"    ·    "+item_text(shores[selected])
  if metal:
-  heading.text=Mine.METALS[selected]+" cartridge"
+  heading.text=cartridge_title(Mine.METALS[selected])
   art.present(MATERIALS.find(Mine.METALS[selected]),0,true)
  else:
   var color_name:String=["Saffron","Sea glass","Aurora violet"][selected]
-  heading.text=color_name+" cartridge"
+  heading.text=cartridge_title(color_name,true)
   art.pigment(Garden.SWATCHES[selected])
- section.text="Metal refining" if metal else "Pigment extraction"
+ section.text=item_text("Metal refining" if metal else "Pigment extraction")
  columns.text="";quantity_heading.text="";part_label.show()
  for b in parts:b.hide()
  for i in rows.size():
@@ -613,9 +677,10 @@ func refresh_refinery() -> void:
  if not metal and connected:
   var palette:Dictionary=workshop.inventory.get("colors",{}).get(Garden.COLORS[selected],{})
   art.pigment(Color.from_string(str(palette.get("hex","")),Garden.SWATCHES[selected]))
-  heading.text=palette.get("name",heading.text.trim_suffix(" cartridge"))+" cartridge"
+  heading.text=cartridge_title(palette.name,true) if palette.has("name") else heading.text
   amounts[2].text=palette.get("finish",amounts[2].text).capitalize()
- refresh_processing(connected,"Use in fabricator blueprints" if metal else "Open colour in the fitting station")
+ if not metal:amounts[2].text=Words.t(amounts[2].text,"activities-paper")
+ refresh_processing(connected,item_text("Use in fabricator blueprints" if metal else "Open colour in the fitting station"))
 
 func refresh_processing(connected:bool, purpose:String) -> void:
  var sku:=sample_sku()
@@ -632,7 +697,7 @@ func refresh_processing(connected:bool, purpose:String) -> void:
  note.text="Inventory   × %d"%held if connected else "Connect to process samples."
  if not samples.is_empty():note.text+="   ·   Awaiting inventory sync   × %d"%samples.size()
  elif connected and held==0 and job.is_empty():
-  note.text="Gather at "+(Mine.SHORES[ore_index] if refining() else Garden.SHORES[pigment_index])+"."
+  note.text=item_text("Gather at %s.")%item_text(Mine.SHORES[ore_index] if refining() else Garden.SHORES[pigment_index])
  if not job.is_empty() and not ready:
   var shells:int=workshop.units("material","Empty")
   rows[3].text="Extra batch shell";amounts[3].text="%d / 1"%shells
@@ -730,9 +795,15 @@ func use_shortcut() -> void:
   refinery_return_page=previous_page;ore_index=previous_ore;queue_product=product
 
 func back_label()->String:
+ if trying_on:return Words.t("Back","stalls-paper")
  return "Back" if not print_quote.is_empty() or refinery_return_page>=0 or return_recipe.x>=0 else "Close"
 
 func action_hints() -> Array:
+ if trying_on:
+  var fitting:Array=[["vertical",Words.t("Blueprints","stalls-paper")],["horizontal",Words.t("Parts","stalls-paper")],["tab_pair",Words.t("Tabs","stalls-paper")]]
+  if surface.try_button.visible:fitting.append(["pick_item",surface.try_button.text])
+  if surface.turn_button.visible:fitting.append(["interact",surface.turn_button.text])
+  fitting.append(["cancel_ship",back_label()]);return fitting
  if page>=2:
   var hints:Array=[["tab_pair","Tabs"]]
   if queue.keys.size()>1:hints.append(["grid","Select"])
@@ -742,12 +813,14 @@ func action_hints() -> Array:
   hints.append(["cancel_ship",back_label()]);return hints
  var labels:Array=["Ore","Plant"] if processor else ["Blueprint","Cartridge"]
  var actions:Array=[["horizontal" if processor or page==1 else "vertical",labels[page]],["tab_pair","Tabs"]]
+ if empty_catalogue and surface.try_button.visible:actions.pop_front()
  if case_recipe():
   if not print_button.disabled:actions.append(["interact",print_button.text])
  elif not processor and page==0 and not available_plans.is_empty():
   actions.append(["horizontal","Part"])
   if not print_button.disabled:actions.append(["interact",print_button.text])
  if processor and not print_button.disabled:actions.append(["interact",print_button.text])
+ if surface.try_button.visible:actions.append(["pick_item",surface.try_button.text])
  if shortcut_button.visible and not shortcut_button.disabled:actions.append(["decorate",shortcut_button.text])
  actions.append(["cancel_ship",back_label()])
  return actions
@@ -784,6 +857,9 @@ func _input(event:InputEvent) -> void:
  elif event.is_action_pressed("ui_down",true):navigate(Vector2i.DOWN)
  elif event.is_action_pressed("ui_left",true):navigate(Vector2i.LEFT)
  elif event.is_action_pressed("ui_right",true):navigate(Vector2i.RIGHT)
+ elif event.is_action_pressed("pick_item") and surface.try_button.visible:surface.choose_view()
+ elif trying_on:
+  if event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):surface.stand.turn()
  elif event.is_action_pressed("decorate") and shortcut_button.visible:use_shortcut()
  elif event.is_action_pressed("pick_item") and collect_all_button.visible:queue.collect_all()
  elif (page>=2 or processor or case_recipe()) and (event.is_action_pressed("ui_accept") or event.is_action_pressed("interact")):print_selected()

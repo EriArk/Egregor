@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "office_strip.gd"
 ## Live tuning and previously received calls share the same selector.
+const Tales=preload("signal_tales/words.gd")
 const H=preload("instrument_hardware.gd")
+const Siskin=preload("siskin/radio.gd")
 var tuner:=preload("radio_tuner.gd").new()
 var recording:=Button.new()
 var phase:=0.
@@ -66,18 +68,21 @@ func present():
  if scanning():tuner.present()
  else:tuner.hide()
  show_recording()
- if row.has("signal_offer"):ticket.present(row)
+ if reviewing():ticket.present(row)
  if can_choose():choose_target(true)
  queue_redraw()
 
 func reviewing()->bool:
- return pc.page==pc.SIGNALS and not pc.items.is_empty() and pc.items[pc.index].has("signal_offer")
+ if pc.page!=pc.SIGNALS or pc.items.is_empty():return false
+ var row:Dictionary=pc.items[pc.index]
+ return row.has("signal_offer") or Siskin.ticket(row)
 
 func later():
  if not reviewing():return
  # Already committed on decode. Leaving a ticket never requires another write.
+ var story:=Siskin.ticket(pc.items[pc.index])
  pc.select(pc.items.size()-1)
- pc.notice.text="Saved  ·  Journal → For later"
+ pc.notice.text=Siskin.t("Recording kept at the scanner") if story else Tales.t("Saved  ·  Journal → For later")
 
 func scanning()->bool:
  return pc.page==pc.SIGNALS and not pc.items.is_empty() and pc.items[pc.index].id=="quiet"
@@ -85,6 +90,7 @@ func scanning()->bool:
 func needs_refresh(world)->bool:
  if scanning() and tuner.showing_complete:return false
  if sensors!=pc.ship.flight.avionics.enabled[2]:return true
+ if Siskin.recorded(world)!=pc.items.any(Siskin.ticket):return true
  for row in pc.items:
   if row.id=="transmission" and (world.phase_of(row.source)=="distress")!=(row.symbol=="sos"):return true
  var live:Array=world.calls.inbox(world)
@@ -120,8 +126,8 @@ func _process(dt:float):
 
 func card(row:Dictionary)->Array:
  var subtitle:String=row.measure
- if row.has("signal_offer"):return [row.symbol,colour(row),row.plan.title,"For later   ·   "+row.measure.get_slice("   ·   ",0)]
- return [row.get("symbol","radio"),colour(row),row.name,subtitle]
+ if row.has("signal_offer"):return [row.symbol,colour(row),Tales.title(row.plan.title),Tales.Language.t("For later","voyage")+"   ·   "+row.measure.get_slice("   ·   ",0)]
+ return [row.get("symbol","radio"),colour(row),Tales.t(row.name) if row.id in ["lark","black-cat"] else row.name,subtitle]
 
 func colour(row:Dictionary)->Color:
  if row.id=="lark" or row.get("plan",{}).get("family")=="rescue" or row.get("symbol")=="sos":return S.ROSE
@@ -160,9 +166,9 @@ func _draw():
  draw_polyline(trace,tone,2.,true)
  var x:=115.+403.*phase/TAU
  if connected:draw_line(Vector2(x,186),Vector2(x,372),Color(tone,.47),2.,true)
- text(Vector2(113,432),"Recorded message",397,21,tone)
+ text(Vector2(113,432),Tales.t("Recorded message") if row.id in ["lark","black-cat"] else "Recorded message",397,21,tone)
  badge(Vector2(590,147),row.get("symbol","radio"),tone,26)
- strong(Vector2(637,148),row.name,540,29,S.INK)
+ strong(Vector2(637,148),Tales.t(row.name) if row.id in ["lark","black-cat"] else row.name,540,29,S.INK)
  text(Vector2(637,180),row.measure,534,20,tone)
  var copy:String=row.body
  prose(Rect2(569,199,608,81 if can_choose() else 252),copy,22,S.INK)

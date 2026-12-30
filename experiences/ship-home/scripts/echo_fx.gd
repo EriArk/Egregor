@@ -90,9 +90,18 @@ func thread(a:Vector3,b:Vector3,tone:Color,arc:=false) -> void:
 
 func veil(w:Node3D,tone:Color) -> void:
  var sphere:=part(self,"orb",Vector3.ZERO,Vector3(1.36,1.86,1.36),tone)
- sphere.global_position=w.global_position+Vector3.UP*.74;sphere.transparency=.76
+ sphere.global_position=w.global_position+Vector3.UP*.74
+ # The compatibility renderer can draw an opaque instance even if the
+ # geometry has a transparency override. The shell needs a true alpha pass.
+ # Keep its fade local so taking damage cannot dim another pilot's shield.
+ var film:=StandardMaterial3D.new()
+ film.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ film.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ film.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
+ film.albedo_color=Color(tone,.22)
+ sphere.material_override=film
  var tween:=sphere.create_tween()
- tween.tween_property(sphere,"transparency",1.,.33)
+ tween.tween_property(film,"albedo_color",Color(tone,0.),.33)
  tween.tween_callback(sphere.queue_free)
  ripple(w.global_position+Vector3.UP*.56,1.1,tone,.34,.26)
 

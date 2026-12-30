@@ -48,7 +48,7 @@ static func berth(h, w) -> int:
 
 
 static func occupied(w) -> bool:
-	return w.cargo_contract() != "" or w.company.aboard() or (w.expedition.get("carrier") == "private" \
+	return w.cargo_contract() != "" or w.company.aboard() or (w.get("workshop") and w.workshop.aboard()) or (w.expedition.get("carrier") == "private" \
 			and w.expedition.get("phase") != "done")
 
 

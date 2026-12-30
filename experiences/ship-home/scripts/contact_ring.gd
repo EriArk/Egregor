@@ -90,7 +90,7 @@ func options():
   return
  option("cruise","Exit cruise" if a.cruise else "Cruise","cruise",a.blocker("cruise"))
  if f.autopilot.active():option("stop","Stop auto","manual")
- elif item.has("site") or item.has("drift") or item.has("stand_off"):option("pilot","Autopilot","auto")
+ elif a.pilot_stop(subject):option("pilot","Autopilot","auto")
  if a.route>=0:option("jump","Cancel jump" if a.charge>0 else "Jump","jump",a.blocker("jump"))
  else:option("chart","Plot route","chart")
  if item.kind=="hostile":

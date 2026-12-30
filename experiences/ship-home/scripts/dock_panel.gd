@@ -2,6 +2,8 @@
 extends Control
 ## Two views of the same berth. Offers are queried only when opening a desk.
 const S=preload("terminal_style.gd")
+const Ports=preload("school_map/words.gd")
+const PortNews=preload("broadcast/harbour.gd")
 const Paper=preload("res://scripts/world_paper.gd")
 const L=preload("game_language.gd")
 const SYMBOLS={
@@ -64,6 +66,9 @@ func _goods(source:String)->String:
 func _directory(source:String)->String:
  if not _localized():return source
  match source:
+  "Relief crew needed · %d batches ready":return PortNews.t("Materials for %d batches. Relief crew needed.")
+  "Relief on hold · output needs collecting":return PortNews.t("Make room for the output before calling in a crew.")
+  "Relief needs %s":return PortNews.t("For a relief shift we still need %s")
   "Mission board","Freight exchange","Research":return L.t(source,"payday")
   "Passenger lounge":return L.t(source,"mission")
   "My ship":return L.t(source,"atlas")
@@ -93,7 +98,7 @@ func present(computer,expanded:bool,preferred:="") -> void:
  trade=w.port_service(berth)
  district=w.districts.get(berth,{})
  var industry:String=trade.get("title","Orbital port" if station else district.get("title","Island depot"))
- region=a.SECTORS[location.sector]+"   /   "+_text(industry)
+ region=(PortNews.place(a.SECTORS[location.sector])+"   /   "+PortNews.product(industry)) if _localized() else a.SECTORS[location.sector]+"   /   "+industry
  keys.clear();boxes.clear();press=-1;before_back=0;note=""
  shipment=pc.freight.at_desk()
  guidance=""
@@ -101,9 +106,9 @@ func present(computer,expanded:bool,preferred:="") -> void:
   var lot:Dictionary=pc.freight.manifest()
   if not lot.is_empty() and shipment.is_empty():
    var dest:int=lot.dest if lot.stage==2 else lot.source
-   guidance=_text("Deliver to %s" if lot.stage==2 else "Collect at %s")%a.CATALOG[dest].name+"   ·   "+_text("%d cr","passage")%lot.fee
+   guidance=_text("Deliver to %s" if lot.stage==2 else "Collect at %s")%Ports.port_name(dest)+"   ·   "+_text("%d cr","passage")%lot.fee
   elif not w.orbital.job.is_empty():
-   guidance=_text(w.orbital.job.title)+"   ·   "+a.CATALOG[w.orbital.destination()].name
+   guidance=_text(w.orbital.job.title)+"   ·   "+Ports.port_name(w.orbital.destination())
   elif shipment.is_empty() and pc.freight.starting():
    var first:=_text("Find work") if pc.use_shared_freight() else _text("First job","voyage")
    guidance=first+"   ·   "+_services()+"   →   "+_text("Mission board","payday")
@@ -115,10 +120,15 @@ func present(computer,expanded:bool,preferred:="") -> void:
    detail=_directory("Ships   ·   %s\nNeeds   ·   %s\n%d residents   /   %s")%[_text(district.product),_directory(district.imports),district.people,_directory(district.tier)]
   elif not trade.is_empty():
    var report:Dictionary=pc.service_report(w,berth,_directory)
-   headline=_text(report.name);detail=report.measure+"\n"+str(report.body).get_slice("\n",0)
+   headline=PortNews.product(report.name) if _localized() else report.name;detail=report.measure+"\n"+str(report.body).get_slice("\n",0)
   elif detail=="No recent arrivals.":
    var stock:Dictionary=pc.warehouse_rows(w,berth)[0]
    headline=stock.name;detail=stock.measure+"\n"+str(stock.body).get_slice("\n",0)
+   if _localized():
+    var kind:int=w.PORTS[berth][0]
+    var fixed:int=w.reserved_exports(berth,kind)
+    headline=L.t(stock.name,"payday")
+    detail=pc.ship.training.trip.payday.stock_label(stock.measure)+"\n"+PortNews.goods(w.GOODS[kind])+" · "+PortNews.t("Free · %d / Set aside · %d")%[w.ports[str(berth)].stock[kind]-fixed,fixed]
   keys.append("jobs")
   keys.append("tailor")
   if visitor:
@@ -251,7 +261,7 @@ func _draw() -> void:
  Paper.card(self,b)
  var t:=b.position+Vector2(22,48)
  Paper.badge(self,t+Vector2(25,0),"station" if station else "island")
- Paper.print_at(self,t+Vector2(62,-1),location.name,b.size.x-248,29,Paper.HEAD,0,1000)
+ Paper.print_at(self,t+Vector2(62,-1),Ports.port_name(berth),b.size.x-248,29,Paper.HEAD,0,1000)
  Paper.print_at(self,t+Vector2(62,29),region,b.size.x-248,19,Paper.MUTED)
  var status:=_text(note) if note!="" else (guidance if guidance!="" else _text("Docked")+"   ·   "+ship_state())
  Paper.lines(self,Rect2(b.position.x+24,b.end.y-54,b.size.x-48,47),status,19,Paper.HEAD,850,HORIZONTAL_ALIGNMENT_CENTER)
@@ -286,10 +296,11 @@ func dashboard() -> void:
  Paper.backdrop(self);Paper.panels(self)
  Paper.header(self,pc.wallet.caption(),keys[cursor]=="back")
  if keys[cursor]=="back":Paper.pill(self,Paper.BACK.grow(2),Color.TRANSPARENT,Paper.HONEY,3)
- var name_width:=minf(393,Paper.face().get_string_size(location.name,0,-1,23).x+76)
+ var port_title:=Ports.port_name(berth)
+ var name_width:=minf(393,Paper.face().get_string_size(port_title,0,-1,23).x+76)
  Paper.pill(self,Rect2(Paper.HEADER.position,Vector2(name_width,48)),Paper.HEAD,Paper.CREAM,2)
  S.Icons.draw(self,"station" if station else "island",Vector2(97,46),30,Paper.CREAM)
- Paper.print_at(self,Vector2(122,54),location.name,name_width-68,23,Paper.CREAM)
+ Paper.print_at(self,Vector2(122,54),port_title,name_width-68,23,Paper.CREAM)
  Paper.print_at(self,Vector2(164+name_width,53),region.get_slice("/",0).strip_edges(),725-name_width,21,Paper.CREAM)
  Paper.badge(self,Vector2(122,157),"modules")
  Paper.print_at(self,Vector2(156,168),_text("Station services") if station else _directory("Island services"),520,31,Paper.HEAD,0,1000)
@@ -310,7 +321,7 @@ func dashboard() -> void:
   Paper.print_at(self,Vector2(1113,y+7),"%d%%"%roundi(value),68,18,Paper.TEXT,HORIZONTAL_ALIGNMENT_RIGHT)
  Paper.footer(self,pc.ship.prompts,"" if keys[cursor]=="back" else _directory("Open"))
  var status:=note
- if visitor:status=_directory("Ship parked at %s")%a.CATALOG[pc.freight_port()].name if pc.freight_port()>=0 else _directory("Ship away")
+ if visitor:status=_directory("Ship parked at %s")%Ports.port_name(pc.freight_port()) if pc.freight_port()>=0 else _directory("Ship away")
  Paper.print_at(self,Vector2(283,684),status,750,18,Paper.CREAM,HORIZONTAL_ALIGNMENT_CENTER)
 
 func service(i:int) -> void:

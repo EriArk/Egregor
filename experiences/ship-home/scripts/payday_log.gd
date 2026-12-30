@@ -220,27 +220,27 @@ func nearby(room,foot:Vector3)->bool:
 func forecast(lot:Dictionary,spoken:=false)->String:
  var clerk:=name_for(lot.dest)
  var port:String=ship.flight.Regions.CONTACTS[lot.dest].name
- if clerk=="":return t("Can you take a shipment to %s?")%port+"\n"+cargo_label(lot) if spoken else port
+ if clerk=="":return t("This shipment’s bound for %s.")%port+"\n"+cargo_label(lot) if spoken else port
  # Freight.local only names a service when this good is one of its inputs.
  # A request may replenish reserves. It does not prove a stalled shift.
- var request:="%s is expecting a delivery"
+ var request:="%s will sign for the shipment."
  var requester:String="" if lot.get("shared",false) else lot.get("requester","")
  match requester:
-  "Life sciences lab":request="%s needs supplies to grow cultures"
-  "Materials lab":request="%s needs supplies for cable tests"
-  "Shipyard production":request="%s needs supplies to make spare parts"
-  "Wayfinders’ chart office":request="%s needs supplies to process surveys"
-  "Mineral assay office":request="%s needs supplies for mineral assays"
-  "Hydrography workshop":request="%s needs supplies to calibrate instruments"
+  "Life sciences lab":request="%s signs for the lab. They label the culture dishes underneath. Lids get mixed up."
+  "Materials lab":request="%s needs it for the lab. They test how much a cable can take."
+  "Shipyard production":request="%s will take it for the yard crew. They make spare parts."
+  "Wayfinders’ chart office":request="%s is expecting it. The chart office has survey data to process."
+  "Mineral assay office":request="%s will sign for it. The lab needs it to test minerals."
+  "Hydrography workshop":request="%s signs for the hydrographers. Time to calibrate the instruments."
  var line:=t(request)%clerk
- if spoken:return line+".\n"+route_label(lot)
+ if spoken:return line+"\n"+route_label(lot)
  return port+"\n"+line
 
 func received_note(site:int,compact:=false)->String:
  if not shipment_here(site):return ""
  var row:Dictionary=facts.delivery
  var w=ship.flight.avionics.world
- var receipt:=t("Received" if compact or name_for(site)=="" else "Your crate is at the freight counter.")
+ var receipt:=t("Received" if compact or name_for(site)=="" else "Your crate’s right by the freight counter.")
  if row.shared:return receipt
  var lot:Dictionary=w.supply.lots.get(row.id,{})
  if lot.get("carrier")!=w.CAPTAIN or lot.source!=row.source or lot.dest!=site or lot.units!=row.units:return receipt
@@ -250,13 +250,13 @@ func received_note(site:int,compact:=false)->String:
  if not lot.runs.is_empty():
   var run:Dictionary=lot.runs.back()
   if w.supply.pending(lot):
-   return t("In use · %d")%run.used if compact else t("This shift is using %d from your shipment.")%run.used
+   return t("In use · %d")%run.used if compact else t("We’re using %d from your shipment on this shift.")%run.used
   if compact:return t("Produced · %d")%run.made
   var product:String=recipe.get("product",w.districts.get(site,{}).get("product",""))
-  if product=="":return t("Your shipment went into production.")
+  if product=="":return t("We’ve used your shipment in production.")
   var label:=t(product)
   if label==product and ship.desktop_input:label=L.t(product,"quilt-signs")
-  return t("Last shift used %d of yours and made %d × %s.")%[run.used,run.made,label]
+  return t("We used %d from your shipment. That shift made %d × %s in all.")%[run.used,run.made,label]
  if lot.left<=0 or not recipe.get("inputs",{}).has(lot.good):return receipt
  var port:Dictionary=w.ports[str(site)]
  var missing:=PackedStringArray()
@@ -265,9 +265,9 @@ func received_note(site:int,compact:=false)->String:
   if gap<=0:continue
   if compact:return t("Awaiting supplies")
   missing.append("%d × %s"%[gap,t(w.GOODS[kind].capitalize())])
- if not missing.is_empty():return t("Still needed — %s")%" · ".join(missing)
+ if not missing.is_empty():return t("We’re still short of %s.")%" · ".join(missing)
  if w.Yard.output_slots(port,w.MAX_STOCK,recipe)==0:return t("Awaiting storage space")
- return t("Supplied" if compact else "Enough supplies for a shift.")
+ return t("Supplied" if compact else "We’ve got enough in stock for a whole shift.")
 
 func visit(site:int,answer:String)->bool:
  var history:Dictionary=facts.get("visits",{}).duplicate()
@@ -280,23 +280,23 @@ func brief()->String:
  if facts.has("study"):
   var entry:Dictionary=facts.study
   var lab:=lab_site()
-  survey=t("Dr. Neri has your report by the aquarium at %s. %s · %s.")%[ship.flight.Regions.CONTACTS[lab].name,study_name(entry),entry.call]
+  survey=t("At %s, Dr. Neri put my report by the aquarium. %s · %s.")%[ship.flight.Regions.CONTACTS[lab].name,study_name(entry),entry.call]
  if facts.has("delivery"):
   var entry:Dictionary=facts.delivery
   var person:=name_for(entry.dest)
   var port:String=ship.flight.Regions.CONTACTS[entry.dest].name
   var receipt:=t("Delivery complete")+"  ·  "+port
-  if person!="":receipt=t("Shipment received at %s by %s.")%[port,person]
+  if person!="":receipt=t("Delivered to %s. Signed for by %s.")%[port,person]
   receipt+="\n"+cargo_label(entry)+" · "+entry.call
   var result:=received_note(entry.dest,true)
   if result!="" and result!=t("Received"):receipt+="\n"+result
   if survey=="":
-   if person!="":receipt+="\n"+t("Meet at the freight counter or visit Dr. Neri.")
+   if person!="":receipt+="\n"+t("For another lead, try the freight counter or Dr. Neri.")
    return receipt
   return survey+"\n"+receipt if facts.get("first")=="study" else receipt+"\n"+survey
  if survey!="" and preload("orchard_passage.gd").can_refer(ship):
   var person:=name_for(lab_site())
-  if person!="":survey+="\n"+t("%s has news from the pier.")%person
+  if person!="":survey+="\n"+t("%s knows someone at the pier who needs a ride.")%person
  return survey
 
 func first_order(lot:Dictionary)->bool:
@@ -306,8 +306,8 @@ func first_order(lot:Dictionary)->bool:
 
 func route_note(lot:Dictionary)->String:
  if ship.computer.freight.destination(lot)==ship.computer.freight_port():
-  return t("Unload here to receive payment.") if lot.stage==2 else t("Load your reservation before departure.")
- return t("Deliver to %s. Unload there to get paid.")%ship.flight.Regions.CONTACTS[lot.dest].name if lot.stage==2 else t("Collect your shipment at %s.")%ship.flight.Regions.CONTACTS[lot.source].name
+  return t("Unload here to receive payment.") if lot.stage==2 else t("Your cargo’s reserved. Load it here before you fly.")
+ return t("Freight for %s. You’ll be paid when you unload.")%ship.flight.Regions.CONTACTS[lot.dest].name if lot.stage==2 else t("Your cargo’s waiting at %s. Load it there.")%ship.flight.Regions.CONTACTS[lot.source].name
 
 func board_note(row:Dictionary,fallback:String)->String:
  var lot:Dictionary=row.shipment
@@ -315,7 +315,7 @@ func board_note(row:Dictionary,fallback:String)->String:
  if lot.stage==0:
   var quote:=forecast(lot)
   var here:bool=ship.computer.freight_port()==lot.source and not lot.shared
-  var action:=t("Accept to load here. Payment on delivery.") if here else t("Accept to reserve. Load at the pickup port.")
+  var action:=t("Take the job and we’ll load up here. You get paid on delivery.") if here else t("Accept and we’ll hold the cargo. Load at the port of origin.")
   if ship.computer.needs_local_ship(row):
    action=L.t("Call your ship to accept","station") if ship.desktop_input else "Call your ship to accept"
   elif row.get("mark_only",false):action=ship.computer.description.text
@@ -326,7 +326,7 @@ func board_note(row:Dictionary,fallback:String)->String:
   var row_label:String=cargo_label(facts.delivery)+" · "+facts.delivery.call
   if name=="":return row_label+"\n"+received_note(lot.dest)
   var signed:=t("Received")+" · "+name+" · "+row_label
-  return signed+"\n"+received_note(lot.dest)+"\n"+t("Meet at the freight counter or visit Dr. Neri.")
+  return signed+"\n"+received_note(lot.dest)+"\n"+t("For another lead, try the freight counter or Dr. Neri.")
  return route_note(lot)
 
 func offer_status(row:Dictionary)->String:

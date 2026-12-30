@@ -95,7 +95,7 @@ func draw(c,card):
   c.draw_circle(center,9.,BASE,true,-1.,true)
   c.draw_arc(center,9.,0.,TAU,32,BRASS,1.6,true)
  c.draw_line(Vector2(681,94),Vector2(687,94),BRASS,2.,true)
- label(c,704,92,t("%d cr")%wallet.total(),155,21,BRASS)
+ label(c,704,92,wallet.caption(),155,21,BRASS)
  var n:int=card.choices.size()
  var visible_count:=mini(n,3)
  var offset:=clampi(card.choice-1,0,n-visible_count)

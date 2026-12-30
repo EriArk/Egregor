@@ -142,7 +142,7 @@ func spook(source:=Vector3.INF) -> void:
   if point.distance_to(foot)>1 and (refuge.distance_to(foot)<=1 or point.distance_squared_to(player)>refuge.distance_squared_to(player)):
    refuge=point
  begin_move(refuge,State.FLEE)
- home.notify("Spooked! Look for fresh tracks in the reeds.")
+ home.notify(preload("game_language.gd").t("A reedhare got away. Look for fresh tracks in the reeds.","field-tools"))
 
 func tick(delta:float) -> void:
  if not visible:return
@@ -223,7 +223,7 @@ func interact(authorized:=false) -> void:
    if not work.confirm(work.HUNT):return
    var problem:String=home.keep_sample(SKU,day)
    if problem!="":home.notify(problem);return
-   work.finish(work.HUNT);reset_trail();home.notify("Reedhare hide + steak · hunt saved")
+   work.finish(work.HUNT);reset_trail();home.notify(preload("game_language.gd").t("The reedhare hide and steak are safely aboard.","field-tools"))
 
 const B=preload("crown_bloom.gd")
 var destination:=Vector3.ZERO
@@ -250,7 +250,7 @@ func follow(data:Array):
  animal.rotation.y=a[4]*.001;head.rotation.x=a[5]*.001
  destination=B.unpack(a.slice(6,9));goal=B.unpack(a.slice(9));foot=destination;foot.y=0.
  if animal.position.distance_to(destination)>1.2:animal.position=destination
- if changed and state==State.FLEE:home.notify("Spooked! Look for fresh tracks in the reeds.")
+ if changed and state==State.FLEE:home.notify(preload("game_language.gd").t("A reedhare got away. Look for fresh tracks in the reeds.","field-tools"))
  var index=sequence-data[1].size()
  tracks.clear();near_track=null
  for mark in prints:mark.hide()

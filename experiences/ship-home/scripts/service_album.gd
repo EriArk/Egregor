@@ -86,7 +86,7 @@ func _draw():
   for item:Dictionary in book.recent:
    if item.track==track:entry=item
   if not entry.is_empty():
-   P.print_at(self,Vector2(632,237),Services.t("Latest · %s")%entry.outcome,557,20,P.MUTED)
+   P.print_at(self,Vector2(632,237),Services.t("Latest · %s")%(preload("signal_tales/words.gd").t(entry.outcome) if entry.case=="lark" or str(entry.case).begins_with("signal/v1/") else entry.outcome),557,20,P.MUTED)
    journey(Rect2(626,262,577,79),book.R.CONTACTS[entry.origin].name,book.R.CONTACTS[entry.site].name,P.HEAD)
  var data:Dictionary=entry if proof else book.totals[track]
  var unit:=str(Book.TRACKS[track][2])

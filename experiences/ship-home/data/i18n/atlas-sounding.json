@@ -52,7 +52,7 @@
   ["Anchor","Якорь","锚点","Ancla","Âncora","帰還地点"],
   ["On jump network","В сети прыжков","跃迁网络内","En la red de saltos","Na rede de saltos","ジャンプ網内"],
   ["%d jumps  ·  %d s  ·  %d fuel","Прыжки %d  ·  %d с  ·  Топливо %d","%d 次跃迁  ·  %d 秒  ·  燃料 %d","%d saltos  ·  %d s  ·  Comb. %d","%d saltos  ·  %d s  ·  Comb. %d","%d 回  ·  %d 秒  ·  燃料 %d"],
-  ["Via Prism Shoal beacon","Через маяк Prism Shoal","经 Prism Shoal 信标","Vía baliza de Prism Shoal","Via sinal de Prism Shoal","Prism Shoal の標識経由"],
+  ["Via Prism Shoal beacon","Через маяк Prism Shoal","经 Prism Shoal 信标","Vía baliza de Prism Shoal","Pela baliza de Prism Shoal","Prism Shoalのビーコン経由"],
   ["Point at a region","Укажите регион","选择区域","Señala una región","Aponte para uma região","区域を選択"],
   ["Atlas flight","Полёт по атласу","星图飞行","Vuelo del atlas","Voo pelo atlas","星図飛行"],
   ["Return needs no fuel","Возврат без затрат топлива","返回不消耗燃料","Regreso sin combustible","Volta sem gastar combustível","帰還の燃料は不要"],
@@ -74,5 +74,5 @@
   ["cruise","в пути","巡航","crucero","cruzeiro","巡航"],
   ["From jump entry","От точки прибытия","从跃迁入口","Desde el salto","A partir do salto","ジャンプ入口から"],
   ["Survey chart","Карта разведки","勘测图","Mapa de sondeo","Mapa da pesquisa","調査図"],
-  ["Lumi  ·  Lightstream","Люми  ·  Поток света","Lumi  ·  光流","Lumi  ·  Corriente de luz","Lumi  ·  Corrente de luz","ルミ  ·  光の流れ"]
+  ["Lumi  ·  Lightstream","Луми  ·  Поток света","露米  ·  光流","Lumi  ·  Corriente de luz","Lumi  ·  Corrente de luz","ルミ  ·  光の流れ"]
 ]

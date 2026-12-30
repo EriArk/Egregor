@@ -286,7 +286,8 @@ func _locate() -> bool:
 	var place := ""
 	if isle:
 		place = Drill.place(feet)
-	elif _h.flight.get("machines") and _h.flight.trails.get(_h.visit_berth()) in _h.flight.machines:
+	elif _h.flight.get("machines") and _h.flight.trails.get(_h.visit_berth()) is Bridge.Machine \
+			and _h.flight.trails[_h.visit_berth()] in _h.flight.machines:
 		var m = _h.flight.trails[_h.visit_berth()]
 		if Bridge.nearby(_h,m) and (not _driver.is_empty() or Bridge.permitted(_h,m)):
 			place = "circuit"

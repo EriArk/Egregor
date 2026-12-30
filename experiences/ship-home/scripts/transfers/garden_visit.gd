@@ -130,13 +130,13 @@ func counter(v)->void:
 
 func hint(v,row:Array)->String:
  match row[0]:
-  "garden_board":return t("The passenger will travel on your ship.")
+  "garden_board":return t("You’ll be flying this passenger to the village.")
   "garden_decline":return Ledger.t("They will wait for another trip.")
   "garden_enter":
    var id:=waiting(v)
-   return Ledger.caption(v.ship.store.frontier,id) if id>=0 else t("Explore the station garden and its observation gallery.")
+   return Ledger.caption(v.ship.store.frontier,id) if id>=0 else t("Walk through the garden under glass to the observation gallery.")
   "garden_exit":return t("Follow the aisle to the lift")
-  "garden_view":return t("The view from the garden")
+  "garden_view":return t("Look out over the harbour from the garden")
  return t("Departure garden")
 
 func choose(v,row:Array)->void:

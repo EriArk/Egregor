@@ -37,16 +37,16 @@ static func details(canvas, row: Dictionary) -> void:
 		var visible: bool = (m.choosing or served) and i < m.dishes.size()
 		_setting(canvas,Vector2(880+201*i,275),m.dishes[i] if visible else "",i)
 	canvas.divider(383)
-	var text := Desk.t("The lab pays %d cr for lunch for two.") % Desk.Orders.FEE
+	var text := Desk.t("Want to share your lunch? The lab offers %d cr as a thank-you.") % Desk.Orders.FEE
 	if served:
-		text = Desk.t("Lunch served · +%d cr") % Desk.Orders.FEE
+		text = Desk.t("Thanks from the lab · +%d cr") % Desk.Orders.FEE
 	elif reason != "":
 		text = Desk.reason(reason)
 	elif m.confirm:
-		text = Desk.t("One portion per person. Both will come from your packed meals.")
+		text = Desk.t("Two portions from your stores. Same tip for any dish.")
 	Paper.lines(canvas,Rect2(780,402,401,69),text,21,Paper.HEAD,950)
 	if reason == "chef" and canvas.message.is_empty():
-		canvas.note(Desk.t("Pack two cooked portions in the ship’s galley."))
+		canvas.note(Desk.t("Cook and pack two portions in the ship’s galley."))
 	else:
 		canvas.note()
 

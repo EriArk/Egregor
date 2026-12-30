@@ -4,8 +4,36 @@ extends RefCounted
 ## MenuPad owns layout, stick repeat, pointer capture and the two face keys.
 const Words=preload("res://scripts/game_language.gd")
 
+# Translate the pinned plaza captions here, alongside the other boardwalk text.
+const PLAZA_COPY := {
+ "5 shots · Knock down 3 different toys to keep the third.": "You get 5 shots. Knock down 3 different toys and the third is yours.",
+ "3 rings · Land on a peg for 1, 2 or 3 points.": "You’ve got 3 rings. Each peg is worth 1, 2 or 3 points.",
+ "Two players share one controller for three holes.": "Two players, three holes. Pass the controller back and forth.",
+ "One ticket per player for the three-hole cup.": "Each player needs one ticket for all three holes.",
+ "Local pair shares a controller. For online play, open a two-player Pocket Golf lobby.": "Playing side by side? Share one controller. For online play, open a Pocket Golf lobby for two.",
+ "Build a home together or join your crew.\nOne clan per account.": "Build a home with your clan or join friends by invitation.\nOne clan per account.",
+ "Clan name    ·    choose a permanent site": "Name your clan    ·    You can’t change the site later",
+ "Make this person owner? You become a builder.": "Transfer ownership to this member? You’ll become a builder.",
+ "Leave this clan and lose access to this space?": "Leave the clan? You’ll lose access to this space.",
+ "Choose a member to manage access.": "Choose whose permissions to change.",
+ "Donation is permanent. Everyone shares this stock.": "The clan shares these supplies. You can’t take them back.",
+ "Stall rentals are not open on this island yet.": "You can’t rent a stall on this island yet.",
+ "Server unavailable. Availability and balances cannot be confirmed.": "Server unavailable. We can’t verify availability or balances.",
+ "Valid for 15 minutes. A new code replaces this one.": "Valid for 15 minutes. Requesting a new code cancels this one.",
+ "Manage members, build and fund projects.": "Can manage members, build and fund projects from clan stores.",
+ "Build and fund projects.": "Can build and fund projects from clan stores.",
+ "Visit and contribute resources.": "Can visit and add supplies to clan storage.",
+ "Choose a site to manage its bridge.": "Choose a site to build or remove a bridge.",
+ "Choose a connected site to travel.": "Pick a site with a bridge to go straight there.",
+ "Changing style keeps your buildings.": "Change the look of the site. Your buildings stay put.",
+ "Connect a bridge and a 24 m building area.": "Connect the bridge to open a building plot 24 m across.",
+ "Choose a resource and quantity to donate.": "What will you put in clan storage? Pick a resource and amount.",
+ "Collect ore or plants on Egregore islands first.": "Bring back some ore or plants from the islands of Egregore first.",
+ "Online registration needs a festival-enabled OctoFox OS host.": "To sign up online, your OctoFox OS host must support the festival.",
+}
+
 static func t(source:String)->String:
- return Words.t(source,"stalls-paper")
+ return Words.t(str(PLAZA_COPY.get(source, source)),"stalls-paper")
 
 static func direction(e:InputEvent)->Vector2i:
  if not (e is InputEventKey or e is InputEventJoypadButton):return Vector2i.ZERO

@@ -56,6 +56,11 @@ func release_course()->void:
 
 func course_active()->bool:
  # A missing network manifest during a refresh is not a cancellation.
+ # A field lead is voluntary. Preserve an explicitly plotted route without
+ # adding it to local_jobs(), which would automatically pin it on acceptance.
+ if course_job in [Entries.Cutter.KEY,Entries.Cutter.Refit.KEY,Entries.Wharf.KEY]:
+  return course_target>=0 and Entries.find(ship,course_job).get("goal",-1)==course_target
+ if course_job in [Entries.Search.KEY,Entries.Dinner.KEY]:return not Entries.find(ship,course_job).is_empty()
  if course_job.begins_with("carrier/"):return settled!=course_job
  if course_job.begins_with("linden/"):
   var feed=ship.computer.captain_freight
@@ -120,6 +125,10 @@ func local_jobs()->Dictionary:
  return jobs
 
 func finished(key:String)->bool:
+ if key==Entries.Wharf.KEY:return Entries.Wharf.finished(ship.flight.avionics.world)
+ if key==Entries.Cutter.KEY:return Entries.Cutter.archive(ship.flight.avionics.world)
+ if key==Entries.Cutter.Refit.KEY:return ship.flight.avionics.world.siskin.released()
+ if key==Entries.Dinner.KEY:return Entries.Dinner.snapshot(ship).get("stage")=="kept"
  if key.begins_with("frontier/"):return not ship.store.frontier.lookup(ship,key,true).is_empty()
  if key.begins_with("carrier/") or key.begins_with("linden/"):return false
  var world=ship.flight.avionics.world

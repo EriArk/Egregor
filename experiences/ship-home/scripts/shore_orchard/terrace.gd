@@ -128,10 +128,11 @@ func _draw(batch: Sheet, label: String, coat: Material, distance: float) -> void
 
 func publish(parent: Node3D) -> Dictionary:
 	var coat := Finish.shared()
+	var leaves := Finish.shared(true)
 	_draw(sheets[FRAME],"BoughsAndWalls",coat,185.)
 	for cell: int in _cells:
 		_draw(_cells[cell][0],"Planting%d" % cell,coat,72.)
-		_draw(_cells[cell][1],"Petals%d" % cell,coat,41.)
+		_draw(_cells[cell][1],"Petals%d" % cell,leaves,41.)
 	var shadow := ShaderMaterial.new()
 	shadow.shader = SHADE
 	_draw(_shade,"LeafShade",shadow,97.)

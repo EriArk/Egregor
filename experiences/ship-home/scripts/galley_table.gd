@@ -134,7 +134,7 @@ func courses():
  if options.is_empty():
   icon("bag",Vector2(480,180),86,LIGHT)
   g.center(Vector2(480,278),"No meals packed yet",772,30,INK)
-  g.center(Vector2(480,318),"Cook a dish in the galley and pack it before you head out.",830,18,LIGHT)
+  g.center(Vector2(480,318),"Heading out? Cook a meal in the galley and pack it.",830,18,LIGHT)
   return
  var current:int=options.find(g.selected)
  D.card(g,DISH,D.FERN,23,false)
@@ -192,7 +192,7 @@ func provisions():
   g.text(Vector2(821,mid+6),"%d / %d"%[n,need[sku]],95,18,ink,HORIZONTAL_ALIGNMENT_RIGHT)
   j+=1
  if need.is_empty():
-  g.text(Vector2(576,161),"Practice with the ship’s supplies.",355,18,LIGHT)
+  g.text(Vector2(576,161),"Practice uses no ingredients.",355,18,LIGHT)
   g.text(Vector2(576,191),"Practice dishes cannot be packed.",355,17,LIGHT)
  elif g.local:g.text(Vector2(577,182),g.special[4],351,17,LIGHT)
  if j<=2:

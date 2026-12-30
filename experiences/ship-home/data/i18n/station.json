@@ -74,10 +74,10 @@
  ["Check funded lots with the carrier network.", "Посмотри оплачиваемые заявки в сети перевозчиков.", "在运输网络中查看已备好酬金的货运订单。", "Consulta los lotes financiados en la red de transporte.", "Veja as cargas com pagamento garantido na rede de transporte.", "輸送網で報酬が確保された依頼を確認しよう。"],
  ["Shipment changed. Check the current offer.", "Условия перевозки изменились. Проверь заявку.", "货物已变更，请查看当前委托。", "La carga ha cambiado. Revisa el encargo.", "A carga mudou. Confira a oferta atual.", "貨物が変更されました。現在の依頼を確認してください。"],
  ["Return to %s   ·   Offer %d:%02d", "Вернись на %s   ·   Заявка доступна ещё %d:%02d", "返回 %s   ·   剩余 %d:%02d 可接单", "Vuelve a %s   ·   Oferta disponible %d:%02d", "Volte para %s   ·   Oferta por mais %d:%02d", "%s に帰還   ·   受付終了まで %d:%02d"],
- ["Recover the crew from the marked escape pod", "Забери экипаж из отмеченной спасательной капсулы", "从标记的逃生舱救回船员", "Rescata a la tripulación de la cápsula marcada", "Resgate a tripulação da cápsula de fuga marcada", "印の付いた脱出ポッドから乗組員を救出しよう"],
- ["Download the last flight log from the recorder", "Скачай журнал последнего полёта из самописца", "从记录仪下载最后一次飞行日志", "Descarga el último registro de vuelo de la caja negra", "Baixe o último registro de voo da caixa-preta", "記録装置から最後の飛行記録を取得しよう"],
- ["Hold the repair tool on both damaged systems", "Удерживай ремонтный инструмент у каждой из двух повреждённых систем", "对两处受损系统分别持续使用维修工具", "Mantén la herramienta de reparación sobre cada sistema dañado", "Use a ferramenta de reparo em cada um dos dois sistemas danificados", "損傷した 2 つの装置に順番に修理工具を当て続けよう"],
- ["Gather fresh crystals from the marked rocks", "Собери кристаллы на отмеченных астероидах", "从标记的小行星采集新鲜晶体", "Recoge cristales de los asteroides marcados", "Colete cristais dos asteroides marcados", "印の付いた小惑星で結晶を採取しよう"],
+ ["We’ve located the escape pod. Get the crew out and bring them back here", "Мы нашли капсулу. Забери из неё экипаж и доставь к нам", "逃生舱已经定位。请救出船员，送回本站", "Ya localizamos la cápsula. Saca a la tripulación y tráela aquí", "Localizamos a cápsula de fuga. Tire a tripulação de lá e traga todos de volta", "脱出ポッドの位置がわかった。乗員を救出し、ここまで送り届けてほしい"],
+ ["Our archive is missing one flight. Download the last log from the recorder", "В архиве не хватает последнего рейса. Скачай его журнал с самописца", "档案馆缺最后一趟的记录。请从飞行记录仪下载日志", "Al archivo le falta el último vuelo. Descarga el registro de la caja negra", "Falta o último voo no arquivo. Baixe o registro da caixa-preta", "最後の便だけ記録が抜けている。記録装置から航行ログをダウンロードしてほしい"],
+ ["The exit lights are out. Hold the repair tool on each of the two faults", "У выходов темно. Удерживай ремонтный инструмент на каждом из двух повреждённых узлов", "出口灯灭了。两处故障都要用维修工具持续修复", "Las salidas están a oscuras. Mantén la herramienta de reparación en cada una de las dos averías", "As luzes de saída apagaram. Mantenha a ferramenta de reparo em cada um dos dois pontos de falha", "出口の照明が消えた。故障した二か所にそれぞれ修理工具を当て続けてほしい"],
+ ["We need fresh samples for the assay. Extract a crystal from each marked rock", "Для анализа нужны свежие образцы. Добудь по кристаллу на каждом отмеченном астероиде", "化验要用新样品。请从每颗标记的小行星上各采一块晶体", "Necesitamos muestras frescas para el análisis. Extrae un cristal de cada asteroide marcado", "Precisamos de amostras novas pra análise. Extraia um cristal de cada asteroide marcado", "分析には新しい試料がいる。印のある小惑星から一つずつ結晶を採取してほしい"],
  ["%d seats", "Мест — %d", "需要 %d 个座位", "Plazas necesarias — %d", "Vagas — %d", "必要な座席は %d 席"],
  ["Iridium", "Иридий", "铱", "Iridio", "Irídio", "イリジウム"],
  ["Osmium", "Осмий", "锇", "Osmio", "Ósmio", "オスミウム"],
@@ -95,5 +95,10 @@
  ["%d rocks", "Астероидов — %d", "%d 颗小行星", "Asteroides — %d", "Asteroides — %d", "小惑星 %d 個"],
  ["Shaft", "Шахта", "竖井", "Pozo", "Poço", "縦坑"],
  ["Objective", "Цель", "目标", "Objetivo", "Objetivo", "目標"],
- ["Deck %d", "Палуба %d", "甲板 %d", "Cubierta %d", "Convés %d", "第 %d 甲板"]
+ ["Deck %d", "Палуба %d", "甲板 %d", "Cubierta %d", "Convés %d", "第 %d 甲板"],
+ ["%s  ·  Paid +%d cr", "%s  ·  Выплачено +%d кр.", "%s  ·  已付 +%d 信用点", "%s  ·  Pago +%d cr", "%s  ·  Pagamento +%d cr", "%s  ·  入金 +%d cr"],
+ ["Crew safe ashore   ·   %d rescued", "Экипаж на станции · Спасено %d", "船员已安全抵站 · 共救回 %d 人", "Tripulación en tierra · %d a salvo", "Tripulação em terra · %d a salvo", "乗員は無事に到着 · 救出人数 %d"],
+ ["Auxiliary power is back. The exit lights can run for 30 minutes on the reserve.", "Резервное питание восстановлено. У выходов ещё полчаса будет светло.", "备用电源已恢复，出口灯能再亮 30 分钟。", "Vuelve a funcionar la alimentación auxiliar. La reserva da para 30 minutos de luz en las salidas.", "A energia auxiliar voltou. A reserva mantém as saídas iluminadas por 30 minutos.", "補助電源が復旧した。予備電力で出口の照明が30分間もつ。"],
+ ["The station archive now has the log of the last flight.", "Журнал последнего рейса теперь в архиве станции.", "最后一趟的飞行日志已收入站内档案。", "El archivo de la estación ya tiene el registro del último vuelo.", "O registro do último voo já está no arquivo da estação.", "最後の便の航行ログがステーションの資料室に収められた。"],
+ ["%s × %d   ·   Samples accepted for assay", "%s × %d   ·   Пробирная палата приняла образцы", "%s × %d · 化验室已接收样品", "%s × %d · Muestras recibidas para el análisis", "%s × %d · Amostras recebidas para análise", "%s × %d · 分析室が試料を受領"]
 ]

@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## A field projection of the accepted order. Only the director owns proofs.
+const Tales=preload("signal_tales/words.gd")
 const G=preload("drift_generator.gd")
+const Rescue=preload("siskin/rescue.gd")
+var rescue:Rescue
 const DARK=Color("182635")
 const STEEL=Color("526b7b")
 const SIGNAL=Color("ffe094")
@@ -17,6 +20,10 @@ var last_cell:=Vector3i.MAX
 var last_done:=-1
 
 func mount(field,id:int) -> void:
+ if field.zone.has("siskin"):
+  rescue=Rescue.new()
+  rescue.mount(field)
+  return
  var f=field.home.flight
  var book=f.avionics.world.orbital
  var job:Dictionary=book.job
@@ -30,9 +37,9 @@ func mount(field,id:int) -> void:
   if job.family=="power":task.id="relay-"+str(i)
   if job.has("message"):
    task.trace=true
-   task.reply=spec.reply
-   task.cue={"rescue":"Open "+spec.label.to_lower(),"power":"Hold to repair "+spec.label.to_lower(),
-    "assay":"Gather "+spec.label.to_lower(),"recorder":"Copy "+spec.label.to_lower()}[job.family]
+   task.title=Tales.t(spec.label)
+   task.reply=Tales.t(spec.reply)
+   task.cue=Tales.t(Tales.CUES[spec.label])
    if job.family=="rescue" and i==0:task.family="override"
   targets.append(task)
   var root:=Node3D.new();field.add_child(root);root.position=task.at;root.basis=f.global_basis
@@ -122,6 +129,9 @@ func build(root:Node3D,art,t:Dictionary,spent:bool) -> void:
  art.batch_static(root)
 
 func update(field,at:Vector3,cell:Vector3i) -> void:
+ if rescue:
+  rescue.update(field,cell)
+  return
  if contact<0:return
  var f=field.home.flight
  var book=f.avionics.world.orbital
@@ -146,17 +156,24 @@ func update(field,at:Vector3,cell:Vector3i) -> void:
  guide=step.at
  if belt:return
  hint+="    ·    "+spec.room
+ guide_to(field,cell,spec.cell)
+
+func guide_to(field,cell:Vector3i,goal:Vector3i) -> void:
+ var f=field.home.flight
  var plan:Dictionary=field.zone.plan
  # Every wing is reached through the central aisle. Walk up the goal's
  # exit tree when possible, otherwise go back one cell to the common path.
  if not plan.rooms.has(cell):guide=field.exit_point;return
- if cell==spec.cell:return
- var cursor:Vector3i=spec.cell
+ if cell==goal:return
+ var cursor:=goal
  while cursor!=Vector3i.ZERO and plan.route[cursor]!=cell:cursor=plan.route[cursor]
  if cursor==Vector3i.ZERO:cursor=plan.route[cell]
  guide=f.to_global(field.centre+G.ENTRY+Vector3(cursor)*G.STEP)
 
 func complete(e,action:Dictionary) -> void:
+ if rescue:
+  rescue.complete(e,action)
+  return
  var home=e.home
  var a=home.flight.avionics
  var w=a.world

@@ -9,9 +9,9 @@ const KINDS := {
 	"customize": "Alter item"
 }
 const TERMS := {
-	"buy": "One finished item", "order": "Your materials and Rusk’s labour",
-	"blueprint": "Plan only. Make the item separately.", "craft": "Uses your own materials",
-	"customize": "Changes this item only", "mod": "New module fitted to this item"
+	"buy": "One finished item", "order": "Your materials. Rusk charges for labour.",
+	"blueprint": "Plan only. You make the item.", "craft": "Uses your own materials",
+	"customize": "Changes this item only", "mod": "Rusk fits a new module to this item."
 }
 
 
@@ -54,7 +54,7 @@ func _catalogue(tab: String) -> Array:
 			for sku: String in book.favorites:
 				rows.append(_article(sku, false))
 			if rows.is_empty():
-				rows.append(empty(t("Pin a model at the range or here."), "pin"))
+				rows.append(empty(t("Like a model? Pin it here or at the range."), "pin"))
 		"modules":
 			for sku: String in Catalog.MODS:
 				rows.append(_article(sku, false))
@@ -100,7 +100,7 @@ func offer_row(kind: String, thing: Dictionary, options := {}) -> Dictionary:
 		entry.before = thing
 		entry.effect = label + "  ·  " + title(thing)
 		if options.part in thing.mods:
-			return blocked(entry, t("Already fitted. Remove it first."))
+			return blocked(entry, t("One of these is fitted. Remove it first."))
 		entry.note = t("Buy and fit")
 	var why := book.reason(kind, sku, offer)
 	if offer.is_empty():
@@ -124,7 +124,7 @@ func _styled(kind: String, thing: Dictionary) -> Dictionary:
 	entry.erase("command")
 	entry.erase("confirm")
 	if kind == "customize":
-		entry.note = t("Preview changes before paying.")
+		entry.note = t("See how the finish looks before you pay.")
 	return link(entry, {"page": "style", "item": thing, "kind": kind, "design": values}, t("Choose finish"))
 
 
@@ -143,7 +143,7 @@ func _try_row(thing: Dictionary) -> Dictionary:
 			var label := t("Try in the ring") if Catalog.profile(sku).family == "melee" else t("Try at the range")
 			var entry := row("try", label, t("Free practice copy"), thing)
 			entry.try_sku = sku
-			entry.note = t("Borrow a practice copy for free. No purchase needed.")
+			entry.note = t("Borrow one for free. If it sits wrong in your hand, give it back and keep your money.")
 			entry.verb = t("Show route")
 			return entry
 	return {}

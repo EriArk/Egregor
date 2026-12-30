@@ -8,10 +8,10 @@ const Signals=preload("signal_quests.gd")
 const SHIFT:=1800
 const CREW:="drift-rescue"
 const TYPES:={
- "rescue":["Missing crew","user","Recover the crew from the marked escape pod.",32],
- "recorder":["Flight recorder","scan","Download the last flight log from the recorder.",23],
- "power":["Restore power","work","Hold the repair tool on both damaged systems.",34],
- "assay":["Rare minerals","ore","Gather fresh crystals from the marked rocks.",28]}
+ "rescue":["Missing crew","user","We’ve located the escape pod. Get the crew out and bring them back here.",32],
+ "recorder":["Flight recorder","scan","Our archive is missing one flight. Download the last log from the recorder.",23],
+ "power":["Restore power","work","The exit lights are out. Hold the repair tool on each of the two faults.",34],
+ "assay":["Rare minerals","ore","We need fresh samples for the assay. Extract a crystal from each marked rock.",28]}
 const MINERALS:=["Iridium","Osmium","Palladium"]
 var job:Dictionary={}
 var done:=0
@@ -157,7 +157,7 @@ func land(w,port:int) -> String:
  w.record.orbit(job,w.now)
  w.captain_credits+=job.fee
  receipts[receipt_key(job)]={"port":port,"slot":job.slot,"family":job.family,"paid":job.fee,"at":w.now}
- var message:="%s  ·  +%d credits"%[job.get("outcome",job.title),job.fee]
+ var message:=preload("game_language.gd").t("%s  ·  Paid +%d cr","station")%[preload("signal_tales/words.gd").t(job.outcome) if job.has("outcome") else preload("game_language.gd").t(job.title,"payday"),job.fee]
  job={};done=0
  return message
 

@@ -137,12 +137,12 @@ func _draw():
  elif row.has("line_action"):
   var op:String=row.line_action
   var words:=Lines.hint(op) if message.is_empty() or not pc.confirmation.is_empty() else message
-  if op=="pickup" and late and message.is_empty():words=Lines.t("Board now. Agreed fare paid on arrival · Trust −1.")
+  if op=="pickup" and late and message.is_empty():words=Lines.t("Board the group. Agreed fare on arrival · Trust −1.")
   P.lines(self,Rect2(780,474,401,54),words,18,RUST if op=="abandoned" else P.MUTED)
  elif quoted and waiting:
   note(Lines.hint("board"))
  elif quoted and late:
-  note(Lines.t("Dock to deliver. Agreed fare paid · Trust −1."))
+  note(Lines.t("Dock at the destination for the agreed fare · Trust −1."))
  else:
   var hint:="Accept to bring the group aboard." if waiting else "Dock at the destination to drop them off."
   if waiting and trip.get("shift",false):hint="Take the relief crew to work. They board now."

@@ -186,6 +186,33 @@ func indicators() -> void:
  for s in [1.,-1.]:
   arrows.append(instance(glyph,Z*s*(gap+Rooms.LIP),root))
 
+# A single, continuous timing chain below the outer lip of the moving
+# deck. Both capstans and the regulator share this run. None of the
+# rollers become floor geometry when the bridge opens.
+func train(radius:float) -> void:
+ var rail:=X*flank*2.12-U*.04
+ var links:=ceili(radius*2./.48)
+ var pitch:=radius*2./links
+ var start:=rail+Z*radius
+ var end:=rail-Z*radius
+ rod(start-U*.17,end-U*.17,.29,.16,INK)
+ for i in links:
+  var hub:=start-Z*i*pitch
+  var shoe:=hub-Z*pitch*.5
+  var wide:=.11 if i%2==0 else .074
+  for side in [-1.,1.]:
+   var at:Vector3=shoe+X*wide*side
+   block(at,Vector3(.035,.103,pitch+.047),stone if i%2 else gold,false,.18)
+  rod(hub-X*.15,hub+X*.15,.12,.16,gold,false,.34)
+ for foot:Vector3 in [start,end]:
+  var base:=foot-X*flank*.52
+  rod(foot+U*.04,base+U*.04,.165,.095,BRONZE)
+  rod(base-U*.23,base+U*.33,.17,.18,gold)
+ # Two low inlaid rails carry the train under the ankles to the case.
+ for offset in [-.082,.082]:
+  var axle:Vector3=end+X*offset+U*.075
+  rod(axle,axle+X*flank*.31-Z*3.94,.062,.04,gold,false,.48)
+
 func drawbridge(cell:Dictionary) -> void:
  gap=cell.radius-Rooms.LIP
  indicators()
@@ -255,6 +282,8 @@ func build(field,cell:Dictionary,mask:int) -> void:
  material.set_shader_parameter("resonance",glow)
  material.set_shader_parameter("light_filter",Vector3(.6,.66,.84))
  plan={"frame":root}
- begin_mesh();terrace(cell);skyline(cell);finish_mesh(layer,material)
+ begin_mesh();terrace(cell);skyline(cell)
+ if cell.has("regulator"):train(cell.radius)
+ finish_mesh(layer,material)
  clockwork(cell);drawbridge(cell)
  if cell.last:Target.attach(root,field.heart_id(cell.wing),Vector3(0,2.34,-cell.radius-8.24))

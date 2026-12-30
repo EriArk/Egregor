@@ -459,6 +459,14 @@ func draw_cell(idx:int) -> void:
    draw_arc(end,11.,0.,TAU,20,mark,1.6,true)
   var caption:="Back" if not j else ("Heart" if cell.last else "Deeper")
   Style.print_at(self,end+Vector2(-40.,-cell.side*22.+5.),t(caption),80,16,mark,HORIZONTAL_ALIGNMENT_CENTER)
+ if cell.has("regulator"):
+  var pin:Vector3=trail.nodes[cell.regulator].p-cell.center
+  var when:=mid+Vector2(-pin.z,pin.x)*s
+  draw_line(b,when,Style.GOLD,2.,true)
+  draw_circle(when,11.,Style.SURFACE)
+  draw_arc(when,10.,0.,TAU,24,Style.GOLD if trail_stop==cell.regulator else Style.SEA,2.5,true)
+  draw_polyline(PackedVector2Array([when+Vector2.UP*7,when,when+Vector2(5,2)]),Style.INK,1.8,true)
+  Style.print_at(self,when+Vector2(-54.,-cell.side*22.+5.),Fold.Ledger.t("badge"),108.,16,Style.SEA,HORIZONTAL_ALIGNMENT_CENTER)
  if trail.active==idx:
   var d:Vector3=trail_here-cell.center
   var here:=mid+Vector2(-d.z,d.x)*s

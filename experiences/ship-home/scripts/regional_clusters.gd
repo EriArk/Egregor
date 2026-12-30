@@ -8,10 +8,10 @@ const ROOTS:=["lantern","prism","cinder","stillwater"]
 const MATERIALS:=["reed","prism","ember","reef"]
 const NAMES:=["Lumen","Opal","Pyre","Tidal"]
 const PURPOSES:=[
- ["Observatory","Lens frame","Star index","The lens was aligned with the region gate.","The last readings trace the path of the neighbouring island."],
- ["Weir","Intake vane","Flow gauge","The oldest channels feed a reservoir below the deck.","Later gauges record a reversal of the current."],
- ["Nursery","Root lattice","Seed prism","The lower lattice sheltered a bank of spores.","The last seed chambers fed a colony after the roof collapsed."],
- ["Belfry","Tuning fork","Echo dial","The fork transmitted a bearing between the towers.","The cracked dial repeats the final signal of the station."]]
+ ["Observatory","Lens frame","Star index","The region gate sat dead centre in the lens.","Point by point, the last readings trace the neighbouring island’s path."],
+ ["Weir","Intake vane","Flow gauge","Water from the oldest channels fills a reservoir beneath the deck.","The later gauges caught the moment the current turned back."],
+ ["Nursery","Root lattice","Seed prism","A store of spores lay sheltered beneath the lower lattice.","After the roof fell in, a colony lived on seeds from the last chambers."],
+ ["Belfry","Tuning fork","Echo dial","A note from the tuning fork carried a bearing from tower to tower.","The dial is cracked. It still repeats the station’s last signal."]]
 const SPACE:=2600.
 const LIMIT:=36700.
 const PAD_LANE:=550.

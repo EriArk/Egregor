@@ -289,7 +289,7 @@ func tick(r, dt: float) -> void:
 			scout.suit.restore(&"shield", scout.suit.max_shield)
 			r.fx.veil(scout.body, scout.tone)
 		r.spawn()
-		r.ship.notify(Orders.t("Sample secured · Cover the return"))
+		r.ship.notify(Orders.t("Sample secure · Scouts’ shields back up · Cover the retreat"))
 	else:
 		returned = true
 		r.ship.notify(Orders.t("Both waves clear · Report at the post"))

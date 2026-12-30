@@ -57,8 +57,8 @@ static func build(menu) -> void:
 		attempt.text = _t("Try again")
 		_update(menu)
 	menu.button("Save and quit",ship._quit,menu.COLORS[2]).text = menu.book.words("Save and quit")
-	menu.footer(_t("The portal is on hold. Try loading your character again.") if ship.avatar_client.avatar_local \
-			else _t("Character files are unavailable. Check the installation before restarting."))
+	menu.footer(_t("The crossing can wait. Try loading your character again.") if ship.avatar_client.avatar_local \
+			else _t("Can’t access the character files. Check your game installation, then restart the game."))
 
 
 static func poll(menu) -> void:

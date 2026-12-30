@@ -142,7 +142,7 @@ func printer():
  var count:int=m.recipe_costs.size()
  var height:=360./maxi(1,ceili(count/2.))
  for i in count:
-  var key:String=m.rows[i].text
+  var key:String=m.recipe_costs.keys()[i]
   var known:bool=is_instance_valid(m.workshop) and not m.workshop.inventory.is_empty()
   var held:int=m.workshop.units("material",key) if known else 0
   var cost:int=m.recipe_costs[key]
@@ -197,7 +197,7 @@ func part_status():
   var job:Dictionary=m.workshop.inventory.get("prints",{}).get(key,{}) if is_instance_valid(m.workshop) else {}
   var b:Button=m.parts[i]
   b.text=["Top","Bottom","Boots","Hat","Full set"][i]
-  b.tooltip_text=m.Garment.NAMES[m.Garment.STYLES[m.blueprint]][i] if i<m.SET_PART else "Full set"
+  b.tooltip_text=m.item_text(m.Garment.NAMES[m.Garment.STYLES[m.blueprint]][i]) if i<m.SET_PART else "Full set"
   if not job.is_empty():
    b.text="Ready" if m.seconds_left(job)==0 else "Printing"
    b.tooltip_text+=" · "+b.text
@@ -379,9 +379,10 @@ func draw_printer():
   for level in 3:
    draw_circle(pivot,radius-level*5,Color(pigment,.045))
   if not m.sources[i].visible:
-   var status:="In stock" if ready else ("Short by %d"%(int(m.recipe_costs[m.rows[i].text])-m.workshop.units("material",m.rows[i].text)) if pigment==S.GOLD else "Offline")
+   var material:String=m.recipe_costs.keys()[i]
+   var status:="In stock" if ready else ("Short by %d"%(int(m.recipe_costs[material])-m.workshop.units("material",material)) if pigment==S.GOLD else "Offline")
    center(Vector2(r.get_center().x,r.end.y-(26 if slots.size()>2 else 46)),status,r.size.x-12,16,pigment)
-  var n:int=mini(20,m.recipe_costs[m.rows[i].text])
+  var n:int=mini(20,m.recipe_costs.values()[i])
   Hardware.meter(self,Rect2(r.position.x+15,r.end.y-16,r.size.x-28,6),levels[i],maxi(n,1),pigment)
 
 func draw_processor():

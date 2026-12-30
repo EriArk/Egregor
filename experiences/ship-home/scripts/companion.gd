@@ -289,7 +289,7 @@ func do_action(action:String):
   "hush":
    changes.hush=not memory.option_for("hush")
    if changes.hush:changes.quiet_port=maxi(ship.flight.berth,0)
-   line="Quiet until docking." if changes.hush else "Back on watch."
+   line="I’ll keep quiet till we dock." if changes.hush else "Back on watch."
   "follow","nest","wait":changes.order=action
   _:
    if not action.begins_with("find/"):return
@@ -345,7 +345,7 @@ func _welcome():
  if not memory.headset():
   if not fox.is_visible_in_tree() or fox.rig.greeting<=0. or fox.rig.gestures[0]<=0.:return
   motor.play_cue("wake")
- var source:="Hi, Captain! Let's fly together."
+ var source:="There you are, Captain! I’m flying with you!"
  if memory.option_for("character")!=0:source=facts.personal(Facts.HELLO)
  var msg:=memory.name_for()+"  ·  "+Memory.t(source)
  ship.notify(msg)
@@ -609,7 +609,7 @@ func _accompany(dt:float,following:bool,p:Vector3):
     last_place=id;motor.play_cue("chirp")
  if travel.blocked and travel.speed.is_zero_approx() and guide!="" and last_place!="blocked":
   last_place="blocked"
-  announce("The way is blocked. I can point from here.",true)
+  announce("I can’t squeeze through here. Not even sideways.",true)
  var watch:Vector3=attention.watch(dt,ship,self)
  if point:watch=travel.watch
  elif cue>0. and held_notice!="" and facts.chosen in [Facts.LOST,Facts.READY,Facts.SAVE] and guide=="" and p.y>-.48:

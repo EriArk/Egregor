@@ -177,10 +177,10 @@ func sync_visitor(h,site:int) -> void:
  box.position=Vector3(0,0,-.51);box.rotation.y=-PI*.5
  art.box(box,U*.263,Vector3(.67,.526,.26),art.WALNUT)
  art.box(box,U*.54,Vector3(.72,.035,.29),art.BRASS)
- art.label(box,str(t[1]).to_upper(),Vector3(0,.405,.138),0,27,art.PAPER)
- var caption:="PORT LETTERS"
+ art.label(box,Post.display_writer(t[1]).to_upper(),Vector3(0,.405,.138),0,27,art.PAPER)
+ var caption:=Post.caption("Port letters").to_upper()
  if progress.get("step",0)>=3:
-  caption=t[6+int(progress.path)][4]
+  caption=Post.caption(t[6+int(progress.path)][4])
   # The two versions leave different pennants by the mail slot.
   var flag:=Color("efa14e") if progress.path==0 else Color("65dbce")
   art.beam(box,Vector3(.24,.55,0),Vector3(.24,1.14,0),.015,art.BRASS)
@@ -242,6 +242,7 @@ func focus(key:String) -> Vector3:
 # booking and letters remain inside the original desks and their save guards.
 func interact(h,key:String) -> void:
  if h.speech.visible or nearby(h)!="orchard/"+key:return
+ if key=="letters" and h.computer.visible:return
  h.walker.velocity=Vector3.ZERO
  h.walker.acknowledge(focus(key))
  var w=h.flight.avionics.world
@@ -269,14 +270,14 @@ func interact(h,key:String) -> void:
  var words:String
  if worker:
   words=T.t(h,T.CLUES.mechanic[2])
-  if h.speech.visits(identity)>0:words=Page.t("I keep thinking about that open door.")+" "+words
+  if h.speech.visits(identity)>0:words=Page.t("You know, I still can’t get that open door out of my head.")+" "+words
  elif key=="thanks":
   if m.has("invited"):
-   words=Page.t("If you have a moment, take a look at the apples.")+" "+Page.t("Nila keeps the golden ones for the bakers. I keep sneaking a slice.")
+   words=Page.t("Got a minute? Come and look at our apples.")+" "+Page.t("Nila saves the golden ones for the bakers. I keep sneaking a slice. They won’t miss one, will they?")
   else:
-   words=T.t(h,"“Thank you! Now Nila has a little piece of our orchard.”" if h.speech.visits(identity)==0 else T.NOTE)
+   words=T.t(h,"“A little piece of our orchard, just as I promised Nila. Thank you for getting us here.”" if h.speech.visits(identity)==0 else T.NOTE)
  else:
-  words=T.t(h,"“You came back! We still have our two little trees. Have you found a way across?”" if m.has("later") or h.speech.visits(identity)>0 else Desk.request(w))
+  words=T.t(h,"“Oh, you’re back! See? Both little trees are doing fine. Any luck finding us a way across?”" if m.has("later") or h.speech.visits(identity)>0 else Desk.request(w))
  var portrait:Node3D=speaker.get_meta("host")
  var action:=Page.t("Plan the crossing" if key=="met" else "See the log")
  var replies:=[{"id":"open","title":action}]

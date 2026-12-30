@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 const Deeds = preload("pilot_deeds/deeds.gd")
+const Channel=preload("res://scripts/field_channel.gd")
+const Words=preload("game_language.gd")
 const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## Island rifts and the shared, always active Crown Isle. All points are relative to Flight's moving frame.
 const Spell=preload("res://addons/avatar/items/spell_motion.gd")
@@ -19,6 +21,7 @@ var _paying:=false
 var _settled:=false
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const Flora=preload("res://scripts/crown_flora.gd")
+const FenMoth=preload("res://scripts/fen_moth.gd")
 var flora:=Flora.new()
 var tracked:=0
 var next_use:=0.
@@ -412,7 +415,7 @@ func damage(foe:Echo,effect:Dictionary,own:bool,cast=null):
 func action(move:StringName) -> Dictionary:
  var problem:=moves.blocked(move)
  if not problem.is_empty():
-  if problem!="Recovering":ship.notify(problem)
+  if problem!="Recovering":ship.notify(Channel.blocked(problem,move,moves))
   return {}
  var effect:=moves.begin(move)
  if Combat.MOVES[move].has("energy"):pilot.energy_delay=Traits.value(Traits.current(ship),"rescue","strain_time",1.5)
@@ -497,12 +500,12 @@ signal channeled(form:int,charge:int)
 func cast_wand(form:int,element:int,charge:int) -> void:
  if _personal_kit() and not ship.weapons.allows_magic():return
  if not ship.kit.available() or pilot.vitals.health<=0:return
- if site<0:ship.notify("Use the wand on an island");return
+ if site<0:ship.notify(Channel.t("Use the wand on an island"));return
  if (on_crown() and ship.region_session.garden.pending.size()>=3) or (shared() and link().rift.pending.size()>=3):
-  ship.notify("Waiting for the island");return
+  ship.notify(Channel.t("Waiting for the island"));return
  var spell:=aim_wand(form,element,charge)
  if not spell:
-  if form==Spell.Form.RING:ship.notify("Aim at open ground")
+  if form==Spell.Form.RING:ship.notify(Channel.t("Aim at open ground"))
   return
  if action(&"channel").is_empty():return
  if on_crown():ship.region_session.garden.request_spell(spell)
@@ -638,8 +641,8 @@ func appearance(id:int,e:Dictionary) -> Echo:
  if foe.bud:
   foe.visual=flora.flower(self,id,fx)
  else:
-  foe.visual=fx.sigil(self,false,foe.elder)
-  flora.part(foe.visual,"moth")
+  foe.visual=FenMoth.new(foe.elder)
+  add_child(foe.visual)
  preload("res://scripts/scan_target.gd").attach(foe.visual,"crown-bud" if foe.bud else "crown-moth")
  foe.visual.position=e.p
  foe.warning=fx.part(self,"ring",Vector3.ZERO,Vector3.ONE,FX.HOT)
@@ -693,8 +696,7 @@ func project_garden(dt:float) -> void:
    continue
   foe.visual.position=foe.visual.position.lerp(e.p,minf(dt*14.,1.))
   _face(foe.visual)
-  if e.frost==0:
-   foe.visual.get_node("moth").scale.y=.79+.38*sin(clock*8.+id)
+  (foe.visual as FenMoth).flutter(clock+id*.47,0. if e.frost>0. else 1.)
   if e.blast>foe.blast:
    foe.blast=e.blast
    if garden.tick-e.blast<9:
@@ -717,7 +719,7 @@ func grant(id:int,height:float) -> bool:
  var count:=2+int(height>35.)+int(height>68.)
  store.bloom_pack[main]=mini(999999,store.bloom_pack[main]+count)
  store.bloom_pack[other]=mini(999999,store.bloom_pack[other]+1)
- var text:="%s +%d   ·   %s +1"%[Bloom.NAMES[main],count,Bloom.NAMES[other]]
+ var text:="%s +%d   ·   %s +1"%[Words.t(Bloom.NAMES[main],"goods"),count,Words.t(Bloom.NAMES[other],"goods")]
  # Deposit one still-available field sample via the regular per-day journal.
  # The bag and sample share the same atomic layout write and retry policy.
  var day:int=ship.garden.today()
@@ -727,10 +729,10 @@ func grant(id:int,height:float) -> bool:
   var entry:Dictionary=store.field_cargo(sku).get(sku,{})
   if entry.get("last",-1)>=day or entry.get("days",[]).has(day):continue
   saved=ship.keep_sample(sku,day)==""
-  if saved:text+="   ·   "+sku.capitalize()+" +1"
+  if saved:text+="   ·   "+Words.t(sku.capitalize(),"goods")+" +1"
   break
  if not saved and not store.save(ship.rows):
-  store.bloom_pack=prior;ship.notify("Bloom pack · Could not save, retrying")
+  store.bloom_pack=prior;ship.notify(Words.t("Bloom pack · Could not save, retrying","field-day"))
   return false
  for index in [main,other]:ship.finds.reserve(index,store.bloom_pack[index]-prior[index])
  next_use=clock+3.
@@ -739,15 +741,37 @@ func grant(id:int,height:float) -> bool:
 
 func use_reserve() -> void:
  next_use=clock+.5
- var bag:Array=ship.store.bloom_pack
+ var store:ShipLayoutStore=ship.store
+ var bag:=store.bloom_pack
+ var v:=pilot.vitals
  for i in 3:
   var pool:StringName=Bloom.SAP[i]
-  var max_value:float=pilot.vitals.get("max_"+pool)
-  if bag[i]<=0 or max_value<=0 or pilot.vitals.get(pool)>max_value*.2:continue
-  if pilot.vitals.restore(pool,max_value*.55):
-   bag[i]-=1
-   if not ship.store.save(ship.rows):
-    ship.notify("Reserve used · Could not save")
-   next_use=clock+12.
-   fx.veil(pilot,Flora.SAP[i]);ship.notify("%s   ·   %s restored"%[Bloom.NAMES[i],str(pool).capitalize()])
+  var max_value:float=v.get("max_"+pool)
+  var before:float=v.get(pool)
+  if bag[i]<=0 or max_value<=0 or before>max_value*.2:continue
+  # Publish the suit change only once the dose and the suit are saved together.
+  var blocked:=v.is_blocking_signals()
+  v.set_block_signals(true)
+  var used:=v.restore(pool,max_value*.55)
+  v.set_block_signals(blocked)
+  if not used:continue
+  var cached:=store.suit
+  var applied:=pilot.suit_state()
+  bag[i]-=1
+  var saved:=store.save(ship.rows)
+  if not saved:bag[i]+=1
+  if ship.store!=store or not is_same(store.bloom_pack,bag) or pilot.vitals!=v:return
+  if not saved:
+   # Home.saving replaces the cached suit. Leave unrelated changes alone.
+   var key:=str(pool)
+   if v.get(pool)==applied[key]:v.set(pool,before)
+   if store.suit==applied:store.suit=cached
+   elif not is_same(store.suit,cached) and store.suit.get(key)==applied[key]:
+    if cached.has(key):store.suit[key]=cached[key]
+    else:store.suit.erase(key)
+   ship.notify(Words.t("Bloom pack · Could not save, retrying","field-day"))
    return
+  next_use=clock+12.
+  v.changed.emit()
+  fx.veil(pilot,Flora.SAP[i]);ship.notify(Words.t("%s   ·   %s restored","field-day")%[Words.t(Bloom.NAMES[i],"goods"),Words.t(str(pool).capitalize(),"notebook")])
+  return

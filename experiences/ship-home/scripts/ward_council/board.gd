@@ -12,7 +12,7 @@ static func entry(v) -> Array:
 	var book = v.ship.store.frontier
 	var order: Dictionary = book.council.pending
 	var label := t("Village escorts")
-	var text := t("Help residents cross the bridge. No fare or supplies needed.")
+	var text := t("Walk our neighbours across the bridge. No fare, nothing to bring from your hold.")
 	if not order.is_empty():
 		label += " · " + t(JOBS[order.job])
 		text = destination(book, order)
@@ -28,14 +28,14 @@ static func start(v) -> Array:
 		else:
 			rows.append(route(v, order))
 		rows.append(["ward_cancel", t("Hand back the assignment"), order.duplicate(true),
-				t("End this walk without credit. Completed services stay open.")])
+				t("Hand it back and this walk won’t count. The services you’ve opened will keep running.")])
 	elif v.contact == "town":
-		rows.append(["ward_find", counter("desk"), {}, t("Choose a crossing or a shift at the trade post.")])
+		rows.append(["ward_find", counter("desk"), {}, t("Ask at the trade post. You can walk the bridge or help with the shifts.")])
 	else:
 		for first: int in [Watch.PATH, Watch.ROUND]:
 			var path := Watch.track(first)
 			var label := Career.career_name(path)
-			var tip := t("Check the route and supply the crossing." if first == 0 else "Organise guides and cover both watches.")
+			var tip := t("Walk from the quay to the village and see what the crossing needs." if first == 0 else "We need guides morning and evening. Can you draw up the roster?")
 			var career: Career = v.ship.store.pilot.career
 			var homecoming := return_note(career, path)
 			if not homecoming.is_empty():
@@ -49,7 +49,7 @@ static func route(v, order: Dictionary) -> Array:
 	var goal := Watch.goal(order)
 	var where := destination(book, order)
 	if goal == v.id:
-		return ["ward_find", where, {}, clue(order) if order.step == 0 else t("Walk past both markers on the bridge.")]
+		return ["ward_find", where, {}, clue(order) if order.step == 0 else t("Pass both bridge markers in order. Watch for the lights to turn green.")]
 	if goal % 6 in book.lines(v.ship.flight.expedition.plan, v.id % 6) and Ledger.pair(book, v.id, goal):
 		return ["ward_tram" if v.contact == "town" else "ward_find",
 				book.t("Orbital tram") + " · " + book.address(goal), {"tram": true}, where]
@@ -67,14 +67,14 @@ static func _reason(v, job: int, other: int) -> String:
 		if other < 0:
 			var stops := Orders.partners(v, job)
 			if stops.is_empty():
-				return t("Choose a region with two villages that still need this service.")
+				return t("Look for two villages in the same region that both still need this service.")
 			for candidate: int in stops:
 				if not Orders.offer(v, job, candidate).is_empty():
 					return ""
-			return t("Help both villages. Share a supper in one and check the bridge in the other.")
+			return t("Both villages need a hand. You could share supper in one and check the bridge in the other.")
 	if Orders.offer(v, job, other).is_empty():
-		return t("Help both villages. Share a supper in one and check the bridge in the other.") if job in Watch.TWIN \
-				else t("Check this bridge and share a supper or tend a tide pool.")
+		return t("Both villages need a hand. You could share supper in one and check the bridge in the other.") if job in Watch.TWIN \
+				else t("You could check our bridge, then stay for supper or tend the tide pool.")
 	return ""
 
 

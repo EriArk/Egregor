@@ -2,6 +2,8 @@
 extends RefCounted
 ## One mailbox shared by the port directory and the captain's log.
 const Post=preload("personal_post.gd")
+const Quay=preload("linden_supply/desk.gd")
+const Meridian=preload("meridian_watch/album.gd")
 
 static func row(pc,title:String,sub:String,body:String,op:="",cta:="",key:="",step:=-1,choice:=-1) -> void:
  pc.add_entry(title,sub,body,"letter/"+op+"/"+key+"/"+str(choice))
@@ -25,11 +27,11 @@ static func entry(pc,only_here:=false) -> void:
  var w=pc.ship.flight.avionics.world
  var groups:=available(w.record,pc.local_port())
  if only_here and groups[0].is_empty():return
- var sub:="Stories from residents  ·  No deadline"
- var note:="Visit the writer’s port to begin. Your replies shape the story and the postcard you keep."
+ var sub:=Post.caption("Letters from the quay  ·  No deadline")
+ var note:=Post.caption("Call in at the sender’s port when you can. Where you go next and which postcard comes home with you depend on your reply.")
  if not groups[0].is_empty():
   var t:=Post.story(w.record.post,groups[0][0])
-  note=str(t[1])+"  ·  "+str(t[0])+"\nRead the next letter here at "+Post.place(pc.local_port())+"."
+  note=Post.display_writer(t[1])+"  ·  "+Post.display_title(t[0])+"\n"+Post.caption("Read the next letter here at %s.")%Post.place(pc.local_port())
  row(pc,"Port stories",sub,note,"inbox","Read letters")
 
 static func inbox(pc,local_only:=false) -> void:
@@ -38,12 +40,15 @@ static func inbox(pc,local_only:=false) -> void:
   if not local_only:row(pc,"Private letters","Local captain","Return to your own ship.")
   return
  var groups:=available(book,pc.local_port())
- if not local_only:pc.latest_label.text="Port stories"
+ if not local_only:pc.latest_label.text=preload("game_language.gd").t("Port stories","services-paper")
  for rank in groups.size():
   if local_only and rank!=0:continue
+  if rank==2:
+   Meridian.inbox(pc)
+   Quay.inbox(pc)
   for key:String in groups[rank]:
    var s:Dictionary=book.post.get(key,{})
-   var t:=Post.story(book.post,key)
+   var t:=Post.reading(book.post,key)
    var step:int=s.get("step",0)
    var port:=Post.place(Post.destination(t,s))
    var body:String=t[3]
@@ -61,15 +66,17 @@ static func read_letter(pc) -> void:
  var h=pc.ship
  var book=h.flight.avionics.world.record
  var key:String=pc.letter_key
+ if key==Meridian.KEY and Meridian.read(pc):return
+ if key==Quay.KEY and not h.crew.bridge.guest and Quay.read(pc):return
  if h.crew.bridge.guest or not Post.ready(book,key):
   row(pc,"Private letters","Local captain","Return to your own log.");return
- var t:=Post.story(book.post,key)
+ var t:=Post.reading(book.post,key)
  var s:Dictionary=book.post.get(key,{})
  var step:int=s.get("step",0)
  var goal:=Post.destination(t,s)
  var where:=Post.place(goal)
  var sender:String=t[1]
- pc.latest_label.text=sender+"   /   "+str(t[0])
+ pc.latest_label.text=Post.display_writer(sender)+"   /   "+Post.display_title(t[0])
  var local:bool=pc.local_port()==goal
  var branch:Array=t[6+int(s.get("path",0))]
  if s.get("withdrawn",false):
@@ -100,7 +107,7 @@ static func present(pc,r:Dictionary) -> void:
  pc.action.visible=r.cta!="";pc.action.disabled=pc.ship.crew.bridge.guest;pc.action.text=r.cta
 
 static func commit(h,r:Dictionary,site:int) -> String:
- if h.crew.bridge.guest or h.passage_site()!=site:return "Visit the port to reply."
+ if h.crew.bridge.guest or h.passage_site()!=site:return "You can send your reply at the port."
  var w=h.flight.avionics.world
  var before:Dictionary=w.record.post.duplicate(true)
  var previous:String=h.store.tracked_job
@@ -128,6 +135,8 @@ static func activate(pc,r:Dictionary) -> void:
  var book=h.flight.avionics.world.record
  if r.letter=="inbox":
   pc.mail_back=pc.page;pc.memory[pc.LETTERS]=0;pc.select_page(pc.LETTERS);return
+ if r.get("window",false):Meridian.open(pc,r);return
+ if r.get("quay",false):Quay.activate(pc,r);return
  if not Post.ready(book,r.key):return
  if r.letter=="open":
   pc.reply_back=pc.page

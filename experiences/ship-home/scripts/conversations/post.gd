@@ -10,195 +10,195 @@ const DOMAIN:="letters-talk"
 # safe for either return visit, and a line pair for the filed postscript.
 const LINES:={
  "chime":{
-  "first":["How do you tell when an apple’s ripe?", "By the colour? I had to put a clock by the canal."],
+  "first":["How do you tell when an apple’s ready to pick? Go on, tell me.", "By the colour? Lucky you. I had to set a clock by the canal."],
   "again":[
-   ["Mum picked the red tree. The golden one’s mine.", "How did they agree on the very same second?"],
-   ["One chime, nothing. Two… thump!", "I wish I could put that sound in a letter."]],
+   ["Mum chose the tree with the red apples. I went for gold.", "When did those two arrange to drop the lot on the very same second?"],
+   ["One chime, nothing. Two… thump!", "How do you get a sound like that into an envelope?"]],
   "routes":[
    [
-    ["That little voice on the tape… it’s mine.", "How can I remember saying it if I haven’t said it yet?"],
-    ["A spoon and a glass. Such a small sound.", "Funny how big it sounded out by the trees."],
-    ["I said it again. Not a leaf moved.", "So I made my own noise. Crunch!"]],
+    ["I know the little girl on that tape. That’s me calling Mum.", "I even remember saying it. How can I, when I haven’t said it yet?"],
+    ["Tap a glass with a spoon. Hear that tiny little ting?", "Out under the apple trees it sounded as loud as a bell."],
+    ["I said it again into the recorder. Not one leaf so much as twitched.", "Well, I can make a noise all by myself. Crunch!"]],
    [
-    ["Lemon juice! On a timetable!", "Now every blank line looks like a place to me."],
+    ["Who’d think to write a timetable in lemon juice?", "Now I see a blank line and think, I wonder where that stop is."],
     ["They even put the bakery on that timetable.", "I’d have drawn a little loaf next to it."],
-    ["Mum sits on that bench for forty seconds.", "I wonder where she goes in that time."]]
+    ["Every evening Mum sits on that bench for exactly forty seconds.", "How far do you think she gets before she stands up again?"]]
   ]
  },
  "shoal":{
-  "first":["My brother says the shoal’s gone.", "Then whose little noses can I see from the jetty?"],
+  "first":["My brother swears the whole shoal’s moved on.", "Fine. He can come down to the jetty and tell me whose noses those are."],
   "again":[
-   ["Every third bell, an empty net.", "You’d think the fish could count."],
-   ["Ever listened to the water under a boat?", "With a hydrophone I can shut my brother out, too."]],
+   ["Every third bell I haul in a net full of lovely fresh air.", "You’d think the fish could count."],
+   ["Ever put on headphones to listen to the water under your boat?", "That hydrophone’s a wonder. I hear every little splash and not a word from my brother."]],
   "routes":[
    [
-    ["That first fish didn’t even wait for the last knot.", "That’s my kind of customer."],
-    ["My brother counted fish all the way round the baskets.", "I’d love to know what the fish made of him."],
-    ["Eighty, he said. Eight fish counted ten times.", "Eleven now. I counted."]],
+    ["The last knot was still loose and the first fish was already in the basket.", "That’s my kind of customer."],
+    ["Round and round the baskets he rowed, counting fish as he went.", "How many brothers do you reckon the fish counted?"],
+    ["“Eighty,” he says. Eight fish, each counted ten times.", "Eleven now. Before you ask, I did the counting."]],
    [
     ["Hear how quiet the boat is without that hum?", "Guess who misses it. The whole shoal."],
-    ["A scrap of rubber, humming away.", "I couldn’t lead a shoal like that if I tried."],
-    ["People give directions from my bucket now.", "I hardly dare move it."]]
+    ["A scrap of rubber hums and off they all go after it.", "I could hum till I sank and never get that kind of following."],
+    ["“Turn left at Eda’s bucket.” That’s how they give directions here now.", "If I move it an inch I’ll have half the harbour lost."]]
   ]
  },
  "hem":{
-  "first":["I can count to seven. I can sew a pocket.", "So where did the eighth one on my wife’s coat come from?"],
+  "first":["I do know how to count to seven. Especially when I’ve sewn all seven pockets myself.", "So how did my wife come home from the market with eight in her coat?"],
   "again":[
-   ["You can tell a lot by a stitch.", "I’d like a word with whoever sewed in that tram token."],
+   ["Show me a single stitch and I’ll tell you a thing or two about the tailor.", "Mind you, I’d rather ask whoever stitched that tram token in myself."],
    ["Funny thing about a new pocket.", "Your hand finds it before you do."]],
   "routes":[
    [
-    ["Fit that great ball of wool in a pocket?", "I’d have to make a coat for the pocket."],
-    ["Just a square of lining to sleep on.", "I understand. I like my old pillow, too."],
-    ["Six pockets now. I’m leaving it at that.", "A blanket’s a fine use for good lining."]],
+    ["A pocket big enough for that ball of fur? At the size it is now?", "I’d have to start with the pocket and tailor a coat to fit it."],
+    ["All that growing and it still sleeps on the same little square of lining.", "Well, I wouldn’t part with my old pillow either."],
+    ["I counted six pockets when the coat came back. I’m done counting.", "That was good lining. It’ll make a lovely blanket."]],
    [
     ["Four little photographs for one tram token.", "And here I was expecting a ride."],
-    ["All you can see in the last picture is a nose.", "I think that’s the best portrait of the lot."],
-    ["My wife pats that photo on her way out.", "A nose at just the right height."]]
+    ["By the last picture, all that would fit in the booth was a nose.", "I think that’s the best portrait of the lot."],
+    ["Every time my wife goes out she gives that last picture a little pat.", "We hung it just right. The nose meets her hand on the way past."]]
   ]
  },
  "name":{
-  "first":["My father’s ship is on the list of the lost. Twice.", "I had to put that in writing. It’s hard to say."],
+  "first":["I found Dad’s ship on the list of the missing. Then I found her again.", "That’s why I wrote to you. I couldn’t get the words out."],
   "again":[
-   ["I’d know that crooked weld anywhere.", "That’s my work. Never thought I’d be glad of it."],
-   ["I keep thinking about the letters cut into brass.", "You ought to be able to read a name with your fingers."]],
+   ["See that little kink in the weld? I’d know it anywhere.", "My handiwork. Never thought I’d be glad my hand slipped."],
+   ["I keep thinking about how deep to cut the letters in the brass.", "Deep enough to read her name with your fingertips, I think."]],
   "routes":[
    [
-    ["Six voices answered. I keep counting them.", "That’s six people who remember her afloat."],
+    ["I keep counting the voices that answered the roll call. Six.", "Six people who can still remember what she was like afloat."],
     ["Two names will fit on one plate.", "I like to think of them side by side."],
-    ["I know the last verse of the seat-folding song now.", "I’ll spare you the words."]],
+    ["One of the old pupils taught me the last verse of that song about folding up the seats.", "I see why they left it till last. I’ll hum it for you. The words are filthy."]],
    [
-    ["The bow of Dad’s ship, over a bus stop.", "I never thought to look up."],
+    ["All that time, the bow of Dad’s ship was keeping the rain off a bus stop.", "I never once thought to look up."],
     ["I left the plate just above the bench.", "You can sit a while with her there."],
-    ["Someone rings the bell at the end of each shift.", "For a moment it feels like she’s about to sail."]]
+    ["Someone rings the bell at the bus stop at the end of every shift.", "For a second I’m waiting for the deck to move under my feet."]]
   ]
  },
  "loaf":{
-  "first":["I know what to do with flour and water.", "But only my sister knows when to take the bread out."],
+  "first":["Give me flour and water and I’ll have the dough ready for you.", "But when do you take the loaf out? That’s always been my sister’s bit."],
   "again":[
-   ["One jump sounds close, doesn’t it?", "Try sharing a hot loaf that way."],
+   ["One jump between our kitchens. That’s next door, right?", "Now try getting half a loaf to your neighbour while it’s still hot."],
    ["Ever tried folding the smell of warm bread into a letter?", "I can barely fit it in a kitchen."]],
   "routes":[
    [
-    ["A listening tube against the oven!", "That lad at the lab really takes bread seriously."],
-    ["He counted every little pop.", "I’d have lost count as soon as I smelled the crust."],
-    ["We still argue about the crust on Sundays.", "I missed having someone to disagree with."]],
+    ["He put a tube to the oven and listened to it like a doctor.", "That lad from the lab takes his bread seriously."],
+    ["He counted every little pop the crust made.", "I’d lose count the minute I got a whiff of it."],
+    ["He comes round on Sundays and we’re still arguing about the crust.", "I’d forgotten how much I missed a good Sunday argument."]],
    [
-    ["Can you hear my name in those knocks?", "I’m a little afraid to answer."],
+    ["Listen to those knocks in a row. You hear it saying “Iven” too, don’t you?", "I’m a little scared of what might happen if I answer."],
     ["Imagine pointing an observatory at an oven.", "I’d love to hear how they describe the crust."],
-    ["My sister calls while the dough rises now.", "Turns out I missed the waiting most."]]
+    ["Now my sister calls for the boring bit too. We sit and wait for the dough to rise.", "Turns out that was the bit I missed most."]]
   ]
  },
  "shadow":{
   "first":["Do both your shadows turn when you do?", "Oh. Just the one, then."],
   "again":[
-   ["I can point west without a compass.", "I just look down to see which way we disagree."],
-   ["We never quite see eye to eye about cliffs.", "I prefer to go round."]],
+   ["Want to know which way’s west? I don’t need a compass for that.", "I look down. Whichever way my other shadow insists on going."],
+   ["We disagree on the best way to get past a cliff.", "I’m all for going round. She goes straight in."]],
   "routes":[
    [
     ["Remember how the shadow took its hat off?", "Who knew shadows wore hats?"],
-    ["I’d be very careful unfolding that map.", "There’s a whole walk tucked inside."],
-    ["Just the one shadow now.", "I win every argument. What’s the fun in that?"]],
+    ["Easy when you unfold that map, will you?", "There’s a whole walk tucked into those creases, right down to the last turn."],
+    ["Just the one shadow now. We agree on everything.", "What I wouldn’t give for a good argument about a cliff."]],
    [
-    ["Two taps of her stick. That was all it took.", "I wonder how long they’ve known that signal."],
-    ["He knew his grandmother by her walk.", "I hope someone knows my walk that well."],
-    ["He sends me pictures of their walks in the sun.", "I always look to see which way they’re going."]]
+    ["Two taps of her old stick and the shadow sat down beside him.", "How long do you suppose those two have had that signal?"],
+    ["He knew it was his grandmother just from the way she walked.", "I wonder who’d know me by mine."],
+    ["When the sun’s out, he sends me pictures of the two of them out walking.", "First thing I do is check which way they’re going."]]
   ]
  },
  "bell":{
-  "first":["At midnight the foundry calls six names.", "It’s different when you hear your own."],
+  "first":["Foundry’s shut, but come midnight it still calls six of us by name.", "Last night I heard my own. That’ll wake you up."],
   "again":[
-   ["I’m the whole payroll these days.", "Plenty of room for a signature."],
-   ["You ever hear your name and answer out of habit?", "Even when you know the place is closed?"]],
+   ["These days my name’s the only one on the payroll.", "I could sign right across the page if I liked."],
+   ["When somebody calls your name, do you ever find you’ve answered before you can think?", "Even when you know damn well the shop’s closed?"]],
   "routes":[
    [
-    ["A bar early, was I?", "Well, I’d waited long enough."],
-    ["Three old hands, two kids and me.", "Six sounds a lot better together."],
-    ["Same time next year, they say.", "That ought to give me time to count to four."]],
+    ["All right, I came in a whole bar early.", "You tell me how much longer a man’s supposed to wait."],
+    ["Three old hands, two kids and me.", "Now that’s a sound worth getting up at midnight for."],
+    ["Same time next year, they tell me.", "A year ought to be long enough to learn to count to four."]],
    [
-    ["I knew what the bells would sound like.", "But that crane! What a voice!"],
-    ["The crane waited till halfway through to join in.", "That’s how you make an entrance."],
-    ["We’re giving the crane a solo.", "Just don’t ask me to carry it offstage."]]
+    ["I had a fair idea how those bells would sound with my bass.", "But that old loading crane! Where’d it get a voice like that?"],
+    ["The crane let us get halfway through the song before it opened its mouth.", "Now there’s somebody who knows when to come in."],
+    ["We’re giving the crane a solo. It’s the only one of us with perfect pitch.", "Somebody else can carry it off the stage, though."]]
   ]
  },
  "rain":{
-  "first":["I sell rain by the jar.", "Ever had someone bring back a Tuesday?"],
+  "first":["I sell our garden rain by the jar. I get the odd return.", "But have you ever had anybody bring back a Tuesday?"],
   "again":[
-   ["I can see how rain might get out of a jar.", "It’s the unbroken seal that bothers me."],
+   ["All right, say the rain did get out of the jar.", "Who put my seal back on without breaking it?"],
    ["I like the sound of rain on a lid.", "From either side, really."]],
   "routes":[
    [
-    ["A perfect rectangle of rain!", "I’d love to know how it did the corners."],
-    ["Even the herd lined up along the green patch.", "I’ve never had such an orderly queue."],
+    ["I’ve seen a lot of rain. First time I’ve seen it fall in a perfect rectangle.", "How on earth do you get rain to turn a corner like that?"],
+    ["Did you see the herd line up along that strip of fresh grass?", "I can’t get my customers to queue half that neatly."],
     ["The field edition will be waterproof.", "I insist on that bit."]],
    [
-    ["One pencil, two dry books.", "How much would you charge for a roof like that?"],
+    ["One pencil fixed a roof and kept two copies of a book dry.", "What do you suppose a roofer would charge for that?"],
     ["I keep thinking about that leaking window.", "Imagine reading by it and writing down the rain."],
-    ["A flood in her next book, she says.", "I hope there’s plenty of pencil left."]]
+    ["She wants her pencil back. There’s a flood in her next book.", "Please tell me there’s more than a stub left."]]
   ]
  },
  "beacon":{
-  "first":["A ship keeps thanking me for the light.", "I’d like to know who deserves those thanks."],
+  "first":["Same ship, same message every time. “Thank you for the light.”", "I’d be glad to pass the thanks along, if I knew who to give them to."],
   "again":[
-   ["Years since that beacon had a bulb.", "Still, it’s good to know a light helped someone."],
-   ["A repair receipt makes a funny sort of thank-you note.", "I keep coming back to that part of the letter."]],
+   ["That beacon of mine hasn’t had so much as a bulb in it for years.", "Still, it’s good to hear the light got somebody through."],
+   ["Who sends a repair receipt with a thank-you note?", "I keep going back to that bit. Maybe I’ve missed something."]],
   "routes":[
    [
-    ["They set another place at the table.", "I’d forgotten how nice it is to be expected."],
-    ["That old supper tin came back full.", "I can feel the weight of it just thinking about it."],
-    ["They remembered I like the burnt potatoes.", "Best part of the pan, if you ask me."]],
+    ["One more place set at the table. Mine.", "I’d forgotten what it felt like to be expected for supper."],
+    ["In the morning they sent my old tin back, full to the brim.", "I can still feel the weight of it when I hold my hand like this."],
+    ["They even remembered to save me the burnt potatoes. Nobody else will touch them.", "Best bit of the whole pan, if you ask me. You have to scrape it off."]],
    [
-    ["Supper. That’s what the pilots call the light.", "I can’t think of a better name to steer by."],
+    ["You know what the pilots named that light? Supper.", "I’d set a course for Supper myself."],
     ["A lamp for the sill and good oil, too.", "Those pilots know what a light needs."],
-    ["The old beacon’s over the kitchen table now.", "I can find my supper in any weather."]]
+    ["We hung the old beacon over the kitchen table in the end.", "Now I can find my supper in any weather."]]
   ]
  },
  "paw":{
-  "first":["What would you do with a boot a day?", "Before you say it, they’re all left ones."],
+  "first":["Suppose you found a boot on your doorstep every morning. What would you do?", "Before you say “wear them”, they’re all left boots."],
   "again":[
-   ["There’s a shipping label in one of the boots.", "I’d rather have found its mate."],
+   ["At last, something came with one of the boots. A shipping label.", "I was rather hoping for the other boot."],
    ["Every morning I think, this time it’ll be a right boot.", "You’d think I’d know better."]],
   "routes":[
    [
-    ["A little hare curled up in the toe of a sea boot.", "I don’t think I want that one back."],
+    ["The smaller hare curled up right in the toe of a sea boot.", "Well, I’m not asking for that one back."],
     ["Two hares furnished a whole shed.", "I’d love to see what they’d do with a hat."],
-    ["We leave out old slippers now.", "Try hauling a boot when you’re smaller than one."]],
+    ["We put our old slippers out for them now. Much lighter.", "Imagine hauling a boot bigger than you on that little back."]],
    [
-    ["The cobbler explained the grass all right.", "It’s those paw prints I keep thinking about."],
+    ["The cobbler could account for every blade of that grass.", "The paw prints, though… Neither of us can make heads or tails of those."],
     ["Grass in a boot to teach someone to mend a seam.", "My foot would itch the whole lesson."],
-    ["A tiny left boot for her stall sign!", "Now that’s a left boot I’d recognise anywhere."]]
+    ["The apprentice has her own stall now. Guess what’s hanging over the door.", "A tiny boot. Left foot, of course. I’m something of an expert."]]
   ]
  },
  "margin":{
-  "first":["Ever tilt your head to read a shop sign?", "For the ones on my map, it’s easier to turn the map."],
+  "first":["Ever had to tip your head right over to read a shop sign?", "With the ones along the bottom of my map, I find it easier to turn the map upside down."],
   "again":[
-   ["I can forgive a printer for an upside-down street.", "But how does the ink know when a shop shuts?"],
-   ["How much space would you leave at the foot of a letter?", "Just in case a shop wants to open there."]],
+   ["I can forgive the printer for putting a whole street in upside down.", "But how did the ink find out the shop had changed its hours?"],
+   ["How much room do you leave at the bottom of a letter?", "Enough for a little shop, just in case someone wants to open one?"]],
   "routes":[
    [
-    ["She put a second chair beside her desk.", "I think that’s the nicest invitation I’ve ever seen."],
-    ["A tiny hand waving from a printed window.", "I want to wave with just one finger."],
-    ["We draw each other a new view every morning.", "What would you like outside your window?"]],
+    ["She pulled a second chair up to her desk. That was all.", "I’ve never had a lovelier invitation."],
+    ["That little hand waving at me from the window in the print…", "I want to wave back with just the tip of one finger."],
+    ["Every morning she draws the view from my window and I draw hers.", "If I were drawing yours tomorrow, what would you like to see?"]],
    [
-    ["An hour to answer one little question about the sky.", "Go on, try it. Where does yours begin?"],
+    ["“What do you call the sky?” It took me a whole hour to answer that.", "Think that’s a long time? Try it. Where does your sky begin?"],
     ["Such careful block letters under the glass.", "I can almost see the hand that wrote them."],
-    ["We call the sky the bit between us now.", "For once I’m glad I left a margin."]]
+    ["We’ve settled it. The sky is “the bit between us”.", "Good thing I left a little room in the margin."]]
   ]
  },
  "seat":{
-  "first":["Do you have a favourite seat on the ferry?", "I know a scarf that does."],
+  "first":["Is there a seat you always make a beeline for on the ferry?", "I know a scarf on Willow that’s very particular about its seat."],
   "again":[
-   ["I put the scarf in the lost property drawer.", "Guess which of us gets the window seat."],
-   ["I keep thinking about that ticket in the fold.", "What makes you keep a ticket after a crossing?"]],
+   ["I put the scarf away in lost property. Next crossing, there we both are again.", "Guess which of us gets to sit by the window."],
+   ["It’s that old ticket tucked into the fold I keep thinking about.", "What makes you keep a ticket when the crossing’s over?"]],
   "routes":[
    [
-    ["That boy at the window, pointing everything out…", "I like to think Mum saved that seat for him."],
+    ["That boy had to show the stranger beside him every last thing outside the window.", "I like to think Mum was saving that seat for him all along."],
     ["He only asked to borrow the scarf for one crossing.", "Sometimes that’s long enough to get talking."],
-    ["He drew every boat they passed.", "I wonder which one he pointed out first."]],
+    ["He sent me a drawing of every single boat they passed.", "I keep trying to guess which one he pointed out first."]],
    [
-    ["One red stripe on the cushion.", "And the scarf finally let someone else have the seat."],
-    ["She sat down and introduced herself.", "Funny how a name can make a seat feel less lonely."],
-    ["I tried the window seat myself.", "I nearly forgot to look outside."]]
+    ["All it took was one red stripe sewn into the seat cushion.", "For once the scarf stayed in the drawer and let somebody else have the window."],
+    ["She sat down and the very first thing she did was tell me her name.", "Just a name and somehow it felt less lonely there."],
+    ["I took the window seat myself today. I think I made a friend.", "I nearly forgot to look out of the window."]]
   ]
  },
 }

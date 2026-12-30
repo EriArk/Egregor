@@ -226,18 +226,18 @@ static func _t(source: String) -> String:
 
 static func _line(cue: int, day, isle) -> String:
 	match cue:
-		HELLO: return _t("I’m under the turquoise sail at the Academy. Come via the harbour. I’ll show you a way home.")
-		COUNCIL: return _t("I check contracts at the Council. The Atlas there shows how far I’ll have to fly.")
-		FERRY: return _t("See the scales? The Alder ferry timetable’s there. You can get home without a ship.")
+		HELLO: return _t("Meet me under the turquoise sail at the Academy. Come through the harbour. I’ll show you a way home.")
+		COUNCIL: return _t("I keep the Atlas open when I pick a job at the Council. How far would you fly for it?")
+		FERRY: return _t("By the scales, there’s a timetable for the Alder ferry. That’s your way home without a ship.")
 		YARD:
 			if day.parked() and day.boarding.bound(day,day.h.studio.dock_gate,isle.slip.gangway_order()):
-				return _t("See that Wayfarer on the slipway? That’s the one you’ll fly on trial.")
-			return _t("Look across the quay. Brin’s crew builds ships on the slipway under the crane.")
-		_: return _t("Back up the hill! Look for the turquoise sail over the Academy door.")
+				return _t("See that Wayfarer on the slipway? Guess who gets the helm on the trial flight. You do!")
+			return _t("See the slipway under the crane across the quay? That’s where Brin and the crew build our ships.")
+		_: return _t("Back up the hill! Aim for the turquoise sail. The Academy entrance is right under it.")
 
 
 static func _next() -> String:
-	return _t("There you are! Tavi has a practice suit for you out in the courtyard.")
+	return _t("There you are! Head out to the courtyard. Tavi’s got a training suit waiting for you.")
 
 
 static func _recap(heard: int) -> String:

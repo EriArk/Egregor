@@ -8,28 +8,28 @@ const JOBS := ["oral_history", "anomaly_verified", "ruin_study", "field_report",
 const NAMES := ["Village voices", "Tidal bulletin", "Ruin catalogue", "Letters from the quay", "Field mechanics",
 		"Coastal plan", "Lift section", "Return bearings", "Cavern guide", "Ferry corrections"]
 const NOTES := [
-	"Share a toast in the dining room on an inhabited island B.",
-	"Settle a tide pool. On that island, record the biome in your album or sound both cave sites.",
-	"Finish a ruin on C or another ruin and open its return gate.",
-	"Welcome a traveller and finish a meal on the same island.",
-	"Finish both layers and the resonator at an excavation.",
-	"Record a biome in your album or settle a tide pool.",
+	"Raise a cup with the neighbours in a village dining room. Try an inhabited island at B.",
+	"Decide what to do with the shell at the tide pool. On the same island, make the album’s first recording of that biome or study both the vein and the spring.",
+	"Complete a ruin at C or elsewhere to open its return gate.",
+	"Welcome a traveller and share a toast at supper on the same island.",
+	"At one dig, scan the instruments in both layers, then the resonator.",
+	"Record a new biome for your album or decide what to do with the empty shell at a tide pool.",
 	"Open the return gate in a ruin with lifts.",
-	"Finish ruin C and settle an island tide pool in the same region.",
-	"Welcome a local passenger. Sound the vein and touch the spring on that island.",
-	"Bring a guest from A, settle the pool and open the regular ferry from A to that island."
+	"Complete the ruin at C. On an island in the same region, take the shell or leave it for the young.",
+	"Welcome a passenger from the same region. On their new island, tap the vein and touch the spring.",
+	"Bring a guest from A to the island and choose what to do with the shell at the tide pool. The regular ferry from A must serve that island."
 ]
 const USES := [
-	"Keep the host’s story, the drink you served and the house recipe.",
-	"Recover the three calls and match the pool to a second observation.",
-	"Reconstruct the layers, relay sequence or habitat controls floor by floor.",
-	"Compare the guest’s offer with the local exchange before packing.",
-	"Map the two forces and choose where to jump or ride the current.",
+	"Open with the host’s own words. Put the house recipe alongside your account of the tea you served.",
+	"Piece together the three notes of the call. Pair the tide pool record with another observation from the island.",
+	"Order the layers by age, trace the relay sequence or mark the habitat controls on each floor.",
+	"Before you load up, see what the guest and the quay each offer for the same cargo.",
+	"Mark both fields on the plan. Where can you jump higher? Where will the current carry you faster towards the core?",
 	"Plot the headlands and landing pad on a scaled outline.",
-	"Read each lift span and the height above the dock.",
+	"How high is the top floor above the dock? Add up the distance each lift climbs.",
 	"Plot both bearings, range and height change between C and the island.",
-	"Follow the guest’s route, then the cave trail out and back.",
-	"Check the lamp order, active stop and barter interval after a change."
+	"Trace the guest’s journey, then map the walk past the vein to the spring and back to the cave mouth.",
+	"Each stop has its own sequence of lights. Check where the ferry calls now and how often you can trade there."
 ]
 
 

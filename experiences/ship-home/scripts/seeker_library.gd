@@ -12,6 +12,9 @@ const PAGE:=4
 const GUIDES:=7
 const LABELS=["9e541d","236c50","356388","974553","704882","28756c","425c91","965021"]
 const Routes=preload("journal_entries.gd")
+const FieldNotes=preload("search_party/journal.gd")
+const MapWords=preload("school_map/words.gd")
+const RelicWords=preload("relic_words.gd")
 const Index=preload("seeker_index.gd")
 const Language=preload("game_language.gd")
 const Plates=preload("field_collection.gd")
@@ -111,14 +114,37 @@ func title(row:Dictionary)->String:
   return ship.kit.scan_name(row.title)
  if row.has("subject"):return Index.Post.display_writer(row.title)
  if row.id.begins_with("relay/"):return Language.t(row.title,"atlas-paper")
+ if row.id.begins_with("port/"):
+  if row.get("kind","")=="relic":return RelicWords.site_name(row.title)
+  if row.title=="Bazaar Island":return Language.t(row.title,"insets-paper")
+  return MapWords.name_of(row.title)
+ if row.has("subject"):return Index.Post.display_writer(row.title)
  if row.id=="people/lumi":return Language.t(row.title,"lumi-talk")
  return row.title
 
 func source_label(row:Dictionary)->String:
+ if row.has("region") and row.id.begins_with("port/"):return FieldNotes.t("%s · Visited")%MapWords.name_of(row.region)
  if row.has("tool"):return Language.t(row.source,"library-tools")
  if row.has("subject"):return row.source.trim_suffix(row.subject)+Index.Post.display_title(row.subject)
  if row.id=="people/lumi":return title(row)+" · "+Language.t(row.source.get_slice(" · ",1),"lumi-talk")
  return t(row.source)
+
+func port_description(row:Dictionary)->String:
+ if row.has("district"):
+  var d:Dictionary=row.district
+  var pattern:="%s · %s · %d residents\nProduces · %s\nNeeds · %s"
+  var local:=Language.t(pattern,"port-visit")
+  if local==pattern:return row.text
+  return local%[Language.t(d.tier,"station"),Language.t(d.title,"dock"),d.people,
+   Language.t(d.product,"dock"),Language.t(d.imports,"station")]
+ var kind:String=row.get("kind","")
+ var label:=Language.t(kind.capitalize(),"atlas")
+ if row.has("exchange"):
+  var trade:=FieldNotes.t("Supplies %s · Needs %s")%[Language.t(row.exchange[0],"mission"),Language.t(row.exchange[1],"mission")]
+  return label+"\n"+trade if label!="" else trade
+ if row.text=="Landing site" and label!="":
+  return label+" · "+Language.t(row.text,"port-visit")
+ return row.text
 
 func description(row:Dictionary)->String:
  # Technology also contains scanned devices. Only kit pages borrow guide notes.
@@ -131,6 +157,12 @@ func description(row:Dictionary)->String:
   return "\n".join(lines)
  if row.id.begins_with("relay/"):
   return "\n".join(Array(row.text.split("\n")).map(func(line):return Language.t(line,"atlas-paper")))
+ if row.id.begins_with("port/"):
+  var detail:=port_description(row)
+  if row.get("site",-1)==FieldNotes.Case.SITE:
+   var signs:=FieldNotes.atlas(ship)
+   if not signs.is_empty():detail+="\n\n"+signs
+  return detail
  if row.get("specimen","") in Index.Field.Survey.NOTES:return Language.t(row.text,"mission")
  return row.text
 

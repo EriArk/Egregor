@@ -129,7 +129,7 @@ func filter(i:int,wanted:=-1):
  else:
   for tab in tabs:tab.focus_neighbor_bottom=NodePath("")
   tabs[i].grab_focus();plot.disabled=true;plot.text=desk.t("No destination")
-  desk.info.text=desk.t("Share a stop in a chat to meet there." if i==2 else "No known ports in this area.")
+  desk.info.text=desk.t("Pick a meeting spot and share it in chat." if i==2 else "No known ports in this area.")
  queue_redraw()
 
 func distance_label(b:Button,id:int):
@@ -164,7 +164,7 @@ func tentative():
  if locked:desk.info.text=desk.t("Plot a course from your own ship." if desk.ship.crew.bridge.guest else "Wait until the current manoeuvre ends.")
  elif pinned==selected:desk.info.text=desk.t("Course set · %s · Engage autopilot at the helm.")%R.CONTACTS[selected].name
  elif a.fuel<hops*a.JUMP_COST:desk.info.text=desk.t("Route needs a fuel stop. Check fuel before departure.")
- else:desk.info.text=desk.t("Plotting sends the destination to your helm. You stay in control.")
+ else:desk.info.text=desk.t("You’ll see the destination at the helm. Autopilot is up to you.")
 
 func commit():
  if selected<0 or plot.disabled or (category==2 and selected not in shared):return

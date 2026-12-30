@@ -62,6 +62,6 @@ static func choose(v,row:Array)->void:
   v.notify(Ledger.t("Reservation cancelled"));v.ship.sound.cue("clear",-8.)
 
 static func hint(v,row:Array)->String:
- if row[0]=="garden_request":return Ledger.garden("Jump and auto-approach covered each way")
+ if row[0]=="garden_request":return Ledger.garden("Your jump and auto-approach are paid for both ways")
  if row[0]=="garden_withdraw":return Ledger.t("They will wait for another trip.")
  return Ledger.caption(v.ship.store.frontier,row[2])

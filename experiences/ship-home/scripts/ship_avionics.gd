@@ -8,6 +8,8 @@ signal course_set(contact:int)
 signal manual_course
 signal impact_received(direction:Vector3,hull_hit:bool)
 signal contact_scanned(key:String,region:int)
+const Tales=preload("signal_tales/words.gd")
+const ShipCall=preload("ship_call_radio.gd")
 const Director:=preload("res://scripts/region_director.gd")
 var sky
 var watch:=preload("encounter_watch.gd").new()
@@ -16,6 +18,7 @@ var designation:=0.
 var world:=Director.new()
 const Rescue:=Director.Rescue
 const Cat:=Director.Cat
+const CutterHull=preload("siskin/courier.gd")
 var save_campaign:Callable
 var visible_sector:=-1
 var line_leg:=-1
@@ -27,7 +30,8 @@ static var SECTORS:=Regions.NAMES
 static var ORIGINS:=Regions.ORIGINS
 const ENTRY_OFFSET:=Vector3(0,6,700)
 const JUMP_COST := 22.0
-const TANK := 100.0
+const WorkshopBill=preload("ship_service/bill.gd")
+const TANK:=float(WorkshopBill.CAPACITY)
 const HAIL_RANGE := 850.0
 const MODULES = ["Thrusters","Shields","Sensors","Comms","Shift drive","Emitter bank"]
 const MODULE_MW:=[4,3,1,1,3,2]
@@ -51,7 +55,7 @@ var received_from:=-1
 var received_waypoint:=-1
 var observed:=-1
 var receiver:=AudioStreamPlayer.new()
-const RACK_SIZE:=3
+const RACK_SIZE:=WorkshopBill.MAGAZINE
 const SEEK_TIME:=1.4
 const FLIGHT_TIME:=1.25
 const WARNING_TIME:=4.0
@@ -219,6 +223,13 @@ func mount_region() -> void:
 
 func _build_contact(i:int,models:Dictionary,jets:Dictionary) -> void:
  var item:Dictionary=CATALOG[i]
+ if i==Regions.SISKIN:
+  var cutter:=CutterHull.new()
+  cutter.name="Siskin";f.add_child(cutter);cutter.setup(f.art)
+  cutter.position=position_of(i);models[i]=cutter
+  var glow:=preload("res://scripts/drive_plumes.gd").new()
+  cutter.add_child(glow);glow.mount(cutter);jets[i]=glow
+  return
  if item.has("drift"):
   var region_model=preload("drift_space.gd").new()
   region_model.art=f.art;region_model.plan=item.plan;region_model.position=position_of(i)
@@ -307,7 +318,7 @@ func say(text:String) -> void:
 func position_of(id:int,at:float=-1) -> Vector3:
  if raid.active(self) and id==hostile_id:return raid.point(0. if at<0 else at-orbit_time)
  if sky and sky.has(id):return sky.position(id,0 if at<0 else at-orbit_time)
- if Director.FLEET.has(id) or id in Director.RESPONDERS:return world.position(id,0 if at<0 else at-orbit_time)
+ if id==Regions.SISKIN or Director.FLEET.has(id) or id in Director.RESPONDERS:return world.position(id,0 if at<0 else at-orbit_time)
  var pos:=Regions.contact_position(id,orbit_time if at<0 else at)
  if id==hostile_id and id>=0 and disabled_time<=0:
   pos+=watch.offset(id,0. if at<0 else at-orbit_time)
@@ -315,6 +326,7 @@ func position_of(id:int,at:float=-1) -> Vector3:
 
 func trajectory(id:int,count:int) -> PackedVector3Array:
  var points:=PackedVector3Array()
+ if id==Regions.SISKIN:return points
  if Director.FLEET.has(id) or id in Director.RESPONDERS:
   if sky and sky.has(id):
    var row=sky.lanes[id]
@@ -335,7 +347,7 @@ func chart_contacts(region:int) -> Array[int]:
   # A discovered beacon is a fixed approach, even across ordinary jumps.
   if not (world.lumi and i==Regions.BEACON) and not contact_present(i):continue
   if entry.sector!=region or (not enabled[2] and not entry.has("site")):continue
-  if region!=sector and Regions.moving(entry):continue
+  if region!=sector and Regions.moving(entry) and not eva_stop(i):continue
   result.append(i)
  return result
 
@@ -468,6 +480,8 @@ func hail() -> void:
   f.landing.request(f,CATALOG[target].site)
   return
  if not permitted("hail"):return
+ if target==Regions.SISKIN and not world.siskin.released():
+  cutter_call();return
  if CATALOG[target].has("visitor"):
   say(Regions.Optical.REPLIES[CATALOG[target].visitor]);return
  if sky and sky.has(target):
@@ -477,14 +491,14 @@ func hail() -> void:
   return
  match CATALOG[target].kind:
   "capsule":
-   if story_action("hail") or world.lark_phase()=="answered":say("Lark · Collar jammed. Can you take our crew to Lantern Biostation?")
-  "responder":say(world.transmission(target))
+   if story_action("hail") or world.lark_phase()=="answered":say(Tales.t("Lark · Collar jammed. Room for two to Lantern Biostation?"))
+  "responder":say(ShipCall.rescue(world,target))
   "ship":
    received_from=target;received_waypoint=world.destination(target)
-   say(world.transmission(target)+" · Fix sent")
+   say(ShipCall.freighter(world,target))
   "hostile":
-   if disabled_time>0:say("Transponder only · Drive offline")
-   else:say("Ash Jackal · Leave the convoy lane." if target==Regions.JACKAL else "Warden · Restricted patrol. Keep your distance.")
+   if disabled_time>0:say(ShipCall.t("Transponder only · Drive offline"))
+   else:say(ShipCall.t("Ash Jackal · Clear the convoy lane. Now.") if target==Regions.JACKAL else ShipCall.t("Warden · Restricted patrol zone. Stay clear."))
   "fauna":
    if receiver.stream==null:receiver.stream=ray_song()
    receiver.pitch_scale=1.0 if target==Regions.VEIL_RAY else 1.35
@@ -492,12 +506,40 @@ func hail() -> void:
   "island","relic":say("Open landing site · Approach at your discretion" if CATALOG[target].has("site") else "Survey contact · No landing pad")
   _:say("Beacon · Sector coordinates confirmed")
 
+# A distress fix is a stationary rendezvous only until the tug takes over.
+func eva_stop(id:int)->bool:
+ if id==Regions.SISKIN:
+  var incident=world.siskin
+  return incident.stranded() and incident.known() and (incident.boarding or not incident.book.has("evacuated"))
+ return id>=0 and id<CATALOG.size() and CATALOG[id].has("drift")
+
+func pilot_stop(id:int)->bool:
+ return id>=0 and id<CATALOG.size() and (CATALOG[id].has("site") or CATALOG[id].has("stand_off") or eva_stop(id))
+
+func cutter_call()->void:
+ if f.remote_helm or not contact_present(Regions.SISKIN) or sector!=0:return
+ var h=f.get_parent()
+ if h.crew.bridge.guest or not h.store.writable:return
+ var prev:=world.snapshot()
+ var story=world.siskin
+ var changed:bool=story.meet(world) if not story.met() else story.fix(world)
+ if changed and (not save_campaign.is_valid() or not save_campaign.call()):
+  world.restore(prev);h.store.region_state=prev
+  say(Director.Cutter.text("Radio log could not be saved."));return
+ say(story.transmission())
+
 func local_distress(id:int)->bool:
+ if id==Regions.SISKIN:return world.siskin.released() and world.phase_of(id)=="distress"
  return Director.FLEET.has(id) and not (sky and sky.has(id)) and world.phase_of(id)=="distress"
 
 func contact_present(id:int) -> bool:
  if id>=Regions.BEACON and id<Regions.Channel.GATE:return optical.visible(self,id)
  if id>=Regions.RAID_START and id<Regions.BEACON:return id==hostile_id
+ if id==Regions.SISKIN:
+  # Unresolved SOS is visible through the window, but does not publish
+  # coordinates on the chart. A close hail can identify it by sight.
+  if world.siskin.stranded() and not world.siskin.known():return f!=null and sector==0 and range_to(id)<145.
+  return true
  if Director.FLEET.has(id) and f!=null and f.traffic.native_fleet:return false
  match id:
   Rescue.POD:return world.lark_phase() in ["silent","answered"]
@@ -530,9 +572,9 @@ func story_action(action:String,deed=null) -> bool:
    if action=="land":world.record.restore(world,{"record":history})
    world.rescue_story=old;say("Could not save the captain's log");return false
  if not contact_present(Rescue.POD) and target==Rescue.POD:select(Rescue.INFIRMARY)
- if action=="board":say("Crew aboard · Course set for Lantern Biostation")
- elif action=="decline":say("Passage declined · Log filed")
- elif action=="land":say("Lark crew received by the clinic · +%d credits"%world.Replay.fee(world.Replay.LARK) if replay else "Lark crew received by the clinic · Log filed")
+ if action=="board":say(Tales.t("Both aboard · Next stop, Lantern Biostation"))
+ elif action=="decline":say(Tales.t("Passage declined · Log filed"))
+ elif action=="land":say(Tales.t("Lark crew at the clinic · +%d credits")%world.Replay.fee(world.Replay.LARK) if replay else Tales.t("Lark crew at the clinic · Log filed"))
  return true
 
 func cat_action(action:String) -> void:
@@ -548,16 +590,16 @@ func cat_action(action:String) -> void:
   if save_campaign.is_valid() and not save_campaign.call():
    world.cat_story=old;say("Could not save the captain's log");return
  match next:
-  "found":say("Two eyes in the thermal scope. Something inside is scratching.")
+  "found":say(Tales.t("Two eyes on the scope. Claws scratching at the lid."))
   "aboard":
-   select(Regions.GATE_CONTACT[sector]);plot(Regions.GATE_CONTACT[CATALOG[Cat.CALLER].sector]);say("Cat aboard · Return frequency plotted in Prism Shoal")
-  "called":say("Unlit courier · Is that my cat? Come alongside.")
-  "returned":select(Regions.GATE_CONTACT[sector]);say("The cat is home · +%d credits"%world.Replay.fee(world.Replay.CAT) if replay else "The collar opens. A black streak vanishes into the other ship.")
-  "left":select(Regions.GATE_CONTACT[sector]);say("Case coordinates logged")
+   select(Regions.GATE_CONTACT[sector]);plot(Regions.GATE_CONTACT[CATALOG[Cat.CALLER].sector]);say(Tales.t("Cat aboard · Course set for Prism Shoal"))
+  "called":say(Tales.t("Courier · That meow! That’s my cat! Pull alongside."))
+  "returned":select(Regions.GATE_CONTACT[sector]);say(Tales.t("The cat is home · +%d credits")%world.Replay.fee(world.Replay.CAT) if replay else Tales.t("A flash of black through the airlock. She’s home."))
+  "left":select(Regions.GATE_CONTACT[sector]);say(Tales.t("Case coordinates logged"))
 
 func start_assistance() -> void:
  if not permitted("rescue"):return
- assisting=target;transfer_time=0;say("Hold position · drive power transfer")
+ assisting=target;transfer_time=0;say(ShipCall.t("Hold position. Powering their drive."))
 
 func scan_contact() -> void:
  if not permitted("scan_contact"):return
@@ -916,7 +958,8 @@ func jump() -> void:
  cruise=false;boost=0;f.velocity=Vector3.ZERO;f.throttle=0;charge=0.001;say("Shift drive charging")
 
 func service() -> void:
- say(f.get_parent().computer.service_hull())
+ var result:String=f.get_parent().computer.service_hull()
+ if not result.is_empty():say(result)
 
 func repair_plant() -> void:
  heat=0.;shield_delay=0.
@@ -1032,19 +1075,24 @@ func impact_arc(start:Vector3,end:Vector3,kind:int,shielded:bool=npc_shield>0.):
 
 func update_traffic(dt:float) -> void:
  mount_region()
+ var expecting:bool=world.siskin.met() and not world.siskin.book.has("lost")
  world.advance(dt,sector)
+ if expecting and world.siskin.stranded() and not world.siskin.known():
+  if target==Regions.SISKIN and not contact_present(target):select(Regions.GATE_CONTACT[sector])
+  if save_campaign.is_valid() and not f.remote_helm and f.get_parent().has_method("notify"):
+   f.get_parent().notify(Director.Cutter.text("Siskin fell silent. A weak carrier on the distress band."))
  orbit_time+=dt
  optical.tick(self,dt)
  if assisting>=0:
   if target!=assisting or blocker("rescue")!="":
-   assisting=-1;say("Power transfer interrupted")
+   assisting=-1;say(ShipCall.t("Power transfer interrupted"))
   else:
    transfer_time+=dt
    if transfer_time>=5:
     var distress_start:int=world.ships.get(str(assisting),{}).get("start",-1)
     var transfer_fuel:=fuel
     if world.rescue(assisting,true):
-     fuel-=2;say("Drive online · transfer complete")
+     fuel-=2;say(ShipCall.t("Transfer complete · We’ve got thrust. Thanks!"))
      if f is Node and f.get("deeds"):f.deeds.assisted(f,assisting,transfer_fuel,distress_start)
     assisting=-1
  refresh_bodies(dt)
@@ -1053,7 +1101,19 @@ func refresh_bodies(dt:=0.):
  mount_region()
  feeder.refresh(self,dt)
  for id:int in bodies:
-  var node:Node3D=bodies[id];node.visible=contact_present(id)
+  var node:Node3D=bodies[id]
+  if id==Regions.SISKIN:
+   node.visible=true
+   node.position=position_of(id)
+   var broken:=world.siskin.stranded()
+   node.track(node.position.distance_to(f.location),broken,int(world.siskin.book.get("step",0)))
+   var vector:=position_of(id,orbit_time+.1)-node.position
+   if broken:node.basis=Basis.IDENTITY
+   elif vector.length_squared()>.0001 and Vector2(vector.x,vector.z).length_squared()>.00001:
+    node.rotation.y=rotate_toward(node.rotation.y,atan2(vector.x,vector.z),dt*.9)
+   if traffic_plumes.has(id):traffic_plumes[id].set_power(0. if world.siskin.towing() else minf(.6,vector.length()*.17))
+   continue
+  node.visible=contact_present(id)
   if not node.visible:continue
   if CATALOG[id].has("drift"):
    node.track(node.position.distance_to(f.location));continue

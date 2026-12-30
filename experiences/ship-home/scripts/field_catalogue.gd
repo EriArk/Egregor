@@ -1,106 +1,154 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 const Species=preload("field_species.gd")
+const Language=preload("game_language.gd")
 const Garden=preload("res://scripts/botanical_garden.gd")
 const Mine=preload("res://scripts/ore_outcrop.gd")
 const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
- "herd-spring":["Places","Herd spring","Look for circles in the shallow water. On hot afternoons the herd follows the low trails here to drink. Stand back to watch them approach."],
- "rain-bower":["Flora","Rain bower","A broad canopy of overlapping fans. Herds shelter here in downpours and sleep under the leaves at night. A fleeing herd will leave cover."],
- "sun-cup":["Flora","Sun cup","Coral petals spread in bright daylight. Watch the flowers near a spring for visiting insects. Dense clouds close the cups."],
- "moon-lace":["Flora","Moon lace","Violet petals unfold at dusk. Nocturnal lantern moths work the open blooms while the bees sleep."],
- "rain-bell":["Flora","Rain bell","The blue bud opens in showers. Heavy rain sends delicate insects back to the hive, but moist soil helps the next crop grow."],
- "crown-raven":["Wildlife","Canopy raven","Look for a pair of amber eyes above the brass perches. These birds watch the bridges from the guild, the lookout and the supply roost."],
- "crown-guild":["Places","Raven lodge","The carved raven faces the landing lights. Hunters pick up local work here before heading north into the fen."],
- "crown-beacon":["Technology","Bloom finder","Defeat five moths to grow a bloom. The hanging lamps show the current count. The lens points to the nearest unopened bloom."],
- "crown-stores":["Places","Supply roost","The freight clerk on the high bridge and the wharf below draw from one store of provisions."],
- "crown-cap":["Flora","Moon shelf","Teal fans thrive on the damp side of the old trees. Their amber fringes mark the entrance to the rope bridges."],
- "table-lens":["Technology","Horizon telescope","The fork carries a twin brass drive. Its split roof turns with the lens as the crew plots a new heading."],
- "table-bloom":["Flora","Lantern orchid","A ring of amber pollen sits inside each violet flower. The folded leaves hold a pool of condensed mist."],
- "table-rays":["Wildlife","Ribbon ray nursery","The young turn by folding one wing and trailing their long tails. Adults gather off the basalt pier at Table Isle."],
- "table-slides":["Places","Table field laboratory","The staff preserve field samples in sealed tubes. The laboratory and the waterfront ship from the same stock."],
- "meridian-hall":["Places","Meridian Council","The three regions share a hall above the prism caverns. The registrar at the centre posts local missions."],
- "meridian-records":["Places","Survey archives","The north gallery stores reports from the Confederation. Survey files leave on the same freight ledger as the quay."],
- "meridian-flags":["Places","Embassy walk","The number of rays identifies each region. Ask a delegate about the islands, their exports and the route home."],
- "meridian-orrery":["Technology","Tidal orrery","Three intersecting rings mark the founding regions. Follow the northern pool to the archives or the southern one to the delegations."],
- "iris-pier":["Places","Iris express","Pier 04 links Meridian Rift and Glass Atoll. The fare covers the trip home. Your ship waits where you parked it."],
- "atoll-clock":["Places","Tide clock","This clock keeps Glass Atoll time. Residents set out from home at different hours and return by the two canal bridges."],
- "atoll-cafe":["Places","Canal cafe","Look for the green awning on the west bank. The morning delivery comes across the high bridge from the bakehouse."],
- "atoll-oven":["Places","Glass bakehouse","The striped counter shares its stock with the freight quay. The bakers set aside orders before offering loaves for collection."],
- "cinderhorn":["Wildlife","Cinderhorn","A broad-eared grazer with ivory horns and a warm copper coat. Ember Isle herders ring the eastern bell before milking."],
- "rillwool":["Wildlife","Rillwool","Its crimped fleece holds air against the cold wind on the spurs. The western bell draws the flock to fresh hay."],
- "ember-dairy":["Places","Ember Hill Dairy","The herders pack milk and wool together. Laboratory supplies from the port keep the dairy running at full capacity."],
- "duskbrush":["Wildlife","Duskbrush","A russet brush-tail of the orchards. Walk slowly to watch it feed. In Vesper it follows lantern moths to newly pollinated flowers."],
- "goldwing":["Wildlife","Goldwing","A ground bird with gold markings. Flocks gather around fresh seed. When the orchard stirs they also visit the conservatory."],
- "glass-ribbon":["Wildlife","Glass ribbon","A sinuous hunter from the marshes, mesas and glass reefs. Its bands break up its outline as it moves."],
- "dew-weaver":["Wildlife","Dew weaver","Look in forests, volcanic soil and reefs."],
- "veilfin":["Wildlife","Veilfin","A hovering reef fish of Brine Cathedral. Sailfins loosen the rich coral spores that sustain it."],
- "vesper-ark":["Places","Vesper Conservatory","An empty orchard suspended in Cinder Drift. Its three garden levels face independent solar vanes."],
- "vesper-ark-flora":["Flora","Sundrop","The flowers unfurl as light returns to the gallery. Nectar collects at the tips of their luminous petals."],
- "vesper-ark-fauna":["Wildlife","Lantern moth","A pair of glowing feelers leads this pollinator from flower to flower. The moths gather at a lit perch."],
- "brine-ark":["Places","Brine Cathedral","Four reef terraces surround the ribs of an abandoned tide engine in Stillwater Fold."],
- "brine-ark-flora":["Flora","Bell coral","The branching cups open when the lock restores the current. Bright tips lure small sailfins."],
- "brine-ark-fauna":["Wildlife","Sailfin","Ribbon tails trail behind broad fins. Sailfins feed around coral in the sheltered field of the cathedral."],
- "heart-meridian-engine-0":["Technology","Meridian heart","Inside the dial, a second clock measures the separation of the floating bridge segments. The fixed arc is its reference."],
- "heart-inverted-archive-0":["Technology","Archive solar heart","Two chambers nest in one mark on the dial. Their bridge plates drift into alignment in opposite directions."],
- "heart-inverted-archive-1":["Technology","Archive lunar heart","The last wheel keeps turning while the span is broken. Its rim carries a path back to the moon dial."],
- "dial-meridian-engine-0":["Technology","Meridian sun dial","The two stairs land on different faces of the engine. The gold hand always points back to the first axis."],
- "dial-inverted-archive-0":["Technology","Archive sun dial","Every step in this dial has a matching step on the other side of the fold."],
- "dial-inverted-archive-1":["Technology","Archive moon dial","The upper and lower terraces appear in the same reflection. Here, height runs in circles."],
- "echo-script":["Field signs","Archive tablets","Rows of missing strokes recur on opposite walls. These tablets once indexed a street by the sound of each crossing."],
- "echo-chime":["Technology","Suspended chime","Five chimes hang on the upper landing. There is no striker. Each pipe resonates when the broken dial turns through the field."],
- "echo-tide":["Field signs","Glass tide","A moving trace of a harbour at low tide. In the reflection, a second street climbs past the edge of the suspended city."],
- "echo-noon":["Field signs","Lost noon","The last imprint in the kiln district records two shadows moving in opposite directions beneath the meridian."],
- "fold-meridian-engine":["Field signs","Meridian axis","A ring the width of a doorway holds a sequence of bridges. The lattice fixes a different down direction for each crossing."],
- "fold-inverted-archive":["Field signs","Inverted memory","The archive stores directions as well as records. A floor is a wall in the next chamber, and the ceiling carries a lighter field."],
- "meridian-engine":["Field signs","Meridian Engine","An escapement without a clock. Each suspended orbit takes its impulse from the deck beneath it. The last closes the distance back to the dock."],
- "inverted-archive":["Field signs","Inverted Archive","The vault hangs from the void. Its tablets remember pairs of signs in the order they first received light. Reconnect them to fold the last hall into the first."],
- "echo-bells":["Field signs","Copper chorus","Each copper fleck carries the last note of a vanished crossing. The pattern preserves the connections between the older streets."],
- "spring-eye":["Places","Spring eye","Under the floating sea a second water table collects in the rock. The bright ring marks the warm upwelling at the edge."],
- "lantern-cap":["Flora","Lantern cap","The glowing gills of this colony feed on mineral seepage. Pale young caps hug the rock near the damp shore."],
- "choir-stone":["Minerals","Choir stone","A fan of hollow mineral tubes at the far end of the chamber. Its tone rises as water fills the lower pipes."],
- "root-geode":["Minerals","Resonant geode","Pale crystals line the inner walls of a hollow shelf. Follow the low, luminous seam to the far opening."],
- "sky-well":["Places","Sky well","Water gathers at a root junction and feeds the reservoir below. This open trail bypasses the grotto."],
- "heart-tree":["Flora","Heart tree","The oldest tree grows on the highest shelf. Its braided roots carry water between floating outcrops."],
- "crown-bud":["Flora","Everbloom","Five fallen moths feed a new bud. Break its shell near your crew. Nectar restores health, pollen restores mana and resin restores shields automatically when low on Crown Isle."],
- "crown-moth":["Wildlife","Crown silkmoth","Swarming nectar feeders. Step out of the bright circle before their wings close. The harbour by the landing pad is sheltered."],
- "orchard-water":["Field signs","Lagoon water","The shore sampler records a fresh reading of suspended material from the lagoon."],
- "orchard-sand":["Minerals","Beach sand","The sediment tray separates dark grains from the pale beach sand."],
- "orchard-pollen":["Flora","Orchard pollen","The pollen trap records what the wind carried from the flowering orchard."],
- "veil-ray":["Wildlife","Veil ray","Prism Shoal's large field glider transmits a low, paired harmonic call."],
- "lantern-calf":["Wildlife","Lantern calf","A small field glider near Lantern Biostation. Its paired call is higher than the adult ray's."],
- "reedhare":["Wildlife","Reedhare","Grazes between feeding patches and seeks cover in reeds when startled."],
- "herd-trail":["Field signs","Herd tracks","Follow fresh prints in the direction shown. Aim Pulse at an extra adult for wild steak. Guardians and calves are protected. The herd recovers while feeding."],
- "hunter-trail":["Field signs","Hunting trail","A trail from a den may end in an ambush. Stand by a threatened nest or burrow until the hunter retreats to protect its food stores."],
- "reedhare-prints":["Field signs","Reedhare tracks","Look for paired prints. Scan an individual track to read its freshness and the animal's heading."],
- "microscope":["Technology","Field microscope","The biostation keeps reference slides here. Compare scale impressions from the orchard fish survey."],
- "core-scanner":["Technology","Core scanner","Cinder Exchange uses this station to examine ore cores from Kiln Caldera."],
- "orrery":["Technology","Route orrery","The moving display at Wayfarer House charts the route to Glass Atoll."],
- "orchard-pier":["Places","Echo Orchard fishing pier","Reeds shelter small shoals near the pier. Cast beyond the shelf for copper loach."],
- "table-pier":["Places","Table Isle fishing pier","Basalt marks the deep inlet. Ribbon rays take the bait beyond the shallows."],
+ "herd-spring":["Places","Herd spring","On hot afternoons, watch for rings on the shallows. Stand well back and you can see the whole herd coming down the low trails to drink."],
+ "rain-bower":["Flora","Rain bower","One fan of leaves overlaps the next, all the way across the roof. The herd sleeps here and sits out downpours, unless something sends it running."],
+ "sun-cup":["Flora","Sun cup","In full sun the coral petals spread wide. Watch a cup near the spring for visiting insects before thick clouds close it up again."],
+ "moon-lace":["Flora","Moon lace","Just as the bees turn in, the violet petals loosen. Lantern moths have the night shift."],
+ "rain-bell":["Flora","Rain bell","A shower opens the blue bud. In a downpour the little visitors hurry back to the hive, but the next crop gets a good soaking."],
+ "crown-raven":["Wildlife","Canopy raven","Look up from the brass perch. Two amber eyes have been watching you cross the bridge. There’s a raven on guard at the lodge, one at the Watch tree and one at the Supply roost."],
+ "crown-guild":["Places","Raven lodge","The carved raven looks straight into the landing lights. Hunters stop under its beak to take a local contract before heading north into the fen."],
+ "crown-beacon":["Technology","Bloom finder","The lamps on the Watch tree count the moths the hunters bring down. On the fifth, the lights go out and a bud grows. The lens turns to the nearest bud still closed."],
+ "crown-stores":["Places","Supply roost","Ask the quartermaster on the high bridge how many sacks are left. The clerk down on the wharf will give you the very same number. Same sacks."],
+ "crown-cap":["Flora","Moon shelf","Find the damp side of an old trunk and look for blue-green fans with amber fringes. The rope bridges start there."],
+ "table-lens":["Technology","Horizon telescope","When the crew plots a new heading, watch the two brass drives in the fork. The lens swings round and takes both halves of the roof with it."],
+ "table-bloom":["Flora","Lantern orchid","Inside each violet bloom, a ring of amber pollen. Part the folded leaves below and there’s a tiny pool where the mist has settled."],
+ "table-rays":["Wildlife","Ribbon ray nursery","A young ray folds one wing to turn. Its long tail is still drawing the curve when the body is already straight. The adults gather off the basalt pier at Table Isle."],
+ "table-slides":["Places","Table field laboratory","The lab seals each field sample in a tube. Order a shipment here or down on the waterfront and the tubes come off the same shelf."],
+ "meridian-hall":["Places","Meridian Council","Three regions meet under one roof above the prism caverns. For work close to home, make for the middle of the hall. That’s where the registrar posts local missions."],
+ "meridian-records":["Places","Survey archives","Reports from all over the Confederation end up in the north gallery. A survey file sent from here gets a line in the very same freight book as a crate on the quay."],
+ "meridian-flags":["Places","Embassy walk","Count the rays on a banner to tell which region sent the delegate. Ask about the islands back home, what goes into the holds of outbound ships and how to get there."],
+ "meridian-orrery":["Technology","Tidal orrery","Three rings cross here, one for each founding region. Walk along the north pool for the archives. Along the south pool you’ll meet the delegations."],
+ "iris-pier":["Places","Iris express","Pier 04, Meridian Rift to Glass Atoll. Leave your wallet in your pocket on the way back. One fare covers both legs, and your ship waits where you left it."],
+ "atoll-clock":["Places","Tide clock","Set your watch by this clock for local time on Glass Atoll. Everyone seems to leave the house at a different hour, but they all come home across the two canal bridges."],
+ "atoll-cafe":["Places","Canal cafe","Follow the morning bread across the high bridge from the bakehouse. It goes straight to the green awning on the west bank."],
+ "atoll-oven":["Places","Glass bakehouse","First the bakers put aside every loaf that’s spoken for. What’s left is yours to collect at the striped counter, from the same stock the quay ships out."],
+ "cinderhorn":["Wildlife","Cinderhorn","The eastern bell on Ember Isle rings just before milking. Watch for broad ears among the ivory horns and a sea of coppery backs."],
+ "rillwool":["Wildlife","Rillwool","The wind cuts across the ridges, but each curl of fleece traps a pocket of warm air. The western bell brings the flock in for fresh hay."],
+ "ember-dairy":["Places","Ember Hill Dairy","Milk and wool leave the hill in the same shipment. To keep the dairy at full tilt, the herders need lab supplies coming up from the port."],
+ "duskbrush":["Wildlife","Duskbrush","Go softly through the orchard and you may catch that russet brush bobbing at a meal. In Vesper, follow the fox following the lantern moths to a freshly pollinated flower."],
+ "goldwing":["Wildlife","Goldwing","Fresh seed brings a flock down to the ground, gold flecks bobbing in the grass. Once the orchard stirs, look for them in the conservatory too."],
+ "glass-ribbon":["Wildlife","Glass ribbon","In the marshes, on the mesas and out on the glass reefs, try tracing this hunter from head to tail. One twist and the bands break up the outline."],
+ "dew-weaver":["Wildlife","Dew weaver","Look for a thread stretched low across your path. This spider spins in the woods, on volcanic ground and even out on the reefs."],
+ "veilfin":["Wildlife","Veilfin","It hangs almost still above the reef in Brine Cathedral. The sailfins do the stirring, shaking loose the rich coral spores it lives on."],
+ "vesper-ark":["Places","Vesper Conservatory","An empty orchard hangs in Cinder Drift. You can let the sun into one of its three gardens and leave the other two in the dark. Each level has its own vane."],
+ "vesper-ark-flora":["Flora","Sundrop","Let light back into the gallery and the flowers uncurl. The bright bead at the tip of a glowing petal is nectar."],
+ "vesper-ark-fauna":["Wildlife","Lantern moth","Two pinpricks of light travel from flower to flower. Those are the feelers of a moth carrying pollen. At a lit perch you can see a whole gathering of them."],
+ "brine-ark":["Places","Brine Cathedral","Count four terraces of reef in Stillwater Fold. The ribs rising through the middle belong to a tide engine long since abandoned."],
+ "brine-ark-flora":["Flora","Bell coral","Release the tide lock and the current opens the cups along each branch. Soon there are little sailfins nosing round the bright tips."],
+ "brine-ark-fauna":["Wildlife","Sailfin","A sweep of broad fins and a ribbon of tail comes streaming after. Inside the cathedral’s sheltered field the shoal feeds among the coral."],
+ "heart-meridian-engine-0":["Technology","Meridian heart","There’s a second clock inside the dial. It measures the gaps between the floating sections of bridge. Read it against the one arc that never moves."],
+ "heart-inverted-archive-0":["Technology","Archive solar heart","A single notch on the dial can hold two chambers. When it does, the bridge plates in the second swing into line the other way round."],
+ "heart-inverted-archive-1":["Technology","Archive lunar heart","Even with the bridge in pieces the last wheel keeps turning. Follow its rim and you can walk all the way back to the moon dial."],
+ "dial-meridian-engine-0":["Technology","Meridian sun dial","Take the other stair and you’ll come out on a different face of the engine. From either side, the gold hand points back to the first axis."],
+ "dial-inverted-archive-0":["Technology","Archive sun dial","Count the steps around this dial. Across the fold you’ll find a twin for every one."],
+ "dial-inverted-archive-1":["Technology","Archive moon dial","The upper terrace and the lower one fit in a single reflection. Climb high enough here and height itself comes round again."],
+ "echo-script":["Field signs","Archive tablets","A whole row of strokes is missing. On the opposite wall the gaps fall in exactly the same places. Once, you could look up a street here by the sound of its crossings."],
+ "echo-chime":["Technology","Suspended chime","Five pipes hang above the landing upstairs. Look as long as you like, you won’t find a striker. The broken dial sets each pipe singing as it turns through the field."],
+ "echo-tide":["Field signs","Glass tide","The harbour is caught at low tide, still moving. In its reflection another street climbs on past the very edge of the hanging city."],
+ "echo-noon":["Field signs","Lost noon","The kiln district left one last impression of noon. Beneath the meridian, two shadows set off in opposite directions."],
+ "fold-meridian-engine":["Field signs","Meridian axis","A whole succession of bridges fits inside a ring the width of a door. At every crossing the lattice decides anew which way is down."],
+ "fold-inverted-archive":["Field signs","Inverted memory","The archive files directions alongside its records. Step into the next chamber and the floor is a wall. Up on the ceiling the pull is gentler."],
+ "meridian-engine":["Field signs","Meridian Engine","The escapement is here. Where’s the clock? Each hanging orbit gets a push from the deck below. The last one brings the dock within a step."],
+ "inverted-archive":["Field signs","Inverted Archive","The vault hangs from empty space. Its tablets remember which pairs of signs first caught the light, and in what order. Link them in that order and the last hall folds into the first."],
+ "echo-bells":["Field signs","Copper chorus","Each fleck of copper holds the last note of a vanished crossing. Put the notes together and you can hear where the old streets used to meet."],
+ "spring-eye":["Places","Spring eye","Beneath the floating sea there’s water again, held in the rock. At the edge, a bright ring gives away the spot where warm water wells up."],
+ "lantern-cap":["Flora","Lantern cap","The light comes from under the caps, where the gills feed on minerals seeping through the rock. Pale little ones huddle against the damp shore stone."],
+ "choir-stone":["Minerals","Choir stone","At the far end of the chamber the rock fans out into hollow pipes. As water climbs the lower pipes, the whole choir sings a little higher."],
+ "root-geode":["Minerals","Resonant geode","The ledge is hollow, its walls lined with pale crystals. Keep the glowing seam by your feet in sight and it will lead you to the far opening."],
+ "sky-well":["Places","Sky well","Where the roots meet, water pools before draining into the reservoir below. Take the open path past the well to skirt the grotto."],
+ "heart-tree":["Flora","Heart tree","The oldest tree has the highest ledge to itself. Follow its plaited roots down to see how water crosses from one floating crag to the next."],
+ "crown-bud":["Flora","Everbloom","Five fallen moths feed one bud. Let your crew catch up before you crack the shell. On Crown Isle, a dose kicks in automatically when you run low. Nectar for health, pollen for mana, resin for shields."],
+ "crown-moth":["Wildlife","Crown silkmoth","A whole swarm comes for the nectar. See a bright circle underfoot? Get out of it before the wings snap shut. The harbour by the landing pad is safe."],
+ "orchard-water":["Field signs","Lagoon water","Hold lagoon water up to the light. The specks that stay afloat are what the shore sampler measures each time."],
+ "orchard-sand":["Minerals","Beach sand","The beach looks pale all the way to the water. In the sediment tray, dark grains separate out from the rest."],
+ "orchard-pollen":["Flora","Orchard pollen","The orchard is in bloom. The trap keeps a record, grain by grain, of what the wind brings in from the trees."],
+ "veil-ray":["Wildlife","Veil ray","Listen for two low notes in harmony over Prism Shoal. That’s the call of the great ray gliding on the field."],
+ "lantern-calf":["Wildlife","Lantern calf","Near Lantern Biostation you can hear the same two notes, pitched higher. Look for a little glider where you’d expect a full-grown ray."],
+ "reedhare":["Wildlife","Reedhare","A mouthful here, a few hops, another mouthful. One fright and the hare is back under cover in the reeds."],
+ "herd-trail":["Field signs","Herd tracks","Scan a fresh track and follow the heading. For wild steak, aim Pulse at an adult that isn’t guarding the herd. Guardians and calves are protected. The herd recovers as it grazes."],
+ "hunter-trail":["Field signs","Hunting trail","Tracks leading from a den can end in an ambush. If the hunter is after a nest or burrow, stand guard beside it until the hunter gives up. That’ll save the food inside."],
+ "reedhare-prints":["Field signs","Reedhare tracks","The prints come in pairs. Scan just one and you’ll know how fresh it is and which way the hare went."],
+ "microscope":["Technology","Field microscope","A scale leaves a print as fine as a fingerprint. Compare the ones from the Echo Orchard fish survey with the reference slides kept here at the biostation."],
+ "core-scanner":["Technology","Core scanner","A narrow cylinder of ore brings a slice of Kiln Caldera to Cinder Exchange. This is where the staff scan those cores."],
+ "orrery":["Technology","Route orrery","At Wayfarer House you can watch a whole voyage in miniature. The moving model traces the route to Glass Atoll."],
+ "orchard-pier":["Places","Echo Orchard fishing pier","Little shoals tuck in among the reeds right by the pier. For copper loach, send the bait past the lip of the shelf."],
+ "table-pier":["Places","Table Isle fishing pier","The basalt marks the deep inlet. Get the bait clear of the shallows here and a ribbon ray may take it."],
 }
+
+static func t(source:String) -> String:
+ return Language.t(source,"field-catalogue")
+
+# Only the display copy gets a local name and description. The category is a lookup key.
+static func display_row(source:Array) -> Array:
+ return [source[0],t(source[1]),t(source[2])]
+
+# Use the same instrument names and strata as frontier_relic._reading.
+static func dig_row(key:String) -> Array:
+ const Regions=preload("res://scripts/egregore_regions.gd")
+ var sites:Dictionary=Regions.clusters
+ var source:Array=sites.entries.get(key,[])
+ if source.is_empty() or Language.current()=="en":return source
+ var parts:=key.rsplit("-",true,1)
+ var site:Dictionary=sites.contacts[sites.keys_list.find(parts[0])]
+ var profile:Array=Regions.Clusters.PURPOSES[site.purpose]
+ var prefix:String=Regions.Clusters.NAMES[site.sector]+" · "
+ var nameplate:=prefix+Language.t(profile[0],"frontier-relic")
+ if parts[1]=="core":
+  var neighbour:String=Regions.CONTACTS[site.cluster[2]].name
+  return [source[0],nameplate,t("The two strata share a field circuit with %s. The short passage returns to the landing pier.")%t(neighbour)]
+ var layer:=parts[1].to_int()
+ var instrument:=prefix+Language.t(profile[1+layer],"frontier-relic")
+ var observation:=Language.t(profile[3+layer],"frontier-relic")
+ return [source[0],instrument,t("%s · %d cycles ago. %s")%[nameplate,site.age*100-layer*70,observation]]
 
 static func entry(key:String) -> Array:
  if ENTRIES.has(key):
+  var row:=display_row(ENTRIES[key])
   var rig=Species.LABELS.find_key(key)
-  if rig!=null:
-   var row:Array=ENTRIES[key].duplicate()
-   row[2]+=" "+Species.habits(rig)
-   return row
-  return ENTRIES[key]
+  if rig!=null:row[2]+=" "+Species.habits(rig)
+  return row
  if Species.KINDS.has(key):return Species.entry(key)
- if key.begins_with("dig-"):return preload("res://scripts/egregore_regions.gd").clusters.entries.get(key,[])
+ if key.begins_with("dig-"):return dig_row(key)
  if key.begins_with("instrument-"):
   for marker:Dictionary in preload("res://scripts/egregore_regions.gd").frontier.markers.values():
-   if marker.key==key:return marker.entry
+   if marker.key==key:
+    var card:=display_row(marker.entry)
+    match key:
+     "instrument-raincatch-basin":
+      card[2]=t("The gauge by the landing pad on Raincatch Basin looks like a comb with just four pale green teeth.")+" "+card[2]
+     "instrument-split-choir":
+      card[2]=t("Two pale prongs at the edge of the landing pad. From a distance the receiver on Split Choir looks like a tuning fork.")+" "+card[2]
+     "instrument-copper-steps":
+      card[2]=t("Even the survey post on Copper Steps has steps. Three copper-coloured discs, the smallest on top.")+" "+card[2]
+    return card
  if Fish.SPECIES.has(key):
-  return ["Wildlife",Fish.SPECIES[key][0],Survey.NOTES.get(key,"A broad, ribbon-tailed ray found in the deeper water off Table Isle.")]
+  var note:=t(Survey.NOTES.get(key,"Wide wings, a long ribbon of tail. Cast into deep water off Table Isle or well out into Reedwater Delta."))
+  if key=="glassfin":
+   note=t("A flash of blue along the flank, then a pale V as the tail flicks away.")+" "+note
+  elif key=="loach":
+   note=t("At Echo Orchard, look for dark bars across a slender back.")+" "+note+" "+t("In Reedwater Delta, try 12 m. At 14 m the rays take over.")
+  return ["Wildlife",Language.t(Fish.SPECIES[key][0],"goods"),note]
  var i:=Garden.PLANTS.find(key)
- if i>=0:return ["Flora",Garden.NAMES[i],"The refinery extracts "+Garden.COLORS[i]+" pigment from this flower."]
+ if i>=0:
+  var flower:String=[
+   "On Echo Orchard, count six golden petals round a dusting of pollen.",
+   "Five blue-green petals, the colour of glass worn smooth by the tide. Look on Table Isle or in Reedwater Delta.",
+   "Eight violet petals make a little star. Look for it in Cinder Garden or on Glass Atoll."][i]
+  return ["Flora",Language.t(Garden.NAMES[i],"goods"),t(flower)]
  i=Mine.ORES.find(key)
- if i>=0:return ["Minerals",key.capitalize(),"The refinery processes this ore into "+Mine.METALS[i]+"."]
+ if i>=0:
+  var ore:String=[
+   "The pale seam stands out against rust-red rock on Table Isle, in Meridian Rift and on Ember Isle.",
+   "Look for a silver-blue line in dark stone at Cinder Garden or Kiln Caldera."][i]
+  return ["Minerals",Language.t(key.capitalize(),"goods"),t(ore)]
  return []
 
 # Keep extraction, pickup receipts and hold labels on the same recipe.
@@ -112,22 +160,24 @@ static func product(key:String) -> String:
 
 static func use_note(key:String) -> String:
  var result:=product(key)
- if key in Mine.ORES:return "Make %s at the refinery. Load the cartridge into the fabricator."%result
- if key in Garden.PLANTS:return "Extract %s dye at the refinery. Use the cartridge in the fitting room."%result
+ if key in Mine.ORES:return t("The refinery turns this ore into %s. The cartridge goes in the fabricator.")%Language.t(result,"shore")
+ if key in Garden.PLANTS:
+  var dye:=result if Language.current()=="en" else Language.t(Garden.COLORS[Garden.PLANTS.find(key)],"shore")
+  return t("The refinery draws out the dye called %s. Take the cartridge to the fitting room.")%dye
  return ""
 
 static func technique(key:String) -> String:
- if key in Mine.ORES:return "Approach the vein. Fire the cutter as it crosses each of the three rings."
- if key in Garden.PLANTS:return "Approach the patch. Pick two open flowers with pollen and leave the closed buds."
+ if key in Mine.ORES:return t("Get close to the vein. Fire the cutter as it passes through each ring, three in all.")
+ if key in Garden.PLANTS:return t("Get close enough to see the pollen. Pick the two open flowers and leave the buds.")
  return ""
 
 static func cargo_note(group:String,key:String) -> String:
  match group:
   "Samples":return use_note(key)
-  "Cartridges":return "Load this material in the fabricator to make items from your blueprints."
-  "Colours":return "Choose a piece of clothing and apply this colour in the fitting room."
-  "Blueprints":return "Select this plan in the fabricator to see the materials and print time."
-  "Clothing":return "Change into this piece at the fitting room on the upper deck."
-  "Ingredients":return "Check the galley for recipes that use this ingredient."
-  "Equipment":return "Choose Systems → Outfitting at the ship computer to fit this kit."
+  "Cartridges":return t("Feed this cartridge into the fabricator to print from your blueprints.")
+  "Colours":return t("Pick something to dye in the fitting room, then apply this colour.")
+  "Blueprints":return t("Open this blueprint in the fabricator to see what you need and how long the print takes.")
+  "Clothing":return t("Try this on in the fitting room on the upper deck.")
+  "Ingredients":return t("The galley has recipes that call for this ingredient.")
+  "Equipment":return t("Fit this kit at the ship computer under Systems → Outfitting.")
  return ""

@@ -194,6 +194,9 @@ func itinerary(w,row:Dictionary):
    if current+2<stops.size():
     var next:=Line.route_at(stops,current+1)
     note(J.t("Change to %s at Pier %s")%[Line.NAMES[next],Line.PIERS[next]])
-   else:note(J.t("Ship and cargo stay at %s")%pc.ship.flight.NAMES[pc.ship.flight.berth])
+   else:
+    var place:=J.t("Ship and cargo stay at %s")%pc.ship.flight.NAMES[pc.ship.flight.berth]
+    var rings:=preload("meridian_watch/timetable.gd").ticket(pc,w)
+    note(place if rings.is_empty() else place+"\n"+rings)
   elif not pc.action.disabled:note(J.t("Your return trip is included."))
   else:note()

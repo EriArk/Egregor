@@ -13,10 +13,10 @@ const COLOURS=["ffc48a","91e2a4","8dcffc","edacbe","72e4d9","ffcf79","b9b1fe","f
 const HINTS=[
  "Scan a creature, catch a fish or file a sighting.",
  "Scan a plant or collect an open bloom.",
- "Scan an outcrop or bring back a sample.",
- "Scan tracks, nests and traces left in the field.",
+ "Scan a rocky outcrop or bring back a mineral sample.",
+ "See tracks or a nest? Take a closer look with the scanner.",
  "Land at a new port or file a survey chart.",
- "Visit settlements and follow port correspondence.",
+ "Visit the settlements and read the letters people send you from port.",
  "Inspect field equipment and scan unfamiliar devices.",
  "Read illustrated articles or try a practical lesson."]
 const CATEGORIES={"Wildlife":0,"Flora":1,"Minerals":2,"Field signs":3,"Places":4,"Technology":6}
@@ -49,6 +49,20 @@ static func destination(ship,row:Dictionary)->int:
   if id<0 or id>=R.CONTACTS.size():return -1
   if not observation and R.CONTACTS[id].sector!=store.field_scans.get(name_key,-1):return -1
  return id if id>=0 and id<a.CATALOG.size() and a.contact_present(id) else -1
+
+# Field.entry already returns the translated card. Read the English title
+# from the same sources without switching the language or scanning other cards.
+static func original_field_title(key:String)->String:
+ if Field.ENTRIES.has(key):return Field.ENTRIES[key][1]
+ if Field.Species.KINDS.has(key) or key in Field.Mine.ORES:return key.capitalize()
+ if Field.Fish.SPECIES.has(key):return Field.Fish.SPECIES[key][0]
+ var plant:=Field.Garden.PLANTS.find(key)
+ if plant>=0:return Field.Garden.NAMES[plant]
+ if key.begins_with("dig-") and R.clusters.entries.has(key):return R.clusters.entries[key][1]
+ if key.begins_with("instrument-"):
+  for marker:Dictionary in R.frontier.markers.values():
+   if marker.key==key:return marker.entry[1]
+ return ""
 
 func compile(ship):
  shelves=[];facts={};articles={};chapters={}
@@ -84,6 +98,7 @@ func compile(ship):
   if Field.product(key)!="":note+=" "+Field.technique(key)+" "+Field.use_note(key)
   var item:=add(CATEGORIES.get(row[0],3),key,row[1],where,note)
   item.specimen=key
+  item.alias=original_field_title(key)
  for k:String in memory:
   if not k.begins_with("port/"):continue
   var berth:int=store.BERTH_KEYS.find(k.substr(5))
@@ -101,6 +116,14 @@ func compile(ship):
    details+="\nThe port supplies %s and takes deliveries of %s."%[world.GOODS[goods[0]],world.GOODS[goods[1]]]
   var page:=add(4,k,port.name,region+"   /   Visited",details,"island" if port.kind=="island" else "station")
   page.site=id
+  page.region=region
+  page.kind=port.kind
+  # Keep the English entry searchable. Only the Atlas needs the separate facts.
+  if id in world.districts:
+   page.district=world.districts[id].duplicate()
+  elif id in world.PORTS and not port.has("role"):
+   var trade:Array=world.PORTS[id]
+   page.exchange=[world.GOODS[trade[0]].capitalize(),world.GOODS[trade[1]].capitalize()]
  for key in world.survey.reports:
   var id:=int(key)
   var brief:Array=world.survey.BRIEFS[id]
@@ -112,7 +135,7 @@ func compile(ship):
   add(4,"relay/"+s.key,s.title,R.NAMES[s.sector]+"   /   Beacon",s.log+"\n"+line,"radio")
  for key in world.record.post:
   if ship.crew.bridge.guest or not Post.ready(world.record,key):continue
-  var tale:=Post.story(world.record.post,key)
+  var tale:=Post.reading(world.record.post,key)
   var state:Dictionary=world.record.post[key]
   var body:String=tale[3]
   if state.get("step",0)==4:body+="\n"+str(tale[6+int(state.path)][5])
@@ -133,15 +156,34 @@ func compile(ship):
   if i==3:item.text="Aim the Pulse at a target and press fire. Each shot uses a cell. Reload away from interactive objects.\n"+guide.text.get_slice("\n",0)
   if i==4:item.text="Aim the Prism along your line of sight and fire at a nearby target. Use the tool wheel to return to Hands for interactions."
 
+# A compound species name may be printed with a hyphen or typed as two
+# words. Keep the normal query for guides, sources and descriptions.
+static func _field_name(value:String)->String:
+ return value.to_lower().replace("‑"," ").replace("-"," ")
+
 func find_entries(query:String,local_title:=Callable(),local_details:=Callable())->Array:
+ var exact:=[]
  var matches:=[]
  var secondary:=[]
  var q:=query.to_lower().strip_edges()
  if q=="":return []
+ var field_query:=_field_name(q)
+ var has_words:=not field_query.strip_edges().is_empty()
  for shelf:Array in shelves:
   for row in shelf:
-   if (row.title+" "+row.get("alias","")).to_lower().contains(q) or (local_title.is_valid() and local_title.call(row).to_lower().contains(q)):
+   var named:bool
+   if has_words and row.has("specimen"):
+    var printed:=_field_name(row.title)
+    var original:=_field_name(row.get("alias",""))
+    # A ribbon ray precedes its nursery. Keep shelf order within each
+    # group and return the single bookmarked row even if both names match.
+    if printed==field_query or original==field_query:
+     exact.append(row)
+     continue
+    named=printed.contains(field_query) or original.contains(field_query)
+   else:named=(row.title+" "+row.get("alias","")).to_lower().contains(q)
+   if named or (local_title.is_valid() and local_title.call(row).to_lower().contains(q)):
     matches.append(row)
    elif (VOLUMES[row.volume]+" "+ALIASES[row.volume]+" "+row.source+" "+row.text).to_lower().contains(q) or (local_details.is_valid() and local_details.call(row,q)):
     secondary.append(row)
- return matches+secondary
+ return exact+matches+secondary

@@ -53,6 +53,7 @@ var step:=0.
 var stride:=0
 # Avoid decoding or scheduling streams in servers/headless simulations.
 var soundings:=preload("frontier_soundings.gd").new()
+var lumi_chime:=preload("lumi_chime.gd").new()
 # The mix test explicitly enables the engine's offline audio renderer.
 var enabled:=AudioServer.get_driver_name()!="Dummy" or OS.get_cmdline_args().has("--write-movie")
 var silent:=true
@@ -65,6 +66,7 @@ func setup(scene) -> void:
  if "day" in home and home.day:
   home.day.trial.accepted.connect(score.took_off)
  add_child(soundings)
+ add_child(lumi_chime)
  spatial.setup(self,home)
  boots.bind(self,home)
  for key in BEDS:
@@ -332,6 +334,7 @@ func _physics_process(dt:float) -> void:
  spatial.room.probe(home,spatial.ears.global_position,dt)
 
 func _process(dt:float) -> void:
+ lumi_chime.tick(self)
  if not home.cabin_ready:return
  var inactive:bool=home.suspended_for_focus or home.transit_locked or home.closing or values.is_empty()
  if (inactive or home.paused) and _floor_walker!=0:_quiet_feet()

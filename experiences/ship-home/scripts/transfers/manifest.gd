@@ -11,12 +11,12 @@ const NAMES:=["Aila","Nell","Anu","Kai","Miro","Yara","June","Lio","Amal","Vega"
 const ROLES:=["Botanist","Fitter","Cartographer","Baker","Courier","Astronomer"]
 const TRADE:={"nursery":0,"research":0,"fishery":2,"coolant":1,"range":2,"loom":4,
  "homes":3,"mine":1,"glass":5,"council":5,"lodge":3,"exchange":4}
-const NEED:=["I have cuttings for the new beds.","The pump seals need replacing.",
- "The pilots need a chart of the shallows.","The morning crew are waiting for fresh bread.",
- "I have the first letters from home.","I can map the sky from the island."]
-const WELCOME:=["We can plant the cuttings before sunset.","The pumps are running again.",
- "I’ll mark the shallows for the pilots.","Fresh bread for the morning crew!",
- "Everyone got a letter.","The star chart is ready for the next flight."]
+const NEED:=["I know just where I’ll plant each of these cuttings in the new beds.","The pumps need new seals. I could fit those rings with my eyes shut.",
+ "The pilots need a chart of the shallows. Sounding with the hull gets expensive.","The morning crew are waiting for fresh bread. Think they’ll let it cool?",
+ "I keep patting my bag. I’ve got the first letters from home for the whole island.","I can chart the sky from the island. Which star do you look for first?"]
+const WELCOME:=["We can get the cuttings in before sunset. This little one can hardly wait.","The pumps are running again. I’ll keep an ear on them.",
+ "I’ll mark the shallows so the pilots can spot them at a glance.","Fresh bread for the morning crew! Give it a minute… Oh, go on then.",
+ "Everyone got a letter. Nobody had to hear ‘Maybe next time’.","The star chart’s ready for the next flight. Now I want a window seat."]
 # Work at the stop uses local imports and the same stock and shipping
 # cooldown as at the quay. Never create currency, tickets or cargo.
 const SUPPLY:=[["weave","coolant"],["spares","titanium"],["quartz","relay"],
@@ -190,8 +190,8 @@ func direction(ship,id:int)->String:
  var next:=goal(id)
  if next<0:return book.t("Check the current assignment")
  if id==target and express():
-  if not arrived:return garden("Meet %s in the departure garden at %s")%[person(id),book.address(origin)]
-  return garden("Take %s to the village office at %s")%[person(id),book.address(id)]
+  if not arrived:return garden("%s is waiting in the departure garden at %s")%[person(id),book.address(origin)]
+  return garden("%s is aboard. Next stop, the village office at %s")%[person(id),book.address(id)]
  if id==target and not arrived and book.towing:return t("Finish the escort before boarding")
  var v=ship.frontier
  if v.active and v.visiting and next==v.id:
@@ -262,7 +262,7 @@ func card(book,id:int,history:bool)->Dictionary:
  var place:String=book.address(id)
  var source:String=book.address(records[id] if history else origin)
  if outside(records[id] if history else origin,id):
-  var tip:=garden("Take %s to the village office at %s")%[person(id),place] if arrived else garden("Meet %s in the departure garden at %s")%[person(id),source]
+  var tip:=garden("%s is aboard. Next stop, the village office at %s")%[person(id),place] if arrived else garden("%s is waiting in the departure garden at %s")%[person(id),source]
   if history:tip=t(WELCOME[role(book,id)])
   return {"key":key(id),"passenger":id,"frontier":goal(id),"title":caption(book,id),"art":"boarding",
    "goal":-1,"tip":tip,"pay":0,"drop":"","locked":"","origin":source,"endpoint":place,

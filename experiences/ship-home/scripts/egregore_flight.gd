@@ -2,7 +2,7 @@
 extends Node3D
 ## Navigation is in sector metres. Keep the furnished, walkable cabin in its local physics frame.
 enum Mode { BERTH, DEPARTING, FLYING, LANDING }
-const GROUND_Y:=-5.35
+const GROUND_Y:=Regions.GROUND_Y
 const WALK_LAYER:=8
 const DriftSpace=preload("drift_space.gd")
 const ISLAND_CENTER:=Regions.ISLAND_OFFSET
@@ -542,6 +542,10 @@ func solid(center:Vector3,size_m:Vector3) -> void:
 
 func hits_structure(start:Vector3,end:Vector3,carrier:=true) -> bool:
  if carrier:
+  if avionics.world.siskin.stranded():
+   var stop:Vector3=avionics.world.Cutter.HOLD
+   var shell:=preload("siskin/courier.gd").SHELL.grow(7.)
+   if shell.intersects_segment(start-stop,end-stop)!=null and not shell.has_point(start-stop):return true
   for row in Regions.fields:
    var offset:Vector3=Regions.ORIGINS[row.sector]
    if DriftSpace.obstructed(row,start-offset,end-offset):return true
@@ -839,6 +843,14 @@ func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D
  climate.bind_lights(parent)
  light_tick=-2
  if climate.key=="orchard" and walkable:
+  # One west-coast connection, shared by walkers arriving by lift, buggy or ferry.
+  var lane:=preload("fieldwalk/route.gd").new()
+  var span:=lane.build(coast,terrain)
+  if span:
+   var base:Vector3=BERTHS[index]+ISLAND_CENTER
+   span.mount(shore,WALK_LAYER,coast.SEA_Y,func(p:Vector3,size_m:Vector3):solid(base+p,size_m))
+   climate.fieldwalk=lane
+  else:push_error("Cannot set out the Orchard headland path")
   var garden:=OrchardGarden.new()
   garden.seed_beds(crown,layout,cut,true)
   stage_region(region,garden.mount.bind(shore,trees,climate),garden)

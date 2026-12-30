@@ -65,6 +65,36 @@ static func parse(data: Dictionary, owner: String) -> Dictionary:
 			entries[row[2]] = row
 	return {"entries": entries}
 
+# Read this optional index only after parse() has checked the current
+# pilot, epoch and issued hull. These are facts for local characters.
+# The award outbox still accepts only the individual delivery receipts.
+static func supply(yard: Dictionary) -> Dictionary:
+	var ports := {}
+	for receipt: Dictionary in yard.deliveries:
+		ports[_port(receipt.dest)] = true
+	var rows: Variant = yard.get("supplied", [])
+	if not rows is Array:
+		return ports
+	var seen := {}
+	for row in rows:
+		if not row is Dictionary or not Ledger.valid_id(row.get("good")):
+			return ports
+		var dest := _port(row.get("dest"))
+		if dest < 0 or row.dest != "port-" + str(dest):
+			return ports
+		if not Ledger.whole(row.get("units"), 1, MAXIMUM) or not Ledger.whole(row.get("loads"), 1, int(row.units)):
+			return ports
+		if not Ledger.whole(row.get("rescued"), 0, int(row.loads)):
+			return ports
+		if not seen.has(dest):
+			seen[dest] = {}
+		if seen[dest].has(row.good):
+			return ports
+		seen[dest][row.good] = true
+	for dest in seen:
+		ports[dest] = true
+	return ports
+
 static func enqueue(state: Dictionary, entries: Dictionary, career: Career) -> bool:
 	if entries.is_empty() or career.rank < 0:
 		return false

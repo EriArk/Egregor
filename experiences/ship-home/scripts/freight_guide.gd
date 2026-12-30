@@ -177,13 +177,13 @@ func next_step(lot:Dictionary) -> String:
  var a=pc.ship.flight.avionics
  var source:String=a.CATALOG[lot.source].name
  var dest:String=a.CATALOG[lot.dest].name
- if lot.stage==3:return "%d × %s received at %s. You can take another job here."%[lot.units,lot.cargo,dest]
+ if lot.stage==3:return pc.desk.t("%d × %s delivered to %s. You can look for another job here.")%[lot.units,pc.desk.t(lot.cargo),dest]
  if lot.stage==2:
-  if at==lot.dest:return "Unload here to receive your carrier fee."
-  return "Fly to "+dest+". After landing, choose Unload freight to collect your pay."
- if at!=lot.source:return "Collect at "+source+" first. Bring the cargo back to "+dest+"."
- if lot.shared and lot.stage==0:return "Reserve this shipment, then load it here. You get paid when you unload at "+dest+"."
- return "Load %d %s here and fly to %s. Unload after landing to collect your pay."%[lot.units,"unit" if lot.units==1 else "units",dest]
+  if at==lot.dest:return pc.desk.t("Unload here to receive payment.")
+  return pc.desk.t("Fly to %s. The port pays when you unload.")%dest
+ if at!=lot.source:return pc.desk.t("Pick up the cargo at %s and deliver it to %s.")%[source,dest]
+ if lot.shared and lot.stage==0:return pc.desk.t("Reserve the shipment, then load it here. Unload at %s to get paid.")%dest
+ return pc.desk.t("Load %d %s here. Fly to %s and unload for your pay.")%[lot.units,pc.desk.t("unit" if lot.units==1 else "units"),dest]
 
 func present(row:Dictionary) -> void:
  var lot:Dictionary=row.shipment
@@ -198,7 +198,7 @@ func present(row:Dictionary) -> void:
  pc.description.text=next_step(lot)
  if lot.stage==0 and not lot.shared:
   pc.figures.text=stage+"    ·    "+("Local delivery" if a.CATALOG[lot.source].sector==a.CATALOG[lot.dest].sector else "Regional delivery")
-  if lot.get("requester","")!="":pc.description.text+="\nRequested by "+lot.requester
+  if lot.get("requester","")!="":pc.description.text+="\n"+pc.desk.t("Requested by %s")%pc.desk.t(lot.requester)
   pc.description.text+="\nYour pay: %d credits    ·    Compressed cargo"%lot.fee
  pc.previews.show()
  var strip:=Control.new()

@@ -285,11 +285,11 @@ func activate(index:int,avatar,write:Callable)->String:
    if not _ark.live(n.deck):return _redirect(at)
    _ark.biology.call_to_perch(n.deck)
    feedback="relay"
-   return t("Look above the perch")
+   return t("Watch just above the perch")
   if _ark.live(n.deck):
    _observe=_ark.tier[n.deck].nest
    feedback="relay"
-   return t("Follow the lights to %s")%_name(_observe)
+   return t("The lights lead to %s")%_name(_observe)
   var bits:int=progress|(1<<n.deck)
   return _commit(DONE if bits==(1<<trail.decks)-1 else bits,at,write)
  if trail.connected(index):return t("Linked")
@@ -308,7 +308,7 @@ func _commit(code:int,at:Vector3,write:Callable,scan:=-1)->String:
  feedback="clear" if complete() else "relay"
  if complete():return t("Fold open  ·  Crown ↔ dock")
  if _dig:return _reading(scan)
- if _ark:return t("Coral fed  ·  The nursery is awake" if _ark.reef else "Sunlight restored  ·  The orchard is awake")
+ if _ark:return t("The coral is feeding  ·  The nursery stirs" if _ark.reef else "Sunlight returns  ·  The orchard blooms")
  return t("Linked  ·  %s")%hint(at)
 
 func _lift(avatar,index:int)->void:

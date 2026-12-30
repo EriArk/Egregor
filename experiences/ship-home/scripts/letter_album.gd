@@ -20,13 +20,26 @@ var goal:=-1
 var part:=-1
 var keepsake:=""
 var title:=""
+const Quay=preload("linden_supply/desk.gd")
+var quay_second:=-1
+# Draw commands keep a RID, not a strong reference to a local texture.
+# Retain the original photograph for the lifetime of the open page.
+var enclosure:Texture2D
+
+func _process(dt:float):
+ super._process(dt)
+ if not is_visible_in_tree() or pc.page!=pc.REPLY or pc.letter_key!=Quay.KEY:return
+ var now:int=pc.ship.flight.avionics.world.now
+ if now==quay_second:return
+ quay_second=now
+ Quay.refresh(pc)
 
 static func sign_text(source:String)->String:
  match source:
   "Here","Kept","Choose this path","Open journal","Read letter","Port stories":return Services.t(source)
   "Previous page","Next page","First letter","Postscript","Course set":return Words.t(source,"insets-paper")
   "Choose your reply","Keep the postcard","File in album":return Words.t(source,"insets-paper")
-  "Visit the port to reply.","Letter changed. Check your log.","Could not save. Your letter is unchanged.":
+  "You can send your reply at the port.","Letter changed. Check your log.","Could not save. Your letter is unchanged.":
    return Words.t(source,"insets-paper")
   "Accept","Resume","Your ship":return Words.t(source,"voyage")
   "Visit","Set course":return Words.t(source,"passage")
@@ -63,22 +76,23 @@ static func instruction_text(raw:String,port:String)->String:
 
 func letter_body(row:Dictionary)->String:
  var raw:String=row.body
+ if row.get("correspondence",false):return raw
  if part<0:return sign_text(raw)
  if row.letter=="open":
   if part==2 and row.rank!=0:return instruction_text(raw,row.port)
-  if part==3 and row.rank!=0:return sign_text("A reply is waiting at %s.")%row.port
+  if part==3 and row.rank!=0:return sign_text("Your last letter is waiting at %s.")%row.port
   return raw
- if row.letter=="resume":return sign_text("Resume at %s. You keep your previous replies and any postcard.")%target
+ if row.letter=="resume":return sign_text("Continue at %s. Your replies and any postcard you’ve collected are safe.")%target
  if row.letter in ["course","journal"]:
   var suffix:="\n\n"+TRAVEL
   var lead:=raw.trim_suffix(suffix)
   match part:
-   1:lead=sign_text("Visit %s and open this letter in your journal to choose a reply.")%target
+   1:lead=sign_text("Once you reach %s, open this letter in your journal and choose a reply.")%target
    2:lead=instruction_text(lead,target)
    3:lead=sign_text("Return to %s for a last letter.")%target
   return lead+("\n\n"+sign_text(TRAVEL) if raw.ends_with(suffix) else "")
- # Keep the writer's personal text verbatim. Only the separate instruction
- # after the discovery is a route label, also shown in the choice history.
+ # The desk already adapted the letter. Its route is a separate label
+ # because it contains the actual stop chosen for this flight.
  if row.choice>=0 or (row.letter=="" and row.name=="Your choice"):
   var lines:=raw.rsplit("\n\n",true,1)
   if lines.size()==2:
@@ -90,6 +104,7 @@ func letter_body(row:Dictionary)->String:
 # choice, original subject and private correspondence intact.
 func display_card(source:Dictionary)->Dictionary:
  var card:=source.duplicate()
+ if source.get("correspondence",false):return card
  if source.id=="staff":
   card.body=source.body.get_slice("\n",0)+"\n"+ship_line(source.body.get_slice("\n",1))
  elif source.has("rank"):
@@ -124,9 +139,6 @@ func display_card(source:Dictionary)->Dictionary:
 
 func present():
  var row:Dictionary=pc.items[pc.index]
- arrange_counter()
- if pc.items.size()==1 and (row.id=="staff" or (pc.page==pc.REPLY and row.get("step")==0)):
-  buttons[0].size.y=396
  sender="";origin="";target="";chosen_stop="";goal=-1;part=-1;keepsake="";title=""
  var key:String=pc.letter_key if pc.page==pc.REPLY else row.get("key","")
  var book=pc.ship.flight.avionics.world.record
@@ -142,6 +154,18 @@ func present():
    var branch:Array=tale[6+int(state.path)]
    chosen_stop=POST.place(branch[2])
    if part>=3:keepsake=sign_text(branch[4])
+ # Only the single itinerary faces a full letter. Lists, replies and their
+ # confirmation overlay keep the normal shelf and action geometry.
+ var body:="" if row.id=="staff" else letter_body(row)
+ var correspondence:bool=pc.page==pc.REPLY and row.get("correspondence",false)
+ enclosure=preload("supper/words.gd").photo() if correspondence and row.letter=="picture" else null
+ if correspondence:
+  sender=row.name
+  origin=row.measure
+ var illustrated:bool=pc.page==pc.REPLY and part==0 and pc.items.size()==1
+ var travel:=sign_text(TRAVEL) if illustrated and row.letter=="course" and not pc.action.visible else ""
+ arrange_counter(396.,PaperSpread.new(body,travel) if illustrated or correspondence else null)
+ if pc.items.size()==1 and row.id=="staff":buttons[0].size.y=396
  cards.clear()
  for i in buttons.size():
   if not buttons[i].visible:continue
@@ -150,7 +174,7 @@ func present():
   buttons[i].accessibility_name=card.name+"  "+card.measure+"  "+card.get("tag","")
  for i in 2:arrows[i].accessibility_name=sign_text("Previous page" if i==0 else "Next page")
  var selected:Dictionary=cards[pc.index-first]
- if row.id!="staff":selected.body=letter_body(row)
+ if row.id!="staff":selected.body=body
  # The shared review sheet reads these controls before a reply is sent.
  pc.title.text=selected.name;pc.figures.text=selected.measure;pc.description.text=selected.body
  if pc.action.visible and row.has("letter"):pc.action.text=sign_text(pc.action.text)
@@ -204,31 +228,55 @@ func letter_tile(i:int,row:Dictionary):
  centered(601,c.y-6,tag,115,17,P.HEAD if selected else INK)
 
 func story_card(row:Dictionary):
- for i in 14:
-  var x:=787.+i*28
+ var area:=counter_spread.prose if counter_spread else P.INSPECTOR
+ var left:=area.position.x
+ for i in roundi(area.size.x/28.):
+  var x:=left+7.+i*28
   draw_line(Vector2(x,151),Vector2(x+13,144),WAX if i%2 else OCEAN,4.,true)
- seal(Vector2(817,208),sender)
- P.print_at(self,Vector2(871,205),sender,303,27,P.HEAD,0,1000)
- P.print_at(self,Vector2(871,231),origin,303,19,INK,0,800)
- divider(260)
- P.lines(self,Rect2(780,277,401,179),row.body,21,INK,750)
+ seal(Vector2(left+37,208),sender)
+ P.print_at(self,Vector2(left+91,205),sender,area.size.x-98,27,P.HEAD,0,1000)
+ P.print_at(self,Vector2(left+91,231),origin,area.size.x-98,19,INK,0,800)
+ if counter_spread:
+  var y:=area.position.y-10.
+  draw_dashed_line(Vector2(left,y),Vector2(area.end.x,y),P.RULE,2.,6.)
+  counter_spread.draw_text(self,INK)
+  if row.get("correspondence",false):
+   if row.get("window",false) and row.letter=="picture":
+    var image:=enclosure
+    if image:
+     # Same print Tisa hands the captain. Leave the shaped prose intact.
+     var top:=area.position.y+counter_spread.paragraph.get_size().y+P.LIST_GAP
+     var room:=counter_spread.action.end.y-top
+     var size:=image.get_size()*minf((area.size.x-12.)/image.get_width(),room/image.get_height())
+     if size.y>32.:
+      var at:=Rect2(Vector2(area.get_center().x-size.x*.5,top),size)
+      draw_rect(at.grow(5.),P.CREAM)
+      draw_texture_rect(image,at,false)
+   return
+ else:
+  divider(260)
+  P.lines(self,Rect2(780,277,401,179),row.body,21,INK,750)
  var summary:=sign_text(STAGES[part])
  if row.letter!="open":summary+="  ·  "+target
  if part==4:summary=keepsake
- elif row.choice>=0:summary=sign_text("Your reply sets the next stop")
+ elif row.choice>=0:summary=sign_text("Your reply decides where you go next")
  elif part==0 and row.letter=="answer":summary=sign_text("No deadline")
- elif row.letter=="course":summary=sign_text("Visit the writer to begin")
+ elif row.letter=="course":summary=sign_text("Start at the sender’s port")
  elif row.letter=="resume" or row.get("withdrawn",false):summary=sign_text("Set aside")+"  ·  "+target
  if message!="":summary=notice_text(message)
  var tint:=P.LILAC if part==4 else P.BLUE
- P.pill(self,Rect2(780,468,401,52),tint)
- P.Icons.draw(self,"assigned" if part==4 else "pin",Vector2(808,494),25,PLUM if part==4 else OCEAN)
- if P.face().get_string_size(summary,0,-1,18).x>331:
+ var status:=counter_spread.status if counter_spread else Rect2(780,468,401,52)
+ P.pill(self,status,tint)
+ P.Icons.draw(self,"assigned" if part==4 else "pin",Vector2(left+28,status.get_center().y),25,PLUM if part==4 else OCEAN)
+ if counter_spread:
+  PaperSpread.label(self,Rect2(left+49,status.position.y+2,status.size.x-65,status.size.y-4),summary,18,INK)
+ elif P.face().get_string_size(summary,0,-1,18).x>331:
   P.lines(self,Rect2(832,471,331,47),summary,18,INK,900,HORIZONTAL_ALIGNMENT_CENTER)
  else:centered(997,501,summary,331,18)
  if not pc.action.visible and part>=0:
   var hint:="Postcard saved" if part==4 else "Read only" if row.letter=="" else "Return to your ship to set course"
-  centered(980,571,sign_text(hint),392,18,P.HEAD)
+  if counter_spread:PaperSpread.label(self,counter_spread.action,sign_text(hint),18,P.HEAD)
+  else:centered(980,571,sign_text(hint),392,18,P.HEAD)
 
 # The first sheet pairs the request with the actual journey. Compute the
 # regions only when presenting an invitation, never by plotting a route.
@@ -240,14 +288,16 @@ func itinerary():
  var crossing:=sign_text("Local flight" if start==finish else "No direct route")
  if start!=finish and not legs.is_empty():
   crossing=sign_text("1 jump") if legs.size()==1 else sign_text("Jumps · %d")%legs.size()
- var panel:=Rect2(99,198,587,396)
+ var panel:=buttons[0].get_rect()
+ var middle:=panel.get_center().x
+ var span:=panel.size.x*.5
  P.row(self,panel,true,false,false,25)
- P.pill(self,Rect2(298,219,188,40),P.CREAM)
- centered(392,246,crossing,175,20,P.HEAD)
+ P.pill(self,Rect2(middle-111,219,222,40),P.CREAM)
+ centered(middle,246,crossing,208,20,P.HEAD)
  var path:=PackedVector2Array()
  for i in 49:
   var t:=i/48.
-  path.append(Vector2(219+t*346,351-64*sin(t*PI)))
+  path.append(Vector2(middle+(t-.5)*span,351-64*sin(t*PI)))
  for i in range(0,48,2):draw_line(path[i],path[i+1],P.SEA,2.5,true)
  envelope(path[24],P.CREAM,HONEY)
  for i in 2:
@@ -259,11 +309,12 @@ func itinerary():
   draw_circle(c,54,P.CREAM,true,-1,true)
   draw_circle(c,46,P.SOFT if i else P.BLUE,true,-1,true)
   P.Icons.draw(self,"pin" if kind=="island" else kind,c,49,ink)
-  centered(c.x,442,POST.place(id) if id>=0 else sign_text("Your ship"),230,23,INK)
-  centered(c.x,471,POST.R.NAMES[area],225,18,P.HEAD)
- draw_dashed_line(Vector2(122,498),Vector2(661,498),P.RULE,2.,6.)
- var instruction:="Choose how to help at the next port." if pc.items[pc.index].letter=="answer" else "Visit this port to meet the writer."
- P.lines(self,Rect2(129,522,527,60),sign_text(instruction),20,INK,800,HORIZONTAL_ALIGNMENT_CENTER)
+  var x:=c.x-span*.5+8.
+  PaperSpread.label(self,Rect2(x,407,span-16,54),POST.place(id) if id>=0 else sign_text("Your ship"),23,INK)
+  PaperSpread.label(self,Rect2(x,461,span-16,34),POST.R.NAMES[area],18,P.HEAD)
+ draw_dashed_line(Vector2(panel.position.x+20,498),Vector2(panel.end.x-20,498),P.RULE,2.,6.)
+ var instruction:="At the next port you’ll get to choose your reply." if pc.items[pc.index].letter=="answer" else "You’ll meet the writer at this port."
+ PaperSpread.label(self,Rect2(panel.position.x+18,505,panel.size.x-36,78),sign_text(instruction),20,INK,800)
 
 func staff_card(i:int,item:Dictionary):
  var r:=buttons[i].get_rect()
@@ -320,14 +371,14 @@ func _draw():
   var item:Dictionary=cards[i]
   if item.has("rank"):letter_tile(i,item)
   elif item.id=="staff":staff_card(i,item)
-  elif reading and part==0 and pc.items.size()==1:itinerary()
+  elif counter_spread and not item.get("correspondence",false):itinerary()
   elif item.get("choice",-1)>=0:
    tile(i,item.name,item.measure,"course",P.BLUE,OCEAN,item.tag)
   else:
    var history:bool=item.get("letter","")==""
    tile(i,item.name,item.measure,"list" if history else item.get("symbol","chat"),P.LILAC if history else P.PEACH,PLUM if history else RUST)
  if row.id=="staff":report(row)
- elif part>=0:story_card(row)
+ elif part>=0 or (reading and row.get("correspondence",false)):story_card(row)
  else:
   heading(row.name,"chat")
   P.lines(self,Rect2(780,210,401,240),row.body,22,INK)

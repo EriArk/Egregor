@@ -53,7 +53,7 @@ static func source_hint(metal:String,current_region:int) -> String:
   if candidate==current_region:
    region=candidate;break
  if region<0:return ""
- return "%s · %s"%[ORES[ore].capitalize(),Regions.NAMES[region]]
+ return "%s · %s"%[Shore.L.t(ORES[ore].capitalize(),"goods"),Regions.NAMES[region]]
 
 func configure(ship:Node, layer:CanvasLayer) -> void:
  home=ship
@@ -171,7 +171,7 @@ func open(authorized:=false) -> void:
   work.request(work.ORE);return
  sync_deposit()
  if depleted(mining_day):
-  home.notify(Shore.t(home,"Vein exhausted · survey again tomorrow (UTC)","field-day"));return
+  home.notify(Shore.t(home,"Vein worked out. Check again tomorrow (UTC)","field-day"));return
  if not authorized and not work.request(work.ORE):return
  active=true;cut=0;phase=0
  target.scale=Vector3.ONE*Traits.inverse(Traits.current(home),"industry","seam_threshold",1.)
@@ -181,7 +181,7 @@ func open(authorized:=false) -> void:
  view.position=Vector3(0,1.27,2.65)
  view.look_at(to_global(Vector3(0,0.52,0.3)));view.make_current()
  cursor.show();target.show();guide.show()
- aim();hint("Pulse when the cutter crosses the ring")
+ aim();hint("Cutter in the ring? Pulse now")
 
 func ore_name()->String:
  return Shore.t(home,ORES[index].capitalize(),"goods")
@@ -196,7 +196,7 @@ func hint(message:String) -> void:
  var note:=Shore.t(home,message,"field-day")
  if note==message:note=Shore.t(home,message)
  guide.present(ore_name(),note,"%d / %d"%[cut,CUTS.size()],
-  message not in ["Pulse when the cutter crosses the ring","Fracture opened · follow the next ring"])
+  message not in ["Cutter in the ring? Pulse now","The seam’s split. Aim for the next ring"])
 
 func aim() -> void:
  var x:=lerpf(SEAM[0].x,SEAM[-1].x,pingpong(phase,1.0))
@@ -238,7 +238,7 @@ func control(event:InputEvent) -> void:
   if not event.pressed or event.canceled or event.index!=0:return
  elif not Activity.primary(event):return
  if Vector2(cursor.position.x,cursor.position.y).distance_to(SEAM[CUTS[cut]])>TOLERANCE*target.scale.x:
-  hint("Missed the seam · wait for the next sweep");return
+  hint("Missed the vein. Let the cutter come round again");return
  if cut==CUTS.size()-1:
   var work=home.region_session.shore.work
   if not work.confirm(work.ORE):close();return
@@ -251,9 +251,9 @@ func control(event:InputEvent) -> void:
   rock(sample,Vector3.UP*.018,Vector3(.105,.12,.11),Color("944e38") if ORES[index]=="bauxite" else Color("3f5061"))
   home.walker.gesture_at(global_position,sample)
   home.sound.cue("clear")
-  home.notify(Shore.t(home,"%s ore recovered","field-day")%ore_name());return
+  home.notify(Shore.t(home,"Ore sample · %s","field-day")%ore_name());return
  home.sound.cue("hit",-8.,1.+.12*cut)
- deposits[cut].hide();cut+=1;aim();hint("Fracture opened · follow the next ring")
+ deposits[cut].hide();cut+=1;aim();hint("The seam’s split. Aim for the next ring")
 
 func close() -> void:
  if not active:return

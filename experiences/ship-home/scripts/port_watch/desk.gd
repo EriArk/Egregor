@@ -5,8 +5,8 @@ extends RefCounted
 const Orders = preload("orders.gd")
 const R = Orders.R
 const LOG := "watch-history"
-const TERMS := "No pay. Reloading, entering the Atlas, taking another job, losing the helm or session, or using autopilot ends the watch without penalty."
-const LANE := "Jackal patrols Exchange–Kiln. Close to <400 m out of cruise. Intercept or evade without firing."
+const TERMS := "No pay or penalties. The watch ends if you reload a save, enter the Atlas, take another job, lose the helm or session, or use autopilot."
+const LANE := "Jackal patrols Exchange–Kiln. Leave cruise and close to under 400 m. You can intercept or evade without firing. Shield hits don’t count."
 
 
 static func _here(pc) -> bool:
@@ -28,7 +28,7 @@ static func _block(h, job: String) -> String:
 	if current == job:
 		return ""
 	if current != "":
-		return Orders.t("Release the other watch first.")
+		return Orders.t("Release your current crew before taking another watch.")
 	return Orders.available(h, job)
 
 
@@ -145,7 +145,7 @@ static func paint(panel, row: Dictionary) -> void:
 	panel.box(Rect2(780, 197, 401, 75), paper.PAPER, paper.RULE, 20)
 	paper.lines(panel, Rect2(796, 203, 369, 63), " → ".join(stops), 19, paper.HEAD)
 	paper.lines(panel, Rect2(780, 283, 401, 82), Orders.t(plan.task), 21, paper.DARK)
-	var method := Orders.t(LANE) if plan.has("quiet") else Orders.t("Select each contact. Fly 20 m towards it in the indicated speed and range band.")
+	var method := Orders.t(LANE) if plan.has("quiet") else Orders.t("For each bearing, select the contact and point the bow at it. Close by 20 m within the speed and range limits shown.")
 	paper.lines(panel, Rect2(780, 369, 401, 88), method, 19, panel.OCEAN)
 	var note: String = row.blocked
 	if note == "":

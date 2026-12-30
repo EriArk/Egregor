@@ -9,8 +9,8 @@ const ROWS := 4
 const COLUMNS := 7
 const RELAY := 3
 const ROUTES := {
-	"chart": "Cross the beacon and retrace the passage.",
-	"logistics": "Take the passengers via the new connection.",
+	"chart": "Go through the beacon on the way out and back.",
+	"logistics": "Take the passengers to their destination via the new interchange.",
 	"space": "Escort the ship via the patrol beacon.",
 	"ground": "Guide the group through the shelter.",
 	"rescue": "Reach the casualty and bring them back.",
@@ -35,8 +35,8 @@ const GAUGES := {
 	"management": ["Morning", "Evening", "Overlap"]
 }
 const SAMPLES := {
-	"trade": ["Mass", "Seal", "Set aside all lots outside either limit."],
-	"industry": ["Grade", "Moisture", "Select all ore within both limits."],
+	"trade": ["Mass", "Seal", "Set a lot aside if either reading falls outside its range."],
+	"industry": ["Grade", "Moisture", "Pick every ore sample that meets both limits."],
 	"biology": ["Heat", "Salinity", "Move the fry to all suitable pools."]
 }
 
@@ -147,14 +147,14 @@ func goal_text() -> String:
 	match kind:
 		"route": return t("Return via the beacon.") if returning() else t(ROUTES[id])
 		"samples": return t(SAMPLES[id][2])
-		_: return t("Match all three readings under the new load.") if _round else t("Adjust A, B and C to match the targets.")
+		_: return t("New targets. Adjust all three readings to match.") if _round else t("Use A, B and C to bring all three readings on target.")
 
 
 func help() -> String:
 	match kind:
-		"route": return t("Advance one column at a time. Stay level or move one lane. Avoid crosses.")
-		"samples": return t("Both endpoints count. Tap again to undo.")
-		_: return t("Use − and +. Move down to check your settings.")
+		"route": return t("One column per step. Stay in your lane or move one over. Avoid crosses.")
+		"samples": return t("The limits count too. Select again to unmark.")
+		_: return t("Adjust with − and +. Go down to check the result.")
 
 
 func returning() -> bool:
@@ -210,11 +210,11 @@ func _move(lane: int) -> void:
 		return
 	focus = lane
 	if absi(lane - int(trail.back())) > 1:
-		error = t("Too far. Go back one step and change lanes sooner.")
+		error = t("Too far across. Undo a step and change lanes earlier.")
 	elif x == RELAY and lane != beacon:
 		error = t("Pass through the marked beacon.")
 	elif x in [0, COLUMNS - 1] and lane != destination():
-		error = t("Line up with the marked destination.")
+		error = t("Move into the lane with the destination marker.")
 	elif lane in obstacles[x]:
 		error = t("Lane blocked. Choose another lane or undo a step.")
 	else:

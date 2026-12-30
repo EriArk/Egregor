@@ -145,7 +145,7 @@ func offer(book, ship, id: int, action: String, good := "") -> Dictionary:
 			hint = _pay_block(book, world, wage)
 			if hint == "":
 				pay = wage
-				hint = t("Finish relay work. The camp stays open for supplies.")
+				hint = t("Hand over the relays and the job’s done. We’ll still take supplies at the camp.")
 		"camp_supply", "branch_trade":
 			if at != "desk":
 				return {}
@@ -153,7 +153,7 @@ func offer(book, ship, id: int, action: String, good := "") -> Dictionary:
 				if good not in SUPPLIES:
 					return {}
 				pay = Jobs.JOBS.courier.pay
-				hint = t("One unit from your hold. Paid on delivery.")
+				hint = t("We’ll take one unit from your hold and pay you on the spot.")
 				reason = _pay_block(book, world, pay)
 			else:
 				if stage < OPEN or not book.passengers.records.has(id):
@@ -173,14 +173,14 @@ func offer(book, ship, id: int, action: String, good := "") -> Dictionary:
 		"resettle":
 			if camp or stage != 0 or at != "town":
 				return {}
-			hint = t("Arrange reception for %s. Bring supplies to the quay.") % book.Passengers.person(id)
+			hint = t("We’ll handle the paperwork for %s here. Then bring supplies to the quay.") % book.Passengers.person(id)
 		"branch":
 			if stage not in [PLANNED, SUPPLIED] or at != "desk":
 				return {}
 			hint = route_text(book, pair(book, v.entry, id))
 			if reason == "":
 				if stage == PLANNED:
-					reason = t("Deliver one supply to the quay first.")
+					reason = t("Once reception is arranged, deliver one unit of supplies to the quay.")
 				elif not book.passengers.records.has(id):
 					reason = arrival(book, ship, id)
 		"reverse_line":

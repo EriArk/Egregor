@@ -485,10 +485,10 @@ func chat(home,action:String) -> void:
     var answer:String=orchard.Desk.submit(home,"thanks")
     m=home.flight.avionics.world.record.memories
     if not m.has("thanks"):home.notify(answer);return
-   var line:="Nila · Mum came with two apple trees! We planted them just south of the bakery."
-   if garden:line="Nila · Here they are! Mum chose the red one. The golden one is mine. Thank you for bringing us together."
-   if m.has("invited"):line="Nila · Try a red apple while it’s cool. The golden ones are for the bakery."
+   var line:="Nila · Mum’s here! And she really did bring two apple trees! We planted them just south of the bakery."
+   if garden:line="Nila · Look, that’s Mum’s pick, the one with the red apples. The golden one’s mine. Thanks for getting Mum and me together."
+   if m.has("invited"):line="Nila · Here, bite into a red one while it’s still cool. I’ve promised the golden ones to the bakery."
    _letter(home,speaker,line);return
   if m.has("met"):
-   _letter(home,speaker,"Nila · Mum lives on Echo Orchard. I keep a spot by the canal for her saplings.");return
+   _letter(home,speaker,"Nila · Mum lives on Echo Orchard. See that space by the canal? I’m saving it for her saplings.");return
  speaker.chat(home,"neighbour",index,not supplied)

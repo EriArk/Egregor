@@ -381,7 +381,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
   error="Outpost record could not be read. Your save has been kept.";return false
  if not valid_assignment(change.get("parked",parked)):
   error="A dispatched ship must keep its home berth.";return false
- if not change.is_empty() and region_state.get("company",{}).get("order",{}).get("stage")=="aboard":
+ if not change.is_empty() and (region_state.get("company",{}).get("order",{}).get("stage")=="aboard" or region_state.get("workshop",{}).get("order",{}).get("stage")=="aboard"):
   error="Unload the company cold locker before changing ships.";return false
  var payload:Dictionary={"suit":suit,"eva_kit":eva_kit,"last_meal":last_meal,"schema":1,"layoutRevision":3,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"scan_ports":scan_ports,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
  if not parked.is_empty() or not change.is_empty():
@@ -484,6 +484,8 @@ func update_specimens(rows:Array,data:Dictionary) -> void:
   select_specimen(rows,"")
 
 func owns_sample(id:String) -> bool:
+ const Punch=preload("bazaar_stamp/proof.gd")
+ if id==Punch.ID:return Punch.owned(region_state)
  var parts:=id.split("/")
  if parts.size()!=2:return false
  if not parts[1].is_valid_int():return inventory_specimens.get(parts[0])==parts[1]

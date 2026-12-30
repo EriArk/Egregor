@@ -42,11 +42,11 @@ func product(key:String) -> String:
  if pair.size()<2:return "Workshop order"
  if pair[0] in machine.Garment.STYLES:
   var slot:=["top","bottom","boots","hat"].find(pair[1])
-  if slot>=0:return machine.Garment.NAMES[pair[0]][slot]
+  if slot>=0:return machine.item_text(machine.Garment.NAMES[pair[0]][slot])
  if pair[0]=="pigment":
   var colors:Dictionary=machine.workshop.inventory.get("colors",{})
-  return colors.get(pair[1],{}).get("name",pair[1].capitalize())+" cartridge"
- return pair[1].capitalize()+" cartridge"
+  return machine.cartridge_title(colors.get(pair[1],{}).get("name",pair[1].capitalize()),true)
+ return machine.cartridge_title(pair[1].capitalize())
 
 func orders(ready:bool) -> Dictionary:
  var inventory:Dictionary=machine.workshop.inventory

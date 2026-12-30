@@ -71,7 +71,7 @@ static func paint(v,h,p)->void:
  Paper.card(p,Rect2(24.,600.,700.,96.))
  if offers or v.contact=="sky_map" or v.contact=="sky_officer":
   var summary:String=h.Desk.line(v,h)
-  var detail:=Book.t("One regular line per station") if offers else Book.t("Island relief map")
+  var detail:=Book.t("One regular ferry route per station") if offers else Book.t("Island relief map")
   if offers and v.menu[v.cursor][0]=="sky_call":
    var id:int=v.menu[v.cursor][3]
    var title:=Book.t("New village") if v.ship.store.frontier.sites.get(id,0)==8 else Book.t("Trade post")

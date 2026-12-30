@@ -4,6 +4,7 @@ extends "captain_strip.gd"
 ## This layer only selects a row. A ticket, charter or field order still
 ## has to be confirmed on the real button, with the server/helm checks intact.
 const P=preload("res://scripts/world_paper.gd")
+const PaperSpread=preload("paper_spread.gd")
 const Services=preload("res://scripts/services_paper.gd")
 const INK:=P.DARK
 const PLUM:=Color("704f86")
@@ -11,17 +12,21 @@ const OCEAN:=Color("2b6480")
 const HONEY:=Color("855124")
 const RUST:=Color("9a4e3a")
 var message:=""
+var counter_spread:PaperSpread
 
-func arrange_counter(height:=396.):
+func arrange_counter(height:=396.,spread:PaperSpread=null):
  if not pc.ship.prompts.device_changed.is_connected(queue_redraw):pc.ship.prompts.device_changed.connect(queue_redraw)
  pc.detail.hide()
  pc.account.hide()
- pc.action.position=P.ACTION.position
- pc.action.size=P.ACTION.size
+ counter_spread=spread
+ var action_rect:=spread.action if spread else P.ACTION
+ var shelf:=spread.shelf if spread else P.SHELF
+ pc.action.position=action_rect.position
+ pc.action.size=action_rect.size
  first=pc.index-pc.index%capacity
  var count:=mini(capacity,pc.items.size()-first)
  var pitch:=(height+12.)/maxi(count,1)
- if count==1:pitch=minf(pitch,204.)
+ if count==1 and not spread:pitch=minf(pitch,204.)
  for i in buttons.size():
   var b:=buttons[i]
   b.visible=i<count
@@ -29,12 +34,13 @@ func arrange_counter(height:=396.):
   var row:Dictionary=pc.items[first+i]
   b.accessibility_name=row.name+"  "+row.measure
   b.position=P.GRID+Vector2(0,i*pitch)
-  b.size=Vector2(P.SHELF.size.x-2*P.INSET,pitch-12)
+  b.size=Vector2(shelf.size.x-2*P.INSET,pitch-12)
  for i in 2:
   var b:=arrows[i]
   b.visible=pc.items.size()>capacity
   b.disabled=first==0 if i==0 else first+count>=pc.items.size()
-  b.size=Vector2(46,46);b.position=Vector2(515+i*125,134)
+  var start:=shelf.end.x-P.INSET-171. if spread else 515.
+  b.size=Vector2(46,46);b.position=Vector2(start+i*125,134)
  message=pc.notice.text
  queue_redraw()
 
@@ -52,20 +58,27 @@ func title_width(reserved:=Rect2())->float:
 
 func paper(heading:String,symbol:String,location:String,extra:Array=[],reserved:=Rect2()):
  var port:bool=pc.page in [pc.PORT_MAP,pc.WORKS]
- P.backdrop(self,not pc.ship.outside and pc.page!=pc.PORT_MAP);P.panels(self,port)
+ P.backdrop(self,not pc.ship.outside and pc.page!=pc.PORT_MAP)
+ if counter_spread:
+  P.draw_sheet(self,counter_spread.shelf)
+  P.draw_sheet(self,counter_spread.details,true)
+ else:P.panels(self,port)
  var w:=minf(452. if pc.instrument==pc.exchange and pc.exchange.sales.visible else 650.,P.face().get_string_size(location,0,-1,21).x+70.)
  P.pill(self,Rect2(P.HEADER.position,Vector2(w,48)),P.HEAD,P.CREAM,2)
  S.Icons.draw(self,"pin",Vector2(95,46),23,P.CREAM)
  P.print_at(self,Vector2(117,53),location,w-65,21,P.CREAM)
  P.balance(self,pc.atlas_count.text)
  P.badge(self,Vector2(122,157),symbol)
- P.print_at(self,Vector2(157,167),Services.t(heading),title_width(reserved),30,P.HEAD,0,1000)
+ if counter_spread:
+  var width:=counter_spread.shelf.end.x-P.INSET-157.-(181. if arrows[0].visible else 0.)
+  PaperSpread.label(self,Rect2(157,121,width,72),Services.t(heading),30,P.HEAD,1000,HORIZONTAL_ALIGNMENT_LEFT)
+ else:P.print_at(self,Vector2(157,167),Services.t(heading),title_width(reserved),30,P.HEAD,0,1000)
  if arrows[0].visible:
   for i in 2:
    var b:=arrows[i]
    P.pill(self,b.get_rect(),P.PAPER)
    S.Icons.draw(self,"next" if i else "back",b.get_rect().get_center(),23,P.RULE if b.disabled else P.HEAD)
-  P.print_at(self,Vector2(562,164),"%d / %d"%[1+first/capacity,ceili(float(pc.items.size())/capacity)],76,18,INK,1)
+  P.print_at(self,Vector2(arrows[0].position.x+47.,164),"%d / %d"%[1+first/capacity,ceili(float(pc.items.size())/capacity)],76,18,INK,1)
  Services.footer(self,extra)
 
 func tile(i:int,title:String,sub:String,icon:String,pastel:Color,ink:Color,tag:="") -> Rect2:

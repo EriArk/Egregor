@@ -13,6 +13,9 @@ var active:=-1
 var mechanism
 var travel:=0.
 var assembling:=false
+const Ledger=preload("meridian_watch/inscription.gd")
+var regulator:=-1
+var watch
 
 func branch(n:int) -> void:
  super.branch(n)
@@ -48,6 +51,12 @@ func branch(n:int) -> void:
    "entry":entry,"near":near,"far":far,"goal":goal,"last":j==depth-1,"level":j+1,
    "rim":rim,"deck":PackedInt64Array(),"joined":false,"shown":false})
   wing.cells.append(idx)
+  # This instrument lives on the fixed apron between the far wheel and
+  # the heart. Never put it on the movable span or in a portal's radius.
+  if idx==0 and key==Ledger.Recorder.Sight.Catalog.SITES[0].key:
+   regulator=add_node(Ledger.t("badge"),nodes[far].p+Vector3(-side*2.43,0.,-2.15),1.29,"regulator")
+   rooms[regulator]=n;inner[regulator]=idx
+   chambers[idx].regulator=regulator
 
 func wire() -> void:
  super.wire()
@@ -58,6 +67,8 @@ func wire() -> void:
    var a:Vector3=nodes[ends[0]].p;var b:Vector3=nodes[ends[1]].p
    link(ends[0],ends[1],PackedVector3Array([a,a.lerp(b,.5),b]),"approach")
   link(cell.near,cell.far,cell.rim,"rim")
+  if cell.has("regulator"):
+   link(cell.far,regulator,PackedVector3Array([nodes[cell.far].p,nodes[regulator].p]),"approach")
   # Keep the bridge out of spans. Prove that walking out works even
   # when all bridges are absent, then add its optional navigation points.
   var prev:int=cell.near
@@ -85,10 +96,14 @@ func all_routes_safe() -> bool:
 
 func clear_chambers() -> void:
  chambers.clear();inner.clear();hatches.clear();drives.clear()
+ regulator=-1;watch=null
 
 func reveal(n:int) -> void:
  super.reveal(n)
- places[nodes[wings[n].hall].kind]="Scan the dial or step beneath it to enter the moving halls."
+ _describe_dial(n)
+
+func _describe_dial(n:int) -> void:
+ places[nodes[wings[n].hall].kind]=L.t("You can scan the dial here or take the passage beneath it into the moving halls.","relic")
 
 func heart_id(n:int) -> String:
  return "heart-"+key+"-"+str(n)
@@ -96,9 +111,15 @@ func heart_id(n:int) -> String:
 func chart_cell(idx:int) -> void:
  var cell:=chambers[idx]
  cell.shown=true
- places[nodes[cell.entry].kind]="The outer arc stays open. Either dais controls the central bridge."
+ _describe_cell(cell)
+
+func _describe_cell(cell:Dictionary) -> void:
+ if cell.has("regulator"):
+  nodes[regulator].name=Ledger.t("badge")
+  places.regulator=Ledger.t("reason")
+ places[nodes[cell.entry].kind]=L.t("The path around the rim is always open. You can work the central bridge from either end.","relic")
  if cell.last:
-  places[nodes[cell.goal].kind]="Scan the floating heart. The turquoise ring leads back."
+  places[nodes[cell.goal].kind]=L.t("Scan the floating heart. To get back, cross the hall to the turquoise ring at the entrance.","relic")
 
 func set_deck(cell:Dictionary,value:bool) -> void:
  cell.joined=value
@@ -106,6 +127,7 @@ func set_deck(cell:Dictionary,value:bool) -> void:
  mechanism.floor_body.collision_layer=mechanism.layer if value else 0
 
 func enter_cell(h,id:int) -> void:
+ watch=null
  if active>=0:
   mechanism.root.hide();mechanism.root.queue_free()
   mechanism=null
@@ -119,6 +141,10 @@ func enter_cell(h,id:int) -> void:
  set_deck(cell,cell.joined)
  assembling=cell.joined
  mechanism.pose(1. if cell.joined else 0.,0.)
+ if cell.has("regulator"):
+  watch=preload("meridian_watch/station.gd").new()
+  watch.mount(mechanism.root,mechanism.flank,cell.radius)
+  watch.follow(h,1. if cell.joined else 0.)
 
 func drive(h,id:int) -> void:
  if active!=drives[id] or travel>0. or not h.walker.is_on_floor():return
@@ -127,7 +153,8 @@ func drive(h,id:int) -> void:
  travel=JOIN_TIME
  if not assembling:set_deck(cell,false)
  update_guide(frame.to_local(h.walker.global_position))
- h.notify("Joining bridge" if assembling else "Bridge folding  ·  Follow the outer lights")
+ if assembling:h.notify(L.t("The bridge plates are swinging into place.","relic"))
+ else:h.notify(L.t("The bridge is folding up. Follow the lights around the rim.","relic"))
 
 func tick_cell(h,dt:float) -> void:
  if active<0 or h.computer.visible:return
@@ -139,8 +166,9 @@ func tick_cell(h,dt:float) -> void:
   if travel<=0.:
    set_deck(cell,assembling)
    update_guide(frame.to_local(h.walker.global_position))
-   if assembling:h.notify("Bridge locked  ·  Clear to cross")
+   if assembling:h.notify(L.t("The plates have locked together. You can cross now.","relic"))
  mechanism.pose(fraction,dt)
+ if watch:watch.follow(h,fraction)
 
 func chamber_caption(id:int) -> String:
  if drives.has(id):

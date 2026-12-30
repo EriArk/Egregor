@@ -75,29 +75,29 @@ static func instructor(course, id: String) -> String:
 	if step == "locked":
 		var next: String = course.current().get("hint","")
 		var rule := t("I’ll lend you a blade after one aimed hit at Syd’s range.") if id == "ring" \
-				else t("I can lend you gear once Fenlo has your results.")
+				else t("I’ll set you up with loan gear as soon as Fenlo gets your results.")
 		return (rule+" "+next).strip_edges()
 	if course.graduated:
 		match id:
-			"range": return t("Back for the far plate, Captain? The rounds are still on us.")
-			"ring": return t("Welcome back, Captain. Want to try turning the arm aside this time?")
-			"smith": return t("Try your own setup at the range, Captain. We supply the rounds.")
+			"range": return t("Got your eye on the far plate this time, Captain? Rounds are still on us.")
+			"ring": return t("Back in the ring, Captain? How about knocking that arm aside this time?")
+			"smith": return t("Found a model you like, Captain? Try one at the range. The rounds are on us.")
 	if step == "yard":
-		return t("That’s the last drill. Brin’s waiting by the crane at the shipyard.")
+		return t("That’s the last drill. See the shipyard crane? Brin’s there. Tell him you’re ready for a trial flight.")
 	if step == "guard":
-		return t("The dummy hits back. Watch the arm wind up, then block, dodge or parry. One will do.")
+		return t("The dummy hits back. Watch the arm. It pulls back before it swings. One good block, dodge or parry will do.")
 	if id == "smith":
 		if step == "practice":
 			return ""
-		return t("Syd has a carbine ready at the line. The loan and the rounds are free.") if step == "shot" \
-				else t("Tala has a blade for you on the mat. Try the balance before you buy anything.")
+		return t("Keep your money. Syd’ll lend you a carbine at the firing line. Won’t charge you for the rounds either.") if step == "shot" \
+				else t("Thinking of buying a blade? Borrow one from Tala in the ring first. You can’t feel the balance by looking at it.")
 	if id == "range":
 		if step == "shot":
-			return t("A stray shot can pierce a hull. Take a carbine at the line and aim. One hit on the paint will do.")
+			return t("One stray round can pierce a hull. Borrow a carbine at the line. Pick a plate, steady your sights and give me one clean hit.")
 		if step == "blade":
-			return t("That plate rang out nicely. Tala’s got the ring ready for you.")
-		return t("Pick any lane for another round. The ammunition is free.")
+			return t("Hear that plate sing? That’s what I wanted. Tala’s ready for you in the ring.")
+		return t("Another round? Pick a lane. I’ll keep you in ammo.")
 	match step:
-		"shot": return t("Take aim and hit any plate at Syd’s range. Then I’ll lend you a blade.")
-		"blade": return t("Too far and you’ll cut air. Stand on the gold line, face the dummy and cut the cloth once.")
+		"shot": return t("Tell you what. One aimed hit at Syd’s range and I’ll lend you a blade. Any plate you like.")
+		"blade": return t("Stand too far back and all you’ll cut is air. Toes on the gold line, face the dummy. One cut through the cloth.")
 	return t("Fancy another bout? Try a parry just before the arm reaches you.")

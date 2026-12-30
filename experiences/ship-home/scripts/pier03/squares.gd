@@ -6,6 +6,7 @@ const Art=preload("park/art.gd")
 const Lanes=preload("layout.gd")
 var places:Array[Marker3D]=[]
 var generation:=0
+var first_pavilion:Node3D
 
 static func grade(coast,p:Vector3)->Transform3D:
  var y:float=coast.shore_height(Vector2(p.x,p.y),94.,0.,"ridge")
@@ -20,6 +21,7 @@ func install(flight,shore:Node3D,center:Vector3)->void:
   var frame:=Transform3D(Basis(Vector3.UP,deg_to_rad(p.w)),Vector3(p.x,p.y,p.z))
   var shelter:=Art.gazebo(park,frame,i)
   shelter.name="Pavilion%02d"%(i+1)
+  if i==0:first_pavilion=shelter
   flight.solid(center+frame.origin+Vector3.UP*1.79,Vector3(4.65,3.58,4.65))
  for row:Vector3 in Lanes.BENCHES:Art.bench(park,grade(flight.coast,row))
  for row:Vector3 in Lanes.LIGHTS:Art.lamp(park,grade(flight.coast,row))

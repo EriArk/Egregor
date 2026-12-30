@@ -8,16 +8,16 @@ const Gauge=preload("gauge.gd")
 const STATIONS:={"port":"Supply desk","garden":"Nursery valve","dam":"Intake gate","drive":"Brake and rings","mine":"Pump shed"}
 const SIGHTS:={"port":"Watch the ore traffic","garden":"Check the young trees","dam":"See the spillway","drive":"Look through the rings","mine":"Inspect the vein"}
 const NAMES:={"port":"Dispatcher","garden":"Orchard keeper","dam":"Lock keeper","drive":"Clockmaker","mine":"Shift foreman"}
-const CLUES:={"port":"The cage is underwater. The ore tug is still here.",
- "garden":"The old gauge is still set to notch %d.",
- "dam":"The current is running backwards.",
- "drive":"Brake the outer ring. The inner one has eight notches.",
- "mine":"The lift sank below its mark. Count the stripes."}
-const PAST:={"port":"The first full cart is on its way.",
- "garden":"Look at the buds. That branch was bare yesterday.",
- "dam":"The spillway is taking the surplus again.",
- "drive":"The small wheel is keeping time again.",
- "mine":"The shift can use the lower landing again."}
+const CLUES:={"port":"The ore tug’s still here asking when it can leave. The mine cage is underwater.",
+ "garden":"See where the old gauge stopped? Notch %d. That was our water level.",
+ "dam":"Watch the water at the gate. It’s running back upstream.",
+ "drive":"Brake the outer ring. See the notches on the inner ring? Eight in a full turn.",
+ "mine":"The cage has sunk below its mark. Count the stripes from that mark down."}
+const PAST:={"port":"First cart’s on its way, loaded to the brim. Now I can give that tug a departure time.",
+ "garden":"I checked that branch yesterday. Bare to the tip. Look at the buds now!",
+ "dam":"Hear that rush? The spillway’s taking the extra water again.",
+ "drive":"I could set my watch by that little wheel again.",
+ "mine":"That’s the lower landing back in use. I can send my shift down again."}
 const MUTATIONS:=["water_note","water_ticket","water_cancel","water_supply","water_survey","water_crew","water_sample"]
 const TURN:=["water_brake","water_less","water_more","water_release","water_match"]
 const CHANGE:=["water_supply","water_survey","water_crew"]
@@ -41,7 +41,7 @@ static func clue(h,place:String)->String:
   "garden":return t("Old level   ·   %d")%(net.datum+1)
   "dam":return t("Correction   ·   clockwise" if net.turn==1 else "Correction   ·   counterclockwise")
   "mine":return t("Stripes below the mark   ·   %d")%net.depth
-  "drive":return t("Count from 1 to 8, then back to 1.")
+  "drive":return t("After notch 8, count from 1 again.")
  return ""
 
 static func season(v,h)->String:
@@ -64,48 +64,48 @@ static func data(v,h,spot:String)->Array:
  if spot=="clue":
   if h.role!="port":note=clue(h,h.role)
   if h.role=="drive" and run.understood():note=Gauge.ruled(h.network)
-  if h.role=="port" and h.ledger(v).records.has(h.network.region):body=t("Four readings will let us reverse the drive.")
-  if h.role!="port" and run.found(h.role) and not run.complete():body=t("The journal already holds this reading.")
-  if run.complete():body=t(PAST[h.role]) if live else t("The pumps are working. Give it a moment.")
+  if h.role=="port" and h.ledger(v).records.has(h.network.region):body=t("Put all four readings together and we’ll know how to reverse the drive.")
+  if h.role!="port" and run.found(h.role) and not run.complete():body=t("You’ve already got this reading in your journal.")
+  if run.complete():body=t(PAST[h.role]) if live else t("The pumps are running. It’ll take a little while for the water to drop.")
   return [body,note]
  if spot=="station":
   match h.role:
    "port":
-    body=t("One ice block and a relay can run a spare pump.")
-    note=t("Unload at %s for %d cr.")%[v.Log.address(h.network.sites.mine),L.FEE]
-    if run.stamped:body=t("The waybill is ready. The cargo stays in your hold.")
+    body=t("The mine can run a spare pump on one block of ice and a relay.")
+    note=t("Delivery to %s pays %d cr.")%[v.Log.address(h.network.sites.mine),L.FEE]
+    if run.stamped:body=t("Waybill stamped. The cargo stays in your hold until you hand it over.")
    "garden":
-    body=t("We kept these saplings alive with a watering can.")
+    body=t("You’d be surprised how far we’ve walked with a watering can to keep these saplings alive.")
    "dam":
-    body=t("The gate is sound. The drive is pulling upstream.")
+    body=t("I’ve checked the gate. It’s sound. The drive’s pulling the water upstream.")
    "drive":
-    body=t("Without four readings we would be guessing.")
-    if run.understood():body=t("Hold the brake, turn the ring and release.");note=Gauge.ruled(h.network)
+    body=t("Guesswork’s a fine way to ruin a clock. I need all four readings.")
+    if run.understood():body=t("Brake on. Turn the ring till the pins line up. Then release the brake.");note=Gauge.ruled(h.network)
    "mine":
-    body=t("Ask the port to stamp a waybill for a spare pump.")
+    body=t("We’ve got a spare pump here. The port can stamp a waybill for the supplies.")
     note=v.Log.address(h.network.sites.port)+"    ·    "+t("Supply desk")
     if run.stamped:
-     body=t("This load will buy us twelve minutes.")
+     body=t("That load will keep the spare pump going for twelve minutes.")
      note=t("1 ice block + 1 relay   ·   %d cr")%L.FEE
  if spot=="vista":
   match h.role:
-   "port":body=t("Without ore the lighter cannot leave.")
-   "garden":body=t("The youngest roots need running water.")
-   "dam":body=t("The sluice has been quiet for days.")
-   "drive":body=t("If the two rings agree, the water flows downhill.")
-   "mine":body=t("We will see the seam when the water recedes.")
+   "port":body=t("That lighter’s ready to sail. I can’t send it out without ore.")
+   "garden":body=t("It’s the youngest roots I worry about. They need water running past them.")
+   "dam":body=t("I’m used to raising my voice here. The sluice has been quiet for days.")
+   "drive":body=t("Get those two rings in step and the water will run downhill again.")
+   "mine":body=t("There’s a seam down there. You’ll see it when the water drops.")
  if active:
-  body=t("The spare pump is holding. We still need the drive.")
+  body=t("The spare pump’s buying us time. We still need to fix the drive.")
   note=t("Pump %s")%L.duration(run.remaining(now))
  elif run.complete():
   note=season(v,h)
-  body=t(PAST[h.role]) if live else t("The pumps are working. Give it a moment.")
-  if h.role=="garden" and run.growth(now)<.12:body=t("The first drops have reached the roots.")
+  body=t(PAST[h.role]) if live else t("The pumps are running. It’ll take a little while for the water to drop.")
+  if h.role=="garden" and run.growth(now)<.12:body=t("There! The first drops have made it down to the roots.")
   if h.role=="mine" and spot=="vista" and now-run.fixed>=Course.DRAIN:
    match run.access:
-    Course.Access.NONE:body=t("Who should look after this seam?");note=t("The decision is permanent for this pilot.")
-    Course.Access.SURVEY:body=t("We are keeping the seam intact for the survey.");note=t("Research reserve")
-    Course.Access.CREW:body=t("The shift can spare you a few samples.");note=t("Titanium left   ·   %d")%(Course.LIMIT-run.samples)
+    Course.Access.NONE:body=t("Who do we put in charge of the seam, the surveyors or my crew?");note=t("The decision is permanent for this pilot.")
+    Course.Access.SURVEY:body=t("My crew’s leaving the seam untouched for the surveyors.");note=t("Research reserve")
+    Course.Access.CREW:body=t("My crew set aside three titanium samples for you, all told.");note=t("Titanium left   ·   %d")%(Course.LIMIT-run.samples)
  return [body,note]
 
 static func options(v,h)->void:
@@ -203,7 +203,7 @@ static func choose(v,h,row:Array)->void:
   var caption:=hint(v,h,row)
   v.open_menu([[BACK,v.Log.t("Back")],[action,agreed,true]],here,false)
   v.confirm=true
-  v.conversation.show(v,row[1],caption,t("The decision is permanent for this pilot.") if action!="water_supply" else t("The items leave the hold on delivery."),v.entry.key+"/keeper","warm")
+  v.conversation.show(v,row[1],caption,t("The decision is permanent for this pilot.") if action!="water_supply" else t("The ice and relay leave your hold on delivery."),v.entry.key+"/keeper","warm")
   return
  commit(v,h,action)
 

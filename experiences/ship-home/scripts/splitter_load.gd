@@ -92,7 +92,7 @@ static func route(home)->int:
   if not plan.is_empty():return plan.legs[0].minimum
  if id>=0 and id<a.CATALOG.size() and id!=Plan.here(f):
   var item:Dictionary=a.CATALOG[id]
-  if item.has("site") or item.has("drift") or item.has("stand_off"):return pilot.route_fuel(f,item.sector,id)
+  if a.pilot_stop(id):return pilot.route_fuel(f,item.sector,id)
  return 0
 
 static func nearest(home)->Dictionary:

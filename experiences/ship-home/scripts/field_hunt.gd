@@ -3,6 +3,7 @@ extends RefCounted
 ## Only deliberate, sighted Pulse shots at the extra adult count. No area
 ## damage, orphaned calves, loot from a packet or double pantry writes.
 const REACH:=18.
+const Words=preload("game_language.gd")
 var pending:=Vector3.INF
 var claim:=""
 var caption:=""
@@ -33,27 +34,27 @@ func reason(h,i:int)->String:
  var land=h.wildlife.ranges
  if not land.herd[i].get_meta("adult"):return "Young · protected"
  var m=land.model
- if i!=1:return "Herd guardian · protected"
- if m.hunt.stock<m.hunt.FULL:return "Herd recovering"
+ if i!=1:return "Hold fire. It guards the herd."
+ if m.hunt.stock<m.hunt.FULL:return "Let the herd graze and recover."
  if not h.kit.known(land.herd[i].genes.key) and not h.kit.known("herd-trail"):return "Scan animal or herd tracks"
  var w=h.flight.avionics.world
  if w.life.pantry.get("game",0)>=w.life.CAP:return "Galley full"
- if w.PORTS.has(land.contact) and w.life.town(land.contact).herd<3:return "Local herd recovering"
+ if w.PORTS.has(land.contact) and w.life.town(land.contact).herd<3:return "The local herd’s too small to hunt."
  if not h.store.writable:return "Cannot save hunt"
  var work=h.region_session.shore.work
- if work.reserved.has(work.GAME):return "Hunt reserved"
+ if work.reserved.has(work.GAME):return "You’ll have to wait a bit to hunt."
  return ""
 
 func cue(h)->void:
  action="";caption=""
  var i:=focus(h)
  if i<0:return
- caption=reason(h,i)
+ caption=Words.t(reason(h,i),"field-day")
  if caption:return
  if not h.walker.field_aiming:
-  action="field_aim";caption="Aim at adult"
+  action="field_aim";caption=Words.t("Aim at adult","field-day")
  elif h.kit.pulses>0 and h.kit.recharge<=0.:
-  action="tool_primary";caption="Hunt · Wild steak"
+  action="tool_primary";caption=Words.t("Hunt · Wild steak","field-day")
 
 func shoot(h)->Vector3:
  if not h.walker.field_aiming or h.kit.slot!=3:return Vector3.INF
@@ -61,7 +62,7 @@ func shoot(h)->Vector3:
  if i<0:return Vector3.INF
  var problem:=reason(h,i)
  if problem:
-  h.notify(problem)
+  h.notify(Words.t(problem,"field-day"))
   return Vector3.INF
  var land=h.wildlife.ranges
  var work=h.region_session.shore.work
@@ -83,7 +84,7 @@ func collect(h)->void:
  if not h.store.writable or life.pantry.get("game",0)>=life.CAP or m.source<0:return
  if w.PORTS.has(land.contact) and life.town(land.contact).herd<3:return
  if h.walker.global_position.distance_to(at)>REACH+3. or land.to_global(m.along(m.travelled)).distance_to(at)>7. or m.hunt.stock!=m.hunt.FULL:
-  h.notify("Herd moved on")
+  h.notify(Words.t("Herd moved on","field-day"))
   return
  var before:Dictionary=life.snapshot()
  var flight:float=m.flight
@@ -92,12 +93,12 @@ func collect(h)->void:
  if w.PORTS.has(land.contact):life.harvest(land.contact,true,6)
  if not h.store.save(h.rows):
   m.hunt.stock=m.hunt.FULL;m.flight=flight;life.restore(before)
-  h.notify("Could not save hunt")
+  h.notify(Words.t("Could not save hunt","field-day"))
   return
  work.finish(work.GAME)
- h.finds.add("game","bag","Wild game","Galley  /  Pantry","Season and fry a wild steak in the ship’s galley.")
+ h.finds.add("game","bag","Wild meat","Galley  /  Pantry","Salt the wild steak in the galley and sear it on both sides.")
  h.crew.bridge.field.record(h.crew.bridge.field.TRACK)
- h.notify("Wild game +1 · Ship galley")
+ h.notify(Words.t("Wild game +1 · Ship galley","field-meals"))
 
 # Only the local winner writes food. The island leader mirrors the newly
 # closed reservation once, checking the shooter's last shared shore pose.

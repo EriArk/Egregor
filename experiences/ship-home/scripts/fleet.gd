@@ -30,6 +30,7 @@ static func switch_block(pc,id:String) -> String:
  var s=h.store
  var w=h.flight.avionics.world
  if id==s.model:return "Current ship"
+ if w.get("workshop") and w.workshop.aboard():return "Unload the company %s before changing ships."%("cold locker" if w.workshop.good(w)==0 else "cargo locker")
  if w.company.aboard():return "Unload the company %s before changing ships."%("cold locker" if w.company.good(w)==0 else "cargo locker")
  if id==w.company.reserved():return "Reserved by company · Manage in My business."
  if not s.parked.has(id):return "Purchase this ship first."

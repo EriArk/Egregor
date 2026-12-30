@@ -23,7 +23,7 @@ static func openings(v, rows: Array) -> void:
 		if not volunteer.is_empty():
 			rows.append(["request",book.t("Escort the launch for free"),volunteer])
 	else:
-		v.notify(book.t("Launch assigned to %s") % book.address(book.order))
+		v.notify(book.t("The launch is bound for %s") % book.address(book.order))
 	var charter: Dictionary = fund.quote(owner,book,a,v.id,fund.CHARTER)
 	if not charter.is_empty():
 		rows.append(["charter",book.t("Charter a flight  ·  %d cr") % charter.shares.charge,charter])
@@ -59,7 +59,7 @@ static func help(book, row: Array) -> String:
 	if not q.get("funded",true):
 		return reason(q)
 	match row[0]:
-		"charter": return book.t("A shuttle brings the crew straight to the camp.")
+		"charter": return book.t("A charter takes the settlers straight to camp. No escort needed.")
 		"escort","request":
 			if q.shares.own_fuel: return t("Used pass · Fly on your fuel")
 			if row[0]=="escort": return t("Any station · Paid on arrival")
@@ -76,7 +76,7 @@ static func help(book, row: Array) -> String:
 static func load_note(book) -> String:
 	if book.launches and book.launches.active().get("shares",{}).get("own_fuel",false):
 		return t("Used pass · Fly on your fuel")
-	return book.t("The crew pays for the jump to this island.")
+	return book.t("The crew covers one jump to the island’s region.")
 
 
 static func result(book, site: int) -> String:

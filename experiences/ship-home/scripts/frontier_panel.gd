@@ -430,26 +430,26 @@ func hint(book,where:String,index:=-1)->String:
  if row[0].begins_with("kit_") or row[0]=="workshop_trade":return visit.Shops.hint(visit,row)
  match row[0]:
   "consign","collect","unload","decline","return_case":return book.freight.details(visit,row)
-  "ride","tram":return Log.t("No fare. Your ship travels with you.")
-  "enter_lift":return Log.t("Barter supplies and take freight orders.")
+  "ride","tram":return Log.t("The tram is free. Your ship comes along too.")
+  "enter_lift":return Log.t("Take the lift to the exchange to barter supplies or pick up freight orders.")
   "exit_sign":return Log.t("Lift to the pad")
-  "village":return Log.t("Explore the village on foot.")
-  "quay":return Log.t("Follow the lights back to the freight quay.")
+  "village":return Log.t("Walking to the village? I’ll show you the way to the office.")
+  "quay":return Log.t("See the lights? Follow them back to the freight quay.")
   "explore":return Log.t("Return to orbit and target %s")%Log.address(Log.site(visit.ship.flight.expedition.region,row[2]))
-  "survey":return Log.t("Mark the nearest uninhabited island in your atlas.")
-  "load":return Log.t("Expedition covers the jump to %s")%Log.address(book.order)
-  "request":return Log.t("Collect the crew at any station.")
+  "survey":return Log.t("I can mark the nearest uninhabited island in your atlas.")
+  "load":return Log.t("Jump to %s paid for by the expedition")%Log.address(book.order)
+  "request":return Log.t("Pick any station. The crew will meet you there.")
   "charter":
-   if visit.ship.flight.avionics.world.captain_credits<Log.cost(visit.id):return Log.t("Short of credits? Escort the launch for free.")
-   return Log.t("A shuttle brings the crew straight to the camp.")
+   if visit.ship.flight.avionics.world.captain_credits<Log.cost(visit.id):return Log.t("Short on credits? You can escort the launch for free.")
+   return Log.t("A charter takes the settlers straight to camp. No escort needed.")
   "trade":
    var good:String=Log.goods_for(visit.entry)[0]
    var stock:=Log.t("In the hold  ·  %d × %s")%[visit.ship.store.drift.stock.get(good,0),Log.t(Log.Hold.GOODS[good][0])]
    if book.berths.linked(visit.id)>=0:stock+="    ·    "+book.berths.frequency(visit.id)
    return stock
   "land":return Log.t("Meet the settlers")
-  "connect":return Log.t("This island will open for trade.")
-  "recover":return visit.Descent.t("Return to your landing site.") if visit.shore.away else Log.t("Return to the pad without losing progress.")
+  "connect":return Log.t("Open the freight line and we can start trading here.")
+  "recover":return visit.Descent.t("Return to your landing site.") if visit.shore.away else Log.t("Go back to the pad. You’ll keep your progress.")
   "choose_site":return visit.Descent.t("Choose level ground away from the pier.")
   "guide_ship":return visit.Descent.t("Follow the marker back to your lift.")
   "return_pad":return visit.Descent.t("A short flight on this island. No fuel needed.")
@@ -458,7 +458,7 @@ func hint(book,where:String,index:=-1)->String:
   "seek_spring":return visit.under.t("Touch the spring")
   "guide_workshop":return visit.Shops.t("Entrance on the mill porch")
   "guide_watch":return visit.Observation.title(visit)+"   ·   "+visit.Observation.t("Field recordings")
-  "next":return Log.t("Return to orbit and select another signal.")
+  "next":return Log.t("Return to orbit and switch to the next signal.")
   "cancel":return Log.address(book.order)
  return where
 

@@ -99,7 +99,7 @@ func finish(w,site:int,kind:int,made:int) -> void:
   var product:String=w.port_service(site).get("product",w.product_name(site,kind))
   w.report(site,"%s made %d × %s with supplies you delivered."%[R.CONTACTS[site].name,made,product])
 
-func arrival_note(w,job:Dictionary) -> String:
+func arrival_note(w,job:Dictionary,display:Dictionary={}) -> String:
  var site:int=job.dest
  var recipe:Dictionary=w.port_service(site)
  var message:="Captain delivered %s to %s."%[w.GOODS[job.good],R.CONTACTS[site].name]
@@ -107,7 +107,10 @@ func arrival_note(w,job:Dictionary) -> String:
  var stock:Array=w.ports[str(site)].stock
  for kind:int in recipe.inputs:
   var gap:int=recipe.inputs[kind]+w.reserved_exports(site,kind)-stock[kind]
-  if gap>0:return message+" Still need %d × %s."%[gap,w.GOODS[kind]]
+  if gap>0:
+   display.gap=gap;display.missing=kind
+   return message+" Still need %d × %s."%[gap,w.GOODS[kind]]
+ display.ready=true
  return message+" Supplies ready for a shift."
 
 static func integer(n:Variant,low:int,high:int) -> bool:

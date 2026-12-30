@@ -7,10 +7,10 @@ const INFIRMARY:=15
 const STATES:=["silent","answered","aboard","delivered","declined"]
 const JOURNAL:={
  "silent":"",
- "answered":"The cutter Lark broke apart crossing the field. Its crew reached the capsule, but the collar jammed. Match speed within 50 m and transfer the survivors.",
- "aboard":"The Lark's crew is safe aboard. One engineer has a splinted arm. Land at Lantern Biostation so the clinic can take over.",
+ "answered":"“There are two of us in the capsule. The docking collar’s jammed.” The cutter Lark broke apart crossing the field. You’ll need two free seats. Get within 50 m and match speed to take the crew aboard.",
+ "aboard":"Both of the Lark’s crew are aboard. The engineer is cradling her splinted arm. Land at Lantern Biostation. The clinic is expecting them.",
  "delivered":"At Lantern Biostation the engineer asked to send one message before the medics took her inside. The Lark never made port. Everyone on board did.",
- "declined":"You logged the Lark crew's coordinates and declined passage. Their last transmission is on file."
+ "declined":"You declined to take the crew aboard. The capsule’s coordinates and the Lark crew’s last call are in your log."
 }
 const LABEL:={"answered":"Survivors located","aboard":"Passengers aboard","delivered":"Crew ashore","declined":"Passage declined"}
 

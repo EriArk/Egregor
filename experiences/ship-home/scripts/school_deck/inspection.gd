@@ -503,7 +503,7 @@ func interact(id: String) -> bool:
 	match key:
 		"plate":
 			if _verified(_pilot, "issued" if _pilot.course.graduated else ("trial" if _pilot.course.completed("helm") else "painted"), fit.number.text):
-				_ship.notify("%s · %s\n%s" % [fit.holder.text, fit.number.text, t("The yard’s first gravity collar, cast in miniature.")])
+				_ship.notify("%s · %s\n%s" % [fit.holder.text, fit.number.text, t("The yard’s first gravity collar cast in miniature, right down to the three copper patches.")])
 		"armory":
 			rack.sync(_pilot.gear, fit)
 			if not _pilot.course.graduated and not _pilot.gear.in_range() and not _pilot.course.completed("armory"):
@@ -580,7 +580,7 @@ func _direction(key: String) -> String:
 				return t("Return loan gear at the range first.")
 			if rack.action() == "take":
 				return t("Take a weapon down, then hang it back up.")
-			return t("Hang a weapon on the centre catch. The side dials select it.")
+			return t("Pick a weapon with the side dials. Hang it on the centre catch.")
 		"systems": return t("Check the six sockets beside the weapon rack.")
 		"rescue": return t("Check the emergency splitter beside the fuel gauge.")
 		"fuel": return t("Read the fuel gauge next to the splitter.")

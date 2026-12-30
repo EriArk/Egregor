@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "res://shaders/spray_outline.gdshaderinc"
 uniform sampler2D bast : filter_linear_mipmap, repeat_enable;
 uniform sampler2D cuticle : filter_linear_mipmap, repeat_enable;
 uniform vec3 bark_surface=vec3(2.,1.,.5);
@@ -192,31 +193,16 @@ void fragment(){
  }else if(UV2.x>.5){
   vec2 tip=UV2-vec2(1.,0.);
   vec4 stencil=texture(sprays,tip);
-  // A whole downsampled branch can lie below the leaf cutoff. Keep a
-  // tapered core when only a handful of pixels represent its outline.
-  vec2 footprint=fwidth(tip);
-  float distant=smoothstep(.045,.27,max(footprint.x,footprint.y));
-  float wedge=abs(2.*tip.x-1.)+.86*abs(1.84*tip.y-.82);
-  float spine=1.-smoothstep(.64,1.02,wedge);
+  vec2 core=spray_core(tip);
   // Mid-range foliage folds several near shoots into one spray.
   // Retain the dense heart before its leaflets become sub-pixel.
   float stout=(!small && UV.y>.4) ? .139 : 0.;
-  if(stencil.a+spine*(distant*(brush ? .42 : .29)+stout)<.43-.37*stout)discard;
+  if(stencil.a+core.x*(core.y*(brush ? .42 : .29)+stout)<.43-.37*stout)discard;
   base*=.36+.92*stencil.r;
  }else if(!small && UV.y>1.5){
-  // Round the open shoulders of horizon foliage in fan coordinates.
-  // Broad overlapping lobes survive minification. Drop the notches
-  // once sub-pixel, with no additional texture or transparency pass.
-  vec2 foot=fwidth(cleft);
-  float resolved=1.-smoothstep(.12,.48,max(foot.x,foot.y));
-  vec2 at=vec2(abs(cleft.x),cleft.y);
-  vec2 heart=(at-vec2(.08,.38))*vec2(1.82,2.12);
-  vec2 wing=(at-vec2(.56,.53))*vec2(2.98,4.05);
-  vec2 tip=(at-vec2(.27,.754))*vec2(3.41,4.77);
-  float bud=min(dot(heart,heart),min(dot(wing,wing),dot(tip,tip)));
-  float veil=(fleck.g-.5)*.83;
-  if(bud>1.42+resolved*(veil-.47))discard;
-  base*=.94+.22*at.y-.14*at.x+resolved*(.07-.153*bud+.26*veil);
+  float folded=spray_outline(cleft,fleck.g);
+  if(folded<0.)discard;
+  base*=folded;
 #endif
  }else if(!small && UV2.x>=-4. && UV2.x<=-3.){
   // Folded leaf at an apple stem. Its central rib and side veins follow

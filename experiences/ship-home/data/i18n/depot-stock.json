@@ -1,0 +1,12 @@
+[
+  ["Wholesale fuel","Топливо оптом","燃料批发","Combustible al por mayor","Combustível no atacado","燃料の卸売"],
+  ["Bulk fuel · %d cr/unit","Топливо оптом · %d кр./ед.","燃料批发 · 单价 %d 信用点","Comb. mayorista · %d cr/ud.","Comb. no atacado · %d cr/un.","燃料の卸値 · 1単位%d Cr"],
+  ["Supplied","Запаса хватает","库存充足","Hay reservas","Estoque suficiente","在庫十分"],
+  ["%s · %d/%d fuel · %d cr/unit","%s · топливо %d/%d · %d кр./ед.","%s · 燃料 %d/%d · 单价 %d 信用点","%s · combustible %d/%d · %d cr/ud.","%s · combustível %d/%d · %d cr/un.","%s · 燃料 %d/%d · 1単位%d Cr"],
+  ["%d fuel incoming · %d aboard","Ждём %d ед. топлива · на борту %d","待到货 %d 单位燃料 · 已装船 %d","Se esperan %d uds. · %d a bordo","A receber %d un. · %d a bordo","燃料入荷予定 %d · 積載済み %d"],
+  ["%d fuel incoming · %d assigned","Ждём %d ед. · на %d есть перевозчик","待到货 %d 单位燃料 · 已接单 %d","Se esperan %d uds. · %d asignadas","A receber %d un. · %d com transporte","燃料入荷予定 %d · 担当決定 %d"],
+  ["%d canister · %d fuel incoming","%d канистра · ждём %d ед. топлива","%d 罐 · 待到货 %d 单位燃料","%d bidón · se esperan %d uds.","%d galão · a receber %d un.","燃料缶 %d 本 · 入荷予定 %d 単位"],
+  ["%d canisters · %d fuel incoming","%d канистры · ждём %d ед. топлива","%d 罐 · 待到货 %d 单位燃料","%d bidones · se esperan %d uds.","%d galões · a receber %d un.","燃料缶 %d 本 · 入荷予定 %d 単位"],
+  ["Awaiting supply","Ждём поставку","等待补给","A la espera de suministro","Aguardando entrega","補給待ち"],
+  ["Orders need spare fuel, funds and a delivery slot.","Для заказа нужны топливо у поставщика, деньги и место в очереди.","下单需要供货方有余油、买方有资金和空余的收货位。","El pedido requiere excedente, fondos y turno de entrega.","O pedido exige sobra de combustível, verba e vaga de entrega.","発注には供給元の余剰燃料と資金、受け入れ枠が必要です。"]
+]

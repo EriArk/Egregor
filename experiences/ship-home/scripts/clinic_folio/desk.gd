@@ -146,7 +146,7 @@ func _draw_retest(test: Retest) -> void:
 	if test.phase() >= 0:
 		difference = t("Speed difference · %s") % Pages.percentage((pair.x - pair.y) / pair.x)
 	_text(Rect2(L, 510, W, 43), difference, 25, P.HEAD, 1, CENTER)
-	_text(Rect2(L, 553, W, 39), t("Same speeds in both runs."), 21, P.MUTED, 1, CENTER)
+	_text(Rect2(L, 553, W, 39), t("Each rotor keeps its speed in both runs."), 21, P.MUTED, 1, CENTER)
 	if not test.reduced and not test.done():
 		Type._meter(_c, Rect2(R, 508, D, 8), test.elapsed / Retest.END)
 	_button("action", _ui.verb, true)
@@ -163,7 +163,7 @@ func _reading(test: Retest, i: int, box: Rect2) -> void:
 	if Pages.Visit.Language.current() in ["ru", "es", "pt_BR"]:
 		threshold = threshold.replace(".", ",")
 	_text(Rect2(R + 205, y + 12, D - 222, 48), threshold + "%", 30, P.INK, 1, RIGHT)
-	var cue := t("No rotor marked.")
+	var cue := t("No slower rotor detected.")
 	if data.marked >= 0:
 		cue = t("Left rotor · lower tone") if data.marked == 0 else t("Right rotor · lower tone")
 	_text(Rect2(R + 17, y + 62, D - 34, 65), cue if test.phase() >= i else "…", 23,

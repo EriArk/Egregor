@@ -9,21 +9,21 @@ const R = preload("../egregore_regions.gd")
 const PREFIX := "watch/"
 const LINES := {
 	"precision_dock": {"title": "Orchard bearing", "path": [0, 1, 0], "seats": 1,
-		"task": "Check the orchard bearing. Return for a precise manual dock."},
+		"task": "Take the orchard bearing without landing, then return for a precise manual docking."},
 	"damaged_return": {"title": "Alternate field", "path": [2, 7, 19], "seats": 1,
-		"task": "Check the relay. Slow at the island and land manually without hull loss."},
+		"task": "Take the relay bearing. Slow down on approach to the island and land by hand with no new hull damage."},
 	"blind_approach": {"title": "Relay handover", "path": [0, 1, 7, 2], "seats": 1,
-		"task": "Check both bearings. Dock precisely in simulation mode from the Landing panel."},
+		"task": "Take bearings on the orchard, then the relay. Use the Landing panel in simulation mode to dock precisely by hand."},
 	"fleet_recovery": {"title": "Second approach", "path": [16, 14, 2, 16], "seats": 2,
-		"task": "Check the atoll. Get clearance at Prism, fly clear and dock precisely back home."},
+		"task": "Take the atoll bearing. With Prism’s clearance, close to 600 m and pull out past 875 m without landing. Dock precisely by hand on return."},
 	"threat_intercepted": {"title": "Shield patrol", "path": [17, R.JACKAL, 17], "seats": 1,
-		"task": "Intercept or evade an incoming missile. Return the lookout to the Exchange.", "quiet": 60},
+		"task": "Intercept or evade a missile, or disable Jackal. Bring the lookout back to the Exchange.", "quiet": 60},
 	"convoy_protected": {"title": "Kiln relief", "path": [17, R.JACKAL, 20], "seats": 2,
-		"task": "Shield both relief workers, slow on approach and land at Kiln Caldera.", "quiet": 90},
+		"task": "Protect both relief workers from Jackal. On approach to Kiln Caldera, cover 20 m at 10 m/s or less in the marked band, then land.", "quiet": 90},
 	"crew_returned": {"title": "Homeward guard", "path": [11, 20, R.JACKAL, 17], "seats": 2,
-		"task": "Check Kiln. Evade or intercept a missile, or disable Jackal. Bring both crew to the Exchange without hull loss.", "quiet": 120},
+		"task": "At Kiln, close by 20 m at ≤10 m/s. Evade or intercept a missile, or disable Jackal. Bring both crew members to the Exchange with no new hull damage.", "quiet": 120},
 	"corridor_secured": {"title": "Clear passage", "path": [17, R.JACKAL, 12, 2], "seats": 2,
-		"task": "Intercept one missile and evade another, or disable Jackal. Check the garden and jump to Prism.", "quiet": 180}
+		"task": "In one pass, intercept one missile and evade another, or disable Jackal. Take the garden bearing, jump to Prism and dock.", "quiet": 180}
 }
 
 
@@ -53,7 +53,7 @@ static func other_work(h) -> bool:
 	if h.training.lesson != "" or h.training.voyage or h.day.trial.active() or h.store.pilot.gear.in_range() \
 			or not h.store.recall.is_empty() or h.frontier.active or h.harbour.active \
 			or atlas.towing or not atlas.freight.bill.is_empty() or w.pier_freight.get("held", 0) > 0 \
-			or (w.get("trade_office") and w.trade_office.aboard()) or (w.get("company") and w.company.aboard()) \
+			or (w.get("trade_office") and w.trade_office.aboard()) or (w.get("company") and w.company.aboard()) or (w.get("workshop") and w.workshop.aboard()) \
 			or w.passengers() > 0 or not w.passage.is_empty() or w.cargo_contract() != "" \
 			or w.survey.active >= 0 or not w.orbital.job.is_empty() or w.expedition.get("phase", "done") != "done" \
 			or w.lark_phase() == "answered" or w.cat_phase() in ["found", "aboard", "called"] \
@@ -73,7 +73,7 @@ static func patrol(a) -> String:
 	if a.sector != R.CONTACTS[R.JACKAL].sector:
 		return t("Find Jackal in Cinder Drift.")
 	if a.raid.active(a):
-		return t("A raider has the contact. Leave the encounter to find Jackal.")
+		return t("That contact is a raider. Break off before looking for Jackal.")
 	if a.hostile_id != R.JACKAL or not a.contact_present(R.JACKAL):
 		return t("No Jackal patrol on the Exchange–Kiln lane.")
 	if a.disabled_time > 0:

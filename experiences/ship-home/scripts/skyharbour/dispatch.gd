@@ -33,19 +33,19 @@ static func open(v,h,key:String)->void:
  var orders:Book=h.book(v)
  var pending:=orders.incoming(v.id)
  var rows:=[]
- var talk:=t("Choose a village. Three lights bring the ferry home.")
+ const Officer=preload("../quay_crew/pilotage.gd")
+ var talk:=Officer.invitation()
  if pending>=0:
   rows.append(["sky_show",t("Go to the signal desk"),v.id,"sky_signal"])
   rows.append(["sky_release",t("Recall the ferry"),v.id,pending])
-  talk=t("The ferry is holding for us. The lights wait for you.")
-  if h.flight.moving() and not h.flight.held:talk=t("Watch the ferry from the front window.")
-  elif h.flight.phase==P.BERTH:talk=t("The hatch is open. Welcome the ferry at the desk.")
+  talk=Officer.approach(h.flight,orders.line(v.id))
  elif orders.line(v.id)>=0:
   rows.append(["sky_show",t("Go to the signal desk"),v.id,"sky_signal"])
   if Book.stops(v.ship.store.frontier,v.id).size()>1:rows.append(["sky_list",t("Choose another village"),v.id,0])
-  talk=t("The village can trade again after three minutes.")
+  talk=Officer.regular_line()
   if orders.terminal.phase(v.id)==Book.Terminal.RUNNING:
-   talk=Branch.t("Your terminal keeps supplies moving to %s.")%addr(v,orders.terminal.stop(v.id))
+   var stop:=orders.terminal.stop(v.id)
+   talk=Officer.terminal(stop==orders.line(v.id),addr(v,stop))
  else:
   rows.append(["sky_list",t("Choose a village"),v.id,0])
  Branch.entry(v,h,rows)
@@ -125,7 +125,7 @@ static func clear_leg(v,h,lane:int)->bool:
  if craft.wanted()!=lane:
   h.room.song.touch("select",lane)
   h.mark_timer=1.36;h.mark_lane=lane
-  h.error=t("Match the flashing light")
+  h.error=t("Choose the light that’s flashing")
   return false
  var result:String=h.book(v).change(v.ship,"sky_light",v.id,craft.destination,lane)
  if result!="":
@@ -195,22 +195,22 @@ static func hint(v,h,row:Array)->String:
  var regular:=orders.line(v.id)
  var pending:=orders.incoming(v.id)
  match row[0]:
-  "sky_show":return h.label(row[3]) if row[3]!=h.LIFT else t("Find the plate with three lights")
-  "sky_list","sky_call":return t("One regular line per station")
+  "sky_show":return h.label(row[3]) if row[3]!=h.LIFT else t("Look for the round lift plate with three lights")
+  "sky_list","sky_call":return t("One regular ferry route per station")
   "sky_light":
    if h.flight.wanted()>=0:return t("Light the way")+"    ·    "+t(P.LAMP_NAMES[h.flight.wanted()])
-  "sky_assist":return t("You decide when to open the line")
+  "sky_assist":return t("The crew handles the lights. You decide when to open the line.")
   "sky_hold","sky_skip","sky_watch":
    if pending>=0:return t("Incoming from %s")%addr(v,pending)
   "sky_berth":
    if orders.terminal.phase(v.id)==Book.Terminal.RUNNING:
     var island:=orders.terminal.stop(v.id)
     if island==regular:return Branch.t("Your terminal keeps supplies moving to %s.")%addr(v,island)
-    if island==pending:return t("Replace the line to %s")%addr(v,regular)+"  ·  "+Book.Terminal.t("Barter every 120 s")
-   if regular>=0:return t("Replace the line to %s")%addr(v,regular)
+    if island==pending:return t("The old route to %s will close")%addr(v,regular)+"  ·  "+Book.Terminal.t("Barter every 120 s")
+   if regular>=0:return t("The old route to %s will close")%addr(v,regular)
    return t("Ordinary barter every 180 s")
   "sky_release":
-   if regular>=0:return t("Keep the line to %s")%addr(v,regular)
-   return t("Return the lights to standby")
+   if regular>=0:return t("The route to %s stays open")%addr(v,regular)
+   return t("The signal lights go back on standby")
  return line(v,h)
 

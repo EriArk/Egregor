@@ -49,7 +49,7 @@ static func paint(v, h, p) -> void:
 		terms = t("Station work %s  ·  Wiring %s") % [base, wiring]
 		var world = v.ship.flight.avionics.world
 		costs = t("Total %s  ·  Available %s") % [v.Log.t("%d cr") % Slip.price(own), v.Log.t("%d cr") % world.captain_credits]
-		status = t("Deliver the relay, then return to launch. Only the terminal is yours.")
+		status = t("Deliver the relay, then come back to open the line. You own just the terminal.")
 		var why := Terminal.mandate(world)
 		if not why.is_empty():
 			status = why + "  ·  " + t("The public ferry is open to all.")
@@ -61,15 +61,15 @@ static func paint(v, h, p) -> void:
 		terms = Desk.result(v, v.id)
 		costs = t("Paid %s") % (v.Log.t("%d cr") % slip.paid)
 		costs += "  ·  " + (t("My relay") if slip.supplied else t("Yard relay"))
-		status = t("The village counter takes the sealed relay.")
+		status = t("Take the sealed relay to the trade post or the village office.")
 		if state == Terminal.FITTED:
-			status = t("The shore has signed. Launch at the relief map.")
+			status = t("The village signed for the relay. Dispatch the first run at the relief map.")
 		elif state == Terminal.RUNNING:
 			status = t("The public ferry now serves %s.") % v.Log.address(berths.line(v.id))
 	if not h.error.is_empty():
 		status = h.error
 		tint = Paper.PEACH
-	var effect := t("Barter · 1 village 120 s · 2 at 180 s each")
+	var effect := t("Barter · 1 village every 120 s · 2 every 180 s each")
 	Paper.card(p, Rect2(24., 367., 700., 329.))
 	Paper.pill(p, Rect2(45., 383., 657., 48.), Paper.HEAD)
 	Sheet.words(p, Rect2(61., 385., 240., 44.), title, 22, Paper.CREAM)

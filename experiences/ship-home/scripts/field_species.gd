@@ -3,6 +3,7 @@ extends RefCounted
 ## Field guide and habitat generator share stable, save-safe keys. Each row
 ## describes a local population, not an individual coat or a quest reward.
 const Gene=preload("res://addons/avatar/fauna/genome.gd")
+const Language=preload("game_language.gd")
 const LABELS={
  "fox":"duskbrush","crow":"goldwing","snake":"glass-ribbon",
  "spider":"dew-weaver","fish":"veilfin"}
@@ -12,61 +13,61 @@ const PLACES={
  "fen":"the drowned forest","canopy":"hanging gardens","reef":"coral nurseries"}
 # Habitat, body plan, size, coat, accent, observation.
 const KINDS={
- "pearpuff":["orchard","hare",.71,"e6a673","96f3ad","The pale ears tip forward just before a hop."],
- "pip-skink":["orchard","skink",.79,"5ab572","ffbb45","Its short legs carry a long, fruit-coloured tail."],
- "honey-loop":["orchard","coil",.84,"e89132","ffeb8b","Count the bright rings rippling behind its head."],
- "petal-bee":["orchard","bee",.86,"ffb640","ffda98","The stripes stay level as its clear wings beat."],
- "applecrest":["orchard","chick",.90,"df5948","9de077","A leaf-like crest bobs above its short beak as it pecks."],
- "orchard-wisp":["orchard","spore",.72,"bc638a","ffec91","Drifting spores orbit a living cap."],
+ "pearpuff":["orchard","hare",.71,"e6a673","96f3ad","When those pale ears tip forward, the hop is coming."],
+ "pip-skink":["orchard","skink",.79,"5ab572","ffbb45","All that tail, the colour of ripe fruit, on four very short legs."],
+ "honey-loop":["orchard","coil",.84,"e89132","ffeb8b","Try counting the bright rings. A ripple starts just behind the head."],
+ "petal-bee":["orchard","bee",.86,"ffb640","ffda98","The clear wings are a blur. The stripes stay perfectly level."],
+ "applecrest":["orchard","chick",.90,"df5948","9de077","With each peck of the little beak, a leaf seems to nod on its head."],
+ "orchard-wisp":["orchard","spore",.72,"bc638a","ffec91","What looks like a halo around the living cap is a little orbit of spores."],
 
- "bracken-fawn":["autumn","stag",1.09,"b26340","ffbc4c","Forked antlers grow above a pair of soft, swivelling ears."],
- "copper-sail":["autumn","sail",.91,"cd602d","ffb834","The fan along its back folds into a long tapering tail."],
- "maple-hood":["autumn","hood",.86,"b64339","ffa960","It wears a wide collar the colour of fallen leaves."],
- "silk-lantern":["autumn","moth",1.02,"ab4f52","ffd288","A second pair of wings fans out below the first."],
- "acorn-owl":["autumn","owl",1.07,"9b603e","ffd57c","Its ear tufts turn with its head while its feet stay planted."],
- "dapple-drift":["autumn","bell",.89,"ea833c","f7e580","A little floating bell trails a fringe of soft feelers."],
+ "bracken-fawn":["autumn","stag",1.09,"b26340","ffbc4c","Under the forked antlers, two soft ears turn this way and that."],
+ "copper-sail":["autumn","sail",.91,"cd602d","ffb834","The fan on its back narrows to a fine point at the end of a long tail."],
+ "maple-hood":["autumn","hood",.86,"b64339","ffa960","Its wide collar could pass for a fallen maple leaf."],
+ "silk-lantern":["autumn","moth",1.02,"ab4f52","ffd288","Watch just below the wings. A second pair opens like a fan."],
+ "acorn-owl":["autumn","owl",1.07,"9b603e","ffd57c","Head and ear tufts turn together. The feet haven’t budged."],
+ "dapple-drift":["autumn","bell",.89,"ea833c","f7e580","A tiny bell floats past, trailing a fringe of soft feelers."],
 
- "rushback":["reed","shell",.96,"538746","cbe881","The domed shell rises above the stems as it grazes."],
- "pool-frill":["reed","gill",1.06,"44959a","ff90ad","Six feathery gills wave beside its cheeks."],
- "rush-knot":["reed","tassel",.93,"498369","c6e859","Follow the nodding lure at the very end of the tail."],
- "rain-darner":["reed","darter",1.01,"267eac","7ffad4","A long abdomen balances two pairs of narrow wings."],
- "shell-stilt":["reed","wader",1.06,"699ba3","ffa25e","It bends its long neck to probe the reeds."],
- "reed-skipper":["reed","kite",.83,"528c83","acffb1","Paired fins carry this flat grazer over marsh grass."],
+ "rushback":["reed","shell",.96,"538746","cbe881","As it grazes, a dome of shell rises above the stems."],
+ "pool-frill":["reed","gill",1.06,"44959a","ff90ad","Six gills, soft as feathers, wave beside its cheeks."],
+ "rush-knot":["reed","tassel",.93,"498369","c6e859","That nodding lure is the very tip of its tail."],
+ "rain-darner":["reed","darter",1.01,"267eac","7ffad4","Two pairs of slender wings, balanced by a long abdomen."],
+ "shell-stilt":["reed","wader",1.06,"699ba3","ffa25e","A bend of that long neck sends its bill deep into the reeds."],
+ "reed-skipper":["reed","kite",.83,"528c83","acffb1","A pair of fins lifts this flat grazer clear of the marsh grass."],
 
- "crag-curl":["steppe","ram",1.19,"cf9350","ffe1a1","A pair of heavy curled horns frames the face."],
- "sun-bib":["steppe","frill",.94,"f0992f","ec5632","Look for the bright rays around its throat."],
- "sand-crown":["steppe","horn",1.07,"b57c45","ffe387","A pair of swept horns breaks the outline of its head."],
- "drum-scarab":["steppe","beetle",1.14,"326997","ffcc6e","Six legs carry a split metallic shell and a forked horn."],
- "dust-runner":["steppe","chick",1.1,"d7814b","ffe979","A striped crest stands out against bare stone."],
- "sun-orbit":["steppe","orb",.94,"bf623e","ffdf79","A small satellite circles the living centre of a tilted ring."],
+ "crag-curl":["steppe","ram",1.19,"cf9350","ffe1a1","Two heavy horns curl down either side of its face."],
+ "sun-bib":["steppe","frill",.94,"f0992f","ec5632","Look under the chin for a little sunburst of bright rays."],
+ "sand-crown":["steppe","horn",1.07,"b57c45","ffe387","Even in silhouette you can see the two horns swept back from its head."],
+ "drum-scarab":["steppe","beetle",1.14,"326997","ffcc6e","Six legs under a split shell with a metallic sheen. The horn forks at the tip."],
+ "dust-runner":["steppe","chick",1.1,"d7814b","ffe979","On bare stone the striped crest gives it away."],
+ "sun-orbit":["steppe","orb",.94,"bf623e","ffdf79","A small moon circles a living heart inside a tilted ring."],
 
- "kiln-ram":["ember","ram",1.32,"78425a","ff8146","Its coiled horns have warm, ember-coloured ends."],
- "basalt-sail":["ember","sail",1.28,"504762","ff6436","The dark plates along its back are edged in fire."],
- "coal-knot":["ember","tassel",1.12,"543446","ff7c32","A coal-bright lure bobs at the tip of a dark tail."],
- "forge-bee":["ember","bee",1.13,"ef643d","ffb951","Its broad abdomen is banded like layers of volcanic rock."],
- "ash-diver":["ember","swift",1.12,"734068","ff9c3b","Its long, pointed bill reaches flowers from a hover."],
- "cinder-cap":["ember","spore",1.04,"b44038","ffcc51","Glowing motes circle a red umbrella of living tissue."],
+ "kiln-ram":["ember","ram",1.32,"78425a","ff8146","Follow the curl of either horn right to the tip. There’s a coal still burning, or so it looks."],
+ "basalt-sail":["ember","sail",1.28,"504762","ff6436","Each dark plate on its back has a thin rim the colour of flame."],
+ "coal-knot":["ember","tassel",1.12,"543446","ff7c32","An ember dances in the ash. Look closely and you’ll see the dark tail working the lure."],
+ "forge-bee":["ember","bee",1.13,"ef643d","ffb951","The bands on that plump belly could have been cut from the rock of the crater wall."],
+ "ash-diver":["ember","swift",1.12,"734068","ff9c3b","It hangs in the air above a flower. Only the tip of that long bill dives in."],
+ "cinder-cap":["ember","spore",1.04,"b44038","ffcc51","A few sparks keep circling the same red parasol. Both the parasol and the sparks are alive."],
 
- "quartz-prong":["prism","stag",.96,"5974ad","84f9ff","Blue branching antlers catch the light from the reef."],
- "opal-skink":["prism","skink",1.15,"7663c9","6af1fa","Bright markings continue from its sides to its tail."],
- "mirror-hood":["prism","hood",1.1,"505bc4","77fcf0","Its broad hood is patterned like a mineral fan."],
- "shard-darner":["prism","darter",1.27,"7760c7","95ecff","Glass-coloured wings move in opposing pairs."],
- "lens-owl":["prism","owl",.81,"7165b1","81efff","Watch the tufts above its two pale eye discs."],
- "split-halo":["prism","orb",1.09,"5741a6","69fff6","Its luminous moons rise and fall in a tilted orbit."],
+ "quartz-prong":["prism","stag",.96,"5974ad","84f9ff","Light off the reef runs up the blue antlers to the last little fork."],
+ "opal-skink":["prism","skink",1.15,"7663c9","6af1fa","Where does the tail begin? The bright pattern runs straight on from the flanks."],
+ "mirror-hood":["prism","hood",1.1,"505bc4","77fcf0","Its hood opens into a fan, each fold picked out like a facet in cut stone."],
+ "shard-darner":["prism","darter",1.27,"7760c7","95ecff","One pair of glassy wings comes up just as the other goes down."],
+ "lens-owl":["prism","owl",.81,"7165b1","81efff","Two pale discs give it a scholarly air. Then you notice the tufts sticking up above them."],
+ "split-halo":["prism","orb",1.09,"5741a6","69fff6","Its bright little moons dip low on one side of their orbit and climb high on the other."],
 
- "bog-puff":["fen","hare",.86,"627b75","a8f893","The ears twitch first when this marsh jumper pauses."],
- "mire-bib":["fen","frill",1.12,"486b68","cf73fc","Violet frills surround a low, long-snouted head."],
- "thorn-knot":["fen","horn",1.24,"395351","c1f26a","Two pale thorns mark the head of this dark crawler."],
- "ghost-silk":["fen","moth",1.3,"574477","7bffd5","Pale eyespots flash on four broad wings."],
- "lantern-stilt":["fen","wader",1.22,"49536c","ffb066","Its orange bill dips between the roots on long legs."],
- "wake-bell":["fen","bell",1.17,"6850aa","64faff","Long luminous tendrils hang just above the undergrowth."],
+ "bog-puff":["fen","hare",.86,"627b75","a8f893","Between hops it can sit perfectly still. The ears always give in first."],
+ "mire-bib":["fen","frill",1.12,"486b68","cf73fc","It carries its head low, the long snout poking out of a violet ruff."],
+ "thorn-knot":["fen","horn",1.24,"395351","c1f26a","Two pale thorns are moving together. That’s the head. The rest is dark and very close to the ground."],
+ "ghost-silk":["fen","moth",1.3,"574477","7bffd5","For a moment you feel watched. Pale eyes wink from four broad wings."],
+ "lantern-stilt":["fen","wader",1.22,"49536c","ffb066","Those long legs straddle the roots with ease. The orange bill goes fishing in the gaps."],
+ "wake-bell":["fen","bell",1.17,"6850aa","64faff","The long threads of light hanging from the bell almost brush the tops of the shrubs."],
 
- "fern-plate":["canopy","shell",.83,"3c977c","e1ef80","A ring of leaf blades grows on its arched shell."],
- "bloom-frill":["canopy","gill",.83,"d66d91","ffdb77","Its pink gills spread like a second set of petals."],
- "vine-loop":["canopy","coil",1.14,"2a8868","ffd579","Pale bands travel in a wave between the blossoms."],
- "pearl-scarab":["reef","beetle",.88,"3f99ab","f1a7fe","Pink horns rise between two glossy wing cases."],
- "tide-swift":["reef","swift",.86,"128ea2","ffb581","The long bill reaches coral without the wings touching it."],
- "coral-skate":["reef","kite",1.21,"625dc1","76f0fb","The entire edge of each fin flexes as it drifts."]
+ "fern-plate":["canopy","shell",.83,"3c977c","e1ef80","A whole wreath of leaves goes by, growing out of a small domed shell."],
+ "bloom-frill":["canopy","gill",.83,"d66d91","ffdb77","Among the flowers its pink gills look like an extra row of petals."],
+ "vine-loop":["canopy","coil",1.14,"2a8868","ffd579","A ripple of pale bands passes between the blossoms. Try to follow just one band."],
+ "pearl-scarab":["reef","beetle",.88,"3f99ab","f1a7fe","Look between the glossy wing cases for a glimpse of pink horn."],
+ "tide-swift":["reef","swift",.86,"128ea2","ffb581","The bill is just long enough to reach the coral without grazing it with a wing."],
+ "coral-skate":["reef","kite",1.21,"625dc1","76f0fb","It seems to drift until you see the wave running all the way along each fin."]
 }
 # Nursery populations also have an outdoor range. Access never depends on
 # rolling a particular relic layout or repeatedly reloading a single tier.
@@ -91,14 +92,17 @@ const DISTINCT=[
 # keep their keys, ancestry and ecology even before the first contact.
 const ARRIVALS:=["coral-skate","wake-bell","split-halo","orchard-wisp","reed-skipper","sun-orbit","cinder-cap","dapple-drift"]
 const CURRENT_NOTES:={
- "kite":"Carries seeds to a second clearing. Cut the silk before its young are lost.",
- "bell":"Moves through webs to shelter young and strengthen hives.",
- "orb":"Condenses mist. Look for new forage along neighbouring trails.",
- "spore":"Leaves rich soil and feeds nearby hives. Young can get caught in webs."}
+ "kite":"It can carry seeds a whole clearing away. Watch the little ones for snags. A quick cut through the silk can save them.",
+ "bell":"You can tell when one of these little bells has come through. The hives nearby are stronger for the visit.",
+ "orb":"It draws water out of the mist. Watch for fresh grazing along the trails nearby.",
+ "spore":"It feeds the hives nearby and leaves the earth richer. Its young sometimes get tangled in silk."}
+
+static func t(source:String)->String:
+ return Language.t(source,"field-species")
 
 static func report(key:String,discovered:bool)->String:
- var origin:="Lumi · Pale Harbour" if discovered else "Unknown current"
- return origin+"   ·   "+CURRENT_NOTES[KINDS[key][1]]+" "+entry(key)[2]
+ var origin:=t("Lumi · Pale Harbour" if discovered else "Unknown current")
+ return origin+"   ·   "+t(CURRENT_NOTES[KINDS[key][1]])+" "+entry(key)[2]
 
 static func entry(key:String)->Array:
  var data:Array=KINDS[key]
@@ -110,8 +114,16 @@ static func entry(key:String)->Array:
   var kind:int=SETTLERS[region].find(key)
   if kind<0:continue
   if not homes.has(PLACES[region]):homes.append(PLACES[region])
-  note=" Follow the young to a new "+("nest." if kind else "burrow.")
- return ["Wildlife",key.capitalize(),data[5]+" "+habits(data[1])+" Look in "+" and ".join(homes)+"."+note]
+  note=" "+t("Follow the young to their new nest." if kind else "Follow the young to their new burrow.")
+ # Deduplicate the original habitats before giving each locale its own phrasing.
+ var range_text:=t(homes[0])
+ if homes.size()==3:
+  range_text=t("%s, %s and %s")%[range_text,t(homes[1]),t(homes[2])]
+ else:
+  for i in range(1,homes.size()):
+   range_text=t("%s and %s")%[range_text,t(homes[i])]
+ var title:=key.capitalize() if Language.current()=="en" else t(key.left(1).to_upper()+key.substr(1))
+ return ["Wildlife",title,t(data[5])+" "+habits(data[1])+" "+t("Look in %s.")%range_text+note]
 
 static func local_keys(biome:String)->Array:
  var keys:=[]
@@ -133,25 +145,25 @@ static func residents(biome:String,site:String,diet:String)->Array:
  return [specimen(keys[0],diet),specimen(keys[1],diet)]
 
 const NOTES={
- "grazer":"Grazes a patch down and fertilises the soil. Heavy grazers can tear a web.",
- "browser":"Browses shoots and carries seeds to another feeding spot, creating cover.",
- "gardener":"Ferries seeds under its shell. The next patch grows a little denser.",
- "stalker":"Chases smaller ground prey. Thick cover gives prey more time to react.",
- "ambush":"Waits for passing prey after a meal. Can catch a web weaver.",
- "burrower":"Hunts from cover at short range, including near spider colonies.",
- "pouncer":"Pounces on insects and spiders. Weaver colonies shrink when it hunts.",
- "basker":"Strips tender growth and leaves rich soil behind.",
- "raider":"Picks through webs without sticking and hunts the weavers.",
- "filter":"Filters spores and returns nutrients to the meadow.",
- "pollinator":"Crosses between blooms, speeding regrowth and attracting small insects.",
- "recycler":"Breaks down litter, restoring even depleted feeding sites.",
- "interceptor":"Intercepts pollinators and floating spores. Can be caught in silk.",
- "sower":"Drops seeds between feeding sites and helps prey find shelter.",
- "disperser":"Carries seeds on the wind, adding food and shelter.",
- "mycelium":"Spreads a living carpet that feeds new growth and hides prey.",
- "condenser":"Returns moisture to every feeding site in the clearing.",
- "nurse":"Moves freely through webs and helps young grow under thicker cover.",
- "weaver":"Catches fliers and ground prey. Each catch thickens the nest. Shoot through silk to free prey."}
+ "grazer":"Crops the grass close and manures the patch. A heavy grazer can walk right through a web.",
+ "browser":"Nibbles the shoots here, drops the seeds at the next feeding ground. New cover grows there.",
+ "gardener":"Seeds travel under the shell. The next patch grows a little thicker for it.",
+ "stalker":"Runs down smaller animals on the ground. In thick cover they get a moment longer to dodge.",
+ "ambush":"After a meal it waits for prey to come to it. Even a web weaver can end up on the menu.",
+ "burrower":"Strikes from cover at close range, sometimes right beside a spider colony.",
+ "pouncer":"Springs on insects and spiders. Where it hunts, the colonies of weavers dwindle.",
+ "basker":"Strips the tender shoots bare. The soil is richer after it feeds.",
+ "raider":"Picks a path through sticky threads without getting caught. It’s hunting the weavers.",
+ "filter":"Strains out drifting spores and returns their nutrients to the meadow.",
+ "pollinator":"Flits from bloom to bloom. Flowers grow back sooner and small insects come to visit.",
+ "recycler":"Breaks down fallen litter. Even a patch grazed bare can feed the herd again.",
+ "interceptor":"Snatches pollinators and spores in flight. A strand of silk can catch it in turn.",
+ "sower":"Seeds spill along the paths between feeding grounds. Small prey can hide in what sprouts.",
+ "disperser":"Rides the wind with a cargo of seeds. Where they land, food and shelter grow.",
+ "mycelium":"Spreads a living carpet underfoot. It feeds the next crop and hides small prey.",
+ "condenser":"Brings moisture back to every feeding patch in the clearing.",
+ "nurse":"Goes straight through webs. Under its care the cover grows thicker and the young grow up sheltered.",
+ "weaver":"Catches prey on the wing and on the ground. Every catch thickens the nest. Shoot through the silk to free a captive."}
 
 static func habits(rig:String)->String:
- return NOTES[preload("res://addons/avatar/fauna/ecology.gd").ROLES[rig]]
+ return t(NOTES[preload("res://addons/avatar/fauna/ecology.gd").ROLES[rig]])

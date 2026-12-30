@@ -27,32 +27,32 @@ static func stories(site:int,visits:int,returning:bool,flock:bool)->Array:
  match site:
   0:
    if visits==0 and not returning:
-    return [t("One long flash, then two quick ones. That’s my answer to your light."),
-     t("Our boats follow the lights. I wave too, in case someone’s looking.")]
+    return [t("Did you catch that? One long flash and two quick ones. That was me answering your light."),
+     t("The lights are enough to guide our boats. I wave anyway. What if someone’s waving back?")]
    if visits%2==0:
-    return [t("Back along the current! I know that light."),
-     t("Our map ends where yours begins. Here, we can fold the two together.")]
-   return [t("Sometimes I tuck my compass away and watch the bridge lamps."),
-    t("Jade for the gardens, rose for the looms. Even my feet know the way.")]
+    return [t("I’d know that light anywhere! The current’s brought you back to us."),
+     t("See where our map runs out? That’s the edge of yours. Put them together and the edges meet right here.")]
+   return [t("Sometimes I leave my compass in my pocket and follow the bridge lamps."),
+    t("Jade takes you to the gardens, rose to the looms. My feet turn before I’ve even thought about it.")]
   1:
    if visits==0:
-    return [t("Watch the hoops. The little ones stop at the flowers before they fly through."),
-     t("On the islands, use your scanner to find the flock. I look for the smallest one first.")]
+    return [t("Keep an eye on the hoops. The little ones always stop for a visit with the flowers before they fly through."),
+     t("Your scanner will pick up the flock on the islands. Me, I can’t settle till I’ve spotted the tiniest one.")]
    if visits%2==1:
-    return [t("Three little lights by the hoops. Can you pick out the youngest?") if flock else
-     t("A quiet moment between flocks. I can see every petal again."),
-     t("I try to count them, but I always end up waving.")]
-   return [t("I keep my lamp low over the flowers."),
-    t("That way the little ones can see the path without losing sight of each other.")]
+    return [t("See those three little lights by the hoops? Which one do you think is the baby?") if flock else
+     t("It goes so quiet between flocks. You can make out every petal again."),
+     t("I always start counting on my fingers. Then I need that hand to wave goodbye.")]
+   return [t("See how low I hold my lamp? Almost brushing the flowers."),
+    t("Down here it lights the way for the little ones, and they can still see each other.")]
   _:
    if visits==0:
-    return [t("A light sail needs no wind. It opens when it hears the beacon."),
-     t("I like the instant before it opens. All that light in a single fold!")]
+    return [t("You could wait all day for a breeze. A light sail opens the moment it hears the beacon, wind or no wind."),
+     t("My favourite part’s just before it opens. How do you fit that much light into one little fold?")]
    if visits%2==1:
-    return [t("See those threads between the spires? I check the tension with one finger."),
-     t("If I pluck two at once, even my parcel hums.")]
-   return [t("Miri reads the bridge lights. I watch how they run along the threads."),
-    t("It’s easier to spot a loose one when it catches the rose light.")]
+    return [t("Those threads between the spires? One little pluck tells me how tight they are."),
+     t("But pluck two together and I can feel the bundle in my hands humming along.")]
+   return [t("Miri can read those bridge lights like a chart. I like to watch the light run down a thread."),
+    t("As soon as it turns rose, you can pick out a slack thread from here.")]
 
 # The last page asks the question. The cost stays visible while reading and
 # the first response is always safe, even with instant text and held Confirm.
@@ -65,10 +65,10 @@ static func offer(ship,site:int,visits:int,flock:bool)->Dictionary:
  var label:=""
  var choices:Array=[]
  if site==0 and to:
-  pages.append(t("You’ve got the spool. Follow the bridge lights to the other end."))
+  pages.append(t("That spool’s already with you. Keep the bridge lights in sight and you’ll reach the far side."))
   note=t("Spool → %s")%address(to)
  elif Trade.waiting(world,site):
-  pages.append(t("The next boat will bring another bundle. Stay and watch the lights with me."))
+  pages.append(t("Another bundle’s coming on the next boat. Want to watch the lights with me while we wait?"))
   # A number frozen at the start of the story can outlive the next boat.
   # Keep the countdown on the quay card where it can follow the world clock.
   note=port_name(site)
@@ -76,11 +76,11 @@ static func offer(ship,site:int,visits:int,flock:bool)->Dictionary:
   pages.append(t("Your hold is offline. Fit the compression module on the lower deck, then come back."))
  elif site==0:
   var destination:=1+Trade.batch(world.now,0)%2
-  pages.append(t("Will you carry a spool across? The quartz is yours when you hand it over."))
+  pages.append(t("Could you take a spool across for me? They’ll give you a piece of quartz when you hand it over."))
   note=t("Spool → %s")%address(destination)+"   ·   +1 "+good("quartz")
   action="take";label=t("Take the spool")
  elif to==site:
-  pages.append(t("Is that Miri’s spool for me? I have a piece of quartz for you."))
+  pages.append(t("Oh, is that my spool from Miri? I’ve got your piece of quartz right here."))
   note=t("Spool → %s")%name_tag(site)+"   ·   +1 "+good("quartz")
   action="deliver";label=t("Hand over the spool")
  else:
@@ -88,11 +88,11 @@ static func offer(ship,site:int,visits:int,flock:bool)->Dictionary:
   var count:=int(ship.store.drift.stock.get(cost,0))
   note="1 "+good(cost)+" ("+t("In hold: %d")%count+")  →  1 "+good(Trade.GOODS[site])
   if count<1:
-   pages.append(t("Bring me a block of volatile ice from your hold and we can trade.") if site==1 else
-    t("Bring me a piece of magnetite from your hold and we can trade."))
+   pages.append(t("Any volatile ice in your hold? Bring me one block and we can trade.") if site==1 else
+    t("I could use some magnetite. Bring me one piece from your hold and I’ll trade you for it."))
   else:
-   pages.append(t("Trade a block of volatile ice for my carbon weave?") if site==1 else
-    t("Trade a piece of magnetite for my signal relay?"))
+   pages.append(t("How about my carbon weave for one block of your volatile ice?") if site==1 else
+    t("I’ve got a signal relay here. Swap me a piece of magnetite for it?"))
    action="trade";label=t("Confirm trade")
  if not action.is_empty():
   choices=[{"id":"later","title":t("Not now")},{"id":action,"title":label}]

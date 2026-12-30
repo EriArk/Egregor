@@ -36,7 +36,7 @@ const TEXT := {
 	"hit":"Hit",
 	"miss":"Miss · Face the dummy",
 	"wide":"Miss · Check your aim",
-	"limit":"Wait for the projectile",
+	"limit":"Wait for the shot to land",
 	"landing":"Land to reset the series",
 	"stagger":"Recovering",
 	"reserve":"Empty · Change rack"
@@ -456,7 +456,7 @@ func hint(ribbon, h, controls, at: String, p: Vector3, drill: Drill, state: Dict
 		# to its owner and offer a defence that still works in place.
 		_offered = "dodge" if at == "ring" else ""
 		key = controls.glyph(h.prompts,_offered)
-		row[1] = t("Dodge as the arm sweeps") if at == "ring" else t("Step away from the station")
+		row[1] = t("Dodge as the arm sweeps") if at == "ring" else t("Take a step away from the station")
 	ribbon._hint(key,row[1],"",true,row[1])
 	return true
 

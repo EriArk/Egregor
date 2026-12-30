@@ -5,6 +5,7 @@ const Traits = preload("res://scripts/pilot_traits/effects.gd")
 const Session=preload("res://addons/avatar/world_session.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Console=preload("res://scripts/crew_console.gd")
+const Language=preload("game_language.gd")
 const TITLES=["Helm","Navigation","Engineering","Fighter"]
 const NONE=[0,0,0,0,0,0,0,0,0,0,0,0,0]
 enum {WAIT,COURSE,POWER,LAUNCH,RECOVER,MARK,INTERCEPT,BYPASS}
@@ -81,12 +82,12 @@ func set_roster(all:Array):
  else:net.select_world("","Solo")
  if transfer:
   var leaders=members.filter(func(row):return row.captain)
-  var title="Captain  ·  "+str(leaders[0].get("name","")).left(24) if leaders else "New captain"
-  if captain:ship.notify(bridge.access_notice() if bridge.unavailable() else "You are captain  ·  Hosting from your ship")
+  var title=Language.t("Captain","online")+"  ·  "+str(leaders[0].get("name","")).left(24) if leaders else Language.t("New captain","crew-access")
+  if captain:ship.notify(bridge.access_notice() if bridge.unavailable() else Language.t("You’re captain. The crew can board your ship.","crew-access"))
   elif follow and id:
    var reason=bridge.request_board(true)
-   ship.notify(title+"  /  "+(reason if reason else "Boarding…"))
-  else:ship.notify(title+"  /  Board from Field link → Crew")
+   ship.notify(title+"  /  "+(reason if reason else Language.t("Boarding…","crew-access")))
+  else:ship.notify(title+"  /  "+Language.t("Board via Field link → Crew","crew-access"))
 
 func _build(i:int)->Node3D:
  var root=Node3D.new()
@@ -151,11 +152,11 @@ func nearby(p:Vector2)->String:
 func take(index:int):
  if bridge.unavailable():ship.notify(bridge.access_notice());return
  if captain:
-  var name=net.members.get(roles[index],"Free")
-  ship.notify(TITLES[index]+"  ·  "+name+"   /   Centre helm reserved for you");return
+  var name=net.members.get(roles[index],Language.t("Free","crew-access"))
+  ship.notify(Language.t(TITLES[index],"online")+"  ·  "+name+"   /   "+Language.t("The centre helm is yours, Captain.","crew-access"));return
  if index<=0 or index>=roster.size() or not net.admitted or net.releasing or not net.last_snapshot or not telemetry.has("vessel"):
-  ship.notify("Waiting for the captain’s link");return
- if roles[index] and roles[index]!=net.visit:ship.notify("Station occupied");return
+  ship.notify(Language.t("Waiting for the captain’s link","crew-access"));return
+ if roles[index] and roles[index]!=net.visit:ship.notify(Language.t("Station occupied","crew-access"));return
  if index<3:
   ship.leisure=seats[index-1].get_node("Seat")
   ship.walker.rest_at(ship.leisure)
@@ -297,8 +298,8 @@ func assign(poses:Dictionary,held:Dictionary={}):
  if before!=roles:
   var tags=[]
   for i in range(1,4):
-   if roles[i]:tags.append(TITLES[i]+"  ·  "+str(net.members.get(roles[i],"Crew")))
-  ship.notify("    /    ".join(tags) if tags else "Helm  ·  All stations returned")
+   if roles[i]:tags.append(Language.t(TITLES[i],"online")+"  ·  "+str(net.members.get(roles[i],Language.t("Crew","online"))))
+  ship.notify("    /    ".join(tags) if tags else Language.t("You have control of all stations again.","crew-access"))
   var book:=Traits.current(ship)
   if ship.walker.seated:
    var radio=ship.flight.avionics
@@ -322,7 +323,7 @@ func command(peer:String,op:int,arg:int)->String:
  if op==COURSE and peer==owners[1] and arg in a.Regions.BERTH_CONTACT:
   if ship.flight.remote_helm or ship.flight.autopilot.active():return "Helm busy"
   if a.navigate_to(arg):
-   ship.notify("Navigator  ·  "+a.CATALOG[arg].name)
+   ship.notify(Language.t("The navigator set course for %s.","crew-access")%a.CATALOG[arg].name)
    return "Course set"
   return "Course unavailable"
  if op==POWER and peer==owners[2] and arg in [0,1,2]:
@@ -368,6 +369,6 @@ func tick(dt:float):
  var now=Time.get_ticks_msec()
  if roles[seat]==net.visit:requested_at=now
  if not net.admitted or net.releasing or now-net.last_snapshot>Session.SILENCE_MS or (roles[seat]!=net.visit and (roles[seat] or now-requested_at>1550)):
-  leave();ship.notify("Station unavailable  ·  Try again");return
+  leave();ship.notify(Language.t("Station unavailable. Try again.","crew-access"));return
  if order[1]==WAIT and now>notice_until and notice!="Connecting…":notice=""
  panel.tick(dt)

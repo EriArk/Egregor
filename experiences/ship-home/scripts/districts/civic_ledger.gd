@@ -166,7 +166,7 @@ func change(ship,action:String,id:int)->String:
   "kit_pay":
    if not personal or phase_now not in [PAUSED,REQUESTED]:return err
    charge=book.cost(id)
-   if world.captain_credits<charge:return t("Need more credits. Self pickup is free.")
+   if world.captain_credits<charge:return t("Short on credits for delivery. Pickup is free.")
    if depot.credits>2147483647-charge:return err
    next=SPONSORED
   "kit_start":

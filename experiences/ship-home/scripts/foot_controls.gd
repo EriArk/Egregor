@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Channel=preload("field_channel.gd")
 const Ring=preload("action_ring.gd")
 const Cue=preload("res://addons/avatar/interaction_cue.gd")
 ## Context for the character only. Stations, editors and the cockpit own their own pad.
@@ -69,6 +70,16 @@ func mark() -> void:
  var query:=PhysicsRayQueryParameters3D.create(origin,end,ship.walker.collision_mask,[ship.walker.get_rid()])
  var hit:=camera.get_world_3d().direct_space_state.intersect_ray(query)
  marker.global_position=hit.get("position",end)+Vector3.UP*.16
+
+func power_name(index:int) -> String:
+ if index==0:return Ring.L.t("Shield","controls")
+ return Channel.t(POWERS[index]) if index==1 else Ring.L.t(POWERS[index],"school-range")
+
+func power_detail(index:int,wait:float) -> String:
+ if wait>0.:return Channel.t("%.1f s")%wait
+ if index==1:return Channel.t("Hold to fly")
+ var cost:=int(ship.walker.WARD_COST) if index==0 else int(Channel.Combat.MOVES[&"arc" if index==2 else &"frost"].mana)
+ return Channel.t("%d mana")%cost
 
 func power(index:int) -> bool:
  if index<0 or index>=POWERS.size() or (index>=2 and not can_cast()):return false
@@ -277,7 +288,7 @@ func route(e:InputEvent) -> bool:
      return true
     var cycle:=[0,2,3] if can_cast() else [0]
     ability=cycle[posmod(cycle.find(ability)+(-1 if key==JOY_BUTTON_DPAD_LEFT else 1),cycle.size())]
-    ship.notify(POWERS[ability])
+    ship.notify(Channel.t(POWERS[0]) if ability==0 else power_name(ability))
   JOY_BUTTON_DPAD_UP:
    if e.pressed:mark_time=0
    elif mark_time>=0:mark();mark_time=-1
@@ -315,11 +326,11 @@ func _physics_process(dt:float) -> void:
   queue_redraw()
 
 func _draw() -> void:
- var font:=ThemeDB.fallback_font
+ var font:=Ring.L.font_for(Ring.L.current())
  var center:=size*.5
  if wheel:
-  var hint:="LS / RS   ·   Centre to cancel"
-  if owner_key==-1:hint="Drag to choose"
+  var hint:=Channel.t("LS / RS   ·   Centre to cancel")
+  if owner_key==-1:hint=Channel.t("Drag to choose")
   var hand:=caption("In hand · %s")%caption(ship.kit.NAMES[ship.kit.slot])
   Ring.paint(self,choices_art,selection,caption("Gear" if owner_key==JOY_BUTTON_DPAD_DOWN else "Tools"),hand,hint,true)
  elif ability_held:
@@ -335,7 +346,7 @@ func _draw() -> void:
    draw_style_box(shape,Rect2(at-Vector2(82,28),Vector2(164,56)))
    var key:int=ship.desktop_input.physical(2,BUTTONS[i]) if ship.desktop_input else BUTTONS[i]
    Deck.Icons.pad_button(self,ship.prompts.button_name(key),at-Vector2(60,0),tone,Deck.BG)
-   var details:=["10 mana","Hold to fly","12 mana","18 mana"]
+   var detail:=power_detail(i,wait)
    Deck.Icons.draw(self,["shield","boost","charge","modules"][i],at+Vector2(63,8),18,Deck.AQUA)
-   draw_string(font,at+Vector2(-39,0),POWERS[i],HORIZONTAL_ALIGNMENT_LEFT,119,17,tone)
-   draw_string(font,at+Vector2(-39,18),"%.1f s"%wait if wait>0 else details[i],HORIZONTAL_ALIGNMENT_LEFT,119,14,Deck.AQUA)
+   draw_string(font,at+Vector2(-39,0),power_name(i),HORIZONTAL_ALIGNMENT_LEFT,119,17,tone)
+   draw_string(font,at+Vector2(-39,18),detail,HORIZONTAL_ALIGNMENT_LEFT,92,14,Deck.AQUA)

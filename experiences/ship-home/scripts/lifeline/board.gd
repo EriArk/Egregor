@@ -89,7 +89,7 @@ func _measure(rod, index: int) -> void:
 		station.select(index)
 	elif station.can_submit():
 		if not Routes.correct(step, station.readings, index):
-			_problem = Notes.t("Check the readings and try another point.")
+			_problem = Notes.t("Compare all three readings. Try another float.")
 		else:
 			var result := finish(rod.home)
 			if not result.is_empty():
@@ -197,7 +197,7 @@ func draw(rod) -> void:
 	var items := []
 	for value: int in station.readings:
 		items.append(str(value) if value else "?")
-	var detail := Notes.t("Move the ring to read all three floats.")
+	var detail := Notes.t("Hold the ring at each of the three floats until a number appears.")
 	if station.can_submit():
 		detail = Notes.t("Confirm the selected reading.")
 	if _problem != "":
@@ -220,8 +220,8 @@ func note(rod) -> String:
 		return _notice if rod.phase == rod.Phase.READY else ""
 	if rod.phase == rod.Phase.LANDED:
 		if matches(rod):
-			return Notes.t("Release alive to count this catch.")
-		return Notes.t("Outside the survey area. Try another cast.")
+			return Notes.t("That’s the one. Release it alive to log the catch.")
+		return Notes.t("This cast missed the survey area. Try again.")
 	return Notes.task(step)
 
 

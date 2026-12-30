@@ -621,6 +621,11 @@ func show_specimen(result:Dictionary) -> void:
  display_model=Node3D.new();add_child(display_model);display_model.position=SHELF_POS
  var mount:=display_model
  art.cylinder(mount,Vector3.UP*0.014,0.135,0.028,Art.BRASS)
+ if result.result_type=="keepsake":
+  var copy:=preload("bazaar_stamp/keepsake.gd").place(mount)
+  copy.position.y=.028
+  copy.rotation.y=PI
+  return
  if result.result_type=="plant":
   const Garden=preload("res://scripts/botanical_garden.gd")
   var leaf:=Color("639079")

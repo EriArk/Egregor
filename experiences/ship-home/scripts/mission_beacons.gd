@@ -5,6 +5,7 @@ const L=preload("game_language.gd")
 const Shore=preload("shore_text.gd")
 const Mail=preload("letter_desk.gd")
 const Through=preload("orchard_passage.gd")
+const Dinner=preload("supper/journal.gd")
 const Paper=preload("world_paper.gd")
 const GOLD=Color("ffda83")
 const MINT=Color("74f4d2")
@@ -181,9 +182,17 @@ func objective(job:Dictionary)->Vector3:
    return path.boarding()
   return path.aboard(job.station)
  var goal:int=job.goal
+ if job.has("siskin") and goal<0:return Vector3.INF
+ if job.has("workshop"):
+  if goal<0:return Vector3.INF
+  if job.ink=="aboard" and f.mode==f.Mode.BERTH and site==goal:
+   if ship.walker.seated:return waiting(preload("workrooms/desk.gd").t("Ship computer · My business"))
+   if ship.outside:return path.boarding()
+   return path.aboard("computer")
  if goal<0 or goal>=a.CATALOG.size():return waiting("Updating waypoint…")
  if a.transit>0:return waiting("Jump in progress…")
- var orbital:bool=job.has("plan") and not a.world.orbital.ready() and a.sector==a.CATALOG[goal].sector and a.range_to(goal)<8.
+ var spacewalk:bool=(job.has("plan") and not a.world.orbital.ready()) or (job.has("siskin") and a.eva_stop(goal))
+ var orbital:bool=spacewalk and a.sector==a.CATALOG[goal].sector and a.range_to(goal)<8.
  if ship.walker.seated or ship.fighter.active:
   if f.mode==f.Mode.BERTH and site==goal:
    if job.has("letter"):return waiting("Journal → Open letter")
@@ -225,6 +234,23 @@ func shore(job:Dictionary)->Vector3:
  var w=f.avionics.world
  var berth:int=ship.visit_berth()
  var room=f.station_rooms.get(berth)
+ if job.has("workshop") and f.workrooms.has(berth):
+  path.step=preload("workrooms/desk.gd").t("Packing bench")
+  return path.toward(f.workrooms[berth].target())
+ if job.has("refit") and room:
+  var stop:Vector3=room.desk_point("port_service",room.to_local(ship.walker.global_position))
+  if not stop.is_finite():stop=room.SERVICE_COUNTER
+  path.step=preload("yard_work/report.gd").t("Lantern shipyard")
+  return path.toward(room.to_global(stop))
+ if job.has("siskin") and room and is_instance_valid(room.resident) and room.resident.is_visible_in_tree():
+  return path.toward(room.resident.global_position)
+ if job.has("dinner"):
+  path.step=Dinner.t("Gazebo")
+  return path.toward(Dinner.waypoint(ship,job))
+ if job.has("grass"):
+  status=ship.search_scene.heading()
+  if ship.search_scene.remaining>0.:caption=text("%d m")%ceili(ship.search_scene.remaining)
+  return path.toward(ship.search_scene.waypoint(ship))
  if job.has("sample"):
   var sample=ship.kit.local_sample(job.sample)
   if not is_instance_valid(sample) or ship.kit.exhausted(job.sample):return Vector3.INF
@@ -328,7 +354,7 @@ func _draw():
  var distance:=origin.distance_to(marker)
  if not fly:
   if distance<.65:return
-  if distance<2.4 and ship.prompts.strip.visible and ship._station()!="":
+  if distance<2.4 and (ship.prompts.strip.visible or ship.prompts.bubble.is_visible_in_tree()) and ship._station()!="":
    var target=ship._station_target(ship._station())
    if target is Vector3 and target.distance_to(marker)<1.4:return
  var ray:=cam.to_local(marker)

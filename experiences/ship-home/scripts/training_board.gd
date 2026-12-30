@@ -104,16 +104,16 @@ func _curriculum() -> void:
  row(0,first,372,81)
  row(first,main-first,464,81)
  if tab==0 and coach.trip.survey_allowed():
-  choice("survey",coach.trip.SURVEY,"scan",menu.survey,"A recorded discovery or a sample is enough. You keep the sample.")
+  choice("survey",coach.trip.SURVEY,"scan",menu.survey,"A scan or a sample will do. Whatever you collect is yours to keep.")
  if tab==0 and coach.trip.can_finish_scan():
-  choice("reading",coach.trip.READING,"scan",menu.finish_scan,"Use your recorded discovery. Return aboard for the report.")
+  choice("reading",coach.trip.READING,"scan",menu.finish_scan,"Your scan is enough. You can file the report on deck while docked.")
  if studio.is_empty():
   if coach.lesson in coach.GOALS and not coach.voyage:
    choice("goal",t("Resume")+" · "+t(coach.GOALS[coach.lesson][0]),coach.GOALS[coach.lesson][1],menu.begin_lesson.bind(coach.lesson))
   if coach.lesson=="" and coach.pilot!="" and not menu.ship.crew.bridge.guest and not menu.ship.flight.remote_helm:
    choice("hint",L.t(coach.help_action(),"first-outcomes"),"tune",_field_help)
   choice("wiki","Encyclopedia","search",menu.open_wiki,"Look up a topic or launch a related exercise.")
-  if coach.lesson!="":choice("stop","Stop training","clear",menu.stop_training,"Keep your voyage checkpoint. Resume in Journal when ready.")
+  if coach.lesson!="":choice("stop","Stop training","clear",menu.stop_training,"Pause the voyage whenever you like. Your journal keeps your place.")
   choice("back","Back","back",menu.back,"Return to the pause menu.")
  else:
   choice("back","Back","back",menu.back,L.t("Step out of the simulator.","nearshore-rooms"))
@@ -290,7 +290,7 @@ func _poster(info:Dictionary) -> void:
   if resume:tag="First voyage"
   if id=="invite":title="Try the new first voyage?"
   action="Resume voyage" if resume else ("Replay voyage" if p.decision=="complete" else "Start voyage")
-  copy=coach.trip.description() if resume else "Take a delivery or go straight to an island survey. Pause and resume whenever you like."
+  copy=coach.trip.description() if resume else "Get paid for a delivery or take your scanner out to an island. You can pause the trip and pick it up later."
   tone=Paper.SUN
  elif id==coach.lesson and not coach.voyage:action="Resume lesson"
  elif id in coach.done:action="Practise again"

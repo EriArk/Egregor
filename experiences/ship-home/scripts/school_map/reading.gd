@@ -393,7 +393,7 @@ func _tour() -> Array:
 				if course.completed("stabilize"):
 					reading = W.t("Stabilization complete")
 			"magic":
-				body = W.t("The open basin is a quiet stop. Magic is optional and can wait until long after graduation.")
+				body = W.t("It’s quiet by the basin. If you ever fancy a lesson in magic, Nevi will teach you any time after graduation.")
 			"lab":
 				if points.has("lamp"):
 					focus = "lamp"

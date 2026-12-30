@@ -56,9 +56,9 @@ func offer()->Dictionary:
 func field_note()->String:
  if logbook.facts.has("study"):
   var row:Dictionary=logbook.facts.study
-  return t("On Dr. Neri’s desk by the aquarium — %s · %s · %s")%[logbook.study_label(row),logbook.study_name(row),row.call]
- if ship.survey.complete(ship.survey.HARE):return t("Dr. Neri has filed the reedhare sighting. You can look it up in the bestiary.")
- return t("Dr. Neri studies Echo Orchard. Ask by the aquarium at Lantern Biostation. You can help with just a scanner.")
+  return t("Your call sign’s on Dr. Neri’s desk by the aquarium. The card reads — %s · %s · %s")%[logbook.study_label(row),logbook.study_name(row),row.call]
+ if ship.survey.complete(ship.survey.HARE):return t("You know the reedhare in the bestiary? Dr. Neri put your sighting on that page.")
+ return t("Know who’d be glad to see you with a scanner? Dr. Neri. She studies Echo Orchard. You’ll find her by the aquarium at Lantern Biostation.")
 
 func show_page(id:String):
  page=id
@@ -80,21 +80,23 @@ func show_page(id:String):
    else:
     var lot:=offer()
     if not lot.is_empty():host.body.text=logbook.forecast(lot,true)
-    elif history=="later":host.body.text=t("Welcome back. See what the next shift needs before you take anything on.")
-    elif logbook.facts.has("delivery"):host.body.text=t("Good to see you again. Check the fuel before you promise a delivery.")
+    elif history=="later":host.body.text=t("Back for a look? I’ll show you what the next shift needs. No need to commit.")
+    elif logbook.facts.has("delivery"):
+     var aside:=preload("quay_crew/bench.gd").line(ship,site)
+     host.body.text=aside if not aside.is_empty() else t("Good to see you. How’s your tank? I’d check before saying yes to a load.")
     else:host.body.text=field_note()
   "why":
-   host.body.text=t("The dock pays on delivery. Or take a scanner to Echo Orchard for Dr. Neri.")
+   host.body.text=t("The port pays when you hand over the cargo. Feel like flying light? Dr. Neri could use a scan from any island. Echo Orchard, for one.")
    host.other.text=t("Not now")
   "thanks":
    var row:Dictionary=logbook.facts.delivery
-   var opening:=t("Welcome back, %s · %s received") if history=="thanks" else t("Thanks, %s · %s received")
+   var opening:=t("Good to see you, %s. I remember that load — %s.") if history=="thanks" else t("Thanks, %s. I’ve signed for the lot — %s.")
    host.body.text=opening%[row.call,logbook.cargo_label(row)]+"  ·  "+logbook.received_note(site)
    host.primary.text=t("At the pier");host.other.text=t("Fieldwork")
   "pier":
    var journey:Dictionary=Through.journey(ship.flight.avionics.world)
-   var note:="Sella is by the pier on Echo Orchard. She has two apple trees and a long way to go. Ask her about them."
-   if journey.has("met"):note="You know Sella. Her journey and the two apple trees are in your journal."
+   var note:="Sella’s by the pier on Echo Orchard. Ask her how far she’s taking those two apple trees."
+   if journey.has("met"):note="Oh, you’ve met Sella! The trip with those two apple trees is in your journal."
    if journey.has("arrived"):note="Nila planted both apple trees by the canal on Glass Atoll. Have you seen them?"
    host.body.text=t(note)
    var fresh:=Through.can_refer(ship)
@@ -106,7 +108,7 @@ func show_page(id:String):
    host.body.text=field_note()
    host.primary.text=t("See you");host.other.text=t("At the pier")
   "later":
-   host.body.text=t("No rush. I’ll be here by the stock panel. Come back when you’re ready.")
+   host.body.text=t("Fair enough. You know where to find me. Right here by the stock panel.")
    host.primary.text=t("See you");host.other.hide()
 
 func visit(answer:String)->bool:

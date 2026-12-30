@@ -8,6 +8,8 @@ const Lanes=preload("../lanes.gd")
 const Lod=preload("res://scripts/scenery_lod.gd")
 const Eddy=preload("res://scripts/field_noise.gd")
 const LIBRARY:="res://assets/pier03/garden/trees.res"
+const Graft=preload("graft.gd")
+const NEAR_TREES:={&"tree0_0":0,&"tree1_0":1,&"tree2_0":2}
 const MAIN_FOOT:=Vector3(-7.52,0.,-8.66)
 const MOTHER_HEIGHT:=8.47
 const WORKSHOP:=Pier.WORKSHOP
@@ -338,11 +340,11 @@ func _plant(name:StringName,at:Vector3,basis:Basis,size:Vector3)->void:
  bed[name].append(Transform3D(basis.scaled_local(size),at))
 
 func _batch(parent:Node3D,id:StringName,rows:Array,ink:ShaderMaterial,first:float,last:float,bounds:=AABB(),cover:=false,shadow:=false)->MultiMeshInstance3D:
- var data:=MultiMesh.new()
- data.transform_format=MultiMesh.TRANSFORM_3D
- data.mesh=library.get_meta(id)
- data.use_custom_data=true
- data.instance_count=rows.size()
+ var model:Mesh=library.get_meta(id)
+ # Only graft the familiar rows inside 27 m. The hero tree, harvest
+ # points and original library are also used in the approach survey.
+ if NEAR_TREES.has(id):model=Graft.near(model,NEAR_TREES[id])
+ var data:=Lod.painted(model,rows.size())
  for i in rows.size():
   var pose:Transform3D=rows[i]
   data.set_instance_transform(i,pose)

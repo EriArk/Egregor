@@ -263,6 +263,12 @@ func route_vector() -> Vector3:
  var target:=garage() if returning() else clearing()
  return to_local(get_parent_node_3d().to_global(origin()+target))
 
+# Stop on the real pad before the ramp takes control of the buggy. The
+# field team cannot check a driver in after the character has gone aboard.
+func _stop_at_bay() -> bool:
+ speed=0.;velocity=Vector3.ZERO
+ return not home.get(&"search_scene") or home.search_scene.hand_over(home,"buggy")
+
 func interact() -> void:
  var unload:bool=not touring() and data().cargo=="instruments" and distance(clearing())<=5
  var exit_at:Variant=null
@@ -276,8 +282,9 @@ func interact() -> void:
   if home.bay.active:home.notify(home.bay.text(home.bay.BUSY));return
   if home.bay.rig.blocked(true,true):home.notify(home.bay.text(home.bay.OBSTRUCTED));return
   if not home.bay.road.plot(home):home.notify(home.bay.text("No clear lane around this pad."));return
-  speed=0.;velocity=Vector3.ZERO
+  if not _stop_at_bay():return
   home.bay.begin(self,true);return
+ if exit_at==null and not _stop_at_bay():return
  if touring():
   if exit_at==null:recover()
   else:leave(exit_at)

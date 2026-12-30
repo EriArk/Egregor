@@ -37,6 +37,9 @@ func journal(h) -> Dictionary:
 	if not _available(h): return {}
 	return Case.journal(h.flight.avionics.world.record.search_party)
 
+func footpath() -> PackedVector3Array:
+	return _trail.path
+
 func _land(h):
 	if not _shore(h): return null
 	var land = h.wildlife.ranges
@@ -181,6 +184,8 @@ func _candidate(h, row: Dictionary, op: String, actor) -> Dictionary:
 			proof = [transport.kind]
 		_:
 			if driving or not row.has("enter"): return {}
+			if actor is Vector3 and (not Readings.scanner(h) or not actor.is_finite() \
+					or h.kit.aim(op,actor,h.walker).is_empty()): return {}
 			match op:
 				"witness":
 					if not _witness(h): return {}
@@ -188,9 +193,14 @@ func _candidate(h, row: Dictionary, op: String, actor) -> Dictionary:
 					var signs := Readings.boots(h, land, _trail, row.enter[0]) if op == "boot" else Readings.animals(h, land, _trail)
 					var sign := Readings.nearest(h, land, signs)
 					if sign.is_empty(): return {}
+					if actor is Vector3 and not actor.is_equal_approx(sign.point + Vector3.UP * .045): return {}
 					proof = [sign.age, sign.bearing, sign.kind]
 				"observe", "compare":
-					proof = Readings.observation(h, land, op == "observe" or not row.has("study"))
+					var water := op == "observe" or not row.has("study")
+					if actor is Vector3:
+						var place: Vector3 = land.to_global(_trail.spring if water else _trail.bower)
+						if not actor.is_equal_approx(place + Vector3.UP * (.16 if water else 1.92)): return {}
+					proof = Readings.observation(h, land, water)
 					if proof.is_empty(): return {}
 				"meet", "study", "relay":
 					if not is_instance_valid(actor) or not actor is Node3D: return {}
@@ -211,7 +221,7 @@ func act(h, op: String, actor = null) -> bool:
 	var pin: String = h.store.tracked_job
 	var deed = preload("../pilot_deeds/deeds.gd").watch(h,"search")
 	record.search_party = next
-	if pin == Case.KEY and op in ["later", "return"]: h.store.tracked_job = ""
+	if pin == Case.KEY and op in ["later", "return", "compare"]: h.store.tracked_job = ""
 	if deed.save(): return true
 	record.search_party = before
 	h.store.region_state = prior

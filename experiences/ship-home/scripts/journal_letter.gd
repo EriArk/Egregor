@@ -82,8 +82,8 @@ func open_letter(row:Dictionary)->String:
  var book=w.record
  var state:Dictionary=w.replays.get(row.key,book.post.get(row.letter,{}))
  if h.crew.bridge.guest or h.flight.remote_helm or not Post.active(state) or state.step!=row.step or not Post.ready(book,row.letter):return t("This letter has changed.")
- tale=Post.story(book.post,row.letter)
- if h.passage_site()!=Post.destination(tale,state):return t("Visit %s to reply.")%Post.place(row.goal)
+ tale=Post.reading(book.post,row.letter)
+ if h.passage_site()!=Post.destination(tale,state):return t("You can send your reply from %s.")%Post.place(row.goal)
  prepare(row)
  sheets.clear();previous.hide();leaf=0
  choice=0 if job.step==1 else -1
@@ -100,7 +100,7 @@ func read_history(row:Dictionary)->String:
  var state:Dictionary=book.post.get(row.letter,{})
  if h.crew.bridge.guest or state.get("step")!=4:return t("This letter is unavailable.")
  prepare(row);choice=-1
- tale=Post.story(book.post,row.letter)
+ tale=Post.reading(book.post,row.letter)
  sheets=[["First letter",tale[3],tale[2]]]
  for path in [state.path,1-state.path]:
   if path!=state.path and not state.get("both",false):break

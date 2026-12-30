@@ -29,14 +29,14 @@ static func directions(p, state: String) -> String:
 
 
 static func next_stop(course) -> String:
-	return Journal.t("Syd’s at the range.") if course.current().get("goal") == "shot" else ""
+	return Journal.t("Syd? Over at the range. I’d point, but I’ve only just got this lamp where I want it.") if course.current().get("goal") == "shot" else ""
 
 
 static func pages(p, state: String) -> Array[String]:
 	var c = p.course
 	var lines: Array[String] = []
 	if not c.completed("touchdown"):
-		lines.append(Journal.t("I’m adjusting this lamp. Come back once you’ve landed on the far pad."))
+		lines.append(Journal.t("Just a moment, I’ve nearly got this lamp adjusted… Tell you what, come back once you’ve landed on the far pad."))
 		var current: Dictionary = c.current()
 		if not current.is_empty() and current.id != "touchdown":
 			lines.append(current.hint)
@@ -44,35 +44,35 @@ static func pages(p, state: String) -> Array[String]:
 		lines.append(directions(p, state))
 	elif c.completed("handoff"):
 		match c.witnessed("handoff"):
-			"sample_received": lines.append(Journal.t("You picked the right piece. Look, the lamp’s still on!"))
+			"sample_received": lines.append(Journal.t("Hold it up to the light… Well, I’ve still got light to hold it up to! Right piece. Thank you."))
 			"data_received":
 				if Journal.carried(c):
-					lines.append(Journal.t("I have the reading. Keep the glass."))
+					lines.append(Journal.t("Ah, there’s the reading. That’s the bit I wanted! The glass? Keep it."))
 				elif c.completed("collect"):
 					# A summary alone cannot locate the physical sample.
-					lines.append(Journal.t("Thanks for checking the glass. My lamp’s still on!"))
+					lines.append(Journal.t("Let me just check… Yes, my lamp’s still on. Thanks for taking a look at the glass!"))
 				else:
-					lines.append(Journal.t("I have the reading. The glass can stay on the bench."))
-			_: lines.append(Journal.t("Thanks for checking the glass. My lamp’s still on!"))
+					lines.append(Journal.t("I’ve got the reading, and we didn’t even have to lift the glass. Leave it there for the next pair of eyes."))
+			_: lines.append(Journal.t("Let me just check… Yes, my lamp’s still on. Thanks for taking a look at the glass!"))
 		var onward := next_stop(c)
 		if not onward.is_empty():
 			lines.append(onward)
 	elif c.completed("scan"):
 		if Journal.carried(c):
-			lines.append(Journal.t("My tray takes the glass or the reading. Send the reading to keep the glass."))
+			lines.append(Journal.t("You can put the glass in my tray. Or do you want to keep it? Send me the reading through the tray and we’re done."))
 		else:
-			lines.append(Journal.t("That piece is free. Bag full? Send the reading at the front of the bench."))
+			lines.append(Journal.t("That’s the loose one. You can leave it right there if you like. See the tray on this edge of the bench? Send me the reading from there."))
 	elif state in ["locker", "damaged"]:
 		lines.append(directions(p, state))
 	elif c.completed("source"):
-		lines.append(Journal.t("That one feeds my lamp. What does the scanner say about the other one?"))
+		lines.append(Journal.t("See that line? It goes straight to my lamp. What does your scanner make of the other piece?"))
 	else:
 		if not c.met("lab"):
-			lines.append(Journal.t("See the two pieces of glass on our shared bench? One powers the lamp I use to spot tiny cracks."))
+			lines.append(Journal.t("See those two pieces of glass on the shared bench? One of them powers my lamp. In this light I can pick out cracks as fine as a hair."))
 		if state == "issue":
-			lines.append(Journal.t("Here, take this field scanner. Which piece could we lift without putting out the lamp?"))
+			lines.append(Journal.t("Here, take this field scanner. Now, which piece can we lift off the bench and still have light to work by?"))
 		else:
-			lines.append(Journal.t("Try your scanner on the glass at our shared bench. Which piece can we spare?"))
+			lines.append(Journal.t("Try your scanner on the glass. Which piece can we take without leaving me in the dark?"))
 	return lines
 
 

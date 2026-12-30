@@ -4,15 +4,15 @@ extends RefCounted
 ## a tracked job or reveal another island. Advice reads the same depth
 ## bands as the rod, without creating a specimen or writing the library.
 const Catch=preload("shore_catch.gd")
-const TIP:="The pier has a fish you haven’t studied. Ask me how far to cast."
+const TIP:="There’s a fish by the pier we haven’t studied yet. Want a tip on where to cast?"
 const TOPIC:="Any fishing here?"
-const LEAD:="There’s a fish missing from your library here. Try a %d m cast."
-const KNOWN:="You know every fish here. Try %d m for another catch."
-const FULL:="Your fish bag is full. Make space before keeping another catch."
+const LEAD:="Try a cast of %d m. There’s a fish out there you’re missing from the guide. I want a look too!"
+const KNOWN:="You know all the fish here. My pick? A glassfin. Try %d m."
+const FULL:="The fish bag’s full. If the next one’s coming home with us, it’ll need a bit of room."
 const MARK:="Mark pier"
 const MOVE:="Move pin here"
 const REMOVE:="Unmark pier"
-const SET:="Pier marked. On shore your route and jobs come first."
+const SET:="Pier marked. If you’ve got a route or a job to follow ashore, that comes first."
 const CLEARED:="Pier marker removed."
 const CAST:="%d m"
 const AIM:=[6,12,16]

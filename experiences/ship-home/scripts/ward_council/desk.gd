@@ -221,7 +221,7 @@ func _apply(v, row: Array) -> void:
 	elif not council.pending.is_empty():
 		v.guide = guide(v, council.key())
 		v.notify(destination(book, council.pending) + " · " + (book.t("Orbital tram")
-				if Watch.goal(council.pending) != v.id else t("Walk past both markers on the bridge.")))
+				if Watch.goal(council.pending) != v.id else t("Pass both bridge markers in order. Watch for the lights to turn green.")))
 	else:
 		v.guide = ""
 		v.freight_direction()

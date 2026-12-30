@@ -5,7 +5,7 @@ extends "island_trail.gd"
 const Catalog=preload("res://scripts/relic_catalog.gd")
 const Words=preload("relic_words.gd")
 var _label_locale:=""
-const CORE:=Vector3(0,42,153)
+const CORE:=Catalog.CORE
 const GLYPHS:=["Diamond","Halo"]
 var archive:bool
 var decks:int

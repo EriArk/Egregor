@@ -104,7 +104,7 @@ func activate(c,which:int):
    if h.computer.wallet.pending():h.sound.cue("relay",-11.)
 
 static func payment_note(result:String)->String:
- return "Refuel complete" if result.begins_with("Tank  ") else result
+ return result
 
 func back(c):
  if not offer.is_empty():offer.clear();c.note="";c.queue_redraw()
@@ -197,13 +197,13 @@ func snapshot(c)->Dictionary:
    view.note=c.fuel_blocker()
    if view.note=="Tank full":view.note=""
   else:
-   view.stats.append(meter("After refuelling","%.1f"%minf(a.TANK,a.fuel+q.cost*h.computer.wallet.FUEL_PER_CREDIT)))
+   view.stats.append(meter("After refuelling","%.1f"%h.computer.wallet.Bill.tank_after(a.fuel,q.cost)))
    view.note=a.CATALOG[q.site].name
    if not offer.is_empty() and offer!=q:view.note="Quote changed · Check again";offer.clear()
  elif id=="buggy-bay":
   view.name="Surface buggy";view.icon="island"
   view.note=buggy_block(h)
-  if view.note=="":view.note="Deliver the survey instruments" if h.rover.surveying() else "Drive out and return to the landing pad"
+  if view.note=="":view.note="Instruments to camp, samples back to the ship" if h.rover.surveying() else "Take a spin, then head back to the landing pad"
  elif id=="fighter-bay":
   view.name="Kite";view.icon="launch"
   view.stats=[meter("Hull","%d%%"%floori(p.fighter),p.fighter/100.,p.fighter<=5.),meter("Cell","%d%%"%floori(p.cell),p.cell/100.,p.cell<10.)]

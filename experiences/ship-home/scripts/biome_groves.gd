@@ -8,6 +8,7 @@ const ROOT:=Color("22172e")
 const BARK:=Color("634355")
 const MOSS:=Color("3e8782")
 const SPORE:=Color("73ffeb")
+const Wood=preload("fen_wood.gd")
 var pen:SurfaceTool
 var count:=0
 var material:ShaderMaterial
@@ -19,7 +20,7 @@ func _init(geometry_only:=false) -> void:
  material.set_shader_parameter("sprays",preload("leaf_spray.gd").texture())
  material.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
 
-func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.,canopy:=false) -> void:
+func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.,canopy:=false,woody:=false) -> void:
  var side:=Vector3.RIGHT
  for i in path.size():
   var t:=float(i)/(path.size()-1)
@@ -31,7 +32,7 @@ func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.,canopy
    var phi:=j*TAU/n+.17*sin(i*.73)
    var radial:=front*cos(phi)+side*sin(phi)
    var tint:=a.lerp(b,t).darkened(.23+.17*sin(phi+1.)+.055*cos(phi*3.))
-   pen.set_uv2(Vector2.ZERO)
+   pen.set_uv2(Vector2(-1.,0.) if woody else Vector2.ZERO)
    pen.set_normal(radial)
    pen.set_color(tint.srgb_to_linear())
    pen.set_uv(Vector2(t*sway,1. if canopy else t*shine))
@@ -45,7 +46,7 @@ func fan(a:float) -> Vector3:return Vector3(cos(a),0,sin(a))
 
 # A bent leafy branch. The second UV set keeps the bark and luminous pods
 # opaque while carrying the stencil on the same indexed surface.
-func spray(p:Vector3,reach:Vector3,span:Vector3,bend:Vector3,normal:Vector3,shade:Color,sun:Color,sway:float,orchard:=false) -> void:
+func spray(p:Vector3,reach:Vector3,span:Vector3,bend:Vector3,normal:Vector3,shade:Color,sun:Color,sway:float,orchard:=false,stencil:=1.) -> void:
  for row in 3:
   var t:=row*.5
   var mid:=p+reach*t+bend*(4.*t*(1.-t))
@@ -54,7 +55,7 @@ func spray(p:Vector3,reach:Vector3,span:Vector3,bend:Vector3,normal:Vector3,shad
    pen.set_color(shade.lerp(sun,t).srgb_to_linear())
    pen.set_normal((normal+span.normalized()*side*.32-reach.normalized()*(.42-t)).normalized())
    pen.set_uv(Vector2(t*sway,1. if orchard else 0.))
-   pen.set_uv2(Vector2(1.+col,1.-t))
+   pen.set_uv2(Vector2(stencil+col,1.-t))
    pen.add_vertex(mid+span*side*(.64+.36*t))
    if row>0 and col==1:
     for k in [count-3,count-2,count,count,count-1,count-3]:pen.add_index(k)
@@ -101,72 +102,6 @@ func blossom(violet:bool) -> void:
    count+=5
   sweep([cap-U*.006,cap+U*.005,cap+U*.018],[.018,.016,.003],Color("c46430"),Color("ffcc45"),6,.19,.049)
 
-func mantle(p:Vector3,leaf:Color,phase:float,reed:bool) -> void:
- var shade:=Color("204145") if reed else Color("101a35")
- var light:=leaf.lerp(Color("e6ff96") if reed else Color("83ead0"),.34)
- for k in 16:
-  var d:=fan(phase+2.4*k)
-  var side:=d.cross(U)
-  var upper:=k>=10
-  var start:=p+U*(.12 if upper else -.4)
-  var reach:=d*(2.42 if upper else 3.6)+U*((2.3 if upper else .15)+.63*sin(k*4.+phase))
-  var tip:=light if upper else leaf.lerp(light,.23+.22*cos(phase+k))
-  spray(start,reach,side*1.88+U*.55*sin(k),U*1.14,d*.68+U*.66,shade,tip,.68)
-  if upper:continue
-  var hook:=start+reach*.78+U*.68
-  var length:=1.93+3.93*(.5+.5*cos(k*7.3+phase))
-  spray(hook,d*.48-U*length,side*(.72+.27*sin(k)),d*.52,d,leaf.darkened(.43),tip,1.25)
-  if k%2==0:
-   sweep([hook,hook+d*.68-U*length*.48,hook+d*.4-U*length*1.09],[.073,.046,.006],shade,tip,3,0.,1.3)
-
-func willow(bare:bool,reed:bool) -> void:
- var leaf:=Color("95c65d") if reed else MOSS
- var bark:=Color("91745f") if reed else BARK
- sweep([-U*1.8,U*.22,U*1.7,Vector3(-.37,3.6,.36),Vector3(.78,5.9,.15),Vector3(.22,7.1,-.4),Vector3(-1.,9.,.6),Vector3(-.4,12.,.8)],[1.13,1.25,.64,.71,.61,.51,.35,.04],ROOT,bark,11)
- for i in 7:
-  var d:=fan(i*2.694)
-  var e:=d.cross(U)
-  var root:=d*(2.+.67*cos(i*3.))
-  sweep([U*2.,d*.65+U*.8,root+e*.38+U*.54,root*1.53+U*.14,root*2.-U*.97],[.4,.55,.36,.2,.018],bark,ROOT,6)
-  var h:=4.8+i*.82
-  var base:=U*h+Vector3(.39 if i<4 else -.64,0,.2)
-  var elbow:=base+d*2.15-U*.38
-  var fork:=base+d*3.8+U*1.6+e*.37
-  var end:=fork+d*1.8+U*1.35
-  sweep([base,elbow,fork,end,end+U*2.-d*.37],[.48,.32,.23,.14,.012],ROOT,bark,7)
-  sweep([elbow,elbow+U*1.4-e*.51,elbow+U*2.6+d*.49,elbow+U*3.54-d*.18],[.26,.17,.12,.008],bark,leaf,5)
-  sweep([fork,fork-e*1.5+U*.13,fork-e*2.27+U*1.25,fork-e*2.3+U*2.],[.15,.11,.075,.005],bark,leaf,5)
-  if not bare or i%3==1:
-   for j in 2:
-    var p:=end-d*(j*2.9)+e*cos(i*4.3+j)*1.38
-    sweep([end,p,p+U*.9],[.16,.11,.016],bark,leaf,4)
-    mantle(p,leaf,i*1.73+j*3.4,reed)
-    # Small pendant seed pods hang high, away from the large ground rewards.
-    if not reed and j==0 and i%2==0:
-     var knot:=p-U*(2.7+.8*cos(i))
-     sweep([p,knot,knot-U*.46,knot-U*.63],[.058,.021,.12,.006],ROOT,Color("e5a7ff"),5,2.,.43)
-  if not reed and (i%2==0 or bare):
-   var at:=d*(.85+.21*sin(i))+U*(.72+1.2*absf(cos(i)))
-   for j in 2:
-    var hat:=at+d*.17+e*j*.4-U*.3*j
-    sweep([hat-U*.15,hat,hat+U*.07,hat+U*.23],[.1,.34,.31,.01],Color("80749a"),SPORE if not bare else Color("ffb76f"),7,1.8)
-
-func skyline() -> void:
- sweep([-U*1.,U*8.,U*11.],[.95,.49,.1],ROOT,BARK,4)
- for i in 3:
-  var p:=fan(2.1*i)*2.74+U*(8.+i*2.5)
-  sweep([p-U*2.4,p,p+U*2.9],[.03,5.34,.14],Color("142137"),MOSS,5)
-
-func tuft() -> void:
- for j in 22:
-  var d:=fan(j*2.4)
-  var base:=d*(.2+fposmod(j*.71,1.3))
-  var h:=.56+.45*sin(j*1.3)
-  sweep([base-U*.32,base+U*h*.53+d*.24,base+U*h+d*.76],[.096,.11,.003],Color("182531"),Color("7ead79"),3,0.,.67)
- for j in 4:
-  var p:=fan(j*2.4)*.51+U*(.4+.26*cos(j*1.3))
-  sweep([p-U*.83,p,p+U*.18],[.034,.029,.01],ROOT,SPORE,4)
-  sweep([p,p+U*.05,p+U*.22],[.02,.24,.001],MOSS,Color("ffd179"),6,2.1)
 
 func reeds() -> void:
  for i in 12:
@@ -227,11 +162,7 @@ func mineral(kind:String,chips:bool) -> void:
   facet(base,h,radius,layers,5 if chips else 6,i*.85)
 
 func distant(kind:String) -> void:
- if kind=="willow":
-  sweep([-U,U*6.,U*9.],[.91,.49,.12],ROOT,BARK,4)
-  for i in 3:
-   var p:=fan(i*2.1)*1.75+U*(6.6+i*1.6)
-   sweep([p-U*2.,p,p+U*2.4],[.03,3.28,.14],Color("192a39"),Color("95c65d"),5)
+ if kind=="willow":Wood.new(self,"reed").skyline(false)
  elif kind=="spire":
   facet(Vector3.ZERO,U,.21,[[-.32,1.25],[.55,.61],[.78,.8],[.94,.01]],5,.33)
  else:
@@ -245,8 +176,8 @@ func shape(kind:String) -> Mesh:
  pen=SurfaceTool.new()
  pen.begin(Mesh.PRIMITIVE_TRIANGLES)
  match kind:
-  "willow","dead","reed":willow(kind=="dead",kind=="reed")
-  "tuft":tuft()
+  "willow","dead","reed","bank":Wood.new(self,kind).grow()
+  "tuft","bank_tuft":Wood.new(self,"bank" if kind=="bank_tuft" else "willow").bed()
   "leaves","plant_bushLarge":bush(kind=="plant_bushLarge")
   "flower_yellowA","flower_purpleA":blossom(kind=="flower_purpleA")
   "grass_large":
@@ -255,10 +186,8 @@ func shape(kind:String) -> Mesh:
     var start:=d*(.067+.037*cos(j*7.))
     spray(start-U*.023,d*.103+U*(.182+.079*cos(j*3.5)),d.cross(U)*.083,U*.052,d+U,Color("244b36"),Color("92b962"),.29)
   "reeds":reeds()
-  "skyline":skyline()
-  "far_fen":
-   sweep([-U,U*10.],[1.08,.42],ROOT,BARK,3)
-   sweep([U*5.4,U*9.5,U*15.4],[.26,7.2,.59],Color("142137"),MOSS,5)
+  "skyline","bank_skyline","far_fen","far_bank":
+   Wood.new(self,"bank" if kind.contains("bank") else "willow").skyline(kind.begins_with("far_"))
   _:
    if kind.begins_with("distant_"):distant(kind.trim_prefix("distant_"))
    elif kind.trim_prefix("chips_") in ["spire","crystal","basalt"]:
@@ -331,14 +260,15 @@ func thicket(parent:Node3D,coast,terrain:Array,walk_layer:int) -> Array[Transfor
  firefly.size=Vector2(.94,.94)
  var glow:=ShaderMaterial.new();glow.shader=preload("res://shaders/fen_lights.gdshader")
  firefly.material=glow
- var distance_mesh:=shape("skyline")
- var horizon:=shape("far_fen")
- var assets:=[shape("willow"),shape("dead"),shape("tuft"),firefly]
+ var avenues:=[
+  [shape("willow"),shape("tuft"),shape("skyline"),shape("far_fen")],
+  [shape("bank"),shape("bank_tuft"),shape("bank_skyline"),shape("far_bank")]]
+ var snag:=shape("dead")
  var rand:=RandomNumberGenerator.new();rand.seed=Fen.Habitat.describe("crown-isle","crown").seed+1
  var barrier:=StaticBody3D.new()
  barrier.collision_layer=walk_layer;barrier.collision_mask=0
  parent.add_child(barrier)
- var stem:=CylinderShape3D.new();stem.radius=.71;stem.height=6.4
+ var stem:=CylinderShape3D.new();stem.radius=Fen.STEM_RADIUS;stem.height=Fen.STEM_HEIGHT
  for key in Fen.cells:
   var frame:=Fen.cells[key]
   var foot:=frame.origin
@@ -350,7 +280,7 @@ func thicket(parent:Node3D,coast,terrain:Array,walk_layer:int) -> Array[Transfor
   canopy.append(Transform3D(frame.basis.scaled(Vector3.ONE*9.),foot+parent.position))
   var owner_id:=barrier.create_shape_owner(barrier)
   barrier.shape_owner_add_shape(owner_id,stem)
-  barrier.shape_owner_set_transform(owner_id,Transform3D(frame.basis,foot+U*scale*2.45))
+  barrier.shape_owner_set_transform(owner_id,Transform3D(frame.basis,foot+U*scale*Fen.STEM_CENTER))
   for j in 5:
    var p:=foot+fan(rand.randf()*TAU)*rand.randf_range(1.3,6.2)
    var flat:=Vector2(p.x,p.z)
@@ -360,22 +290,29 @@ func thicket(parent:Node3D,coast,terrain:Array,walk_layer:int) -> Array[Transfor
    group[2].append(Transform3D(Basis(Vector3.UP,rand.randf()*TAU).scaled(Vector3.ONE*rand.randf_range(.54,1.47)),p))
    group[3].append(Transform3D(Basis.IDENTITY,p+U*rand.randf_range(.39,3.4)))
  var lod:=preload("scenery_lod.gd")
- var envelope:=distance_mesh.get_aabb().merge(horizon.get_aabb())
- for i in 2:envelope=envelope.merge(assets[i].get_aabb())
  for group:Array in tiles.values():
   var trees:Array=group[0]+group[1]
+  # One ecotype per stand, selected by the shelf and its exposure. Keep
+  # the placement stream and batch count identical on all quality levels.
+  var centre:=Vector3.ZERO
+  for pose:Transform3D in trees:centre+=pose.origin
+  centre/=trees.size()
+  var ridge:=centre.y+6.*sin(.037*centre.x+.029*centre.z)
+  var stand:Array=avenues[1 if ridge>5. else 0]
+  var envelope:=snag.get_aabb()
+  for i in [0,2,3]:envelope=envelope.merge(stand[i].get_aabb())
   var bounds:=AABB(trees[0].origin,Vector3.ZERO)
   for frame:Transform3D in trees:bounds=bounds.merge(frame*envelope)
   bounds=bounds.grow(.38)
   # The canopy is dense enough to mask distant twigs. Preserve the closest
   # tree on Near even when the observer is at a corner of the 60 m tile.
   var close:=maxf(99.,bounds.size.length()*.93)
-  for i in 2:
-   if not group[i].is_empty():lod.instances(parent,assets[i],group[i],bounds,0.,close)
-  batch(parent,assets[2],group[2],67.) # short undergrowth
-  batch(parent,assets[3],group[3],82.) # keep the fireflies
-  lod.instances(parent,distance_mesh,trees,bounds,close,440.)
-  lod.instances(parent,horizon,trees,bounds,440.,1850.)
+  if not group[0].is_empty():lod.instances(parent,stand[0],group[0],bounds,0.,close)
+  if not group[1].is_empty():lod.instances(parent,snag,group[1],bounds,0.,close)
+  batch(parent,stand[1],group[2],67.) # short undergrowth
+  batch(parent,firefly,group[3],82.) # keep the fireflies
+  lod.instances(parent,stand[2],trees,bounds,close,440.)
+  lod.instances(parent,stand[3],trees,bounds,440.,1850.)
  return canopy
 
 # Sample existing roots in a separate sequence so graphics settings can never

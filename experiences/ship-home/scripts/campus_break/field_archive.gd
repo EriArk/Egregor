@@ -13,18 +13,18 @@ static func _archive(counts: Array[int], order: Array) -> String:
 	var first: int = order[0]
 	var name := Copy.site(first).to_lower()
 	if counts[first] == 0:
-		return _t("One blank in my records — %s. The lab starts a new pair with the sample type turned in least often.") % name
+		return _t("See that empty circle? Not one sample yet. That’s our first pick for the next pair, %s. The lab always asks for the rarest one first.") % name
 	if counts[first] == counts[order.back()]:
-		return _t("I count the same number of each. Shifts and production batches break the tie. Right now %s tops the list.") % name
-	return _t("I look for gaps in the records. The lab starts each pair with what it’s received least often. Right now %s comes first.") % name
+		return _t("Would you look at those numbers. A three-way tie! Now it comes down to the shift and how many batches we’ve run. First up is %s.") % name
+	return _t("I run a finger along the figures to see what comes in least often. That’s where the lab starts a pair. At the moment it’s %s.") % name
 
 
 static func _trip(need: int, samples: int) -> String:
 	if samples == 0:
-		return _t("Both samples are still to come. Once you file the pair, I’ll check the records to see what’s scarce.")
+		return _t("I’ve saved a line in my notebook for your pair. Both samples are still out there. Once you file them I’ll count up and see what’s scarce.")
 	if samples == need:
-		return _t("You’ve got both samples. Once the lab accepts the pair, we’ll see where the gaps are in my records.")
-	return _t("You’ve got %s. That leaves %s. I’ll enter both together once the lab accepts the pair.") % [
+		return _t("There’s the pair! I’ll wait till the lab accepts it before I put pen to paper. Then we’ll see what’s still scarce.")
+	return _t("Let’s see what you’ve got. %s, good. Still to come — %s. I’ll put both on the same line when the lab takes the pair.") % [
 		Copy.samples(samples).to_lower(), Copy.samples(need ^ samples).to_lower()]
 
 
@@ -44,10 +44,10 @@ static func record(w: Variant) -> Dictionary:
 	var active: bool = e.get("phase", "done") != "done"
 	var need := int(e.need) if active else 0
 	var samples := int(e.samples) if active else 0
-	var note := _t("Lantern · Filed pairs")
+	var note := _t("Lantern · Sample pairs on file")
 	if active:
 		var pair := Copy.pair(e) if e.has("duty") else Copy.samples(need)
-		note = _t("Current trip · %s") % pair
+		note = _t("This trip’s pair · %s") % pair
 	return {
 		"counts": counts, "priority": priority, "active": active, "need": need, "samples": samples,
 		"title": Copy.t("Echo Orchard · Field survey"),

@@ -29,7 +29,38 @@ func total() -> int:
  return available
 
 func caption() -> String:
- return PENDING if pending() else "%d credits"%total()
+ return readout().caption
+
+func account_text(source:String) -> String:
+ return preload("game_language.gd").t(source,"account-readout")
+
+# The last manifest can outlive its connection or pilot. Only total() decides
+# what can be spent. A pending debit takes precedence even after an offline load.
+func readout() -> Dictionary:
+ var feed=pc.captain_freight
+ var aboard:int=pc.ship.flight.avionics.world.captain_credits
+ var available:=total()
+ var state:="waiting"
+ if pending():state="pending"
+ elif not feed.account_enabled():
+  state="offline"
+  if is_instance_valid(feed.host) and not feed.host.dispatch_player.is_empty():
+   state="unavailable"
+   for request:Variant in feed.host.pending.values():
+    if request is Dictionary and request.get("method")=="workshop.get" and request.get("pilot")==pc.ship.profile:
+     state="waiting";break
+ elif linked():
+  if feed.ready_manifest:state="confirmed" if feed.spending else "unavailable"
+  elif feed.read_required and feed.ticket.is_empty() and feed.next_poll>0:state="unavailable"
+ var label:String
+ match state:
+  "pending":label=account_text("Payment pending")
+  "confirmed":label=account_text("%d cr")%available
+  "offline":label=account_text("Offline · %d")%aboard
+  "unavailable":label=account_text("Ship only · %d")%aboard
+  _:label=account_text("Checking…")
+ return {"state":state,"caption":label,"aboard":aboard,"total":available,
+  "account":feed.balance if state=="confirmed" else null}
 
 func armory_total() -> int:
  return armory.available(self)
@@ -37,134 +68,184 @@ func armory_total() -> int:
 func pay_armory(offer:Dictionary,at_counter:Callable) -> String:
  return armory.buy(self,offer,at_counter)
 
-const SERVICES:=["service","fuel","repair","rearm"]
-const FUEL_PER_CREDIT:=4.
+const Bill=preload("ship_service/bill.gd")
+const Labels=preload("ship_service/labels.gd")
+const SERVICES:=Bill.KINDS
+const FUEL_PRICE:=Bill.FUEL_PRICE
+const FUEL_PER_CREDIT:=1./FUEL_PRICE
+const MISSILE_PRICE:=Bill.MISSILE_PRICE
 const SERVICE_NAMES:=["Full service","Refuel","Repair","Restock missiles"]
 const ICONS:=["tune","fuel","modules","launch"]
 
+static func text(source:String)->String:
+ return Labels.L.t(source,"ship-receipts")
+
+static func number(value:float)->String:
+ var label:="%.2f"%value
+ if label.ends_with("0"):label=label.left(-1)
+ return label.replace(".",",") if Labels.L.current() in ["ru","es","pt_BR"] else label
+
 static func fuel_price(in_tank:float,requested:float)->int:
- return ceili(maxf(0.,requested-in_tank)/FUEL_PER_CREDIT)
+ return Bill.fuel_price(in_tank,requested)
 
-func service_price(kind:="service") -> int:
- var a=pc.ship.flight.avionics
- var damage:float=100.-a.hull+(100.-a.plant.fighter)*0.5
- for condition in a.plant.health.values():damage+=(100.-condition)*0.25
- var repair:=ceili(damage*.4)
- var fuel:=fuel_price(a.fuel,a.TANK)
- var rack:int=2*(a.RACK_SIZE-a.missiles)
- match kind:
-  "fuel":return fuel
-  "repair":return repair
-  "rearm":return rack
- return repair+fuel+rack
+func service_bill(kind:String,limit:=-1)->Dictionary:
+ return Bill.quote(pc.ship.flight.avionics,pc.ship.store.model,kind,limit)
 
-# With a small balance, sell just the fuel the pilot can afford. Keep the
-# quoted quantity on the order while waiting for an account receipt.
-func quote(kind:String) -> int:
+func service_price(kind:="service")->int:
+ return Bill.total(service_bill(kind))
+
+# The money due, quantity and starting state are all visible before a
+# debit. Full service cannot silently become a partial refuel.
+func quote(kind:String)->int:
  var cost:=service_price(kind)
  return mini(cost,maxi(1,total())) if kind=="fuel" else cost
 
-# Temporary dock work until the onboard fuel splitter (#297). No account
-# operations, no cargo dependency and no payout for a partially checked ship.
-const SHIFT_PAY:=6
+func terms(row:Dictionary)->Dictionary:
+ if pending() or row.id not in SERVICES or row.get("shift",false):return {}
+ var due:=quote(row.id)
+ if due<=0 or row.price!=due or due>total() or not pc.ship.store.writable:return {}
+ var site:int=pc.freight_port()
+ if blocked(row.id,site)!="":return {}
+ var current:=service_bill(row.id,due)
+ if row.get("bill")!=current:return {}
+ var cash:int=pc.ship.flight.avionics.world.captain_credits
+ return {"bill":current,"site":site,"credits":total(),"cash":cash,
+  "account":pc.captain_freight.account_id if cash<due else ""}
+
+# A short watch at the dock is paid by the local port. Three readings
+# still earn a single wage. Use the real flight plan to cover a longer
+# return leg when one jump and its reserve would leave the ship stranded.
+const SHIFT_PAY:=24*FUEL_PRICE
 const CHECKS:=["repair","rearm","fuel"]
-const CHECK_NAMES:=["Hull","Missiles","Fuel"]
 var shift_step:=-1
 var shift_port:=-1
 var shift_pilot:=""
+var shift_wage:=0
 
-func cancel_shift() -> void:
- shift_step=-1;shift_port=-1;shift_pilot=""
+func cancel_shift()->void:
+ shift_step=-1;shift_port=-1;shift_pilot="";shift_wage=0
 
-func needs_shift() -> bool:
- if pending() or total()!=0:return false
+func shift_target()->float:
  var f=pc.ship.flight
  var a=f.avionics
- if a.fuel>=a.TANK or blocked("fuel",pc.freight_port())!="":return false
- if a.fuel<a.JUMP_COST+f.autopilot.RESERVE:return true
- # A gate crossing does not cover the cruise from the exit to the home pad.
- # Price the real return from this berth even before the pilot sets a course.
+ var need:float=a.JUMP_COST+f.autopilot.RESERVE
  var day=pc.ship.day
- if not day.ready() or not day.pilot.course.graduated or day.parked():return false
- var goal:Vector3=f.autopilot.contact_goal(f,Channel.HOME)
- var need:int=f.autopilot.fuel_needed(f,Channel.SECTOR,goal)
- return need<=a.TANK and a.fuel<need
+ if day.ready() and day.pilot.course.graduated and not day.parked():
+  var goal:Vector3=f.autopilot.contact_goal(f,Channel.HOME)
+  var home:int=f.autopilot.fuel_needed(f,Channel.SECTOR,goal)
+  if home<=a.TANK:need=maxf(need,home)
+  if a.itinerary.active():
+   var plan:Dictionary=a.itinerary.forecast(f,a.itinerary.pending)
+   if not plan.is_empty() and plan.legs[0].minimum<=a.TANK:
+    need=maxf(need,plan.legs[0].minimum)
+  elif a.target in a.Regions.BERTH_CONTACT and a.target!=pc.freight_port() and a.itinerary.known(a,a.target):
+   var target:int=f.autopilot.fuel_needed(f,a.CATALOG[a.target].sector,f.autopilot.contact_goal(f,a.target))
+   if target<=a.TANK:need=maxf(need,target)
+ return need
 
-func shift_valid() -> bool:
- return needs_shift() and pc.ship.store.writable and pc.ship.profile==shift_pilot and pc.freight_port()==shift_port
+func shift_pay()->int:
+ var a=pc.ship.flight.avionics
+ return mini(fuel_price(a.fuel,a.TANK),maxi(SHIFT_PAY,fuel_price(a.fuel,shift_target())))
 
-func check_gauge(row:Dictionary) -> String:
+func shift_units()->float:
+ var a=pc.ship.flight.avionics
+ return Bill.tank_after(a.fuel,shift_pay())-a.fuel
+
+func needs_shift()->bool:
+ if pending() or total()!=0:return false
+ var a=pc.ship.flight.avionics
+ return a.fuel<a.TANK and blocked("fuel",pc.freight_port())=="" and a.fuel<shift_target()
+
+func shift_valid()->bool:
+ return needs_shift() and pc.ship.store.writable and pc.ship.profile==shift_pilot and pc.freight_port()==shift_port and shift_wage==shift_pay()
+
+func check_gauge(row:Dictionary)->String:
  if shift_step<0:
-  if not row.get("shift",false) or not needs_shift() or not pc.ship.store.writable:return "Check fuel and balance again."
-  shift_port=pc.freight_port();shift_pilot=pc.ship.profile;shift_step=0
+  if not row.get("shift",false) or not needs_shift() or not pc.ship.store.writable:return text("Review the new quote.")
+  var wage:=shift_pay()
+  if row.get("shift_pay",wage)!=wage:return text("Review the new quote.")
+  shift_port=pc.freight_port();shift_pilot=pc.ship.profile;shift_step=0;shift_wage=wage
   return ""
  if not shift_valid():
-  cancel_shift();return "Shift cancelled · Check port and balance."
+  cancel_shift();return text("Shift cancelled · Check port and balance.")
  if row.id!=CHECKS[shift_step]:return ""
  shift_step+=1
  if shift_step<CHECKS.size():return ""
  var site:=shift_port
+ var wage:=shift_wage
  cancel_shift()
  var ship=pc.ship
  var a=ship.flight.avionics
  var w=a.world
- var paid:int=w.pay_local(site,SHIFT_PAY)
+ var paid:int=w.pay_local(site,wage)
  var before:float=a.fuel
- # If the port has only escrow left, settle in kind without drawing on it.
- if paid==0:a.fuel=minf(a.TANK,before+SHIFT_PAY*FUEL_PER_CREDIT)
+ # Never draw on a port's reserved freight payments.
+ if paid==0:a.fuel=Bill.tank_after(before,wage)
  if not ship.store.save(ship.rows):
   w.undo_local_payment(site,paid);a.fuel=before
-  return "Save failed · Repeat the shift."
- return "Dock shift · +%d cr · Choose Refuel"%paid if paid else "Dock shift · +%d fuel in kind"%int(a.fuel-before)
+  return text("Save failed · Repeat the shift.")
+ return text("Dock shift · +%d cr · Select Refuel")%paid if paid else text("Dock shift · +%s fuel")%number(a.fuel-before)
 
-func list_services() -> void:
+func _repair_label(price_value:int)->String:
+ if price_value==0:return Labels.t("Repair")
+ if price_value<=500:return text("Minor repairs")
+ return text("Overhaul" if price_value>=5000 else "Component repairs")
+
+func list_services()->void:
  var a=pc.ship.flight.avionics
  var offer:=needs_shift()
  if shift_step>=0 and not shift_valid():cancel_shift()
- var fuel:int=quote("fuel")
- var units:float=minf(a.TANK-a.fuel,fuel*FUEL_PER_CREDIT)
+ var fuel:=quote("fuel")
+ var repair:=service_price("repair")
+ var after:=Bill.tank_after(a.fuel,fuel)
+ var units:=number(after-a.fuel)
+ var missiles:int=a.RACK_SIZE-a.missiles
  var summaries:=[
-  "Fuel  %d cr      Repairs  %d cr      Missiles  %d cr"%[service_price("fuel"),service_price("repair"),service_price("rearm")],
-  "Tank  %.1f / %d     →     %.1f / %d"%[a.fuel,a.TANK,a.fuel+units,a.TANK],
-  "Hull  %d%%      Fighter  %d%%"%[floori(a.hull),floori(a.plant.fighter)],
-  "Rack  %d / %d     →     %d / %d"%[a.missiles,a.RACK_SIZE,a.RACK_SIZE,a.RACK_SIZE]]
- var notes:=[
-  "Fill the tank, restore the ship and fighter, and replace missing missiles.",
-  "Buy %.1f fuel with your available credits. Up to 4 units per credit. No repairs or ammunition."%units,
-  "Restore the hull, onboard systems and fighter. Keep the fuel and missiles you have.",
-  "Replace missing missiles for 2 credits each. Keep current fuel and damage."]
+  text("Fuel %d · Repairs %d · Missiles %d cr")%[service_price("fuel"),repair,service_price("rearm")],
+  text("Tank %s / %d")%[number(after),a.TANK],
+  text("Hull %d%% · Fighter %d%%")%[floori(a.hull),floori(a.plant.fighter)],
+  "%d / %d  →  %d / %d"%[a.missiles,a.RACK_SIZE,a.RACK_SIZE,a.RACK_SIZE]]
+ var notes:=[summaries[0],text("%s fuel · %d cr per unit")%[units,FUEL_PRICE],summaries[2],
+  text("%d missiles · %d cr each")%[missiles,MISSILE_PRICE]]
  for i in SERVICES.size():
   var cost:=quote(SERVICES[i])
-  var label:String=SERVICE_NAMES[i]
-  if i==1 and fuel<service_price("fuel"):label="Partial refuel"
+  var label:=Labels.t(SERVICE_NAMES[i])
+  if i==1 and fuel<service_price("fuel"):label=Labels.t("Partial refuel")
+  if i==2:label=_repair_label(repair)
   if offer and i==1:
-   pc.add_entry("Dock shift","Earn 6 cr for fuel","Check the hull, missile rack and fuel gauge.","fuel")
-   pc.items.back().merge({"symbol":"fuel","price":0,"verb":"Dock shift","shift":true})
+   var wage:=shift_pay()
+   var cash:bool=a.world.available_credits(pc.freight_port())>=wage
+   var measure:=text("Shift pay · %d cr")%wage if cash else text("Paid in fuel · %s units")%number(shift_units())
+   pc.add_entry(Labels.t("Dock shift"),measure,text("Check the hull, the rack and the fuel gauge."),"fuel")
+   pc.items.back().merge({"symbol":"fuel","price":0,"verb":Labels.t("Dock shift"),"shift":true,"shift_pay":wage,"cash":cash})
    continue
-  pc.add_entry(label+("    ·    %d cr"%cost if cost else "    ·    Ready"),summaries[i],notes[i],SERVICES[i])
-  pc.items.back().merge({"symbol":ICONS[i],"price":cost,"verb":label})
+  var amount:=Labels.t("%d cr")%cost if cost else Labels.t("Ready")
+  pc.add_entry(label+"  ·  "+amount,summaries[i],notes[i],SERVICES[i])
+  pc.items.back().merge({"symbol":ICONS[i],"price":cost,"verb":label,"bill":service_bill(SERVICES[i],cost)})
 
-func select_service(row:Dictionary) -> void:
+func select_service(row:Dictionary)->void:
  if shift_step>=0:
-  var next:String=CHECK_NAMES[shift_step]
-  pc.action.show();pc.action.text="Check "+next
+  pc.action.show();pc.action.text=text("Inspect")
   pc.action.disabled=not shift_valid() or row.id!=CHECKS[shift_step]
-  var tile:String=pc.items[SERVICES.find(CHECKS[shift_step])].verb
-  pc.notice.text="Dock shift %d/3 · Select %s and confirm."%[shift_step+1,tile]
+  var gauge:=Labels.t(["Hull","Missiles","Fuel"][shift_step])
+  pc.notice.text=text("Dock shift %d/3 · %s")%[shift_step+1,gauge]
   return
  if row.get("shift",false):
-  pc.action.show();pc.action.text="Start dock shift"
+  pc.action.show();pc.action.text=text("Start dock shift")
   pc.action.disabled=not pc.ship.store.writable or not needs_shift()
-  pc.notice.text="Check three gauges for 6 cr or 24 fuel." if not pc.action.disabled else "Check save and fuel availability."
+  pc.notice.text=row.measure+"\n"+row.body if not pc.action.disabled else text("Review the new quote.")
   return
  var reason:=blocked(row.id,pc.freight_port())
  if pending():reason=PENDING
- elif reason=="" and row.price==0:reason="Already serviced."
- elif reason=="" and row.price>total():reason="Need %d more credits."%(row.price-total())
- pc.action.show();pc.action.text=row.verb+" · %d cr"%row.price
+ elif reason=="" and row.price==0:reason=text("Already serviced.")
+ elif reason=="" and not pc.ship.store.writable:reason="Save unavailable · No payment taken"
+ elif reason=="" and row.price>total():reason=text("Need %d more credits.")%(row.price-total())
+ pc.action.show();pc.action.text=row.verb+" · "+Labels.t("%d cr")%row.price
  pc.action.disabled=reason!=""
- pc.notice.text=reason if reason!="" else "Balance after service · %d cr"%(total()-row.price)
- if needs_shift():pc.notice.text="Select Dock shift to earn fuel."
+ pc.notice.text=reason if reason!="" else text("After payment · %d cr")%(total()-row.price)
+ if pc.desk.themed and reason=="" and row.id in ["fuel","rearm"]:
+  pc.notice.text=row.body+"\n"+pc.notice.text
+ if needs_shift():pc.notice.text=text("Take a dock shift to earn fuel.")
 
 func ticket_price(site:int,dest:int) -> int:
  var line=pc.ship.flight.avionics.world.Line
@@ -216,6 +297,10 @@ func pay(kind:String,site:int,dest:=-1,fuel_limit:=-1) -> String:
  if not ship.store.writable:return "Save unavailable · No payment taken"
  if cost>total():return "Need %d more credits."%(cost-total())
  var order:={"purpose":kind,"site":site,"dest":dest,"price":cost,"amount":maxi(0,cost-w.captain_credits)}
+ if kind in SERVICES:
+  if cost<=0:return text("Already serviced.")
+  order.service_quote=service_bill(kind,cost)
+  if not Bill.valid(order.service_quote,kind,cost):return text("Review the new quote.")
  if order.amount==0:return deliver(order)
  return _start_debit(order)
 
@@ -230,6 +315,7 @@ func _start_debit(order:Dictionary) -> String:
  order.merge({"cursor":int(feed.exchange_quote.cursor),"pilot":feed.account_id,
   "operation_id":Crypto.new().generate_random_bytes(16).hex_encode()})
  if kind==Armory.KIND and not Armory.valid_debit(order):return "Balance changed · Review the price again."
+ if kind in SERVICES and not w.valid_debit(order):return text("Review the new quote.")
  # Durably record the exact order first. The next session can retrieve the
  # same receipt even if the game closed between the debit and local delivery.
  w.pending_debit=order
@@ -260,10 +346,13 @@ func settle(data:Dictionary,issue:String) -> void:
   return
  if order.is_empty() or not linked() or order.pilot!=pc.captain_freight.account_id:return
  retry_at=Time.get_ticks_msec()+5000
- if issue in ["insufficient_credits","credit_quote_changed","payment_changed","unsupported_method"]:
+ if issue in ["insufficient_credits","credit_quote_changed","payment_changed","unsupported_method","ship_not_issued"]:
   w.pending_debit={}
   if not ship.store.save(ship.rows):w.pending_debit=order
-  pc.payment_notice("Update the game host to use account credits." if issue=="unsupported_method" else "Balance changed · Review the price again.")
+  var refusal:="Balance changed · Review the price again."
+  if issue=="unsupported_method":refusal="Update the game host to use account credits."
+  elif issue=="ship_not_issued":refusal=text("Payment refused · The ship has not been issued.")
+  pc.payment_notice(refusal if w.pending_debit.is_empty() else "Save failed · Payment pending")
  elif issue=="" and data.get("player_id")==order.pilot and data.get("operation_id")==order.operation_id and data.get("amount")==order.amount and data.has("balance"):
   pc.captain_freight.balance=int(data.balance)
   pc.payment_notice(deliver(order))
@@ -290,10 +379,15 @@ func deliver(order:Dictionary) -> String:
  w.captain_credits+=paid
  # If a traveler moved or the quote changed in transit, the confirmed
  # shortfall remains spendable here. Never force a new ticket or a new price.
- var result:="Order changed · %d cr kept in wallet"%paid
+ var result:=text("Order changed · %d cr kept in wallet")%paid
  var prior_log:Array=w.record.maintenance
  var serviced:=false
- var valid_price:bool=cost<=service_price("fuel") if kind=="fuel" else cost==price(kind,site,dest)
+ var valid_price:bool
+ if kind in SERVICES:
+  if order.has("service_quote"):
+   valid_price=Bill.valid(order.service_quote,kind,cost) and Bill.normalize(order.service_quote)==service_bill(kind,cost)
+  else:valid_price=paid>0 and Bill.legacy_matches(a,kind,cost)
+ else:valid_price=cost==price(kind,site,dest)
  var fulfilled:bool=blocked(kind,site,dest)=="" and valid_price and w.captain_credits>=cost
  if fulfilled:
   if kind=="ticket":
@@ -309,24 +403,24 @@ func deliver(order:Dictionary) -> String:
     w.record.maintenance.append({"kind":kind,"cost":cost,"site":site,"at":w.now,"ship":Fleet.MODELS[ship.store.model].title})
     match kind:
      "fuel":
-      a.fuel=minf(a.TANK,a.fuel+cost*FUEL_PER_CREDIT)
-      result="Tank  %.1f / %d"%[a.fuel,a.TANK]
+      a.fuel=Bill.tank_after(a.fuel,cost) if order.has("service_quote") else minf(a.TANK,a.fuel+4.*cost)
+      result=text("Tank %s / %d")%[number(a.fuel),a.TANK]
      "repair":
       a.repair_plant()
-      result="Ship and fighter repaired"
+      result=text("Ship and fighter repaired")
      "rearm":
       a.missiles=a.RACK_SIZE
-      result="Missiles restocked"
+      result=text("Missiles restocked")
      _:
       a.restore_plant()
-      result="Service complete · Tank full"
+      result=text("Service complete · Tank full")
    elif kind in Fleet.SELLABLE:
     ship.store.parked[kind]=Fleet.build_order(ship.store,ship.flight.berth)
     result=Fleet.MODELS[kind].title+" ready · Select Board to change ships"
    else:
     a.fittings.append(kind);a.installed.append(kind)
     result=YardParts.FITTINGS[kind].name+" fitted"
-  if cost>0:result+=" · −%d cr"%cost
+  if cost>0:result+=" · −"+(Labels.t("%d cr")%cost if serviced else "%d cr"%cost)
   ship.store.systems=a.snapshot()
  if ship.store.save(ship.rows):
   if fulfilled and kind in YardParts.FITTINGS:ship._sync_service_deck()

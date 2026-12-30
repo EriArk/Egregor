@@ -271,7 +271,7 @@ func choose(v,row:Array)->void:
    if not v.confirm:
     v.open_menu([["close",book.t("Back")],row],here,false)
     v.confirm=true
-    v.conversation.person(v,v.id,t("Make this exchange?") if action=="quay_trade" else t("Should I keep your place for another day?"),Story.hint(v,row),"curious")
+    v.conversation.person(v,v.id,t("Make this exchange?") if action=="quay_trade" else t("Shall we leave the unloading for another day?"),Story.hint(v,row),"curious")
     v.panel.reset();return
  if action=="quay_join" and not ensure(v):
   v.close_menu();v.notify(book.t("Check the current assignment"));return
@@ -286,7 +286,7 @@ func choose(v,row:Array)->void:
    v.ship.sound.cue("moor",-9.,1.05)
   "quay_decline":
    v.close_menu();drop()
-   v.notify(t("The boat will wait if you change your mind."))
+   v.notify(t("The boat can wait. Ask again in the village."))
   "quay_trade":
    v.close_menu();v.notify(book.t("Exchange complete"))
    v.ship.sound.cue("freight",-9.)

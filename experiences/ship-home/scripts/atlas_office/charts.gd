@@ -59,7 +59,7 @@ static func _leg(f, book, a: int, b: int, d: Vector3) -> void:
 	var end: String = book.address(b)
 	f.leaf(end, bearing(d) + "   ·   %.2f km" % (d.length() / 1000.0),
 			[start + " → " + end, "ΔX %+.0f    ΔY %+.0f    ΔZ %+.0f m" % [d.x, d.y, d.z],
-			t("Centre to centre. Allow for obstacles.")], {"vector": d, "heading": bearing(d)}, b)
+			t("Straight line between centres. Allow for obstacles.")], {"vector": d, "heading": bearing(d)}, b)
 
 
 static func _return_plot(f, book, ruin: int, d: Vector3) -> void:

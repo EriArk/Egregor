@@ -231,7 +231,7 @@ func instruction()->Array:
   var next:String=Course.LESSONS[Course.RUN[index+1]][0]
   return ["",Card.t("Leg complete"),Card.t("Next · %s")%Card.title(next)]
  if credited and choice=="sortie_sim":
-  return ["",Card.t("Qualification complete"),Card.t("All six legs passed. Return to the academy to review your record.")]
+  return ["",Card.t("Qualification complete"),Card.t("All six legs passed, from the rings to the drone. Your record’s at the academy.")]
  if cue.is_empty():return []
  var action:=Card.caption(cue[1])
  var detail:=Card.caption(cue[2])

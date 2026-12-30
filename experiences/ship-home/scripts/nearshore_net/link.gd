@@ -34,6 +34,7 @@ var _offer := {}
 var _latest := {}
 var _mail := {}
 var _manifest := {}
+var _supplied := {}
 var _ticket := ""
 var _operation := ""
 var _refusal := ""
@@ -91,6 +92,7 @@ func _clear_session() -> void:
 	_latest = {}
 	_mail = {}
 	_manifest = {}
+	_supplied = {}
 	_offer = {}
 	_refusal = ""
 	_clinic_wait = ""
@@ -267,6 +269,9 @@ static func _reported_cash(fund: Variant) -> int:
 		return -1
 	return int(fund.cash)
 
+func supplied(actor: String, dest: int) -> bool:
+	return actor == _owner and _online() and _supplied.has(dest)
+
 func observe_manifest(data: Dictionary) -> bool:
 	_fund_cash = -1
 	if not _bound() or not _online():
@@ -280,6 +285,7 @@ func observe_manifest(data: Dictionary) -> bool:
 	if entries.size() > Journal.MAX_ROWS:
 		return false
 	_manifest = entries
+	_supplied = Manifest.supply(data.nearshore)
 	_fund_cash = _reported_cash(data.nearshore.get("fund"))
 	_fund_until = _now() + FUND_FRESH_MS
 	if _attempt == 0:

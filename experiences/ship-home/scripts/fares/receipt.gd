@@ -91,7 +91,7 @@ static func launch_lines(book, ticket: Dictionary) -> Array:
 	if ticket.mode=="charter":
 		lines[6] = copy("Shuttle charter")
 		lines[7] = t("Pay %d cr") % split.charge
-		lines.append(book.t("A shuttle brings the crew straight to the camp."))
+		lines.append(book.t("A charter takes the settlers straight to camp. No escort needed."))
 	else:
 		lines[6] = t("In kind %d cr") % split.in_kind
 		lines[7] = t("Pilot +%d cr") % split.captain if ticket.funded else copy("Pilot fee · %d cr") % split.captain
@@ -130,9 +130,9 @@ static func paint_pass(c: Control, book, order: Dictionary, action: String) -> v
 	var pilot: bool = order.mode == "escort"
 	var title := copy("Your flight")
 	var caption := copy("No pilot fee")
-	var text: String = book.t("Dock at any station. Collect the launch in the journal.")
+	var text: String = book.t("Dock at any station, then choose “Collect the launch” in your journal.")
 	if action == "load":
-		text = t("Used pass · Fly on your fuel") if order.shares.own_fuel else book.t("The crew pays for the jump to this island.")
+		text = t("Used pass · Fly on your fuel") if order.shares.own_fuel else book.t("The crew covers one jump to the island’s region.")
 	elif action == "land":
 		text = copy("The crew will set up camp here.")
 	elif action == "cancel":

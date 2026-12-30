@@ -127,10 +127,10 @@ func finish(desk, hit: Dictionary) -> void:
 	if result.ok and practice and result.get("repeat", false):
 		practice = false
 		desk.cue("glass", hit.point)
-		desk.tell("Water steady.")
+		desk.tell("The ripples have died away.")
 	elif result.ok and desk.publish(result, ["release"]):
 		desk.cue("glass", hit.point)
-		desk.tell("Water steady. Speak to Nevi.")
+		desk.tell("The ripples have died away. Talk to Nevi.")
 	elif not result.ok:
 		desk.tell("Start a new flow at the water’s edge.")
 

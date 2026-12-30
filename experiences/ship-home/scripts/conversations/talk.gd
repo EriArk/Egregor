@@ -6,6 +6,7 @@ extends Control
 const Page=preload("page.gd")
 const NameReply=preload("name_reply.gd")
 const Neighbours=preload("neighbours.gd")
+const Siskin=Neighbours.Siskin
 const Paper=Page.Paper
 const BASE:=Vector2(1280,720)
 const NONE:=-1
@@ -66,9 +67,10 @@ func dispatch()->bool:
  var replies:=[{"id":"done","title":Page.t("See you!")},
   {"id":"news","title":Page.L.t("Local information","station")}]
  var opts:={"choices":replies,"alive":_at_dispatch.bind(officer),"done":_dispatch_reply.bind(officer)}
+ if ship.flight.avionics.world.siskin.met():Siskin.new(ship,officer).offer(ship,opts)
  ship.walker.acknowledge(officer.global_position+Vector3.UP)
  return chat("harbor/harbor_control",Page.L.t("Dispatcher","frontier-vocations"),"port",officer,
-  {"job":"dispatcher","place":"quay"},opts)
+  {"job":"dispatcher","place":"quay","dispatch_duty":not opts.has("siskin_voice")},opts)
 
 func _at_dispatch(officer:Node3D)->bool:
  var port_window=ship.flight.harbor
@@ -101,8 +103,15 @@ func port(room)->void:
  var choices_here:=[{"id":"done","title":Page.t("See you!")},{"id":"service","title":Page.t(service)}]
  var opts:={"choices":choices_here,"done":_port_reply.bind(room,local),
   "alive":_at_port.bind(room)}
+ if room.port==0 and ship.flight.avionics.world.siskin.met():Siskin.new(ship,room.resident).offer(ship,opts,room)
  ship.walker.acknowledge(room.resident.global_position+Vector3.UP*1.26)
- if chat(id,Page.t(staff.name),"port",room.resident,{"index":room.port},opts):
+ var turn:=visits(id)
+ var aside:=""
+ if local and not opts.has("siskin_voice"):
+  aside=preload("../quay_crew/contacts.gd").line(ship.flight.avionics,staff.contact,turn)
+ var lines:=[aside] if not aside.is_empty() else Neighbours.pages(id,"port",turn,{"index":room.port})
+ if not opts.has("mood"):opts.mood=Neighbours.mood(id,"port",turn)
+ if begin(id,Page.t(staff.name),lines,room.resident,opts):
   room.Resident.speak(room.resident)
 
 func _at_port(room)->bool:
@@ -139,6 +148,18 @@ func begin(identity:String,name_tag:String,pages:Array,who:Node3D=null,options:D
  if not is_instance_valid(ship.walker) or ship.walker.seated or ship.comms.visible:return false
  if who!=null and (not is_instance_valid(who) or not who.is_visible_in_tree() or who.is_queued_for_deletion()):return false
  if ship.frontier.active and not ship.frontier.menu.is_empty():return false
+ if identity in Siskin.RIDERS:
+  var rider:=Siskin.new(ship,who)
+  var alive:Callable=options.get("alive",Callable())
+  if not rider.aboard(ship,identity,alive):return false
+  options=options.duplicate()
+  options.siskin_voice=rider
+  options.alive=rider.aboard.bind(ship,identity,alive)
+  options.note=Siskin.t("Siskin crew · Lantern Station")
+  var member:Dictionary=ship.flight.avionics.world.siskin.member(Siskin.RIDERS.find(identity))
+  name_tag=member.label
+  # Aboard may prefix a routine question about the autopilot.
+  pages=pages.slice(-2)
  var name_spec:Variant=options.get("name_reply")
  if name_spec is Dictionary:
   if not name_spec.get("suggestion") is String or not name_spec.get("submit") is Callable:return false
@@ -190,6 +211,7 @@ func _frame()->void:
  _toward=Vector3.UP*w.AVATAR_EYE_HEIGHT
  if _name_reply or choices.size()>2:
   shot.reserve(page.frame(NameReply.ROWS.size() if _name_reply else choices.size(),_name_reply!=null).position.y)
+ if _options.has("shop_front"):shot.at_counter(_options.shop_front,choices.size()>2)
  shot.bind(w,actor,float(_options.get("height",1.02)),page.species)
  if not shot.follow(w,_toward,0.):
   shot.release();shot.queue_free()
@@ -318,6 +340,17 @@ func _activate(index:int)->void:
  if choices.is_empty():_finish("done");return
  if index==Page.TAP:return
  if index>=0 and index<choices.size() and not choices[index].get("disabled",false):
+  var story:Siskin=_options.get("siskin_voice")
+  if story and choices[index].id==story.command:
+   var lines:=story.answer(ship,actor)
+   if lines.is_empty():interrupt();return
+   if story.pending():
+    cursor=0
+    update_reply(page.identity,page.name_tag,lines,choices,"")
+   else:
+    _options.erase("siskin_voice")
+    update_reply(page.identity,page.name_tag,lines,choices.slice(0,-1),"")
+   return
   _finish(choices[index].id)
 
 func _pointer(e:InputEvent)->void:

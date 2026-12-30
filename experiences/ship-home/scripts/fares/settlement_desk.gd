@@ -16,15 +16,15 @@ static func attach(v, rows: Array, where: String) -> void:
 	var stage: int = book.settlement.phase(id)
 	var state: int = book.state(id)
 	if v.level() == 2:
-		var hint := Work.t("Take supplies to the quay.")
+		var hint := Work.t("Bring volatile ice, native copper or carbon weave to the quay.")
 		if stage == 0:
-			hint = Work.t("Arrange reception in the village. Supply work is open to all.")
+			hint = Work.t("Arrange for the specialist at the village office. Anyone can bring supplies to the quay.")
 		elif stage >= Work.OPEN:
 			hint = Work.route_text(book, book.settlement.pair(book, v.entry, id))
 		elif not book.passengers.records.has(id):
 			hint = Work.arrival(book, v.ship, id)
 		elif stage == Work.SUPPLIED:
-			hint = Work.t("Open the post at the quay.")
+			hint = Work.t("The specialist’s here and the supplies are in. Open the post at the quay.")
 		rows.append(["settlement", Work.t("Resettlement post"), _note(hint)])
 	elif state >= 4:
 		if state == 7:
@@ -33,7 +33,7 @@ static func attach(v, rows: Array, where: String) -> void:
 				var pay := Work.t("Hand over without pay") if receipt.pay == 0 else Work.t("Relay handover · +%d cr") % receipt.pay
 				rows.append(["relay_report", pay, receipt])
 			rows.append(["connect", book.t("Open the freight line")])
-		var tip: String = book.t("Align both relays") if state < 7 else Work.t("Take supplies to the quay.")
+		var tip: String = book.t("Align both relays") if state < 7 else Work.t("Bring volatile ice, native copper or carbon weave to the quay.")
 		rows.append(["settlement", Work.t("Camp supplies"), _note(tip)])
 	# Annotate the detached menu copy only. Prices, slip and agreement stay
 	# untouched, including a charter which is also short of cash.
@@ -65,7 +65,7 @@ static func open(v) -> void:
 		if stage == 0:
 			var plan: Dictionary = book.settlement.offer(book, ship, id, "resettle")
 			rows.append(["resettle", Work.t("Organise reception") + " · " + book.Passengers.person(id), plan])
-		rows.append(["quay", book.t("Trade post"), _note(Work.t("Take supplies to the quay."))])
+		rows.append(["quay", book.t("Trade post"), _note(Work.t("Bring volatile ice, native copper or carbon weave to the quay."))])
 	else:
 		if stage >= Work.OPEN:
 			var goods: Array = book.settlement.pair(book, v.entry, id)
@@ -80,7 +80,7 @@ static func open(v) -> void:
 		if v.level() == 2:
 			var help: String = book.Passengers.caption(book, id)
 			if stage == 0:
-				help = Work.t("Arrange reception in the village. Supply work is open to all.")
+				help = Work.t("Arrange for the specialist at the village office. Anyone can bring supplies to the quay.")
 			elif not book.passengers.records.has(id):
 				help = Work.arrival(book, ship, id)
 			rows.append(["village", book.t("Village office"), _note(help)])
@@ -90,7 +90,7 @@ static func open(v) -> void:
 
 static func result(book, action: String, shown: Dictionary) -> String:
 	match action:
-		"resettle": return Work.t("Take supplies to the quay.")
+		"resettle": return Work.t("Bring volatile ice, native copper or carbon weave to the quay.")
 		"branch": return Work.t("Resettlement post open")
 		"reverse_line": return shown.settlement_hint
 		"branch_trade": return book.t("Exchange complete")

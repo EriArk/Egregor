@@ -435,19 +435,12 @@ func _batch(label:String,frames:Array,models:Array,material:ShaderMaterial,ends:
  var bounds:=AABB(frames[0].origin,Vector3.ZERO)
  for frame:Transform3D in frames:bounds=bounds.merge(frame*box)
  for level in models.size():
-  var data:=MultiMesh.new()
-  data.transform_format=MultiMesh.TRANSFORM_3D
-  data.use_custom_data=true
-  # GLES multiplies vertex pigment by the per-instance colour.
-  data.use_colors=RenderingServer.get_current_rendering_method()=="gl_compatibility"
-  data.mesh=models[level]
-  data.instance_count=frames.size()
+  var data:=Lod.painted(models[level],frames.size())
   var contact:=PackedFloat32Array()
   for i in frames.size():
    var frame:Transform3D=frames[i]
    var p:=frame.origin
    data.set_instance_transform(i,frame)
-   if data.use_colors:data.set_instance_color(i,Color.WHITE)
    var y:=p.y
    if label=="Canopy" and level==0:
     y=root_drops[Vector2(p.x,p.z)]

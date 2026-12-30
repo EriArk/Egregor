@@ -254,13 +254,13 @@ func details(row:Dictionary):
   if row.active and pc.ship.flight.avionics.world.orbital.ready():summary=t("Ready for handover")
  elif row.has("shipment"):
   var lot:Dictionary=row.shipment
-  summary="Payment received" if lot.stage==3 else "Delivery pays %d credits"%lot.fee
+  summary=t("Paid") if lot.stage==3 else t("Delivery pays %d credits")%lot.fee
   body=pc.freight.next_step(lot)
   if lot.stage==0 and not lot.shared and row.get("operation")=="load":
-   body="Accept to load here. Unload at %s to get paid."%pc.ship.flight.avionics.CATALOG[lot.dest].name
-  if lot.stage==0 and not lot.shared and row.get("operation")=="reserve":body="Accept to reserve. "+body
-  if lot.stage==0 and lot.get("requester","")!="":body+="\nRequested by "+lot.requester
-  if lot.stage==0 and lot.shared:body="Accept to reserve this shipment. Load it here, then deliver it to %s."%pc.ship.flight.avionics.CATALOG[lot.dest].name
+   body=t("Accept and we’ll load here. Unload at %s for your pay.")%pc.ship.flight.avionics.CATALOG[lot.dest].name
+  if lot.stage==0 and not lot.shared and row.get("operation")=="reserve":body=t("Accept to reserve the cargo.")+" "+body
+  if lot.stage==0 and lot.get("requester","")!="":body+="\n"+t("Requested by %s")%t(lot.requester)
+  if lot.stage==0 and lot.shared:body=t("Reserve the shipment, then load it here. Unload at %s to get paid.")%pc.ship.flight.avionics.CATALOG[lot.dest].name
   var payroll=pc.ship.training.trip.payday
   if payroll.first_order(lot):
    summary=payroll.offer_status(row)

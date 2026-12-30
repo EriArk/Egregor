@@ -5,7 +5,7 @@ const Lines=preload("res://market/plaza/scripts/resident_lines.gd")
 const Language=preload("res://scripts/game_language.gd")
 const DOMAIN:="boardwalk-talk"
 const MARIN:=[
- ["People ask how far I walk each morning.","From the first squeaky plank to the last. I know the whole tune by heart."],
+ ["People ask me how far I walk in the mornings.","From the first squeak to the last. I could hum you the whole pier."],
  ["The sky wheel and I have a lot in common.","We always end up where we started. I just do it standing up."]
 ]
 const SERVICES:={"office":"Rent a stall","tea":"Buy food","curios":"Browse curios","tailor":"Try on clothes",

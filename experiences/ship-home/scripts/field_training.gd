@@ -96,7 +96,7 @@ func _fit_cargo() -> void:
   if ship.instruments.page!="":coach._close_panel();return
   coach._hint(coach._stand(),"Leave the pilot seat","For deliveries, take the lift to Cargo Hold. Your compression module is in Gear.");return
  if ship.quick.visible:
-  coach._hint(coach._accept() if ship.quick.selected=="cargo" else _arrows(),"Select Cargo","Fits your module at Cargo Hold.",true);return
+  coach._hint(coach._accept() if ship.quick.selected=="cargo" else _arrows(),"Select Cargo","This takes you to the hold and installs your compression module.",true);return
  var station:String=ship._station()
  if station in ["cargo-slot","cargo"]:
   coach._hint(ship.prompts.action_symbol(),"Fit compression module","Tap once at the right of the middle shelf. Watch for the teal strips.");return
@@ -260,16 +260,16 @@ func _walk_to(point:Vector3,id:String,name:String,n:int) -> void:
 func _fish(rod) -> void:
  var reel:String=ship.prompts.glyph("fish_reel")
  match rod.phase:
-  rod.Phase.READY,rod.Phase.MISSED:_hint(1,Shore.t(ship,"Hold %s")%reel,"Wind up your cast","Hold longer to reach deeper water.")
+  rod.Phase.READY,rod.Phase.MISSED:_hint(1,Shore.t(ship,"Hold %s")%reel,"Wind up your cast","Hold longer to cast farther.")
   rod.Phase.WINDUP:_hint(1,Shore.t(ship,"Release %s")%reel,"Cast the line","Release at the distance you want.")
-  rod.Phase.CAST,rod.Phase.WAIT:_hint(2,"…","Watch the float","Wait for a bite. Striking too soon scares the fish.")
+  rod.Phase.CAST,rod.Phase.WAIT:_hint(2,"…","Watch the float","Wait till the float goes under. Strike early and you’ll scare the fish off.")
   rod.Phase.BITE:_hint(2,ship.prompts.glyph("fish_hook"),"Set the hook now","Strike while the float is under water.")
   rod.Phase.FIGHT:
-   if rod.fight.tension>.75:_hint(3,Shore.t(ship,"Release %s")%reel,"Ease off","High tension snaps the line. Let the fish tire.")
+   if rod.fight.tension>.75:_hint(3,Shore.t(ship,"Release %s")%reel,"Ease off","Ease off before the line snaps. Let the fish tire.")
    else:
-    var advice:="Angle the rod left with %s to counter the pull." if rod.fight.direction>0 else "Angle the rod right with %s to counter the pull."
+    var advice:="It’s pulling right. Use %s to angle the rod left." if rod.fight.direction>0 else "It’s pulling left. Use %s to angle the rod right."
     _hint(3,reel,"Reel in short pulls",Shore.t(ship,advice)%ship.prompts.glyph("fish_angle"))
-  rod.Phase.LANDED:_hint(4,ship.prompts.glyph("activity_use"),"Keep your catch","Save this fish to your inventory. Releasing it lets you try again.")
+  rod.Phase.LANDED:_hint(4,ship.prompts.glyph("activity_use"),"Keep your catch","Keep the fish or send it to the galley to finish. Release it to try again.")
 
 func _production(fab) -> void:
  var processor:bool=coach.lesson=="refine"

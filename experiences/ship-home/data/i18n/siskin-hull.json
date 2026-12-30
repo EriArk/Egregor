@@ -1,0 +1,12 @@
+[
+ ["Siskin","Чиж","黄雀号","Siskin","Siskin","シスキン号"],
+ ["Airlock","Шлюз","气闸","Esclusa","Eclusa","エアロック"],
+ ["Shaft","Шахта","竖井","Pozo","Poço","縦坑"],
+ ["Engine room","Машинный отсек","轮机舱","Sala de máquinas","Casa de máquinas","機関室"],
+ ["Bridge","Рубка","驾驶舱","Puente","Ponte","操舵室"],
+ ["Recorder","Самописец","记录仪","Registrador","Gravador","記録装置"],
+ ["Switchboard","Распределитель","配电盘","Cuadro eléctrico","Quadro elétrico","配電盤"],
+ ["Battery","Батарея","电池舱","Batería","Bateria","蓄電池"],
+ ["Medbay","Медотсек","医务舱","Enfermería","Enfermaria","医務室"],
+ ["Exit","Выход","出口","Salida","Saída","出口"]
+]

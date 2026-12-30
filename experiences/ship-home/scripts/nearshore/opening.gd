@@ -90,7 +90,7 @@ func _watch(h, isle: Grounds, dt: float) -> void:
 			# Keep a usable scene if the model is being replaced. No
 			# registration, fall or false acceptance of a default look.
 			h.game_hud.show()
-			h.notify(preload("../academy_day/intake.gd").t("Waiting for your character. The fitting will reopen."))
+			h.notify(preload("../academy_day/intake.gd").t("Loading your character. The fitting room will reopen on its own."))
 
 
 func examining() -> bool:

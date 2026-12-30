@@ -260,8 +260,11 @@ func hold(row:Dictionary,tone:Color):
    box(Rect2(x,495,99 if x==55 else 114,96),Color(tone,.065),Color(tone,.47),15)
   S.Icons.draw(self,"next",Vector2(169,543),26,tone)
   line(Vector2(322,517),row.measure,487,18,tone)
-  line(Vector2(322,551),row.name+"   →   "+Book.product(row.id)+" cartridge",512,23,S.INK)
-  var use:="Fabricator  ·  Craft equipment" if row.id in Book.Mine.ORES else "Fitting room  ·  Dye clothing"
+  var metal:bool=row.id in Book.Mine.ORES
+  var result:=preload("shore_text.gd").product(pc.ship,Book.product(row.id))
+  var cartridge:=DeckText.L.t("%s cartridge","voyage")%result
+  line(Vector2(322,551),DeckText.L.t(row.name,"goods")+"   →   "+cartridge,512,23,S.INK)
+  var use:=DeckText.L.t("Use in fabricator blueprints" if metal else "Open colour in the fitting station","field-tools")
   line(Vector2(322,580),use,510,18,S.MUTED)
   return
  S.Icons.draw(self,symbol(row),Vector2(82,518),31,tone)

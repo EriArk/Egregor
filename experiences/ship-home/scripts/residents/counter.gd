@@ -22,10 +22,10 @@ static func here(pc) -> bool:
 
 static func stock_message(q: Dictionary) -> String:
 	if q.ok:
-		return t("%d on the shelf") % q.free
+		return t("Loaves left · %d") % q.free
 	if q.reason == "household":
-		return t("Reserved for local families")
-	return t("Waiting for the next batch")
+		return t("Set aside for local families")
+	return t("Waiting for the next bake")
 
 
 static func entry(pc, w) -> bool:
@@ -44,15 +44,15 @@ static func blocked(pc, w, row: Dictionary) -> String:
 	var h = pc.ship
 	if not here(pc) or row.pilot != h.profile or row.region != w.get_instance_id() \
 			or row.book != h.store.get_instance_id() or h.crew.bridge.guest:
-		return t("Visit the bakery with your own captain.")
+		return t("Come back to the bakery as captain of your own ship.")
 	if not h.store.writable:
 		return t("Saving is unavailable.")
 	if not w.pending_debit.is_empty():
-		return t("Finish the pending payment first.")
+		return t("Settle the last payment first.")
 	if w.life.meals.get("bread", 0) >= Life.CAP:
-		return t("No room for another loaf.")
+		return t("Another loaf won’t fit in your bag.")
 	if row.loaf.ok and w.captain_credits < row.loaf.total:
-		return t("Earn local credits on a delivery.")
+		return t("Short on local credits? Try a delivery.")
 	return ""
 
 
@@ -88,7 +88,7 @@ static func buy(pc, row: Dictionary) -> Dictionary:
 	var present := meals.has("bread")
 	var result := Chain.buy_loaf(w, row.loaf, Life.CAP - old)
 	if not result.ok:
-		return {"ok": false, "note": t("The batch changed. Check the new price.")}
+		return {"ok": false, "note": t("New batch. Check the price again.")}
 	meals.bread = old + 1
 	if not h.store.save(h.rows):
 		for key in original:
@@ -96,8 +96,8 @@ static func buy(pc, row: Dictionary) -> Dictionary:
 		w.captain_credits = balance
 		if present: meals.bread = old
 		else: meals.erase("bread")
-		return {"ok": false, "note": t("Could not save. No charge.")}
-	return {"ok": true, "note": t("In your bag · Paid %d cr") % result.total, "receipt": result}
+		return {"ok": false, "note": t("Couldn’t save. You weren’t charged.")}
+	return {"ok": true, "note": t("Loaf in your bag · Paid %d cr") % result.total, "receipt": result}
 
 
 static func activate(pc, row: Dictionary) -> void:

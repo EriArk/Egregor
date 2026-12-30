@@ -5,6 +5,7 @@ const Fields=preload("res://addons/avatar/items/spell_elements.gd")
 const E=Fields.Kind
 const Art=preload("res://addons/avatar/items/tide_fx/casting.gd")
 const GLOW=preload("spell_garden.gdshader")
+const Floret=preload("spell_floret.gd")
 var visible:={}
 var material:=ShaderMaterial.new()
 
@@ -29,8 +30,8 @@ func draw(scene,fields:Fields,clock:float) -> void:
   if not node:
    node=MeshInstance3D.new()
    node.set_meta("shape",shape)
-   node.mesh=_patch(scene,p,bed,node)
    node.material_override=material
+   node.mesh=_patch(scene,p,bed,node)
    node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
    scene.add_child(node);node.position=p
    if bed.left>=Fields.LIFE-6:
@@ -55,24 +56,6 @@ static func _tri(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,ink:Color,tip:Colo
  st.set_color(ink);st.set_uv(Vector2(0,phase));st.add_vertex(a);st.add_vertex(b)
  st.set_color(tip);st.set_uv(Vector2(motion,phase));st.add_vertex(c)
 
-static func _flower(st:SurfaceTool,base:Vector3,dir:Vector3,tone:Color,h:float,i:int) -> void:
- var edge:=dir.cross(Vector3.UP)
- var green:=Color("116045")
- var leaf:=Color("71c857")
- var top:=base+Vector3.UP*h+dir*h*.23
- for j in 3:
-  var axis:=dir.rotated(Vector3.UP,j*TAU/3)
-  var side:=axis.cross(Vector3.UP)
-  _tri(st,base-side*.045,base+side*.045,top,green,leaf,0.,i)
-  var mid:=base.lerp(top,.28+j*.13)
-  _tri(st,mid-side*.09,mid+side*.09,mid+axis*.31+Vector3.UP*.17,green,leaf,.25,i)
- for j in 6:
-  var axis:=edge.rotated(Vector3.UP,j*TAU/6)
-  var mid:=top+axis*.103
-  var side:=axis.cross(Vector3.UP)*.073
-  _tri(st,mid-side,mid+side,top,tone,Color("fffacb"),0.,i)
-  _tri(st,mid-side,mid+side,top+axis*.20+Vector3.UP*.14,tone,tone.lightened(.46),.25,i)
-
 static func _ribbon(st:SurfaceTool,origin:Vector3,dir:Vector3,tone:Color,i:int,arc:bool) -> void:
  var last:=origin
  for j in range(1,11):
@@ -88,13 +71,16 @@ func _patch(scene,p:Vector3,bed:Dictionary,parent:MeshInstance3D) -> ArrayMesh:
  var kind:int=bed.kind
  var st:=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var flowers:Floret
+ var has_companion:=false
  var pair:=Fields.parts(kind)
  var tone:Color=Fields.COLORS[kind]
  var count:=clampi(roundi(Fields.axes(bed).length()*9.),10,42)
  for i in count:
   var dir:=Vector3.FORWARD.rotated(Vector3.UP,i*2.39996)
   var side:=dir.cross(Vector3.UP)
-  var offset:=Fields.local_offset(bed,Vector2(dir.x,dir.z)*sqrt(float(i)/count)*.9)
+  var radius:=sqrt(float(i)/count)
+  var offset:=Fields.local_offset(bed,Vector2(dir.x,dir.z)*radius*.9)
   var at:=p+Vector3(offset.x,0.,offset.y)
   var floor_pos:Vector3=scene.floor_at(at) if i else p-Vector3.UP*.09
   if not floor_pos.is_finite() or absf(floor_pos.y-p.y)>.78:continue
@@ -107,7 +93,9 @@ func _patch(scene,p:Vector3,bed:Dictionary,parent:MeshInstance3D) -> ArrayMesh:
     var mid:=root+Vector3.UP*(j*.165+.11)
     _tri(st,mid-side*.085,mid+side*.085,mid+Vector3.UP*.32-dir*.21,tone.darkened(.44),tone,1.4,i+j)
   elif part==E.GROWTH:
-   _flower(st,root,dir,tone if pair.y>=0 else Color("ffb133"),h,i)
+   if not flowers:flowers=Floret.new()
+   flowers.plant(root,dir,h,radius,i,tone if pair.y>=0 else Color("ffb133"),tone,kind==E.POLLEN)
+   continue
   elif part==E.WIND or part==E.ARC:
    _ribbon(st,root,dir,tint,i,part==E.ARC)
   elif part==E.FIRE:
@@ -117,7 +105,12 @@ func _patch(scene,p:Vector3,bed:Dictionary,parent:MeshInstance3D) -> ArrayMesh:
    for k in 4:
     var a:=dir.rotated(Vector3.UP,k*TAU/4.)*.14
     _tri(st,root+a,root+a.rotated(Vector3.UP,TAU/4.),tip,Color("1555ce"),tint.lightened(.25),.06,i)
+  has_companion=true
+  if kind==E.POLLEN:continue
   var centre:=root+Vector3.UP*(h+.18)
   _tri(st,centre-side*.022,centre+side*.022,centre+Vector3.UP*.078,tone,Color.WHITE,1.2,i)
  if not feet.is_empty():Art.flames(parent,feet,.44,1.28,.46 if kind==E.CINDERS else 0.)
+ if flowers:
+  parent.material_override=Floret.paint()
+  return flowers.mesh(st if has_companion else null)
  return st.commit()

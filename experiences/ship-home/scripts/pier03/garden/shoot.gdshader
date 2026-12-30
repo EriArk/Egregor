@@ -40,11 +40,13 @@ void vertex(){
  if(grass){
   normal=normalize(MODEL_MATRIX[1].xyz+.30*height*normal);
   // The fan already carries darker roots. Blend in the local turf palette.
-  vec3 leaf=(COLOR.rgb*.68+vec3(.052,.090,.009))*(.53+.47*shade);
-  pigment=OUTPUT_IS_SRGB?sqrt(leaf):leaf;
+  pigment=(COLOR.rgb*.68+vec3(.052,.090,.009))*(.53+.47*shade);
  }else{
   pigment=COLOR.rgb*mix(vec3(.34,.43,.39),vec3(1.),shade);
  }
+ // The nursery bakes all shoots in linear light, including the trees
+ // and low scrub. Keep the atlas as a separate vein / coverage mask.
+ if(OUTPUT_IS_SRGB)pigment=sqrt(pigment);
  pigment*=mix(vec3(.81,.89,1.04),vec3(1.17,1.06,.81),INSTANCE_CUSTOM.z);
 }
 void fragment(){

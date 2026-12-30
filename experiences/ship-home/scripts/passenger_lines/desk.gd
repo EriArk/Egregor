@@ -21,11 +21,11 @@ static func label(op: String) -> String:
 
 static func hint(op: String) -> String:
 	match op:
-		"sign": return t("The clock starts now. The group waits here.")
-		"pickup": return t("Everyone can still board. The signed fare stands.")
-		"cancelled": return t("Return the group to dispatch. Trust unchanged.")
-		"abandoned": return t("Lose up to 3 trust here. You can still take the group.")
-	return t("On time +1 · Late −1. On-time trips restore the fare.")
+		"sign": return t("Sign now and the clock starts. We’ll wait here.")
+		"pickup": return t("We’re all here. The whole group travels at the agreed fare.")
+		"cancelled": return t("Dispatch will take the group back. Trust stays the same.")
+		"abandoned": return t("Cancel now and lose up to 3 trust on this line. You can still fly the group out.")
+	return t("Trust · On time +1 · Late −1. Timely runs help your rate recover.")
 
 
 static func _add(pc, w, run: Dictionary, op: String) -> void:
@@ -33,9 +33,9 @@ static func _add(pc, w, run: Dictionary, op: String) -> void:
 	var price := t("Fare %d cr · Base %d cr") % [run.fare, run.base_fare]
 	var detail := hint(op)
 	if op == "sign":
-		detail += " " + t("After the shift or deadline, giving up costs up to 3 trust.")
+		detail += " " + t("Once the shift ends or the trip is overdue, cancelling costs up to 3 trust.")
 	elif op in ["cancelled", "abandoned"]:
-		detail += " " + t("%d cr go back to the port.") % run.fare
+		detail += " " + t("The destination port gets its %d cr back.") % run.fare
 	pc.add_entry(label(op), price, route + "\n" + price + "\n" + detail, "passenger-" + op)
 	# ServicesPaper includes data in its comparison while a decision is open.
 	# Do not store a running countdown or a reference to a live book.
@@ -166,4 +166,4 @@ static func act(pc, row: Dictionary) -> void:
 		if index >= 0:
 			pc.select(index)
 	else:
-		pc.notice.text = h.store.error if not h.store.error.is_empty() else t("Terms changed. Check departures again.")
+		pc.notice.text = h.store.error if not h.store.error.is_empty() else t("Terms changed. Check the departure board again.")

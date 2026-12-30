@@ -60,11 +60,7 @@ static func _label(parent: Node3D, key: String, at: Vector3) -> Label3D:
 	return label
 
 static func letter(label: Label3D, value: String, width: float, height: float, ink: Color) -> void:
-	label.font = L.font_for(L.current())
-	label.modulate = ink
-	label.text = value
-	var pixels := label.font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size)
-	label.pixel_size = minf(width / maxf(1., pixels.x), height / maxf(1., pixels.y))
+	L.fit_sign(label, value, width, height, ink)
 
 func _plate(k: K) -> void:
 	# Bolt to the BACK of the low lift-call bollard, outside the moving

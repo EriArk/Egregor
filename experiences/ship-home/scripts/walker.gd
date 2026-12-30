@@ -52,6 +52,7 @@ var look_sensitivity:=1.0
 var look_y_sign:=1.0
 const Motor=preload("res://scripts/locomotion/curb_motor.gd")
 const Vitals=preload("res://addons/avatar/character_vitals.gd")
+const Channel=preload("res://scripts/field_channel.gd")
 const WARD_COST:=10.0
 var motor:=Motor.new()
 var _step_view:=0.
@@ -600,11 +601,11 @@ func damage(amount:float) -> void:
 
 func recharge_shield() -> void:
  if vitals.shield>=vitals.max_shield:
-  suit_notice.emit("Shield full");return
+  suit_notice.emit(Channel.t("Shield full"));return
  if not vitals.try_spend(&"mana",WARD_COST):
-  suit_notice.emit("Shield pulse needs 10 mana");return
+  suit_notice.emit(Channel.t("Shield pulse needs %d mana")%WARD_COST);return
  vitals.restore(&"shield",25);shield_pulse.emit()
- suit_notice.emit("Shield pulse")
+ suit_notice.emit(Channel.t("Shield pulse"))
 
 func _notification(what:int) -> void:
  if what==NOTIFICATION_PAUSED:wait_for_release=true

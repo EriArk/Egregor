@@ -14,9 +14,9 @@ const BLOCKED := ["Flour has run out.","No chart paper left.","No cuttings left.
 const SOURCE := ["A mill or a ferry can bring flour.","The observatory or the ferry can send a sheet.",
 		"A nursery or a ferry can bring cuttings."]
 const ORIGIN := ["From this district","Master of the craft","A familiar face","By ferry"]
-const READY_LINES := ["Shall we share this batch with the neighbours?",
-		"The chart is ready. Recognise our coast?",
-		"The saplings are ready. Mind the roots!"]
+const READY_LINES := ["All ready! Shall we let the neighbours have a taste?",
+		"There, the chart’s ready. Recognise that bend in our coast?",
+		"The saplings can go out now. Easy with those roots!"]
 
 
 static func t(s: String) -> String:
@@ -86,7 +86,7 @@ static func open(v, g, slot: int, safe := false) -> void:
 		var variant_id: int = (v.id+slot+card.pick)%2
 		# Both second lines in the general catalogue specify bread in some languages.
 		if slot==Trial.Needs.BREAD and variant_id==1:
-			saying=t("Has the flour arrived yet?" if waiting else "I turn the tray so everything bakes evenly.")
+			saying=t("Any sign of the flour? I keep looking up at the door." if waiting else "Hotter at the back. One turn of the tray evens it out.")
 		else:
 			saying=Jobs.line(card.role,"request" if waiting else "work",variant_id)
 		if waiting:

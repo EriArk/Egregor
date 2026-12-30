@@ -54,7 +54,7 @@ func change(offer:Dictionary,step:int)->bool:
    var sku:String=offer.sku
    for other in lines.values():
     if other.sku.get_slice(".",0)==sku.get_slice(".",0) and (sku.ends_with(".set") or other.sku.ends_with(".set")):
-     message="Choose the set or its individual pieces.";return false
+     message="Buy the outfit as a set or piece by piece.";return false
  if not lines.has(key):lines[key]=offer.duplicate(true)
  lines[key].count=n
  return true
@@ -65,7 +65,7 @@ func reconcile(items:Array):
   var i:=items.find_custom(func(r):return r.id==key)
   if i<0 or items[i].get("owned",false) or not same(items[i],lines[key]):
    lines.erase(key)
-   message="Stock changed. Check your basket again."
+   message="Stock changed. See what’s left in your basket."
 
 func command(op:String):
  var cmd={"id":request,"op":op}
@@ -104,7 +104,7 @@ func poll()->bool:
  if request.is_empty() or phase=="browse":return false
  if Time.get_ticks_msec()>deadline:
   if phase=="sending":phase="uncertain"
-  else:cancel();message="Quote expired. Please try again."
+  else:cancel();message="Quote expired. Check the price again."
   return true
  var file:=FileAccess.open(OS.get_environment(PATH),FileAccess.READ)
  if not file:return false
@@ -117,7 +117,7 @@ func accept_state(reply:Dictionary)->bool:
  var state:String=reply.get("state","")
  if phase=="quoting" and state=="ready":
   token=reply.get("token","")
-  if token=="" or int(reply.total)!=total():cancel();message="Price changed. Review again.";return true
+  if token=="" or int(reply.total)!=total():cancel();message="The price changed. Check the total again.";return true
   phase="review";deadline=Time.get_ticks_msec()+90000;return true
  if state not in ["sending","done","failed"]:return false
  var delivered:Array=reply.get("delivered",[])
@@ -140,7 +140,7 @@ func acknowledge(id:String)->bool:
  return true
 
 static func reason(code:String)->String:
- return {"offer_changed":"Stock or price changed. Review again.","already_owned":"Already owned.",
-  "market_closed":"This shop is offline.","quote_expired":"Quote expired. Please try again.",
+ return {"offer_changed":"Stock or price changed. Check your order.","already_owned":"Already owned.",
+  "market_closed":"This shop is offline.","quote_expired":"Quote expired. Check the price again.",
   "insufficient_sparks":"Not enough Sparks.","checkout_busy":"Another purchase is in progress.",
-  "review_cancelled":"Order cancelled.","identity_changed":"Account changed."}.get(code,"Order stopped. Check the remaining items.")
+  "review_cancelled":"Order cancelled.","identity_changed":"Account changed."}.get(code,"Order stopped. Check the basket.")

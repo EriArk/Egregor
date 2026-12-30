@@ -3,6 +3,8 @@ extends Node3D
 ## Survey hall beyond the landing circle. The clear central aisle connects to the boarding lift.
 const Art=preload("res://scripts/interior.gd")
 const Resident=preload("res://scripts/port_resident.gd")
+const CultureLine=preload("res://scripts/lab_line/culture_line.gd")
+const Avionics=preload("res://scripts/ship_avionics.gd")
 const SITE:=6
 const BIOLOGIST:=Vector3(0.60,0,15.35)
 const BENCH_TOP:=0.66
@@ -18,6 +20,8 @@ var _stand:StaticBody3D
 var keeper:Node3D
 var swimmers:Array[Node3D]=[]
 var phase:=0.0
+var _avionics:Avionics
+var _cultures:CultureLine
 
 func build(flight) -> void:
  var art:ShipInterior=flight.art
@@ -83,10 +87,16 @@ func build(flight) -> void:
   var x:float=-1.09+i*0.092
   art.box(collection,Vector3(x,1.33,-0.12),Vector3(0.014,0.014,0.094 if i%3==0 else 0.05),FRAME)
  for i in 3:
-  var jar:=Vector3(-1.30+i*0.18,1.36,0.16)
+  var jar:=Vector3(-1.30+i*0.18,1.36,0.30)
   art.cylinder(collection,jar,0.060,0.29,Color("8cc5b8"));art.cylinder(collection,jar+Vector3.UP*0.15,0.065,0.025,Art.BRASS)
  preload("res://scripts/scan_target.gd").attach(self,"microscope",SCOPE+Vector3.UP*(0.55*SCOPE_SCALE))
  prepare_lab(flight)
+ # The measuring pad and its study plate stay in the opening under the carrier.
+ _avionics=flight.avionics
+ _cultures=CultureLine.new();add_child(_cultures)
+ _cultures.position=Vector3(0,BENCH_TOP,collection.position.z)
+ _cultures.install(SITE,get_parent().workbench.moving)
+ set_process(false)
  _stand=StaticBody3D.new();_stand.position=BIOLOGIST;_stand.rotation.y=PI
  _stand.collision_layer=flight.WALK_LAYER;add_child(_stand)
  var shape:=CollisionShape3D.new();var capsule:=CapsuleShape3D.new();capsule.radius=0.27;capsule.height=Resident.STAFF_HEIGHT
@@ -162,9 +172,12 @@ func staff_visible(on:bool) -> void:
   _staff()
  keeper.visible=on;keeper.process_mode=Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
  for fish in swimmers:fish.visible=on
+ if on:_cultures.sync(_avionics.world)
+ else:_cultures.rest()
  set_process(on)
 
 func _process(dt:float) -> void:
+ _cultures.sync(_avionics.world)
  phase=fmod(phase+dt*0.46,TAU*2)
  for i in swimmers.size():
   var t:=phase+i*1.78

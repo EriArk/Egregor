@@ -113,7 +113,7 @@ static func problem(h, w, shown: Dictionary) -> String:
 		if w.record.marks.get("field", -1) >= w.expedition.slot:
 			return Copy.changed()
 	if op in ["take", "file"]:
-		return "" if at_lab(h) else Copy.t("Use the Lantern field office.")
+		return "" if at_lab(h) else Copy.t("At Lantern, use the field office or your ship’s terminal.")
 	return "" if at_camp(h, w) else Copy.t("Meet both researchers at the camp desk.")
 
 

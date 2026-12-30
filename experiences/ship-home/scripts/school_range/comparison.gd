@@ -91,9 +91,9 @@ func hint(item: Dictionary, previous: String) -> Array:
 		return []
 	var other: Dictionary = _samples[row.other]
 	if row.rounds.size() < COUNT:
-		return ["fire", t("%s · 18 m · %d/3 shots") % [row.side, row.rounds.size()]]
+		return ["fire", t("%s · 18 m · Primary fire %d/3") % [row.side, row.rounds.size()]]
 	if Time.get_ticks_msec() < row.wait_until:
-		return ["", t("Wait for impact")]
+		return ["", t("Let the shot land")]
 	if other.rounds.size() < COUNT:
 		var key := "Switch to %s" if previous == row.other else "Hold · Select %s"
 		return ["swap", "%s %d/3 · " % [row.side, row.hits] + t(key) % other.side]

@@ -2,6 +2,9 @@
 extends RefCounted
 const Refuge=preload("res://addons/avatar/fauna/refuge.gd")
 const Marker=preload("scan_target.gd")
+# Only the exterior shoulder camera queries this layer. The leaves should
+# never become a ceiling for a jump or an invisible scanner obstruction.
+const CANOPY_LAYER:=1<<22
 var sites:={}
 var visitors:={}
 var refresh:=0.
@@ -15,12 +18,31 @@ func plant(land,i:int)->void:
   heights.append(land.plan.floor_height(Vector2(p.x,p.z))-place.position.y)
  land.add_child(place)
  place.grow(land.model.key+str(i),i==land.rhythm.spring,land.tint,land.weather.dry,heights)
+ if not place.water:_shade(place)
  var mark=Marker.attach(place,"herd-spring" if place.water else "rain-bower",Vector3.UP*(.16 if place.water else 1.92))
  mark.observation="Herd drinks in heat" if place.water else "Shelter at night or in rain"
  for k in place.flowers.size():
   var bloom=Marker.attach(place.flowers[k],land.rhythm.BLOOMS[place.flower_types[k]])
   place.flowers[k].set_meta("scan",bloom)
  sites[i]=place
+
+func _shade(place:Refuge)->void:
+ # Match the three sloping fans in Refuge.canopy without a visual mesh
+ # readback. The underside stays clear of the walker's eye.
+ var body:=StaticBody3D.new()
+ body.name="LeafCanopy"
+ body.collision_layer=CANOPY_LAYER
+ body.collision_mask=0
+ body.input_ray_pickable=false
+ var disk:=CylinderShape3D.new()
+ disk.radius=1.5
+ disk.height=.54
+ for j in 3:
+  var shell:=CollisionShape3D.new()
+  shell.shape=disk
+  shell.position=Basis(Vector3.UP,TAU*(j+.5)/3.).z*.94+Vector3.UP*(1.935+j*.178)
+  body.add_child(shell)
+ place.add_child(body)
 
 func bloom(land,i:int)->void:
  var r=land.rhythm

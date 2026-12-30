@@ -21,15 +21,15 @@ const NAMES:={
 const POWER:=[
  "port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core"]
 const INSTALL:={
- CARGO:"Enables spatial compression. Fit this board at Cargo Hold on the lower deck.",
- "workbench":"Fit at the fabricator on the upper deck to print blueprints.",
- "refinery":"Fit at the refinery on the upper deck to process raw materials.",
- "wardrobe":"Fit below the wardrobe cartridges to dye clothes. Changing outfits still works.",
- "radio-scanner":"Fit on the right of the bridge desk to receive signals.",
- "computer":"Fit on the left of the bridge desk to use the ship computer.",
- "buggy-bay":"Fit at the buggy bay on the lower deck to deploy the buggy.",
- "fighter-bay":"Fit at the fighter bay on the lower deck to launch the fighter.",
- "sorter":"Fit at the Bison ore sorter on the upper deck to increase ore yield."}
+ CARGO:"In the lower hold, this board switches on spatial compression.",
+ "workbench":"Fit it in the fabricator upstairs to print from blueprints.",
+ "refinery":"The refinery upstairs needs this board to process raw samples.",
+ "wardrobe":"Fit below the wardrobe cartridges to dye clothes. You can still change without it.",
+ "radio-scanner":"The receiver goes on the right of the bridge desk. Fit it to pick up signals.",
+ "computer":"Fit on the left of the bridge desk to bring the ship computer online.",
+ "buggy-bay":"Fit this in the buggy bay below deck before you drive out.",
+ "fighter-bay":"Fit this in the fighter bay below deck to launch the fighter.",
+ "sorter":"Get more ore per haul. Fit this in Bison’s sorter on the upper deck."}
 var fitted:=FACTORY.duplicate()
 
 static func equipment(saved:Dictionary) -> Dictionary:
@@ -121,7 +121,7 @@ func blocked(ship,id:String=CARGO) -> String:
  var w=ship.flight.avionics.world
  if w.expedition.get("carrier")=="private" and w.Trip.aboard(w.expedition):return "Unload the field case first"
  if w.get("trade_office") and w.trade_office.aboard():return w.trade_office.hint()
- if w.cargo_contract()!="":return "Finish or release the freight order first"
+ if w.cargo_contract()!="" or (w.get("company") and w.company.aboard()) or (w.get("workshop") and w.workshop.aboard()):return "Finish or release the freight order first"
  if pc.use_shared_freight():
   if feed.profile!=ship.profile or not feed.ready_manifest:return "Waiting for the freight manifest"
   if not feed.active.is_empty() or feed.service_cargo() or (feed.service.get("status")=="active" and feed.service.get("kind") in ["transship","tanker"]):

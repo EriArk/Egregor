@@ -794,7 +794,7 @@ func controls() -> Array[String]:
    if same:point_actions.append("Clear waypoint")
    point_actions.append("Back to contacts")
    return point_actions
-  var flyable:bool=a.CATALOG[focus].has("site") or a.CATALOG[focus].has("drift") or a.CATALOG[focus].has("stand_off")
+  var flyable:bool=a.pilot_stop(focus)
   var actions:Array[String]=["Plot route" if region!=a.sector else ("Set course" if flyable else "Track contact")]
   if helm.f.mode==helm.f.Mode.FLYING and flyable:
    actions.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
@@ -1009,7 +1009,7 @@ func _draw() -> void:
   else:fuel_line(345,helm.f.autopilot.fuel_needed(helm.f,region,R.ORIGINS[region]+draft))
  elif is_detail():
   var item:Dictionary=a.CATALOG[focus]
-  if item.has("site") or item.has("stand_off") or item.has("drift"):
+  if a.pilot_stop(focus):
    var ap=helm.f.autopilot
    fuel_line(237,ap.fuel_needed(helm.f,region,ap.contact_goal(helm.f,focus)),focus)
   contact_label(269,preload("relic_words.gd").site_name(item.name) if item.kind=="relic" else item.name,INK,23)
@@ -1041,7 +1041,10 @@ func _draw() -> void:
    contact_label(345,report if report!="" else d.tier+"   ·   "+d.title,GOLD,16)
   elif region!=a.sector:contact_label(345,Sounding.t("From jump entry"),DIM,16)
   elif focus==a.world.orbital.destination():
-   contact_label(345,(Card.L.t("Deliver","passage") if a.world.orbital.ready() else Card.t("Spacewalk"))+"   ·   "+a.world.orbital.job.title,GOLD,16)
+   contact_label(345,(Card.L.t("Deliver","passage") if a.world.orbital.ready() else Card.t("Spacewalk"))+"   ·   "+(Card.L.t(a.world.orbital.job.title,"dock") if a.world.orbital.job.has("message") else a.world.orbital.job.title),GOLD,16)
+  elif focus==R.SISKIN:
+   var contact:=preload("letter_album.gd").ship_line(a.world.transmission(focus))
+   contact_label(345,Card.t("Spacewalk") if a.eva_stop(focus) else contact,DIM,16)
   elif item.has("drift"):contact_label(345,Card.t("Spacewalk")+"   ·   "+item.plan.seams,DIM,16)
   elif R.Relics.is_ark(item) or item.has("cluster"):contact_label(345,helm.f.trails[item.site].title,DIM,16)
   elif item.kind=="relic":contact_label(345,Card.paper("Circuit %d / %d · Open pad") % [helm.f.trails[item.site].power,helm.f.trails[item.site].circuit.size()],DIM,16)
@@ -1061,7 +1064,7 @@ func _draw() -> void:
    var port:int=a.arrival_target if reviewing_course() else R.GATE_CONTACT[dest]
    var entry:Dictionary=a.CATALOG[port]
    var ap=helm.f.autopilot
-   if ap.mark_sector==dest or entry.has("site") or entry.has("drift") or entry.has("stand_off"):
+   if ap.mark_sector==dest or a.pilot_stop(port):
     fuel_line(292,ap.route_fuel(helm.f,dest,port))
    else:contact_label(292,Sounding.t("Tank  %d / 100")%floori(a.fuel),DIM,17)
   else:contact_label(264,Sounding.t("Choose a local destination"),DIM,17)

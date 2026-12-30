@@ -46,7 +46,7 @@ func _draw_grip(grip: Grip) -> void:
 	_text(Rect2(x, 216, width, 48), t("Angle"), 23, P.MUTED, 1, CENTER)
 	_text(Rect2(x, 258, width, 79), _degrees(grip.angle * 0.1), 48, P.HEAD, 1, CENTER, 1000)
 	_line(x, 350, width)
-	var tip := t("Move the crate sideways and try to catch the handle.")
+	var tip := t("Move the crate to one side. Can you still get a grip on the handle?")
 	if grip.measured:
 		tip = t("Try a wider angle.") if caught else t("Bring the handle closer to the centre.")
 	_text(Rect2(x, 359, width, 100), tip,
@@ -81,5 +81,5 @@ func _grip_row(grip: Grip, index: int) -> void:
 	_c.draw_circle(mark, 7, ink, true, -1, true)
 	var result := t("Carrying capacity") + "  " + String.num(data.carry, 1)
 	if grip.measured:
-		result = t("Handle caught") if success else t("Out of grip")
+		result = t("Handle caught") if success else t("Missed the handle")
 	_text(Rect2(R + 18, y + 90, D - 36, 51), result, 23, ink, 2)

@@ -5,18 +5,18 @@ extends RefCounted
 const Ledger=preload("civic_ledger.gd")
 const Reserve=preload("../strategic_line/desk.gd")
 const LINES:={
- "fishery":"The ice melts before the catch comes in.",
- "nursery":"One night of frost can take a season’s seedlings.",
- "range":"The feed mill stops when the batteries run low.",
- "lodge":"The fog hides the trail back to the lodge.",
- "mine":"We ship rough ore. We could smelt it here.",
- "research":"Our field cuttings need a warm roof.",
- "glass":"The glass cracks when the heat drops.",
- "coolant":"We lose half the vapour between shifts.",
- "loom":"A sail could keep the shuttles moving all night.",
- "homes":"Our neighbours take turns pumping water by hand.",
- "council":"A clear bearing would bring the night crews home.",
- "exchange":"We still lift every crate by hand."}
+ "fishery":"By the time the catch comes in, my ice is a puddle.",
+ "nursery":"I can lose a whole season’s seedlings to one night of frost.",
+ "range":"Batteries run low, the feed mill stops. The herd still wants supper.",
+ "lodge":"I know every bend on the way back to the lodge. In fog I can’t even find the trail.",
+ "mine":"Every load goes out as rough ore. Give me a furnace and I’ll smelt it right here.",
+ "research":"Back from the field, my first job is finding a warm spot for the cuttings.",
+ "glass":"The heat drops. One little tick in the glass and I know where the crack is.",
+ "coolant":"Half our vapour slips away while one shift hands over to the next.",
+ "loom":"Give me a sail to catch the wind and I can keep those shuttles flying all night.",
+ "homes":"We take turns pumping water by hand. I know my neighbours by the way they work that handle.",
+ "council":"The night crews ask me for a bearing home. I’d like to give them one they can count on.",
+ "exchange":"Ask my back how many crates came in today. We still lift every one by hand."}
 const Room=preload("inside/workshop.gd")
 const Sound=preload("workshop_sound.gd")
 const Language=preload("../game_language.gd")
@@ -192,7 +192,7 @@ static func choose(v,item:Array)->void:
    v.notify(jobs.direction(v.ship,id))
   "kit_pay","kit_deliver":
    v.guide="worker"
-   v.notify(Ledger.t("Kit ready. Talk to the crew to start it."))
+   v.notify(Ledger.t("Kit delivered. Ask the crew about starting up."))
   "kit_decline","kit_return":v.notify(Ledger.t("Request withdrawn"))
   "workshop_trade":v.notify(exchange(v))
 
@@ -204,17 +204,17 @@ static func hint(v,item:Array)->String:
  match item[0]:
   "kit_load","kit_return":return Ledger.t("Workshop at %s")%book.address(id)
   "kit_pay":
-   if v.ship.flight.avionics.world.captain_credits<book.cost(id):return Ledger.t("Need more credits. Self pickup is free.")
-   return Ledger.t("A courier brings the part to this desk.")
+   if v.ship.flight.avionics.world.captain_credits<book.cost(id):return Ledger.t("Short on credits for delivery. Pickup is free.")
+   return Ledger.t("The courier delivers the part here.")
   "kit_mark":return jobs.direction(v.ship,id)
   "kit_order":
    var depot:int=item[3]
    if Ledger.tram(book,id,depot):return Ledger.t("Tram to %s  ·  Exchange")%book.address(depot)
    if floori(depot/6.)==floori(id/6.):return Ledger.t("Open the atlas for %s")%book.address(depot)
    if (jobs.records.get(id,0)&Ledger.STAMPS)!=0:return Ledger.t("Exchange at %s  ·  Check fuel")%book.address(depot)
-   return Ledger.t("Exchange at %s  ·  Both jumps covered")%book.address(depot)
+   return Ledger.t("Exchange at %s  ·  Free jumps out and back")%book.address(depot)
   "kit_manual":return Ledger.t("Connect the pipes from left to right")
-  "kit_start":return Ledger.t("The crew will handle the fittings.")
+  "kit_start":return Ledger.t("The crew will connect the pipes and start the machinery.")
   "kit_decline":return Ledger.t("You can ask again at the workshop.")
   "workshop_trade":
    var good:String=Ledger.service(book,v.entry,v.shop.craft)[0]
@@ -228,12 +228,12 @@ static func dialogue(v)->void:
  var remark:=Ledger.t(LINES[craft])
  var note:=Ledger.t("Needed  ·  %s")%Ledger.part(craft)
  if jobs.running(v.id):
-  remark=Ledger.t("The line is running. Bring us local goods.")
+  remark=Ledger.t("We’re up and running. Got anything local to trade?")
   note=exchange(v)
  elif jobs.ready(v.id):
-  remark=Ledger.t("All the parts are here. Want the first turn?")
+  remark=Ledger.t("All the parts are here. Will you start it up, or shall we?")
   note=Ledger.t("Start the machinery")
  elif jobs.aboard() and jobs.order==v.id:
-  remark=Ledger.t("That’s our case. Let’s see what you brought.")
+  remark=Ledger.t("I know that case. That’s the part we’ve been waiting for!")
   note=Ledger.part(craft)
  v.conversation.show(v,title,remark,note,v.entry.key+"/maker/"+craft,"pleased" if jobs.running(v.id) else "neutral")

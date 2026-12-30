@@ -30,6 +30,18 @@ var recent:Array=[]
 # Important encounters survive the rolling log. The story owns their vocabulary.
 var memories:Dictionary={}
 var search_party:Dictionary={}
+const Dinner=preload("supper/receipt.gd")
+var dinner:Dictionary={}
+const BazaarPunch=preload("bazaar_stamp/proof.gd")
+var punch:Dictionary={}
+const Witness=preload("linden_people/witness.gd")
+var waiting_room:Dictionary={}
+const Watch=preload("crown_signal/reading.gd")
+var watch_reel:Dictionary={}
+const Meridian=preload("meridian_watch/recorder.gd")
+var escapement:Dictionary={}
+const Courier=preload("meridian_watch/correspondence.gd")
+var clock_post:Dictionary={}
 const Post=preload("personal_post.gd")
 var post:Dictionary={}
 var importing:=false
@@ -39,6 +51,12 @@ func snapshot() -> Dictionary:
  var saved:Dictionary={"version":1,"scope":"campaign","totals":totals,"marks":marks,"calls":calls,
   "maintenance":maintenance,"recent":recent,"memories":memories,"post":post}
  if not search_party.is_empty():saved["search_party"]=search_party
+ if not dinner.is_empty():saved["dinner"]=dinner
+ if not punch.is_empty():saved["punch"]=punch
+ if not waiting_room.is_empty():saved["waiting_room"]=waiting_room
+ if not watch_reel.is_empty():saved["watch_reel"]=watch_reel
+ if not escapement.is_empty():saved["escapement"]=escapement
+ if not clock_post.is_empty():saved["clock_post"]=clock_post
  return saved.duplicate(true)
 
 func worked_at(site:int) -> bool:
@@ -87,6 +105,12 @@ func lark(at:int) -> void:
 
 func restore(w,v:Dictionary) -> void:
  search_party={}
+ dinner={}
+ punch={}
+ waiting_room={}
+ watch_reel={}
+ escapement={}
+ clock_post={}
  post={}
  maintenance=[]
  if not v.has("record"):
@@ -107,6 +131,12 @@ func restore(w,v:Dictionary) -> void:
  for receipt:Dictionary in maintenance:
   for key in ["site","cost","at"]:receipt[key]=int(receipt[key])
  search_party=Case.restore(saved.get("search_party",{}))
+ dinner=Dinner.restore(saved.get("dinner",{}))
+ punch=BazaarPunch.restore(saved.get("punch",{}))
+ waiting_room=Witness.restore(saved.get("waiting_room",{}))
+ watch_reel=Watch.restore(saved.get("watch_reel",{}))
+ escapement=Meridian.restore(saved.get("escapement",{}))
+ clock_post=Courier.restore(saved.get("clock_post",{}))
  post=Post.restore(saved.get("post",{}))
  totals=saved.totals;marks=saved.marks;calls=saved.calls;recent=saved.recent;memories=saved.memories
  for key in marks:marks[key]=int(marks[key])
@@ -142,6 +172,12 @@ static func valid(data:Variant,now:int) -> bool:
   if not number(entry.get("at"),0,now) or not number(entry.get("cost"),0,9007199254740991):return false
   if not number(entry.get("site"),0,R.CONTACTS.size()-1) or not entry.get("ship") is String or entry.ship.length()>64:return false
  if not Case.valid(data.get("search_party",{}),now):return false
+ if not Dinner.valid(data.get("dinner",{}),now):return false
+ if not BazaarPunch.valid(data.get("punch",{}),now,data.get("dinner",{})):return false
+ if not Witness.valid(data.get("waiting_room",{}),now,data.get("punch",{})):return false
+ if not Watch.valid(data.get("watch_reel",{}),now,data.get("waiting_room",{})):return false
+ if not Meridian.valid(data.get("escapement",{}),now):return false
+ if not Courier.valid(data.get("clock_post",{}),now,data.get("escapement",{}),data.get("watch_reel",{})):return false
  if not Post.valid(data.get("post",{}),now,data.memories):return false
  for key in data.marks:
   if not key is String or not valid_stream(key) or not number(data.marks[key],0,now):return false

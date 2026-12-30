@@ -9,6 +9,7 @@ var next_poll := 0
 var message := "Connecting to regional dispatch…"
 var contracts:Array = []
 var tick := -1
+const News = preload("broadcast/harbour.gd")
 const PAGE_SIZE := 4
 var page := 0
 var page_count := 1
@@ -53,13 +54,15 @@ func site_for(location:String) -> int:
 func bulletin(sector:int) -> String:
  if not message.is_empty():
   page_count = 1
-  return message
+  return News.freight(message)
  if sector != last_sector:
   page = 0
   last_sector = sector
   cached_text = ""
  if cached_page == page and not cached_text.is_empty():return cached_text
  var entries:Array[String] = []
+ # Preserve the dispatch order and page boundaries across languages.
+ var captions := {}
  for order in contracts:
   if not order is Dictionary or order.get("status","") not in ["posted","accepted","picked_up"]:continue
   var dest := site_for(order.get("destination_location",""))
@@ -68,13 +71,17 @@ func bulletin(sector:int) -> String:
   var subject := category.capitalize()
   if category in ["delivery","regional_supply","courier","supply","construction","subsidy"]:
    subject = "%s × %d" % [str(order.get("commodity","")).capitalize(),int(order.get("quantity",0))]
-  entries.append("%s · %s · %s" % [Regions.CONTACTS[dest].name,subject,str(order.status).capitalize()])
+  var key := "%s · %s · %s" % [Regions.CONTACTS[dest].name,subject,str(order.status).capitalize()]
+  entries.append(key)
+  if subject != category.capitalize():
+   subject = "%s × %d" % [News.cargo(str(order.get("commodity","")).capitalize()),int(order.get("quantity",0))]
+  captions[key] = "%s · %s · %s" % [News.place(Regions.CONTACTS[dest].name),subject,News.freight(str(order.status).capitalize())]
  entries.sort()
- var lines := PackedStringArray(["Dispatch cycle %d · %d active" % [tick,entries.size()]])
+ var lines := PackedStringArray([News.freight("Dispatch cycle %d · %d active") % [tick,entries.size()]])
  page_count = maxi(1,ceili(float(entries.size())/PAGE_SIZE))
  page = clampi(page,0,page_count-1)
- if page_count>1:lines[0] += " · Page %d/%d" % [page+1,page_count]
- for entry in entries.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE):lines.append(entry)
+ if page_count>1:lines[0] += " · " + News.freight("Page %d/%d") % [page+1,page_count]
+ for entry in entries.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE):lines.append(captions[entry])
  cached_page = page
  cached_text = "\n".join(lines)
  return cached_text

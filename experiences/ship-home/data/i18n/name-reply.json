@@ -1,16 +1,16 @@
 [
   ["Your name","Твоё имя","你的名字","Tu nombre","Seu nome","あなたの名前"],
-  ["Select the name to edit it.","Выбери имя, чтобы изменить его.","选择名字即可修改。","Selecciona el nombre para cambiarlo.","Selecione o nome para alterá-lo.","名前を選ぶと変更できます。"],
+  ["Select your name to change it.","Хочешь изменить имя? Выбери его.","想改名字，选中名字就行。","Selecciona tu nombre para cambiarlo.","Selecione seu nome para mudar.","名前を選ぶと書き直せます。"],
   ["Confirm","Подтвердить","确认","Confirmar","Confirmar","決定"],
-  ["What if I don't remember?","А если не помню?","要是我不记得呢？","¿Y si no me acuerdo?","E se eu não me lembrar?","思い出せなかったら？"],
-  ["Back to the question","Вернуться к вопросу","回到刚才的问题","Volver a la pregunta","Voltar à pergunta","質問に戻る"],
+  ["What if I can’t remember my name?","А если я не помню, как меня зовут?","可我要是想不起自己的名字呢？","¿Y si no recuerdo cómo me llamo?","E se eu não lembrar como me chamo?","自分の名前が思い出せなかったら？"],
+  ["Ask me again","Спроси ещё раз","再问我一次吧","Pregúntame otra vez","Pergunta de novo","もう一度聞いて"],
   ["Leave","Попрощаться","告辞","Despedirme","Me despedir","会話を終える"],
   ["Cancel","Отмена","取消","Cancelar","Cancelar","キャンセル"],
-  ["Done returns to your reply.","«Готово» вернёт к ответу.","点“完成”返回回答。","«Listo» te devuelve a tu respuesta.","«Pronto» volta à resposta.","「完了」で返答に戻ります。"],
+  ["Choose Done to return to your reply.","Нажми «Готово», чтобы вернуться к ответу.","选“完成”回到对话，确认你的回答。","Pulsa «Listo» para volver a tu respuesta.","Escolha «Pronto» para voltar à resposta.","「完了」で返答の画面に戻ります。"],
   ["Enter a name.","Введи имя.","请输入名字。","Escribe un nombre.","Digite um nome.","名前を入力してください。"],
   ["Use at most %d characters.","Имя может содержать до %d знаков.","名字不能超过 %d 个字符。","El nombre puede tener hasta %d caracteres.","O nome pode ter até %d caracteres.","名前は%d文字以内で入力してください。"],
-  ["Use single spaces only between words.","Оставь по одному пробелу только между словами.","只能在词与词之间留一个空格。","Usa un solo espacio entre palabras.","Use um único espaço entre as palavras.","空白は単語の間に一つだけ入れてください。"],
-  ["Use visible characters without brackets.","Используй видимые знаки без квадратных и угловых скобок.","请使用可见字符，去掉方括号和尖括号。","Usa caracteres visibles sin corchetes ni signos de ángulo.","Use caracteres visíveis sem colchetes nem sinais de ângulo.","表示できる文字を使い、角括弧や山括弧は外してください。"],
-  ["Choose a name different from your profile ID.","Выбери имя, отличное от идентификатора профиля.","请选择与账号 ID 不同的名字。","Elige un nombre distinto del ID de tu perfil.","Escolha um nome diferente do ID do perfil.","プロフィールIDとは別の名前を選んでください。"],
+  ["Leave just one space between words, none at either end.","Убери пробелы по краям. Между словами оставь по одному.","去掉首尾空格，词与词之间只留一个。","Quita los espacios de los extremos. Deja solo uno entre palabras.","Tire os espaços das pontas. Deixe só um entre as palavras.","前後の空白を消して、単語の間だけ一つ空けてください。"],
+  ["Use visible characters. Leave out square and angle brackets.","Вводи видимые знаки без квадратных и угловых скобок.","请用可见字符，不要用方括号或尖括号。","Usa caracteres visibles. Evita los corchetes y los signos de menor y mayor.","Use caracteres visíveis, sem colchetes nem sinais de menor e maior.","表示できる文字を使い、角括弧や山括弧は外してください。"],
+  ["Your profile ID can’t be your name. Pick another one.","Вместо ID профиля введи другое имя.","名字不能跟个人资料 ID 相同。换一个吧。","Tu nombre no puede ser el ID de tu perfil. Elige otro.","O nome não pode ser o ID do seu perfil. Escolha outro.","プロフィールIDは名前に使えません。別の名前を選んでください。"],
   ["Could not save your name. Try again.","Имя не сохранилось. Попробуй ещё раз.","名字未能保存，请重试。","No se pudo guardar tu nombre. Inténtalo de nuevo.","Não foi possível salvar seu nome. Tente de novo.","名前を保存できませんでした。もう一度お試しください。"]
 ]

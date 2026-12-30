@@ -8,12 +8,17 @@ const LaunchCash=preload("fares/launch_cash.gd")
 const YardParts=preload("res://scripts/yard_catalog.gd")
 const SupplyTrace=preload("supply_trace.gd")
 var supply:=SupplyTrace.new()
+const LindenSupply=preload("linden_supply/proof.gd")
+var linden_supply:Dictionary={}
 const KeelBook=preload("keel_book/fund.gd")
 const ArmoryPayment=preload("armory/payment.gd")
+const WorkshopBill=preload("ship_service/bill.gd")
 var keel:=KeelBook.new()
 # Ephemeral local command authority. Reattached from the authenticated pilot.
 const Forwarding=preload("registry/freight_permit.gd")
 var captain_duty:WeakRef
+# Transient presence. A passenger cannot displace a visible host at supper.
+var cafe_host:WeakRef
 const DeviceSlots=preload("device_slots.gd")
 # Saved with flight, never copied into the captain's regional ledger.
 var devices:=DeviceSlots.new()
@@ -59,6 +64,17 @@ const League=preload("res://scripts/island_confederation.gd")
 static var districts:=League.catalog(R,PORTS)
 # Home port, speciality, cruise speed. All coordinates are derived from real berths.
 static var FLEET:Dictionary={3:[0,0,73],6:[2,2,62],21:[17,1,64],22:[16,2,76],23:[0,1,70]}.merged(R.frontier.fleet).merged(R.nearshore.fleet)
+# Only FLEET is exported to public traffic or used to seed old radio slots.
+const Cutter=preload("siskin/incident.gd")
+const CutterProof=preload("siskin/proof.gd")
+var siskin:=Cutter.new()
+static var HAULERS:Dictionary=FLEET.merged({R.SISKIN:[Cutter.PIER,0,54]})
+
+func carriers() -> Dictionary:
+ return HAULERS if siskin.met() else FLEET
+
+func dispatchable() -> Dictionary:
+ return HAULERS if siskin.released() else FLEET
 static var RESPONDERS:Array=[27,28,29]+R.frontier.responders+R.nearshore.responders
 # Local campaign policy. A quote is frozen when published, including for short lots.
 const STATION_FLOAT:=4096
@@ -82,6 +98,8 @@ const Exchange=preload("transit_exchange.gd")
 var transit:=Exchange.new()
 const Artel=preload("artel.gd")
 var company:=Artel.new()
+const Workshop=preload("workrooms/partner.gd")
+var workshop:=Workshop.new()
 var passage:Dictionary={}
 # Debited on acceptance. Held separately from port jobs and the online wallet.
 var pier_freight:Dictionary={}
@@ -172,6 +190,7 @@ var jobs:Dictionary={}
 var tenders:Dictionary={}
 var pirate_quiet_until:=0
 var news:Array=[]
+var _bulletin_copy:=preload("broadcast/wire.gd").new()
 
 func _init(publish:=true) -> void:
  for site:int in PORTS:
@@ -189,12 +208,16 @@ func _init(publish:=true) -> void:
    if R.CONTACTS[other].sector==R.CONTACTS[id].sector:lane+=1
   var side:=-1. if lane%2==0 else 1.
   holding[id]=MOORING+Vector3(side*(13.+floori(lane*.5)*16.),15.,23.)
-  ships[str(id)]={"site":site,"to":site,"phase":"idle","start":0,"until":0,"job":"","plan":[],"runs":0,"credits":0,"fuel":HAULER_TANK,"raided":false}
+  ships[str(id)]=new_hauler(site)
+ holding[R.SISKIN]=Cutter.SHELF
  for region in RESPONDERS.size():
   var home:int=R.GATE_CONTACT[region]
   holding[RESPONDERS[region]]=MOORING+Vector3(31.,22.,-12.)
   tenders[str(RESPONDERS[region])]={"site":home,"to":home,"phase":"standby","start":0,"until":0,"patient":-1}
  if publish:post_jobs()
+
+static func new_hauler(site:int) -> Dictionary:
+ return {"site":site,"to":site,"phase":"idle","start":0,"until":0,"job":"","plan":[],"runs":0,"credits":0,"fuel":HAULER_TANK,"raided":false}
 
 func distance_between(a:int,b:int) -> float:
  return R.CONTACTS[a].p.distance_to(R.CONTACTS[b].p)
@@ -231,7 +254,7 @@ func stock_room(site:int,good:int) -> int:
  var booked:=int(order.units) if order.get("good",-1)==good and not order.has("lines") else 0
  booked+=trade_office.incoming(site,good)
  if good==Board.FUEL:return (DEPOT_CAPACITY-int(ports[str(site)].fuel))/Board.CANISTER-booked
- booked+=company.incoming(site,good,PORTS)+transit.incoming(site,good)+workshop_incoming(site,good)
+ booked+=company.incoming(site,good,PORTS)+workshop.incoming(site,good,PORTS)+transit.incoming(site,good)+workshop_incoming(site,good)
  return MAX_STOCK-int(ports[str(site)].stock[good])-booked
 
 func supply_gap(site:int,good:int,review_open:=false) -> int:
@@ -242,7 +265,7 @@ func supply_gap(site:int,good:int,review_open:=false) -> int:
  booked+=trade_office.incoming(site,good)
  if good==Board.FUEL:
   return maxi(0,floori(float(DEPOT_CAPACITY-port.fuel)/Board.CANISTER)-booked) if port.fuel<=REORDER_FUEL else 0
- booked+=company.incoming(site,good,PORTS)
+ booked+=company.incoming(site,good,PORTS)+workshop.incoming(site,good,PORTS)
  if site in Line.PORTS:booked+=transit.incoming(site,good)
  var target:=int(districts.get(site,{}).get("reserve",10))
  var recipe:=port_service(site)
@@ -274,8 +297,9 @@ func trade_links(site:int) -> Array[Dictionary]:
   var buys:=needs.has(export_good)
   var sells:bool=PORTS[peer][0]==need
   if R.CONTACTS[site].sector!=R.CONTACTS[peer].sector or (not buys and not sells):continue
-  var journal:="Supplies "+product_name(peer,need) if sells else ""
-  if buys:journal+=("\n" if sells else "")+"Takes "+product_name(site,export_good)
+  const PortNews=preload("broadcast/harbour.gd")
+  var journal:=PortNews.t("Supplies · %s")%PortNews.product(product_name(peer,need)) if sells else ""
+  if buys:journal+=("\n" if sells else "")+PortNews.t("Buys · %s")%PortNews.product(product_name(site,export_good))
   links.append({"peer":peer,"name":R.CONTACTS[peer].name,"measure":profile.get("title",port_service(peer).get("title","Station")),"body":journal,"id":"trade-link"})
  return links
 
@@ -337,6 +361,7 @@ func review_freight(dest:int) -> void:
   var recipe:=port_service(dest)
   if port.stock[good]>=MAX_STOCK or (not recipe.is_empty() and Yard.output_slots(port,MAX_STOCK,recipe)==0):
    result={"reason":"storage"}
+ if dest==Cutter.YARD and siskin.met():Cutter.Refit.changed(self,old,result)
  if result.has("source"):
   jobs[key]=result
   port.erase("freight_wait")
@@ -409,7 +434,7 @@ static func leg_fuel(origin:int,dest:int) -> int:
 func request_collection(key:String,site:int,lot:String) -> bool:
  var job:Dictionary=jobs.get(key,{})
  if job.is_empty() or job.source!=site or job.phase!="open" or Board.freight_id(job)!=lot:return false
- var fleet:=FLEET.keys()
+ var fleet:=dispatchable().keys()
  fleet.sort_custom(func(a:int,b:int):return distance_between(ships[str(a)].site,site)<distance_between(ships[str(b)].site,site))
  for id:int in fleet:
   var vessel:Dictionary=ships[str(id)]
@@ -419,6 +444,7 @@ func request_collection(key:String,site:int,lot:String) -> bool:
  return false
 
 func assign_job(id:int,s:Dictionary,requested:="") -> void:
+ if id==R.SISKIN and (not siskin.met() or (not siskin.released() and siskin.book.has("lot"))):return
  if s.phase!="idle" or s.job!="":return
  var depot:Dictionary=ports[str(s.site)]
  var available:=pump_stock(s.site)
@@ -438,15 +464,16 @@ func assign_job(id:int,s:Dictionary,requested:="") -> void:
    if not jobs.has(key):continue
   var j:Dictionary=jobs[key]
   if j.phase!="open" or R.CONTACTS[j.dest].sector!=R.CONTACTS[id].sector:continue
+  if id==R.SISKIN and (j.has("lines") or j.has("manifest") or j.has("facility")):continue
   var trip:=FreightReview.flight(self,s,j.source,j.dest,available,price)
   if trip.is_empty():continue
   var net:=FreightReview.net(self,j,trip.cost,trip.cash)
   if net<=0:continue
   # Compare earnings per simulated minute, including empty approach and both berth stops.
   var distance:=distance_between(s.site,j.source)+distance_between(j.source,j.dest)
-  var minutes:=(2*SERVICE_TIME+distance/float(FLEET[id][2]))/60.0
+  var minutes:=(2*SERVICE_TIME+distance/float(HAULERS[id][2]))/60.0
   var values:=[1.0-Board.quantity(ports[key],j.good)/16.0,float(now-j.get("waiting_since",j.born))/360.0,
-   1.0 if j.good==FLEET[id][1] else 0.0,distance_between(s.site,j.source)/30000.0]
+   1.0 if j.good==HAULERS[id][1] else 0.0,distance_between(s.site,j.source)/30000.0]
   var score:=Planner.utility(values,[1.0,2.0,0.4,-0.8])+net/minutes
   if j.good==Board.FUEL and ports[key].fuel<=Board.CANISTER:score+=4.0
   if score>best:best=score;selected=key;selected_topup=trip.topup
@@ -468,7 +495,7 @@ func buy_flight_fuel(id:int,s:Dictionary,units:int,reason:String) -> void:
  depot.fuel-=units;depot.credits+=cost
  s.fuel+=units;s.credits-=cost
  trade_office.fueled(s.site,id)
- report(id,"%s bought %d fuel for %d cr at %s · %s"%[R.CONTACTS[id].name,units,cost,R.CONTACTS[s.site].name,reason])
+ _report_with_copy(id,"%s bought %d fuel for %d cr at %s · %s"%[R.CONTACTS[id].name,units,cost,R.CONTACTS[s.site].name,reason],{"kind":"pump","ship":id,"site":s.site,"units":units,"cost":cost,"reason":reason})
 
 # Keep the platform as the usual stop. A remote port's tariff can make
 # that detour cost more than every open order, even with a full depot.
@@ -513,7 +540,7 @@ func try_stop(id:int,s:Dictionary,stop:int) -> bool:
   buy_flight_fuel(id,s,topup,"Fuel stop")
   s.fuel-=hop;s.to=stop;s.start=now;s.phase="fuel_stop"
   trade_office.flew(s.site,id)
-  s.until=now+maxi(12,ceili(distance_between(s.site,stop)/float(FLEET[id][2])))
+  s.until=now+maxi(12,ceili(distance_between(s.site,stop)/float(HAULERS[id][2])))
   return true
  return false
 
@@ -524,7 +551,8 @@ func next_step(id:int,s:Dictionary) -> void:
  s.to=int(op[1]);s.start=now
  if op[0]=="fly":
   s.fuel-=leg_fuel(s.site,s.to)
-  s.phase="flight";s.until=now+maxi(12,ceili(distance_between(s.site,s.to)/float(FLEET[id][2])))
+  s.phase="flight";s.until=now+maxi(12,ceili(distance_between(s.site,s.to)/float(HAULERS[id][2])))
+  if id==R.SISKIN:siskin.departed(self,s)
   trade_office.flew(s.site,id)
  else:
   s.phase="queue";ports[str(s.site)].queue.append(id)
@@ -564,14 +592,20 @@ func _finish_service(id:int,s:Dictionary) -> void:
   if not _collect_lot(j,id,s.site):return
  else:
   if not _settle_freight(j,id,s.site):return
+  if id==R.SISKIN:siskin.received(self,j)
   s.runs+=1
   var handling:=pay_handling(s,j)
   keel.handling(self,j,handling)
   var text:="%s delivered %s to %s."%[R.CONTACTS[id].name,GOODS[j.good],R.CONTACTS[s.site].name]
-  report(id,text+(" Port services · %d cr."%handling if handling else ""))
+  _report_with_copy(id,text+(" Port services · %d cr."%handling if handling else ""),{"kind":"freight","ship":id,"site":s.site,"good":j.good,"paid":handling})
   jobs.erase(s.job);s.job=""
  s.plan.pop_front()
  next_step(id,s)
+
+# A private presentation hint never enters news, the snapshot or the TV feed.
+func _report_with_copy(id:int,message:String,facts:Dictionary) -> void:
+ report(id,message)
+ _bulletin_copy.remember(self,news.back(),facts)
 
 func report(id:int,message:String) -> void:
  news.append({"at":now,"sector":R.CONTACTS[id].sector,"text":message})
@@ -589,16 +623,20 @@ func advance(dt:float,_observer:int) -> void:
  fraction=0.
  for _second in seconds:
   now+=1
+  if not record.escapement.is_empty():record.Meridian.tick(record.escapement,now,passage)
   if now%Service.SHIFT==0:Service.release_offers(self)
   if not duty.is_empty():expire_shifts()
   Service.tick_public(self)
   Ticket.tick(self)
   company.tick(self)
+  workshop.tick(self)
   transit.tick(self)
+  if not record.clock_post.is_empty():record.Courier.tick(self)
   calls.expire(self)
   Connections.finish_due(self)
   if now%30==0:
    Connections.open(self)
+   var archive_shift:=Vector2i.ZERO
    for site:int in PORTS:
     var goods:Array=PORTS[site]
     var port:Dictionary=ports[str(site)]
@@ -615,6 +653,9 @@ func advance(dt:float,_observer:int) -> void:
        transit.stats(site).batches+=1
      var batches:int=port.batches
      var due:int=port.batch_due
+     var cutter_due:bool=site==Cutter.YARD and due==now and Cutter.Refit.waiting(siskin.book)
+     var spare:int=Cutter.Refit.spare(self,site) if cutter_due else 0
+     var cast:bool=cutter_due and port.get("melt",{}).get("kind")=="assembling"
      var fitted:=site==Line.Channel.HOME and harbour_works.prepared(port,now,relief)
      Yard.tick(port,now,MAX_STOCK,recipe,relief or fitted,held)
      if fitted:harbour_works.started(port,now,due)
@@ -626,6 +667,7 @@ func advance(dt:float,_observer:int) -> void:
       var team:Dictionary=supply.workforce(self,site) if relief else {}
       for kind:int in recipe.inputs:supply.draw(site,kind,recipe.inputs[kind],now,team)
      if site==Line.Channel.HOME:keel.production(self,batches,due)
+     if cutter_due and port.batches>batches:Cutter.Refit.finished(self,site,spare,cast)
      continue
     var stock:Array=port.stock
     if districts.has(site):
@@ -633,7 +675,10 @@ func advance(dt:float,_observer:int) -> void:
       Connections.shift(self,site)
      else:
       var prior_stock:int=stock[goods[1]]
+      var prior_output:int=stock[goods[0]] if site==LindenSupply.HUB else 0
       life.shift(self,site,districts[site],stock,reserved_exports(site,goods[1]))
+      if site==LindenSupply.HUB:
+       archive_shift=Vector2i(prior_stock-stock[goods[1]],stock[goods[0]]-prior_output)
       strategic.after_shift(self,site,prior_stock)
      continue
     stock[goods[0]]=mini(MAX_STOCK,int(stock[goods[0]])+2)
@@ -641,8 +686,11 @@ func advance(dt:float,_observer:int) -> void:
    if now%300==0:life.convoy(self,cooperative)
    Connections.plan(self)
    post_jobs()
-  for id:int in FLEET:
+   if not linden_supply.has("shift") and now%int(districts[LindenSupply.HUB].period)==0:
+    LindenSupply.observe(self,archive_shift.x,archive_shift.y)
+  for id:int in carriers():
    var s:Dictionary=ships[str(id)]
+   if id==R.SISKIN and siskin.advance(self,s):continue
    match s.phase:
     "idle":
      # Keep the staggered dispatch clock in every sector, including the visible one.
@@ -657,13 +705,13 @@ func advance(dt:float,_observer:int) -> void:
      if id==R.HAULER and not s.raided and now>=pirate_quiet_until and jobs[s.job].phase=="aboard":
       if position(id).distance_to(R.contact_position(R.JACKAL,now))<520:
        s.raided=true;pirate_quiet_until=now+240
-       report(id,"Ash Jackal hit the hauler's drive. Escort requested on approach.")
+       _report_with_copy(id,"Ash Jackal hit the hauler's drive. Escort requested on approach.",{"kind":"strike"})
      if now<s.until:continue
      s.site=s.to;s.plan.pop_front()
      # A worn drive cuts out on approach. The freight stays aboard until serviced.
      if (s.raided or s.runs%5==2) and jobs[s.job].phase=="aboard":
       s.phase="distress";s.start=now
-      report(id,"%s requests drive assistance near %s."%[R.CONTACTS[id].name,R.CONTACTS[s.site].name])
+      _report_with_copy(id,"%s requests drive assistance near %s."%[R.CONTACTS[id].name,R.CONTACTS[s.site].name],{"kind":"distress","ship":id,"site":s.site})
      else:next_step(id,s)
   dispatch_rescue()
   Connections.crossing(self)
@@ -685,13 +733,15 @@ func dispatch_rescue() -> void:
    "standby":
     var oldest:=now+1
     var patient:=-1
-    for id:int in FLEET:
+    for id:int in carriers():
+     if id==R.SISKIN and not siskin.released() and not siskin.ready_for_tug(now):continue
      var s:Dictionary=ships[str(id)]
      if R.CONTACTS[id].sector==region and s.phase=="distress" and s.start<oldest:
       oldest=s.start;patient=id
     if patient>=0:
      tender.patient=patient
      dispatch_leg(tender,ships[str(patient)].site,"outbound")
+     if patient==R.SISKIN and siskin.stranded():tender.until=now+10
     elif now%30==0:dispatch_fuel(region,tender)
    "supply":
     if now>=tender.until:
@@ -707,8 +757,12 @@ func dispatch_rescue() -> void:
    "repair":
     if now>=tender.until:
      if ships[str(tender.patient)].phase=="distress" and ships[str(tender.patient)].site==tender.site:
-      rescue(tender.patient,false)
+      if tender.patient==R.SISKIN and not siskin.released():
+       # Never remove the ship out from under a spacewalker.
+       if not siskin.take_in_tow(self):continue
+      else:rescue(tender.patient,false)
      tender.patient=-1;dispatch_leg(tender,R.GATE_CONTACT[region],"return")
+     if region==0 and siskin.towing():tender.until=now+Cutter.TOW_TIME
    "return":
     if now>=tender.until:tender.site=tender.to;tender.phase="standby"
 
@@ -737,11 +791,12 @@ func dispatch_leg(tender:Dictionary,site:int,phase:String) -> void:
  tender.until=now+maxi(6,ceili(distance_between(tender.site,site)/125.0))
 
 func rescue(id:int,by_player:bool) -> bool:
+ if id==R.SISKIN and not siskin.released():return false
  var s:Dictionary=ships.get(str(id),{})
  if s.get("phase")!="distress":return false
  if by_player:
   record.record("aid/"+str(id),s.start,"aid","engineer","drive/%d/%d"%[id,s.start],id,s.site,1,0,now,"Drive restarted")
- report(id,("%s restarted with captain's assistance." if by_player else "%s recovered by station service.")%R.CONTACTS[id].name)
+ _report_with_copy(id,("%s restarted with captain's assistance." if by_player else "%s recovered by station service.")%R.CONTACTS[id].name,{"kind":"rescue","player":by_player,"ship":id})
  next_step(id,s)
  return true
 
@@ -768,6 +823,10 @@ func underway(id:int) -> bool:
  return vessel(id).phase in ["flight","fuel_stop","outbound","return","supply"]
 
 func position(id:int,offset:float=0) -> Vector3:
+ if id==R.SISKIN:return siskin.position(self,offset)
+ if id==RESPONDERS[0] and siskin.met():
+  var tug:=siskin.tender_position(self,id,offset)
+  if tug.is_finite():return tug
  var s:Dictionary=vessel(id)
  return leg_position(id,s.site,s.to,1 if underway(id) else (2 if s.phase=="service" else 0),now+fraction+offset-s.start,s.until-s.start)
 
@@ -788,6 +847,7 @@ func leg_position(id:int,site:int,destination:int,phase:int,t:float,duration:flo
  return origin.lerp(finish,smoothstep(0,1,progress))+Vector3.UP*110*sin(PI*progress)
 
 func transmission(id:int) -> String:
+ if id==R.SISKIN and not siskin.released():return siskin.transmission()
  if id in RESPONDERS:
   var tender:Dictionary=vessel(id)
   if tender.phase=="supply":return "Fuel delivery · "+R.CONTACTS[tender.to].name
@@ -803,7 +863,7 @@ func bulletin(sector:int) -> String:
  var lines:=PackedStringArray()
  for i in range(news.size()-1,-1,-1):
   if news[i].sector==sector:
-   lines.append(news[i].text)
+   lines.append(_bulletin_copy.display(self,news[i]))
    if lines.size()==3:break
  if lines.is_empty():lines.append("No recent arrivals.")
  return "\n".join(lines)
@@ -836,7 +896,8 @@ func travellers(proposed:Dictionary={}) -> Array[Dictionary]:
  for party:String in parties:
   var group:Dictionary=guest_parties.get(party,proposed)
   for i in int(group.seats):
-   roster.append(Ticket.passenger() if party==Ticket.PARTY else Service.member(party,group.title,i))
+   if party==Cutter.PARTY:roster.append(siskin.member(i))
+   else:roster.append(Ticket.passenger() if party==Ticket.PARTY else Service.member(party,group.title,i))
  return roster
 
 func embark_party(id:String,title:String,seats:int) -> bool:
@@ -858,6 +919,7 @@ func snapshot() -> Dictionary:
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
  var result:={"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.snapshot(),"radio_link":calls.download.snapshot() if calls.download else {},"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"pier_freight":pier_freight,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"supply_lots":supply.lots.values(),"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story,"replays":replays,"beacons":beacons,"lumi":lumi,"lumi_market":lumi_market}.duplicate(true)
+ if not linden_supply.is_empty():result.linden_supply=linden_supply.duplicate(true)
  var dock:=keel.snapshot()
  if not dock.is_empty():result.keel_book=dock
  var launches:=launch_account()
@@ -870,6 +932,8 @@ func snapshot() -> Dictionary:
  if not consignment.is_empty():result.trade_office=consignment
  var equipment:=harbour_works.snapshot()
  if not equipment.is_empty():result.harbour_works=equipment
+ if siskin.met():result.siskin=siskin.book.duplicate(true)
+ if not workshop.book.is_empty():result.workshop=workshop.book.duplicate(true)
  return result
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
@@ -880,12 +944,17 @@ func cargo_contract() -> String:
   if jobs[key].owner==CAPTAIN:return key
  return ""
 
+# Both lower decks read this. An NPC flight, a packing slip or goods
+# still waiting at the pier must never put a crate on the captain's ship.
+func consignment_aboard() -> bool:
+ return manifest()!="" or trade_office.aboard() or workshop.aboard() or company.aboard()
+
 func manifest() -> String:
  var key:=cargo_contract()
  return key if key!="" and jobs[key].phase=="aboard" else ""
 
 func claim_freight(job:Dictionary,carrier:int,at:=-1) -> bool:
- if carrier==CAPTAIN and trade_office.aboard():return false
+ if carrier==CAPTAIN and (trade_office.aboard() or workshop.aboard()):return false
  if not is_same(jobs.get(str(job.dest)),job):return false
  if carrier==CAPTAIN and (not devices.online() or not Forwarding.available(self,job.source,at)):return false
  if job.has("manifest") or (job.has("lines") and carrier not in FLEET):return false
@@ -899,7 +968,7 @@ func collect_lot(job:Dictionary,carrier:int,site:int) -> bool:
 func _collect_lot(job:Dictionary,carrier:int,site:int) -> bool:
  if not is_same(jobs.get(str(job.dest)),job) or job.source!=site:return false
  if available_credits(job.dest,true)<purchase_total(job):return false
- if carrier==CAPTAIN and (trade_office.aboard() or not devices.online()):return false
+ if carrier==CAPTAIN and (trade_office.aboard() or workshop.aboard() or not devices.online()):return false
  if job.good==Food.FOOD and reserved_exports(site,Food.FOOD)>ports[str(site)].stock[Food.FOOD]:return false
  if not Board.pick_up(job,carrier,site,ports[str(site)],job.units):return false
  supply.draw(site,job.good,job.units)
@@ -936,7 +1005,9 @@ func reserve_freight(key:String,site:int,advert:String) -> bool:
 
 func release_freight(key:String,advert:String) -> bool:
  if not jobs.has(key) or advert!=Board.freight_id(jobs[key]):return false
- return Board.release(jobs[key],CAPTAIN)
+ if not Board.release(jobs[key],CAPTAIN):return false
+ if siskin.met():Cutter.Refit.changed(self,jobs[key],{},true)
+ return true
 
 func load_freight(key:String,site:int) -> bool:
  if not jobs.has(key):return false
@@ -953,7 +1024,9 @@ func unload_freight(key:String,site:int,hull:=Fleet.HOME) -> bool:
  if not settle_freight(job,CAPTAIN,site,hull):return false
  record_delivery(Board.freight_id(job),"freight",job.source,site,job.units,"Delivered",job.fee)
  deliveries.back().goods_value=job.goods_value
- report(site,supply.arrival_note(self,job))
+ var facts:={"kind":"unload","site":site,"good":job.good}
+ var message:=supply.arrival_note(self,job,facts)
+ _report_with_copy(site,message,facts)
  jobs.erase(key)
  return true
 
@@ -1064,7 +1137,12 @@ static func valid_debit(order:Variant) -> bool:
  if order.is_empty():return true
  if order.get("purpose")==ArmoryPayment.KIND:return ArmoryPayment.valid_debit(order)
  if not valid_site(order.get("site")) or not whole(order.get("dest"),-1,R.CONTACTS.size()-1):return false
- if not whole(order.get("price"),1,500) or not whole(order.get("amount"),1,int(order.price)):return false
+ var priced:bool=order.has("service_quote")
+ if not whole(order.get("price"),1,WorkshopBill.LIMIT if priced else 500) or not whole(order.get("amount"),1,int(order.price)):return false
+ if priced:
+  if order.get("purpose") not in WorkshopBill.KINDS or order.dest!=-1:return false
+  if not WorkshopBill.valid(order.service_quote,order.purpose,int(order.price)):return false
+  if order.service_quote.model not in Fleet.MODELS:return false
  if not whole(order.get("cursor"),0,9007199254740991):return false
  if not order.get("pilot") is String or order.pilot.is_empty():return false
  if not order.get("operation_id") is String or order.operation_id.length()!=32 or not order.operation_id.is_valid_hex_number():return false
@@ -1098,8 +1176,21 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
  var shop:Variant=v.get("company",{})
  if not Artel.valid(shop,int(v.now),PORTS,districts,GOODS_BASE_PRICE):return false
  var order:Dictionary=shop.get("order",{})
- if not order.is_empty() and order.pay!=company_fee(int(shop.home),int(order.dest),int(order.units)):return false
+ for bill:Dictionary in [order,shop.get("receipt",{})]:
+  if not bill.is_empty() and bill.pay!=company_fee(int(shop.home),int(bill.dest),int(bill.units)):return false
  var balances:=int(v.captain_credits)+Line.escrow(v.get("passage",{}))+int(shop.get("cash",0))+int(order.get("pay",0))
+ var outside:Variant=v.get("workshop",{})
+ if not Artel.valid(outside,int(v.now),PORTS,districts,GOODS_BASE_PRICE,true):return false
+ if not Workshop.valid_clients(outside,int(v.now),PORTS,districts):return false
+ if not outside.is_empty():
+  for bill:Dictionary in [outside.order,outside.get("receipt",{})]:
+   if bill.is_empty():continue
+   var start:=int(outside.home)
+   var end:=int(bill.dest)
+   if bill.pay!=company_fee(start,end,int(bill.units)):return false
+   if bill.get("delegated",true)==false and bill.expenses.delivery!=freight_quote(int(bill.units),R.CONTACTS[start].p.distance_to(R.CONTACTS[end].p)):return false
+  if outside.order.get("stage")=="aboard" and order.get("stage")=="aboard":return false
+  balances+=int(outside.cash)+int(outside.order.get("pay",0))
  var pier:=preload("frontier_freight.gd").escrow(v.get("pier_freight",{}),int(v.now))
  if pier<0:return false
  balances+=pier+launches
@@ -1117,8 +1208,10 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
  if reserved<0:return false
  balances+=reserved
  if not Ticket.valid(v,parties):return false
+ var roster:=HAULERS if v.has("siskin") else FLEET
+ if v.has("siskin") and not v.siskin is Dictionary:return false
  if not Calls.valid(v.get("heard",{}),int(v.now)):return false
- if not Calls.valid_link(v.get("radio_link",{}),int(v.now),FLEET,v.get("heard",{})):return false
+ if not Calls.valid_link(v.get("radio_link",{}),int(v.now),FLEET,v.get("heard",{}),v.get("siskin",{})):return false
  var escrow:=Orders.escrow(v.get("orbital",{}),int(v.now),parties)
  if escrow<0:return false
  balances+=escrow
@@ -1132,7 +1225,7 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
   if not r is Dictionary or r.size()!=6 or not valid_site(r.get("source")) or not valid_site(r.get("dest")) or r.source==r.dest:return false
   if not whole(r.get("at"),0,v.now) or not whole(r.get("good"),0,Board.FUEL) or not whole(r.get("units"),1,LOT):return false
   if not whole(r.get("carrier"),CAPTAIN,R.CONTACTS.size()-1):return false
-  if int(r.carrier)!=CAPTAIN and int(r.carrier) not in FLEET and int(r.carrier) not in RESPONDERS:return false
+  if int(r.carrier)!=CAPTAIN and int(r.carrier) not in roster and int(r.carrier) not in RESPONDERS:return false
  var log_rows:Variant=v.get("deliveries",[])
  if not log_rows is Array or log_rows.size()>LOG_SIZE:return false
  var ids:Dictionary={}
@@ -1216,7 +1309,7 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
   if not suffix.is_valid_int() or int(suffix)<0 or int(suffix)>=places or str(int(suffix))!=suffix:return false
  for key in ["ships","jobs","ports","tenders"]:
   if not v.get(key) is Dictionary:return false
- if v.ships.size()!=FLEET.size() or v.ports.size()!=PORTS.size() or v.jobs.size()>PORTS.size():return false
+ if v.ships.size()!=roster.size() or v.ports.size()!=PORTS.size() or v.jobs.size()>PORTS.size():return false
  if not v.get("news") is Array or v.news.size()>HISTORY:return false
  for n in v.news:
   if not n is Dictionary or not whole(n.get("at"),0,v.now) or not whole(n.get("sector"),0,R.NAMES.size()-1) or not n.get("text") is String or n.text.length()>160:return false
@@ -1252,7 +1345,7 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
    if not whole(due,0,int(v.now)+int(recipe.cycle)) or not whole(port.get("batches"),0,v.now):return false
    if due!=0 and (due<=v.now or int(due)%30!=0 or not Yard.has_space(port.stock,MAX_STOCK,recipe)):return false
   for id in port.queue:
-   if not whole(id,0,99) or not FLEET.has(int(id)) or queued.has(int(id)):return false
+   if not whole(id,0,99) or not roster.has(int(id)) or queued.has(int(id)):return false
    queued[int(id)]=site
  if v.tenders.size()!=RESPONDERS.size() or not whole(v.get("quiet_until"),0,int(v.now)+300):return false
  for region in RESPONDERS.size():
@@ -1262,7 +1355,7 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
   if t.get("phase") not in ["standby","outbound","repair","return","supply"] or not whole(t.get("start"),0,v.now) or not whole(t.get("until"),0,int(v.now)+1200):return false
   if not whole(t.get("patient"),-1,99):return false
   if t.phase in ["outbound","repair"]:
-   if not FLEET.has(int(t.patient)) or R.CONTACTS[int(t.patient)].sector!=region:return false
+   if not roster.has(int(t.patient)) or R.CONTACTS[int(t.patient)].sector!=region:return false
   elif t.patient!=-1:return false
  var owners:Dictionary={}
  var reserved_units:Dictionary={}
@@ -1304,11 +1397,11 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
    if int(j.owner) in RESPONDERS:
     var tender:Dictionary=v.tenders[str(int(j.owner))]
     if tender.phase!="supply" or j.phase!="aboard" or j.good!=Board.FUEL or tender.site!=j.source or tender.to!=j.dest:return false
-   elif j.owner!=CAPTAIN and (not FLEET.has(int(j.owner)) or R.CONTACTS[int(j.owner)].sector!=R.CONTACTS[int(j.dest)].sector):return false
+   elif j.owner!=CAPTAIN and (not roster.has(int(j.owner)) or R.CONTACTS[int(j.owner)].sector!=R.CONTACTS[int(j.dest)].sector):return false
    owners[int(j.owner)]=key
  for id:int in RESPONDERS:
   if (v.tenders[str(id)].phase=="supply")!=owners.has(id):return false
- for id:int in FLEET:
+ for id:int in roster:
   var s:Variant=v.ships.get(str(id))
   if not s is Dictionary or not s.get("raided") is bool or not valid_site(s.get("site")) or not valid_site(s.get("to")):return false
   if R.CONTACTS[int(s.site)].sector!=R.CONTACTS[id].sector or R.CONTACTS[int(s.to)].sector!=R.CONTACTS[id].sector:return false
@@ -1316,7 +1409,11 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
   if not whole(s.get("credits"),0,supply):return false
   balances+=int(s.credits)
   if not whole(s.get("runs"),0,v.now) or not whole(s.get("start"),0,v.now) or not whole(s.get("until"),0,int(v.now)+1200):return false
-  if s.get("phase") not in ["idle","flight","queue","service","distress","fuel_stop"] or not s.get("plan") is Array or s.plan.size()>4:return false
+  if not s.get("plan") is Array or s.plan.size()>4:return false
+  if id==R.SISKIN and not v.siskin.has("returned") and v.siskin.get("units")==0:
+   if owners.has(id) or queued.has(id) or not s.plan.is_empty() or s.get("job")!="":return false
+   continue
+  if s.get("phase") not in ["idle","flight","queue","service","distress","fuel_stop"]:return false
   var key:String=owners.get(id,"")
   if s.get("job")!=key or (key=="")!=(s.phase in ["idle","fuel_stop"]):return false
   if queued.has(id)!=(s.phase in ["queue","service"]) or queued.get(id,s.site)!=s.site:return false
@@ -1340,7 +1437,9 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
   if s.phase=="flight":
    if expected[0][0]!="fly" or s.to!=expected[0][1]:return false
   elif expected[0][0]=="fly" or s.site!=s.to:return false
- if not SupplyTrace.valid(v,PORTS,districts,FLEET,CAPTAIN,LOT,MAX_STOCK+LOT):return false
+ if not SupplyTrace.valid(v,PORTS,districts,roster,CAPTAIN,LOT,MAX_STOCK+LOT):return false
+ if not LindenSupply.valid(v,PORTS,districts[LindenSupply.HUB],roster,CAPTAIN,LOT):return false
+ if not CutterProof.valid(v,{"price":goods_unit_price,"lot":LOT,"capacity":MAX_STOCK,"captain":CAPTAIN}):return false
  if v.has("keel_book"):
   var funds:=KeelBook.balance(v.keel_book,int(v.now))
   if funds<0 or not KeelBook.fits(v.keel_book,v):return false
@@ -1351,12 +1450,16 @@ static func _verify(v:Variant,verified:Dictionary) -> bool:
   if int(v.get("bank_inflow",0))+int(debit.amount)>2147483647:return false
  if not HarbourWorks.valid(v):return false
  if not TradeOffice.valid(v,PORTS):return false
- if extra or not v.get("trade_office",{}).get("order",{}).is_empty():
+ if extra or not v.get("trade_office",{}).get("order",{}).is_empty() or not outside.get("order",{}).is_empty():
   var candidate:=new(false)
   candidate._restore_base(v)
   var accounts:=Connections.restore(candidate)
   if accounts<0:return false
   if not candidate.trade_office.fits(candidate):return false
+  if not candidate.workshop.book.get("order",{}).is_empty():
+   var wage:Dictionary=candidate.workshop.book.order
+   if candidate.stock_room(wage.dest,candidate.workshop.good(candidate))<0:return false
+   if candidate.workshop.aboard() and not Workshop.empty_locker(candidate):return false
   balances+=accounts
   if balances!=supply:return false
   verified.ports=candidate.ports
@@ -1385,11 +1488,13 @@ func _restore_base(v:Dictionary,verified:Dictionary={}) -> void:
  harbour_works.restore(v)
  transit.restore(v.get("transit",{}))
  company.restore(v.get("company",{}))
+ workshop.restore(v.get("workshop",{}))
  fare_offers=v.fare_offers.duplicate(true)
  for hold:Dictionary in fare_offers.values():
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)
  orbital.restore(v.get("orbital",{}))
  calls.restore(v.get("heard",{}))
+ siskin.restore(v.get("siskin",{}))
  calls.restore_link(v.get("radio_link",{}),FLEET)
  expedition=v.get("expedition",{}).duplicate(true)
  for key in ["slot","need","samples","anchor"]:
@@ -1407,7 +1512,10 @@ func _restore_base(v:Dictionary,verified:Dictionary={}) -> void:
  captain_credits=int(v.captain_credits)
  bank_inflow=int(v.get("bank_inflow",0))
  pending_debit=v.get("pending_debit",{}).duplicate()
+ if pending_debit.has("service_quote"):
+  pending_debit.service_quote=WorkshopBill.normalize(pending_debit.service_quote)
  supply.restore(v.get("supply_lots",[]))
+ linden_supply=LindenSupply.restore(v.get("linden_supply",{}))
  keel=KeelBook.new()
  if v.has("keel_book"):keel.restore(v.keel_book)
  freight_receipts=v.get("freight_receipts",[]).duplicate(true)
@@ -1432,6 +1540,7 @@ func _restore_base(v:Dictionary,verified:Dictionary={}) -> void:
  ships=v.ships.duplicate(true);ports=verified.ports if verified.has("ports") else v.ports.duplicate(true)
  jobs=verified.jobs if verified.has("jobs") else v.jobs.duplicate(true)
  news=v.news.duplicate(true)
+ _bulletin_copy.live.clear()
  tenders=v.tenders.duplicate(true);pirate_quiet_until=int(v.quiet_until)
  for row:Dictionary in deliveries:
   if row.has("paid"):row.paid=int(row.paid)

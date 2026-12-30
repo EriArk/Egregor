@@ -630,7 +630,7 @@ func _deliver(data: bool) -> void:
 	var expected := "data_received" if data else "sample_received"
 	if _replay and result.get("repeat", false):
 		_sync()
-		tell("Practice complete. Your sample is unchanged." if carried() else "Practice complete.")
+		tell("Practice over. Your sample’s still in your bag." if carried() else "Practice complete.")
 	elif not _replay and result.event == "handoff" and result.detail.get("proof") == expected:
 		if publish(result, ["handoff"]):
 			cue("scan" if data else "glass", _hit.point)
@@ -649,7 +649,7 @@ func rehearse() -> bool:
 	_lifted = false
 	if _replay:
 		_quiet = ""
-		tell("Practice glass · no second sample.")
+		tell("Practice glass stays in the lab.")
 	return _replay
 
 

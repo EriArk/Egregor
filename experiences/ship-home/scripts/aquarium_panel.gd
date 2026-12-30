@@ -166,7 +166,7 @@ func _draw():
  else:Deck.Icons.draw(self,"fish",Vector2(91,610),68,Deck.MUTED)
  if alarm:
   Deck.card(self,WARNING,Deck.PEACH,21,false)
-  var warning:=_text("This cannot be undone.")
+  var warning:=_text("Once you release this fish, you can’t get it back.")
   var lines:=Deck.face().get_multiline_string_size(warning,HORIZONTAL_ALIGNMENT_CENTER,WARNING.size.x-28,20)
   var area:=WARNING.grow(-14)
   area.size.y=minf(area.size.y,ceilf(lines.y)+2.)
@@ -386,7 +386,7 @@ func refresh(hints_only:=false) -> void:
  show_button("prev",ship.prompts.glyph("previous_item") if ship.prompts.gamepad and more and not confirming else "‹" if more and not confirming else "")
  show_button("next",ship.prompts.glyph("next_item") if ship.prompts.gamepad and more and not confirming else "›" if more and not confirming else "")
  title.text=_text("Release this fish?") if confirming else (_text("No fish here yet") if item.is_empty() else _fish_title(item))
- origin.text="%s   ·   %s"%[_text({"tank":"In aquarium","bag":"In livewell","inventory":"In inventory","sending":"Syncing to inventory"}.get(place,"")),Catch.WATERS[int(item.site)]] if not item.is_empty() else _text("Keep a fish caught at a pier.")
+ origin.text="%s   ·   %s"%[_text({"tank":"In aquarium","bag":"In livewell","inventory":"In inventory","sending":"Syncing to inventory"}.get(place,"")),Catch.WATERS[int(item.site)]] if not item.is_empty() else _text("Catch a fish at a pier and choose Keep.")
  if confirming:origin.text=_fish_title(item)
  var action:=""
  if place=="tank":action="Return to inventory" if owned else "Return to livewell"
@@ -402,8 +402,8 @@ func refresh(hints_only:=false) -> void:
  if failed:
   message.text="Sign in to your OctoFox account to see inventory fish." if client.fish_error=="Sign In Required" else "Couldn’t verify profile inventory."
  elif waiting:message.text="Checking inventory…"
- elif full:message.text="Aquarium full. Return a fish to make room."
- elif place=="sending" and not ship.can_export():message.text="Catch saved aboard. Sync resumes when connected."
+ elif full:message.text="Tank full. Move a fish back to the livewell or inventory."
+ elif place=="sending" and not ship.can_export():message.text="Your catch is safe aboard. It’ll sync when you reconnect."
  elif item.is_empty() and not ship.can_query_fish():message.text="Connect your profile to see inventory fish."
  if item.is_empty() and (failed or waiting):
   title.text=_text("Profile inventory");origin.text=""

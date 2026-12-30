@@ -2,6 +2,7 @@
 extends RefCounted
 ## One local incident per window. No station offers are rebroadcast.
 const Filters=preload("radio_filters.gd")
+const Siskin=preload("siskin/radio.gd")
 const R=preload("egregore_regions.gd")
 const Orders=preload("drift_orders.gd")
 const Signals=Orders.Signals
@@ -68,16 +69,25 @@ func carrier(a) -> Dictionary:
 # transfer for this exact incident can create a journal entry.
 func link(a,filters:Filters)->bool:
  if download or filters.sector!=a.sector or filters.efficiency()<=0.:return false
- var row:=carrier(a)
+ var row:=Siskin.carrier(a,RANGE_M) if filters.carrier==Siskin.KEY else carrier(a)
  if row.get("key")!=filters.carrier or filters.density!=row.density or filters.cycle!=row.cycle:return false
  download=filters
  return true
 
 func connected(a)->bool:
- return download!=null and a.enabled[2] and a.transit<=0 and a.sector==download.sector
+ if not download or not a.enabled[2] or a.transit>0 or a.sector!=download.sector:return false
+ # Range and beacon availability matter only up to the first received byte.
+ return download.carrier!=Siskin.KEY or a.world.devices.online("radio-scanner")
 
 func decode(a,filters:Filters) -> bool:
  if download!=filters or not connected(a) or not filters.complete():return false
+ if filters.carrier==Siskin.KEY:
+  var w=a.world
+  if filters.sector!=Siskin.SECTOR or filters.density!=0 or filters.cycle<0:return false
+  if Siskin.flight_cycle(w.siskin.book,w.now)!=filters.cycle:return false
+  if not w.siskin.decode(w):return false
+  download=null
+  return true
  var packet:=broadcast(filters.sector,filters.cycle,a.world.FLEET)
  if packet.is_empty() or packet.plan.id!=filters.carrier or density(packet.plan)!=filters.density:return false
  var id:=identity(filters.sector,filters.cycle)
@@ -87,12 +97,29 @@ func decode(a,filters:Filters) -> bool:
  download=null
  return true
 
-static func valid_link(data:Variant,now:int,fleet:Dictionary,heard_rows:Dictionary)->bool:
+# The durable write owns both the link and its destination. A failed save
+# leaves a complete buffer for the receiver's explicit retry action.
+func commit(a,filters:Filters,save:Callable)->bool:
+ var story:=filters.carrier==Siskin.KEY
+ var previous:Dictionary=a.world.siskin.book.duplicate(true) if story else snapshot()
+ if not decode(a,filters):return false
+ filters.release()
+ if save.call():return true
+ if story:a.world.siskin.book.assign(previous)
+ else:restore(previous)
+ download=filters
+ filters.retry=true
+ return false
+
+static func valid_link(data:Variant,now:int,fleet:Dictionary,heard_rows:Dictionary,book:Variant={})->bool:
  if not data is Dictionary:return false
  if data.is_empty():return true
  if not Orders.integer(data.get("sector"),R.NAMES.size()-1) or not Orders.integer(data.get("cycle"),int(now/PERIOD)):return false
  var region:=int(data.sector)
  var tick:=int(data.cycle)
+ if data.has("key"):
+  if not data.key is String or data.key!=Siskin.KEY or region!=Siskin.SECTOR:return false
+  return Siskin.flight_cycle(book,now)==tick and Filters.valid(data,0)
  if heard_rows.has(identity(region,tick)) or (tick==int(now/PERIOD) and heard_rows.has(str(region))):return false
  var packet:=broadcast(region,tick,fleet)
  return not packet.is_empty() and Filters.valid(data,density(packet.plan))
@@ -100,9 +127,18 @@ static func valid_link(data:Variant,now:int,fleet:Dictionary,heard_rows:Dictiona
 func restore_link(data:Dictionary,fleet:Dictionary):
  download=null
  if data.is_empty():return
- var packet:=broadcast(int(data.sector),int(data.cycle),fleet)
+ if not Orders.integer(data.get("sector"),R.NAMES.size()-1) or not Orders.integer(data.get("cycle"),0x7fffffff):return
+ var row:Dictionary
+ if data.has("key"):
+  if not data.key is String or data.key!=Siskin.KEY or data.sector!=Siskin.SECTOR:return
+  row=Siskin.envelope(int(data.cycle))
+ else:
+  var packet:=broadcast(int(data.sector),int(data.cycle),fleet)
+  if packet.is_empty():return
+  row=envelope(packet)
+ if not Filters.valid(data,row.density):return
  download=Filters.new()
- download.restore(envelope(packet),data)
+ download.restore(row,data)
 
 static func identity(region:int,cycle:int)->String:
  return "%d/%d"%[region,cycle]

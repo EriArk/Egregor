@@ -211,7 +211,7 @@ func hint(v,row:Array)->String:
  match row[0]:
   "guest_cancel":return t("They will wait for another trip.")
   "guest_trade":return cargo_hint(v.ship,Manifest.exchange(book,v.entry,id))
-  "guest_invite","guest_go":return book.t("No fare. Your ship travels with you.")
+  "guest_invite","guest_go":return book.t("The tram is free. Your ship comes along too.")
   "guest_welcome":return t("Unlock a new local exchange")
   "guest_meet":
    if book.passengers.records.has(id):return trade(v,id)

@@ -287,7 +287,7 @@ func cancel_review():
 func approve():
  if cart.phase!="review":return
  if not open_for_business() or balance()<cart.total() or wallet.inventory.get("player_id")!=cart.player:
-  cancel_review();cart.message="Check the balance and stock again.";return
+  cancel_review();cart.message="Check your balance and what’s still in stock.";return
  cart.buy();present()
 
 func go_back():pc.leave_page()
@@ -301,7 +301,7 @@ func back()->bool:
 func checkout_next():
  if cart.legacy_key!="" or wallet.busy or not wallet.tailor_request.is_empty():return
  if not open_for_business() or cart.player!=wallet.inventory.get("player_id"):
-  cart.phase="stopped";cart.message="Check the account and stock.";return
+  cart.phase="stopped";cart.message="Check your account and what’s in stock.";return
  if cart.lines.is_empty():cart.phase="complete";return
  var item:Dictionary=cart.lines.values()[0]
  var i:int=pc.items.find_custom(func(row):return row.id==item.id)
@@ -320,7 +320,7 @@ func receipt(key:String,problem:String):
  cart.legacy_key=""
  if problem!="":
   cart.phase="stopped";cart.message=Order.reason(problem)
-  if problem in ["connection_timeout","checkout_pending"]:cart.lines.clear();cart.message="Check your inventory before retrying."
+  if problem in ["connection_timeout","checkout_pending"]:cart.lines.clear();cart.message="Check your inventory before you order again."
  else:
   cart.acknowledge(cart.lines.keys()[0])
   if cart.lines.is_empty():cart.phase="complete"
@@ -331,8 +331,8 @@ func finish():
  result=(t("Purchased  ·  %d items")%cart.received if cart.received>1 else t("Purchase complete")) if online else cart.message
  if cart.phase=="uncertain":
   wallet.receipt_pending=true;cart.lines.clear()
-  result="Check your last receipt before retrying."
- elif not online and cart.received:result=t("%d delivered. ")%cart.received+result
+  result="Check your last receipt before you order again."
+ elif not online and cart.received:result=t("%d delivered. ")%cart.received+t(result)
  cart.phase="browse";cart.request="";cart.message="";cart.legacy_key=""
  in_cart=false;empty_check()
  if kind!="plans" and wallet.tailor_request.is_empty() and refresh_store:
@@ -348,7 +348,7 @@ func _process(dt:float):
  if pilot!=pc.ship.profile:pc.close();return
  if cart.phase=="sending" and cart.request=="":
   if Time.get_ticks_msec()>cart.deadline:
-   cart.phase="stopped";cart.lines.clear();cart.message="Check your inventory before retrying."
+   cart.phase="stopped";cart.lines.clear();cart.message="Check your inventory before you order again."
   else:checkout_next()
  var updated:=cart.poll()
  if cart.phase in ["complete","stopped","uncertain"]:finish()

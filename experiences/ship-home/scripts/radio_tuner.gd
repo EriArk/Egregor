@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "instrument_panel.gd"
 const Band=preload("radio_band.gd")
+const Siskin=preload("siskin/radio.gd")
 const Pointer=preload("menu_pointer.gd")
 const PAD_MOUSE:=Vector2i(Pointer.DEVICE,-1)
 const H=preload("instrument_hardware.gd")
@@ -9,6 +10,7 @@ const DIAL=Vector2(964,205)
 const SCREEN=Rect2(47,50,709,249)
 const TINT=Color("79f8da")
 const BRASS=Color("f4cd89")
+const DISTRESS=Color("ff9081")
 const KEY_CENTRE:=Vector2(780,165)
 var scan_button:Button
 var memory:Button
@@ -59,8 +61,9 @@ func silence():
  search.clear();locked=""
 
 func present():
- saved_count=pc.items.filter(func(row):return row.has("signal_offer")).size()
+ saved_count=pc.items.filter(func(row):return row.has("signal_offer") or Siskin.ticket(row)).size()
  memory.accessibility_name="For later" if saved_count else "Traffic"
+ if pc.items.any(Siskin.ticket):memory.accessibility_name=Siskin.t("Records")
  position=Vector2(60,92)
  size=Vector2(1160,496)
  scan_button.position=KEY_CENTRE-Vector2.ONE*55.+Vector2.DOWN*48.
@@ -79,8 +82,9 @@ func resample():
   if link!=filters or picked.get("key")!=link.carrier:
    filters=link
    search.clear();locked=""
-   search.position.x=Band.frequency(link.sector,"request",link.carrier)
-   picked={"kind":"request","key":link.carrier,"tone":link.tone,"density":link.density,"power":1.,"mhz":mhz}
+   var kind:="siskin" if link.carrier==Siskin.KEY else "request"
+   search.position.x=Band.frequency(link.sector,kind,link.carrier)
+   picked={"kind":kind,"key":link.carrier,"tone":link.tone,"density":link.density,"power":1.,"mhz":mhz}
   refresh_in=.4
   return
  band.sample(a)
@@ -227,19 +231,18 @@ func advance_link(a,delta:float,attended:bool):
    link.warned=true
    pc.ship.notify("Signals · Reception paused. Check the filters at the desk.")
   return
- var previous:Dictionary=calls.snapshot()
- if not calls.decode(a,link):return
- link.release()
- if not pc.save_order():
-  calls.restore(previous);calls.download=link
-  link.retry=true
+ var story:=link.carrier==Siskin.KEY
+ if not calls.commit(a,link,pc.save_order):
+  if not link.retry:return
   pc.ship.store.region_state=a.world.snapshot()
   if attended:
-   pc.notice.text="Could not save signal. Try again.";update_display()
+   pc.notice.text=Siskin.t("Could not save signal. Try again.") if story else "Could not save signal. Try again."
+   update_display()
+  elif story:pc.ship.notify(Siskin.t("Recording buffered. Retry saving at the scanner."))
   else:pc.ship.notify("Signals · Download buffered. Retry save at the scanner.")
   return
  if not attended:
-  pc.ship.notify("Signal decoded · Journal → For later")
+  pc.ship.notify(Siskin.t("Siskin · Distress recording saved at the scanner") if story else "Signal decoded · Journal → For later")
   return
  showing_complete=true;reveal_in=COMPLETE_HOLD
  sound.silence();pc.notice.text=""
@@ -399,6 +402,11 @@ func signal_peak()->Dictionary:
   if row.kind=="request":return row
  return {}
 
+func siskin_peak()->Dictionary:
+ for row in band.channels:
+  if row.key==Siskin.KEY:return row
+ return {}
+
 func search_panel(y:float):
  var c:=Vector2(242,200)
  var pads=pc.ship.prompts
@@ -407,6 +415,7 @@ func search_panel(y:float):
  var close:=search.proximity(picked)>0.
  var centred:=search.tracking!=""
  var ink:=BRASS if search.revealed(signal_peak()) else TINT
+ if search.revealed(siskin_peak()):ink=DISTRESS
  H.bezel(self,Rect2(c-Vector2.ONE*178.,Vector2.ONE*356.),176.,Color("ba9161"))
  draw_circle(c,163,Color("06181f"),true,-1,true)
  for r in range(156,0,-12):draw_circle(c,r,Color(TINT,.008))
@@ -454,6 +463,7 @@ func search_panel(y:float):
  elif close:text="Keep the dot inside the crosshair"
  elif search.age>=0.:
   if search.echoes.is_empty():text="No signals in range"
+  elif ink==DISTRESS:text=Siskin.t("Red arrow · Distress call")
   elif ink==BRASS:text="Follow the gold arrow to a call"
   else:text="Follow a blue arrow for local traffic"
  H.plate(self,Rect2(493,300,574,58),13,Color("091b25"),Color("112d36"))
@@ -471,7 +481,7 @@ func memory_key():
  H.plate(self,r.grow(-2),8,Color("44606a") if memory.is_hovered() else Color("314b53"),Color("132631"))
  var c:=r.get_center()
  S.Icons.draw(self,"clock",c-Vector2(86,0),24,BRASS)
- label_at(c+Vector2(-64,7),"For later" if saved_count else "Traffic",105,19,S.INK)
+ label_at(c+Vector2(-64,7),memory.accessibility_name,105,19,S.INK)
  H.plate(self,Rect2(c+Vector2(49,-15),Vector2(54,30)),6,Color("041216"),Color("10272a"))
  label_at(c+Vector2(49,7),str(saved_count if saved_count else pc.items.size()-1),54,20,BRASS,HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -515,6 +525,7 @@ func bearings(c:Vector2):
   if not search.revealed(row):continue
   var rel:=search.offset(row)
   var tint:=BRASS if row.kind=="request" else Color("8cdcf4")
+  if row.key==Siskin.KEY:tint=DISTRESS
   if rel.length()<Search.NEAR:
    var p:=c+rel*104.
    for i in range(4,0,-1):draw_circle(p,6+i*3,Color(tint,.09),true,-1,true)

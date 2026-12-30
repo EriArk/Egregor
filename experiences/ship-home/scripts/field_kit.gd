@@ -3,6 +3,7 @@ extends Control
 const Traits = preload("res://scripts/pilot_traits/effects.gd")
 const Activity=preload("res://scripts/activity_controls.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Channel=preload("res://scripts/field_channel.gd")
 const Shore=preload("shore_text.gd")
 const Outfit=preload("school_suit/outfit.gd")
 ## Island field kit. One SDK hand slot serves free exploration and pier fishing.
@@ -290,7 +291,7 @@ func _used(id:String,action:StringName) -> void:
  match action:
   &"channel":
    var problem:String=home.echoes.moves.blocked(&"channel")
-   if not problem.is_empty():home.notify(problem);return
+   if not problem.is_empty():home.notify(Channel.blocked(problem,&"channel",home.echoes.moves));return
    charging=true;windup=0.;reaction_left=0.;queue_redraw()
   &"scan":held=true
   &"cast":
@@ -465,7 +466,7 @@ func record(key:String,region:int=-1) -> void:
    site.sync(stock.field_scans)
    var at:Vector3=site.frame.to_local(home.walker.global_position)
    site.direct(site.stops.crown if site.complete() else site.next_layer(),at)
-   home.notify("Fold online  ·  Cross to pier" if site.complete() else site.title)
+   home.notify(Shore.L.t("The fold is open. You can cross back to the pier.","relic") if site.complete() else site.title)
    return
  var label:=scan_name(entry[1])
  if index>=0 and e.has("duty"):
@@ -486,7 +487,7 @@ func present_action(station:String) -> bool:
  if home.study.prompt(station):return true
  if works.prompt(self):return true
  if slot==1 and locked!="" and (not known(locked) or home.crew.bridge.field.rescan()):
-  var caption:="Hold to read tracks" if home.hare.tracks.has(locked) or locked in Tracks.SIGNS else "Hold to scan"
+  var caption:="Hold to read tracks" if home.hare.tracks.has(locked) or locked in Tracks.SIGNS or locked in ["field-search/boot","field-search/animal"] else "Hold to scan"
   if known(locked):caption="Hold to scan for crew"
   home.prompts.show_focus("field/scan/"+locked,Shore.t(home,caption),"tool_primary",true)
   return true
@@ -494,7 +495,7 @@ func present_action(station:String) -> bool:
   home.prompts.show_focus("field/hunt",hunt.caption,hunt.action)
   return true
  if slot==3 and station=="" and recharge<=0 and pulses<=3:
-  home.prompts.show_focus("field/reload","Reload Pulse","field_interact" if home.prompts.gamepad else "tune_tool")
+  home.prompts.show_focus("field/reload",Channel.t("Reload Pulse"),"field_interact" if home.prompts.gamepad else "tune_tool")
   return true
  return false
 
@@ -557,18 +558,37 @@ func show_bearing(point:Vector3,notice:String,land=null)->void:
   var tide=land.model.migration
   var seconds:=ceili((9-tide.phase())*4.-float(land.model.since))
   if d>17. or (slot==1 and not can_select(3)):
-   current_text="Trapped   ·   %d m   ·   %d s"%[roundi(d),seconds]
+   current_text=Shore.t(home,"Caught in a web · %d m · %d s")%[roundi(d),seconds]
   else:
    current_action="field_swap" if slot==1 else "tool_primary"
-   current_text=("Equip Pulse" if slot==1 else "Cut web")+"   ·   %d s"%seconds
+   current_text=Shore.t(home,"Draw Pulse · %d s" if slot==1 else "Cut the web · %d s")%seconds
  elif notice:
   if notice=="Stand guard":
    var patrol=land.model.hunt
-   current_text=("Guarding" if d<5. else "Guard young · %d m"%roundi(d))+" · %d s"%ceili(36.-patrol.time(land.model))
-  else:current_text=notice+"   "+Shore.t(home,"%d m","mission")%roundi(d)
+   var seconds:=ceili(36.-patrol.time(land.model))
+   current_text=Shore.t(home,"On watch · %d s")%seconds if d<5. else Shore.t(home,"Guard the young · %d m · %d s")%[roundi(d),seconds]
+  else:
+   var domain:="field-catalogue" if notice in ["Herd tracks","Rain bower"] else ("grass-journal" if notice=="Spring" else "shore")
+   current_text=Shore.t(home,notice,domain)+"   "+Shore.t(home,"%d m","mission")%roundi(d)
+ elif land and land.flock.members.is_empty() and not current_ahead and not home.walker.field_aiming:
+  # Outside the flock's own draw range, leave a bearing until the player
+  # looks that way or aims. A task, scan or rescue always takes priority.
+  current_text=""
  else:
-  current_text=("Lumi flock" if home.flight.avionics.world.lumi else "Light trail")+"   %d m"%roundi(d)
+  current_text=Shore.t(home,"Lumi flock" if home.flight.avionics.world.lumi else "Light trail")+"   "+Shore.t(home,"%d m","mission")%roundi(d)
  queue_redraw()
+
+# Keep the bearing arrow on its true azimuth. Only the caption yields
+# to the reticle, scan percentage and weather line on small screens.
+static func caption_center(mark:Vector2,front:Vector2,extent:Vector2,screen:Vector2,reading:Rect2)->Vector2:
+ var mid:=mark+Vector2(0.,29. if front.y>=0 else -29.)
+ var edge:=extent*.5
+ mid.x=clampf(mid.x,edge.x+6.,screen.x-edge.x-6.)
+ if reading.has_area() and Rect2(mid-edge,extent).intersects(reading.grow(5.)):
+  var below:=reading.end.y+edge.y+6.
+  var above:=minf(reading.position.y,screen.y*.5-16.)-edge.y-6.
+  mid.y=below if front.y>0. and below+edge.y<screen.y-64. else above
+ return mid
 
 func draw_current()->void:
  var ink:=Color("ffba80") if current_warning else Color("89ffe0")
@@ -577,15 +597,17 @@ func draw_current()->void:
  var path:=PackedVector2Array([current_mark+side*9.,current_mark+front*6.,current_mark-side*9.])
  if not current_ahead:
   draw_polyline(path,Deck.BG,5.,true);draw_polyline(path,ink,2.,true)
+ if current_text.is_empty():return
  var font:=Shore.L.font_for(Shore.L.current()) if home.desktop_input else ThemeDB.fallback_font
  var width:=font.get_string_size(current_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
  var label:String=home.prompts.glyph(current_action) if current_action else ""
  var span:=maxf(27.,font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+10.) if label else 0.
  var badge:=span+8. if label else 0.
- var mid:=current_mark+Vector2(0.,29. if front.y>=0 else -29.)
+ var extent:=Vector2(width+badge+21.,36.)
+ var reading:=readout.get_rect() if readout.visible and not readout.text.is_empty() else Rect2()
+ var mid:=caption_center(current_mark,front,extent,size,reading)
  var at:=(mid+Vector2((badge-width)*.5,6.)).round()
  if current_warning:
-  var extent:=Vector2(width+badge+21.,36.)
   draw_style_box(Deck.frame(Color("0a202aeb"),Color(ink,.52),8,3,10),Rect2(mid-extent*.5,extent))
  if label:
   var center:=at-Vector2(8.+span*.5,6.)
@@ -618,11 +640,12 @@ func tick(delta:float) -> void:
  var key:=scan_target() if slot==1 else ""
  current_bearing(key)
  if works.scan(self,delta,key):return
+ if slot==1 and home.get(&"search_scene"):key=home.search_scene.scan_key(self,key)
  var icon:=""
  if slot==1:survey_spoor(home.wildlife.ranges)
  var is_track:bool=home.hare.tracks.has(key)
  if slot==3:hunt.cue(home)
- var duration:=TRACK_SECONDS if is_track or key in Tracks.SIGNS else (1.10 if "scanner" in home.flight.avionics.installed else SCAN_SECONDS)
+ var duration:=TRACK_SECONDS if is_track or key in Tracks.SIGNS or key in ["field-search/boot","field-search/animal"] else (1.10 if "scanner" in home.flight.avionics.installed else SCAN_SECONDS)
  if key!=locked:locked=key;progress=0
  if finger_scan!="" and (finger_scan!=key or not home.prompts.holding("field/scan/"+key)):
   finger_scan="";held=false
@@ -632,10 +655,15 @@ func tick(delta:float) -> void:
   if progress==0:home.walker.react("concentrate")
   progress+=delta
   if progress>=duration:
-   if not known(key):record(key)
-   var team=home.crew.bridge.field
-   if known(key) and team.rescan():
-    team.record(team.SCAN);home.notify(Shore.t(home,"Crew survey  ·  Scan logged"))
+   if key.begins_with("field-search/"):
+    home.search_scene.finish_scan(self,key)
+   else:
+    if not known(key):record(key)
+    if key in ["rain-bower","herd-spring"] and home.get(&"search_scene"):
+     home.search_scene.finish_scan(self,key)
+    var team=home.crew.bridge.field
+    if known(key) and team.rescan():
+     team.record(team.SCAN);home.notify(Shore.t(home,"Crew survey  ·  Scan logged"))
    progress=0;held=false
  else:progress=0
  match slot:
@@ -679,12 +707,12 @@ func tick(delta:float) -> void:
      var incoming:int=home.echoes.preview_wand(form,affinity(),charge)
      if forecast!=incoming:forecast=incoming;queue_redraw()
     var extent:=Spell.extent(form,charge)
-    hint="%.1f %s"%[extent,"s" if form==Spell.Form.LINK else "m"]
+    hint=Channel.gauge(true,form,extent,0.,0.)
     var wand:Node3D=home.walker.equipment.equipped_model()
     if wand and wand.has_method("focus"):wand.focus(windup/Spell.MAX_HOLD)
    else:
     var left:float=home.echoes.moves.cooldowns.get(&"channel",0.)
-    hint="%.1f s"%left if left>0 else ("Hold" if home.walker.vitals.mana>=8 else "8 mana")
+    hint=Channel.gauge(false,form,0.,left,home.walker.vitals.mana)
    if wand_hint!=hint:wand_hint=hint;queue_redraw()
   _:readout.text=""
  var next_reticle:=slot in [1,3,4,WAND]
@@ -780,36 +808,33 @@ func _draw() -> void:
   var keys:=wand_keys()
   var style:=Deck.frame(Color("0a202ae9"),Color(ink,.46),10,3,1)
   style.skew=Vector2(-.15,0)
-  var width_bar:=438 if charging else 372
+  var font:=Shore.L.font_for(Shore.L.current())
+  var labels:=[Channel.form_name(form),Channel.t("Mix") if charging else Channel.element(element),wand_hint]
+  var slots:=Channel.columns(font,labels,charging)
+  var width_bar:=slots.x+slots.y+slots.z+16.
   draw_style_box(style,Rect2(at-Vector2(width_bar*.5,19),Vector2(width_bar,38)))
-  var font:=ThemeDB.fallback_font
-  if charging:
-   Deck.Icons.pad_button(self,keys[0],at+Vector2(-196,0),ink,Deck.BG)
-   draw_string(font,at+Vector2(-177,6),Spell.FORMS[form],HORIZONTAL_ALIGNMENT_LEFT,51,16,Deck.INK)
-   Deck.Icons.pad_button(self,keys[1],at+Vector2(-110,0),ink,Deck.BG)
-   draw_string(font,at+Vector2(-91,6),"Mix",HORIZONTAL_ALIGNMENT_LEFT,40,16,Deck.INK)
-   for i in Spell.ELEMENTS.size():
-    var pos:=at+Vector2(-43+i*32,0)
-    if i==mix_offset:
+  var edge:=at+Vector2(8.-width_bar*.5,0)
+  for i in 3:
+   var key_at:=edge+Vector2(13,0)
+   Deck.Icons.pad_button(self,keys[i],key_at,ink,Deck.BG)
+   var single:=i==1 and not charging
+   if single:_sigil(key_at+Vector2(31,0),element)
+   draw_string(font,key_at+Vector2(48 if single else 21,6),labels[i],HORIZONTAL_ALIGNMENT_LEFT,-1,16,Deck.INK)
+   edge.x+=slots[i]
+   if i!=1 or not charging:continue
+   for j in Spell.ELEMENTS.size():
+    var pos:=edge+Vector2(-152+j*32,0)
+    if j==mix_offset:
      draw_circle(pos,14,Color(ink,.17))
      draw_arc(pos,14,0,TAU,32,ink,1.7,true)
-    if i==0:draw_line(pos+Vector2(-6,0),pos+Vector2(6,0),Deck.INK,2,true)
-    else:_sigil(pos,(element+i)%Spell.ELEMENTS.size())
-   Deck.Icons.pad_button(self,keys[2],at+Vector2(123,0),ink,Deck.BG)
-   draw_string(font,at+Vector2(142,6),wand_hint,HORIZONTAL_ALIGNMENT_LEFT,73,16,Deck.INK)
-  else:
-   var labels:=[Spell.FORMS[form],Spell.ELEMENTS[element],wand_hint]
-   for i in 3:
-    var key_at:=at+Vector2([-163,-57,89][i],0)
-    Deck.Icons.pad_button(self,keys[i],key_at,ink,Deck.BG)
-    if i==1:_sigil(key_at+Vector2(30,0),element)
-    draw_string(font,key_at+Vector2(46 if i==1 else 20,6),labels[i],HORIZONTAL_ALIGNMENT_LEFT,85,16,Deck.INK)
+    if j==0:draw_line(pos+Vector2(-6,0),pos+Vector2(6,0),Deck.INK,2,true)
+    else:_sigil(pos,(element+j)%Spell.ELEMENTS.size())
   if charging or reaction_left>0.:
    var detail:=at+Vector2(0,-40)
    var surface:=charging and forecast>=0 and forecast!=kind
    var shown:=forecast if surface else (kind if charging else reaction)
    var colors:=Spell.Fields.parts(shown)
-   var caption:String=("Ground   ·   " if surface else "")+Spell.Fields.NAMES[shown]+"   ·   "+Spell.Fields.NOTES[shown]
+   var caption:=Channel.caption(shown,surface)
    var width:=ceilf(font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x)
    var icons:=34 if colors.y<0 else 76
    var half:=(width+icons+16)*.5

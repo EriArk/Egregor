@@ -93,7 +93,7 @@ func command(action:String):
   elif panel=="contacts":
    if action in ["left","right","up","down"]:cursor=1-cursor
    if action=="ok":
-    if cursor==0:note("The transport has no distress signal.");return
+    if cursor==0:note("That transport’s just passing through. The SOS is from the pod.");return
     step=1;panel=""
   elif panel=="power":
    if action in ["up","down"]:cursor=posmod(cursor+signum,3)
@@ -208,30 +208,30 @@ func tick(dt:float,pad:Dictionary):
 
 func cue() -> Array:
  if complete:return ["","Exercise complete","Return to the academy or repeat this lesson."]
- if failed!="":return ["retry",failed,"Restart this leg. The live ship is safe."]
+ if failed!="":return ["retry",failed,"You can retry just this leg. Your own ship’s safe where you left it."]
  if report_time>0:return ["",report,"Try again or reset the exercise."]
  if transition>0:
   match drill:
    "route_sim":return ["","Jumping to "+destination(),"Watch the fuel reserve after each crossing."]
-   "power_sim":return ["","Hold shield power","The field is passing over the ship."]
-   "rescue_sim":return ["","Transferring the crew","Two seats reserved. The ship holds position."]
-   _:return ["","Landing","The station has control for the final approach."]
+   "power_sim":return ["","Hold shield power","Here it comes. The shields are taking the hit."]
+   "rescue_sim":return ["","Transferring the crew","Holding steady by the pod. Two seats ready for the crew."]
+   _:return ["","Landing","Lantern Station has taken over for the final approach."]
  match panel:
-  "chart":return ["select","Choose Cinder Drift","A direct jump is out of range. Check the intermediate stop and fuel cost."]
+  "chart":return ["select","Choose Cinder Drift","Too far for one jump. Check the route via Prism Shoal and the fuel for both legs."]
   "contacts":return ["select","Find the distress signal","Select the escape pod. The other contact is a passing transport."]
   "power":return ["edit","Raise shields to 3" if step==0 else "Restore engines to 3","The total stays at six. Select a row and transfer one unit."]
  match drill:
   "rings_sim":
-   if step==0:return ["act","Launch from the pad","Fly through both rings, then slow to a stop."]
+   if step==0:return ["act","Launch from the pad","Fly through the turquoise ring, then the amber one. Brake to a stop beyond it."]
    if step<3:return ["fly","Pass through ring %d"%step,"Steer towards the diamond. Use short bursts of thrust."]
    return ["brake","Stop the ship","Hold the brake until speed drops below 1 m/s."]
   "route_sim":
    if step==0:return ["chart","Open the atlas","Plan a flight from Lantern Reach to Cinder Drift."]
    return ["jump","Jump to "+destination(),"The next leg is aligned. One command per jump."]
-  "power_sim":return ["power","Open Power","A storm is coming. Protect the ship." if step==0 else "Reassign power for departure."]
+  "power_sim":return ["power","Open Power","Storm closing in. The shields need more power." if step==0 else "Storm’s past. Power up the engines for departure."]
   "rescue_sim":
-   if step==0:return ["contacts","Open Contacts","Inspect the distress signal before approaching."]
-   if distance()<=23 and velocity.length()<=2:return ["act","Transfer the survivors","You are in range. Confirm the transfer."]
+   if step==0:return ["contacts","Open Contacts","Two contacts nearby. Which one’s calling for help? Check before you close in."]
+   if distance()<=23 and velocity.length()<=2:return ["act","Transfer the survivors","Close enough. Confirm the transfer to bring both survivors aboard."]
    if distance()<=35 and velocity.length()>2:return ["brake","Match the pod’s speed","Brake below 2 m/s. Leave at least five metres of space."]
    return ["fly","Approach the escape pod","Brake about 35 m out. Stop between 5 and 23 m away."]
   "dock_sim":
@@ -241,10 +241,10 @@ func cue() -> Array:
    if step<2:return ["act","Request a landing pad","Clearance brings the ship out of cruise."]
    if distance()>75:return ["fly","Approach the pad","The collar limits speed. Brake within 75 m."]
    if velocity.length()>8:return ["brake","Slow down","Brake to 8 m/s or less."]
-   return ["act","Begin landing","The station has reserved your pad."]
+   return ["act","Begin landing","Lantern Station has a pad waiting for you."]
   "duel_sim":
-   if target<=0:return ["deploy","Stow the emitters","The drone is offline. Return to safe flight."]
-   if not deployed:return ["deploy","Deploy the emitters","This is a hologram. Only the practice shield takes damage."]
+   if target<=0:return ["deploy","Stow the emitters","The drone’s gone dark. Once the emitters are in, you’re done."]
+   if not deployed:return ["deploy","Deploy the emitters","The hologram can hit your practice ship. First it wears down the shields, then it hits the hull."]
    if not locked:return ["lock","Centre and lock the drone","Keep it inside the circle. A wide turn breaks the lock."]
    return ["fire","Track the hologram","The first half of its energy is the shield. Keep the contact centred."]
  return []

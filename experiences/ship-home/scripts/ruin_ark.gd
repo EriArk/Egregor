@@ -5,6 +5,8 @@ extends "relic_machine.gd"
 const Z:=Vector3.BACK
 const U:=Vector3.UP
 const BASIN:=Vector3(0,0,155)
+const L=Words.Language
+var _note_locale:=""
 var reef:=false
 var repaired:=0
 var tier:Array[Dictionary]=[]
@@ -115,16 +117,26 @@ func sync(records:Dictionary) -> void:
  title=("Reef" if reef else "Canopy")+"   ·   %d / %d restored"%[power,decks]
  if beacon:beacon.visible=complete()
  if biology:biology.sync(repaired)
+ _describe_habitats()
+
+func _describe_habitats() -> void:
+ _note_locale=L.current()
  for k in places:
   var id:int=stops[k];var deck:int=nodes[id].deck
-  if k=="pad":places[k]="Take the boarding lift back to your ship."
-  elif k in ["crown","gate"]:places[k]="Direct return gate online." if complete() else "Restore the habitats for a shortcut. Lifts always run."
+  if k=="pad":places[k]=L.t("Return to your ship through the boarding lift.","mission")
+  elif k in ["crown","gate"]:
+   if complete():places[k]=L.t("Fold open  ·  Crown ↔ dock","frontier-relic")
+   else:places[k]=L.t("The lifts always run. Restore the habitats on every level to open the return gate.","relic")
   elif k.begins_with("pump"):
    var target:String=nodes[tier[deck].nest].name
-   if live(deck):places[k]="Follow the lights to "+target+"."
-   else:places[k]="Open the lock to feed the coral." if reef else "Unfold the vane to bring light to the orchard."
-  elif k.begins_with("nest"):places[k]="Call a visitor to the perch and scan it." if live(deck) else "The perch is quiet. Find "+nodes[tier[deck].pump].name+"."
-  else:places[k]="Both galleries connect to the next lift."
+   if live(deck):places[k]=L.t("The lights lead to %s","frontier-relic")%target
+   elif reef:places[k]=L.t("Open the tide lock. The current will bring food to the coral.","relic")
+   else:places[k]=L.t("Open the solar vane to let the sun into the orchard.","relic")
+  elif k.begins_with("nest"):
+   if not live(deck):places[k]=L.t("The perch is quiet. Look for %s on this level.","relic")%nodes[tier[deck].pump].name
+   elif reef:places[k]=L.t("Call a sailfin over. Scan it when it hovers above the perch.","relic")
+   else:places[k]=L.t("Call a lantern moth to the perch. Scan it while it hovers there.","relic")
+  else:places[k]=L.t("Both galleries lead to the same lift.","relic")
 
 func nearby(pos:Vector3) -> String:
  var id:=super.nearby(pos)
@@ -154,9 +166,11 @@ func activate(h,id:int) -> void:
    if not connected(i):
     direct(i,p);h.notify(nodes[i].name+"  ·  Level "+str(nodes[i].deck+1));return
  if n.glyph==1:
-  if not live(n.deck):direct(tier[n.deck].pump,p);h.notify("Habitat asleep  ·  Follow the marker");return
+  if not live(n.deck):
+   direct(tier[n.deck].pump,p)
+   h.notify(L.t("Follow the marker to %s.","relic")%nodes[tier[n.deck].pump].name);return
   biology.call_to_perch(n.deck)
-  h.notify("Look above the perch  ·  Scanner");return
+  h.notify(L.t("Aim the scanner just above the perch.","relic"));return
  if n.glyph!=0:return
  if not live(n.deck):
   var before:Dictionary=h.store.relics.duplicate()
@@ -164,11 +178,13 @@ func activate(h,id:int) -> void:
   if not h.store.save(h.rows):
    h.store.relics=before;h.notify(h.store.error);return
   sync(h.store.relics)
-  h.notify("Crown gate online" if complete() else "Habitat awake  ·  "+nodes[tier[n.deck].nest].name)
+  if complete():h.notify(L.t("Fold open  ·  Crown ↔ dock","frontier-relic"))
+  else:h.notify(L.t("The lights are back on at %s.","relic")%nodes[tier[n.deck].nest].name)
  direct(tier[n.deck].nest,p)
 
 func habitat_tick(dt:float,visitor:Vector3) -> void:
  if not frame.is_visible_in_tree():return
+ if _note_locale!=L.current():_describe_habitats()
  var local:=frame.to_local(visitor)
  if local.length_squared()>420.*420.:return
  clock=fmod(clock+dt,TAU*20.)

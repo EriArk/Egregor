@@ -1,0 +1,19 @@
+[
+ ["Siskin","«Чиж»","黄雀号","Siskin","Siskin","シスキン号"],
+ ["Distress recording","Запись вызова","求救录音","Grabación de socorro","Pedido de socorro","救難通信の録音"],
+ ["Captain Enno","Капитан Энно","恩诺船长","Capitán Enno","Capitão Enno","エンノ船長"],
+ ["Archive · Power failure","Архив · Момент аварии","存档 · 断电时刻","Archivo · Fallo eléctrico","Arquivo · Falha elétrica","記録・電源故障時"],
+ ["“Veika, hands off! That panel’s still live. The pod’s jammed. Just the two of us here. If you can hear me, cut power to the damaged section before you start repairs.”","«Вейка, не трогай! Щиток под напряжением. Капсулу заклинило. Мы тут вдвоём. Кто меня слышит, перед ремонтом обесточьте повреждённый участок».","“薇卡，别碰！那块面板还带电。逃生舱卡住了，船上就我们两个。谁能听见，抢修前先切断受损区域的电源！”","«¡Veika, no toques eso! El panel sigue con corriente. La cápsula se ha atascado. Solo estamos los dos. Si me oyen, corten la corriente en la zona dañada antes de repararla».","“Veika, não mexe! Esse painel ainda dá choque. A cápsula travou. Só tem nós dois aqui. Se alguém estiver ouvindo, desligue a energia da área danificada antes do reparo.”","「ヴェイカ、触るな！ そのパネルにはまだ電気が来てる。脱出ポッドが動かない。船には俺たち二人だけだ。聞こえるか？ 修理に入る前に、損傷区画の電源を切ってくれ」"],
+ ["Echo Orchard → Lantern Station","Эхо-сад → Станция Lantern","回声果园 → Lantern 站","Huerto del Eco → Estación Lantern","Pomar do Eco → Estação Lantern","こだまの果樹園 → Lantern ステーション"],
+ ["Enno, captain  ·  Veika, mechanic","Энно, капитан  ·  Вейка, механик","船长恩诺  ·  机械师薇卡","Enno, capitán  ·  Veika, mecánica","Enno, capitão  ·  Veika, mecânica","船長 エンノ  ·  機関士 ヴェイカ"],
+ ["Open journal","В журнал","打开日志","Abrir diario","Abrir diário","日誌を開く"],
+ ["Later","Позже","稍后","Más tarde","Mais tarde","あとで"],
+ ["Signals","Сигналы","信号","Señales","Sinais","信号"],
+ ["Scanner","Сканер","扫描仪","Escáner","Scanner","スキャナー"],
+ ["Records","Записи","录音","Archivo","Arquivo","録音"],
+ ["Red arrow · Distress call","Красная стрелка · Сигнал бедствия","红色箭头 · 求救信号","Flecha roja · Señal de socorro","Seta vermelha · Sinal de socorro","赤い矢印・救難信号"],
+ ["Recording kept at the scanner","Запись осталась в сканере","录音已保存在扫描仪中","La grabación sigue en el escáner","A gravação continua no scanner","録音はスキャナーに保存済み"],
+ ["Could not save signal. Try again.","Не удалось сохранить запись. Повторите попытку.","录音保存失败，请重试。","No se pudo guardar la grabación. Vuelve a intentarlo.","Não foi possível salvar a gravação. Tente de novo.","録音を保存できませんでした。もう一度お試しください。"],
+ ["Recording buffered. Retry saving at the scanner.","Запись в буфере. Повторите сохранение на сканере.","录音已缓存。请在扫描仪上重试保存。","Grabación en memoria. Vuelve a guardarla en el escáner.","Gravação na memória. Tente salvar de novo no scanner.","録音は一時保管中です。スキャナーで保存し直してください。"],
+ ["Siskin · Distress recording saved at the scanner","«Чиж» · Сканер сохранил запись сигнала бедствия","黄雀号 · 求救录音已保存在扫描仪中","Siskin · Grabación de socorro guardada en el escáner","Siskin · Pedido de socorro gravado no scanner","シスキン号・救難通信をスキャナーに録音しました"]
+]

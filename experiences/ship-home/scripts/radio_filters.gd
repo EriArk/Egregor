@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
+const Siskin=preload("siskin/radio.gd")
 ## The coarse dial selects a carrier. Each carrier has a repeatable sub-band
 ## offset and a rotating filter. The ship keeps the tuned filters on link.
 enum Mode { LEFT, LINEAR, RIGHT }
@@ -84,8 +85,10 @@ func countdown()->String:
  return "%d:%02d"%[seconds/60,seconds%60]
 
 func snapshot()->Dictionary:
- return {"sector":sector,"cycle":cycle,"elapsed":elapsed,"phase":phase,
+ var data:={"sector":sector,"cycle":cycle,"elapsed":elapsed,"phase":phase,
   "offset":setting.x,"angle":setting.y,"mode":mode}
+ if carrier==Siskin.KEY:data.key=carrier
+ return data
 
 func restore(row:Dictionary,data:Dictionary):
  begin(row,int(data.sector))

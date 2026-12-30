@@ -563,7 +563,7 @@ func instruction() -> String:
   Step.MENU:
    if local:
     if not ship.store.writable:return UI.t("Ship save unavailable")
-    if rations:return use+"   "+UI.t("Eat one portion") if can_eat() else UI.t("No portion aboard" if portion.is_empty() else "Suit resources full")
+    if rations:return use+"   "+UI.t("Eat one portion") if can_eat() else UI.t("No portion aboard" if portion.is_empty() else "This meal won’t restore anything")
     if life.meals.get(special[0],0)>=Life.CAP:return UI.t("Food storage full")
     return use+"   "+UI.t("Start cooking") if stocked() else UI.t(special[4])
    if workshop.busy:return UI.t("Checking pantry…")
@@ -571,7 +571,7 @@ func instruction() -> String:
     if not connected():return use+"   "+UI.t("Reconnect to inventory")
     if portion.is_empty():return UI.t("No portion in inventory")
     if not ship.store.writable:return UI.t("Ship save unavailable")
-    if not can_eat():return UI.t("Suit resources full")
+    if not can_eat():return UI.t("This meal won’t restore anything")
     return use+"   "+UI.t("Eat one portion")
    if not connected():return use+"   "+UI.t("Practice offline")
    if ingredients().is_empty():return use+"   "+UI.t("Practice this recipe")
@@ -584,7 +584,7 @@ func instruction() -> String:
   Step.STIR:return UI.t("Rotate the left stick in steady circles" if pad else "Drag in circles with LMB   ·   Or hold A or D")
   Step.POUR:return UI.t("Hold %s to pour   ·   Release in the green band")%use
   Step.FRY:return horizontal+"   "+UI.t("Heat")+"     "+use+"   "+UI.t("Take off heat" if parts.size()+1>=int(action.sides) else "Turn over")
-  Step.BOIL:return use+"   "+UI.t("Lift / finish in the green band" if opened else "Drop into boiling water")
+  Step.BOIL:return use+"   "+UI.t("Finish cooking in the green band" if opened else "Drop into boiling water")
   Step.CUT:return ("← →" if pad else UI.t("Mouse / A D"))+"   "+UI.t("Guide knife")+"     "+use+"   "+UI.t("Cut into %d even pieces")%int(action.cuts+1)
   Step.PLATE:
    var garnish:="fish" if local and special[0]=="fillet" and placed.size()==1 else str(recipe.items[placed.size()][0]).replace("_"," ")
@@ -646,7 +646,7 @@ func technique():
  var result:="Practice complete" if practice else ("Packed" if served else "Ready to serve")
  if report.has("shift"):
   text(Vector2(86,114),result,208,20,INK)
-  Deck.print_at(self,Vector2(302,114),Tasting.t("Plate shift · %d mm")%roundi(report.shift),238,18,Deck.ROSE,2)
+  Deck.print_at(self,Vector2(302,114),Tasting.t("Max. offset · %d mm")%roundi(report.shift),238,18,Deck.ROSE,2)
  else:
   center(Vector2(313,116),result if step==Step.RESULT else action.label,470,23,INK)
  if not count:return

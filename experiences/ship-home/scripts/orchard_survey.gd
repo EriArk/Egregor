@@ -90,15 +90,15 @@ func request(key:String)->Dictionary:
  else:
   steps=[["Scan a reedhare on Echo Orchard",submit],["Give the sighting to Dr. Neri",finished]]
   tip="File your sighting with Dr. Neri by the aquarium" if submit else "Follow paired tracks on Echo Orchard and scan a reedhare"
- var offer:="Keep a glassfin and a copper loach from Echo Orchard. Show me each catch for an aquarium plate. The fish stay with you." if fish else "Scan a wild reedhare on Echo Orchard and bring me the reading. Follow paired tracks in the reeds. No capture needed."
+ var offer:="I need two plates for the aquarium. Keep a glassfin and a copper loach from Echo Orchard and show me each one. Both stay with you." if fish else "A reedhare leaves prints in pairs. Follow them through the reeds on Echo Orchard. Bring me a scan of the hare. Let it run free."
  return {"key":key,"name":"Echo Orchard survey" if fish else "Reedhare sighting","symbol":"fish" if fish else "scan",
   "art":"orchard_fish" if fish else "reedhare","active":active,"finished":finished,"steps":steps,"goal":lab if submit else shore,
   "tip":tip,"offer":offer,"result":"Aquarium plates unlocked" if fish else "Sighting filed at Lantern Biostation"}
 
 func set_accepted(key:String,value:bool)->String:
  if key not in JOBS or complete(key) or accepted(key)==value:return "This assignment has changed."
- if value and (home.crew.bridge.guest or home.flight.remote_helm):return "Return to your ship before taking a mission."
- if value and key not in home.store.deferred_research and home.passage_site()!=home.flight.Regions.BERTH_CONTACT[home.flight.lab.SITE]:return "Visit Lantern Biostation."
+ if value and (home.crew.bridge.guest or home.flight.remote_helm):return "Take this job when you’re back in command of your own ship."
+ if value and key not in home.store.deferred_research and home.passage_site()!=home.flight.Regions.BERTH_CONTACT[home.flight.lab.SITE]:return "Dr. Neri offers this job at Lantern Biostation."
  var store=home.store
  var tracked:String=store.tracked_job
  var deferred:Array=store.deferred_research.duplicate()
@@ -184,7 +184,7 @@ func _describe()->void:
  other.visible=not complete(HARE) and not complete(FISH)
  if complete(choice):
   done=true;heading.text=t("Dr. Neri   ·   Field biology")
-  body.text=t("Thank you for both fish records and the reedhare sighting. You can review them in the library.")
+  body.text=t("Both fish and a wild reedhare. Thanks to you, you can look up all three in the library now.")
   primary.text=t("Finish conversation");return
  var job:=request(choice)
  heading.text=home.beacons.text("Dr. Neri")+"   ·   "+t(job.name)
@@ -192,17 +192,17 @@ func _describe()->void:
   var logbook=home.training.trip.payday
   var field:Dictionary=logbook.facts.get("study",{})
   if logbook.owner_here() and not field.is_empty():
-   var thanks:=t("I filed your reading, %s. The label says “%s”.")%[field.call,logbook.study_name(field)]
-   body.text=thanks+" "+t("Bring me a glassfin and a copper loach from Echo Orchard. I only need a look." if choice==FISH else "Follow the tracks in the reeds on Echo Orchard. Scan a reedhare and bring me the reading.")
+   var thanks:=t("I’ve put your reading on file, %s. See the label? “%s”.")%[field.call,logbook.study_name(field)]
+   body.text=thanks+" "+t("Could I have a look at two fish from Echo Orchard? A glassfin and a copper loach. You keep them both." if choice==FISH else "See pairs of prints in the reeds on Echo Orchard? Follow them and scan the reedhare for me. I’d love to see the reading.")
   else:body.text=t(job.offer)
   primary.text=t("Accept");return
  if choice==HARE and ready(HARE):
-  body.text=t("You saw a reedhare in Lantern Reach? I can file your sighting with the station.")
+  body.text=t("A reedhare in Lantern Reach! May I put your sighting in the station records?")
   primary.text=t("Submit field note");return
  if choice==FISH:
   var fish:=candidate()
   if not fish.is_empty():
-   body.text=t("A %s from Echo Orchard! May I record this specimen? It stays aboard your ship.")%(t("%s · %d cm")%[t(Catch.SPECIES[fish.species][0]),Catch.length_cm(fish)])
+   body.text=t("Let’s see… %s. From Echo Orchard, too! May I take down the details? The fish stays aboard your ship.")%(t("%s · %d cm")%[t(Catch.SPECIES[fish.species][0]),Catch.length_cm(fish)])
    primary.text=t("Record observation");return
  body.text=home.beacons.text(job.tip).trim_suffix(".")+"." if not home.desktop_input or preload("game_language.gd").current()=="en" else home.beacons.text(job.tip)
  primary.text=t("Open journal")
@@ -260,8 +260,8 @@ func _perform()->void:
   store.tracked_job=pin
   body.text=store.error if store.error!="" else "Could not save this observation. Try again."
   return
- if choice==HARE:body.text=t("Observation filed. Your sighting is in the bestiary.")
- else:body.text=t("%s recorded in your bestiary. Its plate is now on the aquarium.\n%s")%[t(Catch.SPECIES[fish.species][0]),home.beacons.text(NOTES[fish.species])]
+ if choice==HARE:body.text=t("Filed! Have a look at the reedhare in your bestiary. Your report’s there now.")
+ else:body.text=t("%s. There, it’s in your bestiary. The plate’s up on the aquarium, too.\n%s")%[t(Catch.SPECIES[fish.species][0]),home.beacons.text(NOTES[fish.species])]
  done=true;other.hide();primary.text=t("Finish conversation")
 
 func close() -> void:

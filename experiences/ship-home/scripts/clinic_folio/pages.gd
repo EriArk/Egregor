@@ -94,7 +94,7 @@ static func price(personal: int, fund: int) -> String:
 
 static func reason(code: String) -> String:
 	if code == "fund":
-		return t("The fund is short. Return after the next delivery.")
+		return t("The fund can’t cover its share yet. Try after the next delivery.")
 	return Career.reason_text(code)
 
 
@@ -147,11 +147,11 @@ func _deferred() -> Dictionary:
 	var field := label("general") if general else Career.career_name(notice.career)
 	var choice := Card.t("Rank %s") % rank(notice.rank) if general else Career.effect_name(notice.career, notice.effect)
 	var item := _row("sync", "shield" if general else Card.SYMBOLS[notice.career], title, field)
-	item.facts = [[t("Applied locally"), choice], [t("Procedure right"), t("Still unused on the server.")]]
+	item.facts = [[t("Applied locally"), choice], [t("Procedure right"), t("The server still shows this right as unused.")]]
 	var cash: int = visit.clinic_info().get("cash", -1)
 	if cash >= 0:
 		item.facts.append([t("Latest server report"), t("Fund · %d credits") % cash])
-	item.note = t("Retry later. No second local charge.")
+	item.note = t("Try again later. You won’t pay twice on this device.")
 	_link(item, "retry_sync", t("Retry sync"))
 	return item
 
@@ -161,9 +161,9 @@ func _scan() -> Array:
 	_body(scan, visit.body, visit.body)
 	scan.heading = t("Body limits")
 	scan.cost = price(0, 0)
-	scan.note = t("A reading only. No treatment or refill.")
+	scan.note = t("This scan only measures your limits. It won’t heal you or restore energy.")
 	if not visit.stabilized:
-		scan.note = t("See the doctor for initial stabilization.")
+		scan.note = t("See the doctor for stabilisation first.")
 	elif visit.mode == "clinic":
 		_link(scan, "scan", t("Review scan"))
 	else:
@@ -178,7 +178,7 @@ func _scan() -> Array:
 	var fields := _row("fields", "work", Card.t("Professional upgrades"),
 		Card.t("All fields · %d upgrades left") % visit.rights)
 	fields.facts = [[Card.t("Available"), fields.sub], [t("Your choice"),
-		t("Each level gives one choice in that field. You can decide later.")]]
+		t("Each level lets you pick one upgrade in that field, now or later.")]]
 	fields.note = status()
 	_link(fields, "open", t("Compare"), "fields")
 	var entries := [scan, general, fields]
@@ -189,7 +189,7 @@ func _scan() -> Array:
 			Career.effect_name("engineering", "rhythm"))
 		stand.facts = [[t("Port rotor"), t("%d rpm") % int(Retest.RPM.x)],
 			[t("Starboard rotor"), t("%d rpm") % int(Retest.RPM.y)]]
-		stand.note = t("Compare the same two rotors before and after the procedure.")
+		stand.note = t("Same rotors, before and after. Can you tell which one’s slower?")
 		stand.cost = price(0, 0)
 		_link(stand, "retest", t("Test the rotors"))
 		entries.append(stand)
@@ -211,7 +211,7 @@ func _offer(item: Dictionary, action: Dictionary) -> void:
 	if visit.cash < cost:
 		item.note = reason("fund")
 	elif visit.mode == "clinic":
-		item.note = t("Use a capsule on the lower level to proceed.")
+		item.note = t("For the procedure, head down to the capsules.")
 		_link(item, "route", t("To the capsules"), "capsules")
 	else:
 		_link(item, action.kind, t("Review procedure"))
@@ -227,7 +227,7 @@ func _general() -> Array:
 		var package := _row("package", "shield", due(), status())
 		package.heading = t("Body %s → %s") % [rank(visit.applied), rank(visit.rank)]
 		package.medal = visit.rank
-		package.note = t("All pending ranks in order. One visit.")
+		package.note = t("Catch up on all pending ranks in order, in one visit.")
 		_body(package, visit.body, visit.forecast(action))
 		_offer(package, action)
 		result.append(package)
@@ -244,8 +244,8 @@ func _general() -> Array:
 		result.append(next)
 	if Grip.available(visit):
 		var pair := Grip.new(visit)
-		var lift := _row("grip", "cargo", t("Training crate"), t("Free grip check"))
-		lift.note = t("Move the crate sideways and try to catch the handle.")
+		var lift := _row("grip", "cargo", t("Training crate"), t("Free grip test"))
+		lift.note = t("Move the crate to one side. Can you still get a grip on the handle?")
 		lift.facts = [[t("Same load"), t("One metre away")],
 			[t("Body limits"), t("Body %s → %s") % [rank(pair.before), rank(pair.now)]]]
 		lift.cost = price(0, 0)
@@ -264,7 +264,7 @@ func _general() -> Array:
 		entry.heading = entry.sub
 		entry.cost = price(0, receipt.credits)
 		entry.verb = Card.t("Applied")
-		entry.note = t("Already recorded elsewhere. No local charge.") if receipt.remote else t("Already included in your body limits.")
+		entry.note = t("Already recorded on another device. Nothing charged here.") if receipt.remote else t("Already included in your body limits.")
 		if visit.deferred.get("kind") == "general" and visit.deferred.rank == receipt.rank:
 			entry.verb = t("Applied locally")
 			entry.note = t("Sync paused. Retry under Check-up.")
@@ -318,7 +318,7 @@ func _fields(page: String) -> Array:
 				elif visit.rank < 0:
 					item.note = Career.reason_text("graduate")
 			elif page == "mixed" and selected.size() >= MIXED:
-				item.note = t("Remove a result before choosing another.")
+				item.note = t("To pick a different result, remove this one first.")
 			else:
 				_link(item, "open", t("Choose result"), ("pick/" if page == "mixed" else "proofs/") + id)
 		result.append(item)
@@ -346,7 +346,7 @@ func _effects(id: String) -> Array:
 			item.verb = Card.t("Applied")
 			var receipt := visit.paid(id, choice.effect)
 			item.cost = price(0, receipt.credits)
-			item.note = t("Already recorded elsewhere. No local charge.") if receipt.remote else t("Already active. Choose another effect.")
+			item.note = t("Already recorded on another device. Nothing charged here.") if receipt.remote else t("Already active. Choose another effect.")
 			if id == "engineering" and choice.effect == "rhythm":
 				item.note = t("Free retest under Check-up → Rotor stand.")
 			if visit.deferred.get("career") == id and visit.deferred.effect == choice.effect:
@@ -362,7 +362,7 @@ func _effects(id: String) -> Array:
 			else:
 				item.note = t("Next choice at %d · You have %d") % [field.next, field.score]
 		else:
-			item.note = t("Spend one choice in this field only.")
+			item.note = t("Use one of your upgrade choices in this field.")
 			_offer(item, action)
 		result.append(item)
 	return result
@@ -396,7 +396,7 @@ func _admission() -> Array:
 		item.note = _gate_note()
 	if visit.paths.size() < MIXED and visit.gate.reason == "":
 		mixed.note = Career.reason_text("variety")
-	centre.note = t("Rank alone does not change your body.")
+	centre.note = t("A new rank changes your body only after the procedure.")
 	centre.facts = [[Card.t("Rank"), status()], [Card.t("General enhancement"), due()],
 		[Card.t("Professional upgrades"), Card.t("Upgrades left · %d") % visit.rights]]
 	return [single, mixed, centre]
@@ -408,7 +408,7 @@ func _combination() -> Dictionary:
 	for id: String in selected:
 		item.facts.append([Career.career_name(id), visit.numbered_proof(id, selected[id])])
 	if selected.is_empty():
-		item.facts = [[Card.t("Trial"), Career.trial_name("mixed")], [t("Your choice"), t("Choose one result per field below.")]]
+		item.facts = [[Card.t("Trial"), Career.trial_name("mixed")], [t("Your choice"), t("Choose one result from each of three fields below.")]]
 	elif selected.size() == MIXED and visit.gate.reason == "":
 		_link(item, "trial", t("Start exam"), "mixed")
 	return item
@@ -424,7 +424,7 @@ func _proofs(id: String, pick: bool) -> Array:
 		item.badge = "№ %d" % (i + 1)
 		item.id = id
 		item.option = i
-		item.note = t("Most recent first. Choose one unused result.") if visit.gate.reason == "" else _gate_note()
+		item.note = t("Newest first. Pick a result you haven’t used in an exam.") if visit.gate.reason == "" else _gate_note()
 		item.facts = [[Card.t("Trial"), field.trial], [Card.t("Qualifying score"), gate_numbers()],
 			[Card.t("Major assignments"), major_numbers()]]
 		if pick:
@@ -477,16 +477,16 @@ func slip(row: Dictionary, offer: Dictionary) -> Dictionary:
 				lines.append(visit.numbered_proof(row.id, row.option))
 			item.heading = Card.t("Rank trial")
 			item.facts = [[Card.t("Trial"), Career.trial_name(action.path)],
-				[t("On success"), t("One general procedure at the centre. Your body stays the same.")]]
+				[t("On success"), t("You’ll earn one general upgrade at the centre. It takes effect when you have the procedure.")]]
 		"general":
 			seal = action.target
 			lines = [t("Use all %d pending ranks.") % visit.gate.general.size(),
 				Card.t("All fields · %d upgrades left") % visit.rights, t("No materials required.")]
 		"effect":
 			detail = Career.career_name(row.id)
-			lines = [t("Spend one choice in this field only."), due(), t("No materials required.")]
+			lines = [t("Use one of your upgrade choices in this field."), due(), t("No materials required.")]
 		"scan":
-			lines = [t("A reading only. No treatment or refill."), t("No materials required.")]
+			lines = [t("This scan only measures your limits. It won’t heal you or restore energy."), t("No materials required.")]
 	if action.kind != "trial":
 		item.cost = amount
 	var hint := _fund_hint(offer.fund)
@@ -508,24 +508,24 @@ func receipt(slip_data: Dictionary) -> void:
 			item.available = visit.fields[item.id].available
 			if item.has("mana"):
 				item.mana[1] = visit.body.max_mana
-			slip_data.lines = [Card.t("Applied"), due(), t("Try the same exercise again.")]
+			slip_data.lines = [Card.t("Applied"), due(), t("Repeat the exercise and compare the results.")]
 			if has_stand and item.id == "engineering" and item.key == "rhythm":
 				slip_data.lines[2] = t("Free retest under Check-up → Rotor stand.")
 				slip_data.next = "retest"
 			elif item.id == "research" and item.key == "distortion_threshold":
-				slip_data.lines[2] = t("Try the reference slit in the lab without a scanner.")
+				slip_data.lines[2] = t("Back in the lab, try to spot the reference slit without a scanner.")
 				slip_data.next = "lab"
 			elif item.id == "ground" and item.key in ["aim_sway", "recoil_time"]:
-				slip_data.lines[2] = t("Use the same weapon and target at the range.")
+				slip_data.lines[2] = t("Back at the range, try the same target with the same weapon.")
 				slip_data.next = "range"
 		"general":
 			item.after = visit.body
 			slip_data.detail = status()
 			slip_data.lines = [Card.t("Applied"), Card.t("All fields · %d upgrades left") % visit.rights,
-				t("Try the same exercise again.")]
+				t("Repeat the exercise and compare the results.")]
 			if Grip.available(visit):
 				slip_data.next = "grip"
-				slip_data.lines[2] = t("Free grip check")
+				slip_data.lines[2] = t("Free grip test")
 		"scan":
 			item.before = visit.body
 			item.after = visit.body

@@ -132,8 +132,9 @@ func _wait(site: int, wait: Variant) -> void:
 
 
 func _production(site: int, port: Dictionary) -> void:
-	var fuel := int(port.fuel) - Board.CANISTER * int(held.get(Vector2i(site, Board.FUEL), 0))
-	if fuel <= Director.REORDER_FUEL or port.pump_price != Director.PUMP_PRICE:
+	# pump_stock already deducts both desks' uncollected canisters.
+	var fuel := w.pump_stock(site)
+	if fuel >= 0 and (fuel <= Director.REORDER_FUEL or port.pump_price != Director.PUMP_PRICE):
 		issue.add("trade", "pump", site, "ports", "stock",
 				{"units": fuel, "unit_price": int(port.pump_price), "currency": "cr"}, 60)
 	var recipe := Director.port_service(site)
@@ -180,7 +181,7 @@ func _receipts() -> void:
 		if not Director.whole(r.get("carrier"), Director.CAPTAIN, R.CONTACTS.size() - 1):
 			continue
 		var carrier := int(r.carrier)
-		if carrier != Director.CAPTAIN and not Director.FLEET.has(carrier) and carrier not in Director.RESPONDERS:
+		if carrier != Director.CAPTAIN and not Director.HAULERS.has(carrier) and carrier not in Director.RESPONDERS:
 			continue
 		if carrier != Director.CAPTAIN and R.CONTACTS[carrier].sector != issue.sector:
 			continue
@@ -267,7 +268,7 @@ func _history() -> void:
 
 
 func _aid(site: int, r: Dictionary) -> void:
-	if not Director.whole(r.get("origin"), 0, R.CONTACTS.size() - 1) or not Director.FLEET.has(int(r.origin)):
+	if not Director.whole(r.get("origin"), 0, R.CONTACTS.size() - 1) or not Director.HAULERS.has(int(r.origin)):
 		return
 	var ship := int(r.origin)
 	if R.CONTACTS[ship].sector != issue.sector:

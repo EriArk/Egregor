@@ -8,6 +8,58 @@ const Deck=Book.Deck
 const Catalogue=preload("field_catalogue.gd")
 const Parts=preload("look_parts.gd")
 const Words=preload("game_language.gd")
+const SAMPLE_NOTES={
+ "sunbell":"Six golden petals. Refine them to dye cloth a warm, matte saffron.",
+ "tideflower":"Five petals like sea glass. Extract their dye for a satin sheen on cloth.",
+ "starbloom":"Eight violet points. Refine for Aurora violet, a dye that shimmers on cloth.",
+ "bauxite":"A pale seam in rust-red rock. Refine it into aluminium for the fabricator.",
+ "magnetite":"A silver-blue streak in dark stone. Refine it into steel for the fabricator."}
+const POWER_NOTES={
+ "port-drive":"Before takeoff, fit this board at the port drive on the lower deck.",
+ "starboard-drive":"Before takeoff, fit this board at the starboard drive on the lower deck.",
+ "switchboard":"Fit this at the power switchboard below deck before takeoff.",
+ "fuel-loop":"Fit this in the fuel loop on the lower deck before takeoff.",
+ "shield-core":"Take this to the shield core on the lower deck. Fit it before takeoff.",
+ "shift-core":"Fit this at the shift core on the lower deck before takeoff."}
+const FISH_NOTES={
+ "glassfin":"A flash of blue or green in the shallows. Back aboard, try the aquarium.",
+ "loach":"Cast past the shallows for that copper glint. A fine aquarium fish.",
+ "ribbon":"Pink or violet, a fighter on the line. Give it a place in the ship’s tank."}
+const INGREDIENT_NOTES={
+ "egg":"Three into the bowl for a rolled omelette. Save a soft egg for ramen.",
+ "milk":"Pour it into the pancake batter. Keep the whisk moving.",
+ "garlic":"For fried rice, toast the slices in the pan just until gold.",
+ "scallion":"A few quick strokes of the knife. Green rings for the fried rice.",
+ "rice":"Toss it in the pan with the toasted garlic. Hear it crackle?",
+ "soy":"One splash in the fried rice and the whole galley smells of soy.",
+ "cucumber":"Slice across for crisp rounds in the garden salad.",
+ "lettuce":"Cut the leaves, then toss them with the cucumber and tomato.",
+ "pepper":"A twist of the mill over the salad wakes up the tomatoes.",
+ "tomato":"Slice one for the salad. For soup, get the onion ready too.",
+ "onion":"Soften the slices in the pot. That’s the sweetness in tomato soup.",
+ "stock":"Pour over the tomatoes and onion. Let the soup simmer.",
+ "noodles":"Have the bowl ready by the time the ramen noodles are cooked.",
+ "broth":"Ladle the hot broth over the noodles for shoyu ramen.",
+ "tofu":"Cut into little cubes that fit on a spoon with the miso soup.",
+ "dashi":"Pour it over the tofu. The miso goes in next.",
+ "miso":"Stir the paste into the dashi until the last lump disappears.",
+ "flour":"Whisk the pancake batter right down to the bottom of the bowl.",
+ "salt":"A pinch for the eggs or a scattering over the steak before it hits the pan.",
+ "steak":"Sear both sides. See those long fibres? Cut across them."}
+const DISH_NOTES={
+ "fillet":"A fillet saved from the catch, seared on both sides.",
+ "greens":"A crack of pepper and a good crunch.",
+ "salad":"A crack of pepper and a good crunch.",
+ "milk":"Fresh milk in the batter. Flipped just in time.",
+ "game":"A pinch of salt. Juicy game under a crisp crust.",
+ "bread":"A tangy slice from the atoll bakery.",
+ "tamagoyaki":"Three eggs rolled up and cut into five.",
+ "fried_rice":"Golden garlic among the grains.",
+ "ramen":"Break the soft yolk into the broth.",
+ "pancakes":"Save the top one for the syrup.",
+ "steak":"Browned on both sides, sliced across the grain.",
+ "tomato_soup":"Two tomatoes to one onion.",
+ "miso":"Little islands of tofu in the dashi."}
 const Intake=preload("intake_folio/spread.gd")
 const TrayArt=preload("intake_folio/tray_art.gd")
 const Allotment=preload("nearshore/allotment.gd")
@@ -16,7 +68,7 @@ const MINT=Color("167e6d")
 const YELLOW=Color("fed771")
 const INK=Color("254c43")
 const TOOLS=[null,preload("res://assets/field-kit/plates/field_scanner.png"),preload("res://assets/field-kit/plates/folding_rod.png"),preload("res://assets/field-kit/plates/pulse_sidearm.png"),preload("res://assets/field-kit/plates/prism.png"),preload("res://assets/field-kit/plates/tide_wand.png")]
-const NOTES=["","Scan a specimen to add it to your library.","Cast from a fishing spot near the water.","An energy sidearm for field combat.","Focus a pulse through the prism.","Channel a spell. Hold to charge, release to cast."]
+const NOTES=["","Hold the specimen in your sights until the scan finishes. Look it up in the Library.","Cast from a fishing pier. There’s a different catch beyond the shallows.","An energy pistol for fieldwork. Keep a shot handy for cutting through webs.","Sight along the prism. It focuses a pulse on a nearby target.","Hold to build up a spell in the wand. Release to cast it."]
 const GROUPS={"garment":"Clothing","material":"Cartridges","pigment":"Colours","blueprint":"Blueprints","ore":"Samples","botanical":"Samples","ingredient":"Ingredients"}
 const FILTERS=["All","Gear","Documents","Fishing","Materials","Clothing","Plans","Meals"]
 const COLS=6
@@ -160,7 +212,7 @@ func _personal(p):
   _issue(p,"pass",label,p.card.name)
  var room:String=p.room()
  if p.has_key(room):
-  _issue(p,"key",Words.t("Key · %s","arrival-tray")%room,Words.t("Opens your dorm room. Keep it for your next visit.","arrival-tray"))
+  _issue(p,"key",Words.t("Key · %s","arrival-tray")%room,Words.t("Your dorm key. It’ll still open your door when you come back.","arrival-tray"))
  if p.course.completed("uniform_claim"):
   var outfit:String=p.uniform_set()
   if outfit in Parts.SUITS:
@@ -192,14 +244,14 @@ func refresh():
  for id in slots.FACTORY:
   var sku:String=slots.FACTORY[id]
   if not ship.store.personal_modules.has(sku):continue
-  var description:String=slots.INSTALL.get(id,"Fit at the "+slots.NAMES[id].to_lower()+" on the lower deck before takeoff.")
-  append(sku,slots.NAMES[id]+" module","Modules","Gear",ship.store.personal_modules[sku],description)
+  var description:String=slots.INSTALL.get(id,POWER_NOTES.get(id,""))
+  append(sku,Words.t(slots.NAMES[id]+" module","field-tools"),"Modules","Gear",ship.store.personal_modules[sku],Words.t(description,"field-tools"))
  var locker=ship.store.locker
  locker.reconcile(ship)
  for i in 3:
   if ship.store.bloom_pack[i]<=0:continue
   var bloom=ship.region_session.garden
-  append("crown-"+str(i),bloom.NAMES[i],"Field harvest","Materials",ship.store.bloom_pack[i],"Automatically restores low %s on Crown Isle."%bloom.SAP[i])
+  append("crown-"+str(i),Words.t(bloom.NAMES[i],"goods"),"Field harvest","Materials",ship.store.bloom_pack[i],Words.t(ship.finds.RESERVE_NOTES[i],"field-tools"))
   rows.back().storage=["bloom",str(i)]
  var fish:={}
  var first:={}
@@ -208,7 +260,7 @@ func refresh():
    fish[caught.species]=fish.get(caught.species,0)+1
    if not first.has(caught.species):first[caught.species]=caught
  for key in fish:
-  append(key,ship.Catch.SPECIES[key][0],"Fish","Fishing",fish[key],"Return to your ship to put this fish on display.")
+  append(key,Words.t(ship.Catch.SPECIES[key][0],"goods"),"Fish","Fishing",fish[key],Words.t(FISH_NOTES.get(key,""),"field-tools"))
   rows.back().catch_id=first[key].id
   rows.back().account=first[key].get("account",false)
  # Fish have instance IDs. Never add the aggregate stock to their bag count.
@@ -223,13 +275,19 @@ func refresh():
    var label:String=sku.capitalize()
    var category:="Materials"
    match row.kind:
-    "garment":label=ship.computer.garment_name(sku);category="Clothing"
-    "material":label=sku+" cartridge" if sku!=ship.hare.HIDE else "Reedhare hide"
-    "pigment":label=str(data.get("colors",{}).get(sku,{}).get("name",label))+" cartridge"
-    "blueprint":label+=" blueprint";category="Plans"
+    "ore","botanical":label=Words.t(label,"goods")
+    "ingredient":label=Words.t(label,"activities-paper")
+    "garment":label=Words.t(ship.computer.garment_name(sku),"field-tools");category="Clothing"
+    "material":label=ship.fabricator.cartridge_title(sku)
+    "pigment":label=ship.fabricator.cartridge_title(str(data.get("colors",{}).get(sku,{}).get("name",label)),true)
+    "blueprint":label=ship.fabricator.plan_title(sku);category="Plans"
    var carried:int=locker.pocket_units(ship,row)
    if carried<=0:continue
-   append(sku,label,kind,category,carried,Catalogue.cargo_note(kind,sku))
+   var description:=Catalogue.cargo_note(kind,sku)
+   if row.kind in ["ore","botanical"] and SAMPLE_NOTES.has(sku):description=Words.t(SAMPLE_NOTES[sku],"field-day")
+   if row.kind=="ingredient" and INGREDIENT_NOTES.has(sku):description=Words.t(INGREDIENT_NOTES[sku],"field-meals")
+   if row.kind=="material" and sku==ship.hare.HIDE:description=Words.t("The fabricator pairs hide with steel for guild shoes.","field-tools")
+   append(sku,label,kind,category,carried,description)
    if row.kind in locker.STOCK:rows.back().storage=[row.kind,sku]
  # The galley can hold both local meals and account portions. Its plate
  # order is also the recipe index used for consuming the exact dish.
@@ -240,12 +298,13 @@ func refresh():
   if not kitchen.table.has_portion(i):continue
   var sku:String=kitchen.BOOK.data.recipes[i].id if i<count else kitchen.Life.MEALS[i-count][0]
   var dish:String=kitchen.BOOK.data.recipes[i].name if i<count else kitchen.Life.meal_name(kitchen.Life.MEALS[i-count])
+  dish=Words.t(dish,"goods" if i>=count or dish=="Garden salad" else "activities-paper")
   var units:int=kitchen.workshop.units("food",sku) if i<count else kitchen.life.meals[sku]
   if units>0:
    var effects:Dictionary=kitchen.Life.MEALS[i-count][3] if i>=count else kitchen.workshop.inventory.galley.portions[sku].get("effects",{})
    var perks:=[]
-   for key in effects:perks.append(str(key).capitalize()+" +"+str(int(effects[key])))
-   append(sku,dish,"Food","Meals",units,"   ·   ".join(perks))
+   for key in effects:perks.append(Words.t(str(key).capitalize(),"notebook")+" +"+str(int(effects[key])))
+   append(sku,dish,"Food","Meals",units," · ".join(perks))
    rows.back().plate=i
    if i>=count:rows.back().storage=["meal",sku]
  # A category can vanish with its last item. Use the prior All bookmark
@@ -406,10 +465,12 @@ func update_item():
   var reason:="Eat on foot" if not can_use(row) else "Could not save" if not ship.store.writable else "Full"
   if not row.has("storage") and (not ship.galley.connected() or ship.avatar_client.busy):reason="Checking stock"
   note.text+="  ·  "+Book.words(reason)
+ if row.has("plate") and DISH_NOTES.has(row.id):
+  note.text+=("\n" if note.text!="" else "")+Words.t(DISH_NOTES[row.id],"field-meals")
  for key in choices:
   var missing:=disconnected(key)
   if missing!="":
-   note.text=ship.flight.avionics.world.devices.hint(missing)
+   note.text=Words.t(ship.flight.avionics.world.devices.hint(missing),"field-day")
    break
  note.tooltip_text=note.text
  for i in actions.size():
@@ -420,7 +481,7 @@ func update_item():
   var label:String=VERBS.get(key,"Put away" if row.slot==ship.kit.slot else "Equip")
   var missing:=disconnected(key)
   b.disabled=missing!=""
-  if b.disabled:label=("Cargo" if key=="stow" else ship.flight.avionics.world.devices.NAMES[missing])+" offline · Fit module"
+  if b.disabled:label=Words.t(("Cargo" if key=="stow" else ship.flight.avionics.world.devices.NAMES[missing])+" offline · Fit module","field-day")
   match key:
    "show_pass":b.text=Words.t("Show pilot card" if ship.day.pilot.course.graduated else "Show pass","carried-pass")
    "wear","remove":b.text=Words.t("Wear" if key=="wear" else "Take off","wardrobe")
@@ -504,7 +565,7 @@ func use(i:int):
  var key:String=choices[i]
  if key not in options(row):refresh();return
  var missing:=disconnected(key)
- if missing!="":feedback(ship.flight.avionics.world.devices.hint(missing));return
+ if missing!="":feedback(Words.t(ship.flight.avionics.world.devices.hint(missing),"field-day"));return
  if key in ["discard","release"]:
   confirming={"row":row,"key":key};accepting=false;confirm_buttons();return
  execute(row,key)
@@ -588,7 +649,12 @@ func execute(row:Dictionary,key:String):
     fab.select_entry(plant if plant>=0 else fab.Mine.ORES.find(row.id))
    return
  refresh()
- feedback(issue if issue!="" else {"eat":"Eaten","stow":"Moved to cargo","discard":"Discarded","release":"Released","tank":"In aquarium"}[key]+"   ·   "+row.name)
+ if issue!="":
+  var domain:String={"Could not save":"notebook","Return to your ship":"devices",
+   "Fish unavailable":"activities-paper","Aquarium full":"activities-paper"}.get(issue,"field-day")
+  feedback(Words.t(issue,domain))
+ else:
+  feedback(Words.t({"eat":"Eaten","stow":"Moved to cargo","discard":"Discarded","release":"Released","tank":"In aquarium"}[key],"field-day")+"   ·   "+row.name)
 
 func turn(direction:int):
  if shown.is_empty():return

@@ -22,6 +22,8 @@ static func t(words:String)->String:
 # Format only the caption. The order always retains its original units and
 # currency. Already localised ticket, workshop and account labels pass through.
 static func label(words:String)->String:
+ if words in ["View flight","View agreement","Review loading","View delivery","Review dispatch","View pilot"]:
+  return L.t(words,"workrooms")
  if words.ends_with(" cr"):
   var amount:=words.trim_suffix(" cr").get_slice(" · ",1)
   if words.count(" · ")==1 and amount.trim_prefix("+").is_valid_int():
@@ -70,17 +72,19 @@ func needs_review(row:Dictionary)->bool:
  if pc.page==pc.PASSAGE:
   return row.get("op","") in ["buy","cancel"] and pc.waybill.review=="" and not pc.waybill.changed(row)
  if pc.page==pc.COMPANY:
+  if row.has("outside_work"):return row.data.has("op")
   return row.id.get_slice("/",0) in ["open","hand","pilot","Deposit","Withdraw","cap","staff","dispatch","supply","stop","flight"]
  if pc.page==pc.REPLY:return row.get("choice",-1)>=0 and row.get("letter")=="answer"
  if pc.page==pc.WORKS:
   return row.get("works")=="withdraw" or (row.get("works")=="deliver" and row.get("item") in ["steel","fittings","galley"])
+ if row.id==pc.RefitDesk.ID:return true
  if row.id==pc.BreadDesk.ID:return row.loaf.ok
  return row.get("operation")=="release" or row.get("freight_op") in ["release","cancel"]
 
 # Timetables update every second. Bind a ticket to its service, fare, route
 # and departure, not to the changing countdown. Never copy a simulation object.
 func current_terms()->Dictionary:
- if not pc.visible or not pc.sheet.visible or not pc.desk.themed or pc.index<0 or pc.index>=pc.items.size():return {}
+ if not pc.visible or not pc.sheet.visible or (not pc.desk.themed and pc.page!=pc.MAINTENANCE) or pc.index<0 or pc.index>=pc.items.size():return {}
  if not pc.action.visible or pc.action.disabled:return {}
  var row:Dictionary=pc.items[pc.index]
  var ship=pc.ship
@@ -89,6 +93,18 @@ func current_terms()->Dictionary:
   "world":world.get_instance_id(),"hull":ship.store.model,"location":pc.local_port(),"order":pc.confirmation}
  for key in ["price","data","loaf","bid","op","fare","stages","leg","site","dest","service","step","key","choice","lot","fee","attempt","station_pickup","operation","freight_op","works","item"]:
   if row.has(key):data[key]=row[key]
+ if pc.page==pc.MAINTENANCE:
+  data.workshop=pc.wallet.terms(row)
+  if data.workshop.is_empty():return {}
+ if row.get("window",false):
+  data.letter=pc.Mail.Meridian.terms(pc,row)
+  if data.letter.is_empty():return {}
+ if row.has("outside_work"):
+  data.shift=pc.Business.Outside.terms(pc,row)
+  if data.shift.is_empty():return {}
+ if row.id==pc.RefitDesk.ID:
+  data.refit=pc.RefitDesk.terms(pc,row)
+  if data.refit.is_empty():return {}
  if pc.page==pc.WORKS:data["reservation"]=pc.captain_freight.office.mine()
  if pc.page==pc.YARD_SALES and row.has("bid"):
   if not pc.exchange.quoted_lot(row):return {}
@@ -98,7 +114,7 @@ func current_terms()->Dictionary:
  if pc.page==pc.PASSAGE:
   if pc.waybill.review!="" or pc.waybill.changed(row):return {}
   data["ticket"]=world.passage
- if pc.page==pc.COMPANY:
+ if pc.page==pc.COMPANY and not data.has("shift"):
   data["company"]=world.company.book.get("home",-1)
   data["cash"]=world.company.book.get("cash",0)
   data["limit"]=world.company.book.get("limit",-1)
@@ -125,7 +141,11 @@ func reset():
  mouse_default_cursor_shape=CURSOR_ARROW
 
 func cancel():
+ var refit:=terms.has("refit")
+ var changed:=outdated and terms.has("shift")
  reset()
+ if changed and pc.page==pc.COMPANY and pc.visible and not pc.items.is_empty():pc.business.refresh_selection();return
+ if refit:pc.draw_selection();return
  if not pc.confirmation.is_empty():
   pc.confirmation.clear()
   pc.draw_selection()
@@ -141,7 +161,19 @@ func finish(yes:bool):
  check_terms()
  if not yes or outdated:
   cancel();return
+ var approved:Dictionary=terms.get("refit",{})
+ var waybill:Dictionary=terms.get("shift",{})
+ var letter:Dictionary=terms.get("letter",{})
  reset()
+ if not letter.is_empty():
+  pc.Mail.Meridian.confirm(pc,letter)
+  return
+ if not waybill.is_empty():
+  pc.Business.Outside.confirm(pc,waybill)
+  return
+ if not approved.is_empty():
+  pc.RefitDesk.confirm(pc,approved)
+  return
  pc.activate()
 
 func handle(e:InputEvent):
@@ -199,7 +231,10 @@ func _draw():
  P.print_at(self,Vector2(108,272),label(pc.title.text),568,26,P.DARK,0,950)
  draw_dashed_line(Vector2(108,294),Vector2(677,294),P.RULE,2.,7.)
  var summary:String=pc.notice.text if pc.notice.text!="" else pc.description.text
- if terms.has("bid"):
+ if terms.has("workshop"):
+  var row:Dictionary=pc.items[pc.index]
+  summary=row.body+"\n"+pc.wallet.text("After payment · %d cr")%(terms.workshop.credits-terms.price)
+ elif terms.has("bid"):
   summary=t("%d units")%terms.bid.units+"   ·   +"+t("%d cr")%terms.bid.cr
  elif summary.is_empty():summary=pc.figures.text
  if outdated:summary=t("This offer changed. Go back to review it again.")

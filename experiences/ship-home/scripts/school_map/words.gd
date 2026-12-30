@@ -19,11 +19,11 @@ const SYMBOLS := {
 	"lab":"scan", "lamp":"radar", "magic":"wand", "smith":"tune", "ring":"shield", "range":"radar"
 }
 const USES := {
-	"studios":"Pass under the arch, turn left at the broad avenue, then left again. Practise here for free. The yard checks a real flight.",
+	"studios":"Through the arch, left at the broad avenue, then left again. Simulator time is free. Only a real flight counts at the yard.",
 	"forge":"See how the yard assembles a Wayfarer. The handover desk stands by the old crane.",
 	"utility":"Follow the island grid from its collectors to the reserve banks.",
 	"residence":"Take a walk among the homes north of the dormitory.",
-	"college":"Under the tall drums are two flight simulators. Your first class is by the turquoise sail.",
+	"college":"Two flight simulators sit beneath the tall drums. For your first lesson, look for the turquoise sail.",
 	"campus":"Take the upper path west to the suit course.",
 	"green":"Stroll through the gardens east of the practice grounds.",
 	"depot":"Follow supplies from the waterfront to the warehouses.",
@@ -40,7 +40,7 @@ const USES := {
 	"alder":"Take Alder to the biostation. Your ship and cargo stay behind.",
 	"yard":"Brin oversees hull assembly by the old crane.",
 	"deck":"The path ends at the gangway, clear of the landing pad.",
-	"academy":"Enter under the turquoise sail. Tavi issues training suits in the yard.",
+	"academy":"The entrance is under the turquoise sail. Tavi fits training suits by the gold ring in the yard.",
 	"court":"Try the hook and gravity boots. Fly to the high ring and land inside.",
 	"lab":"Scan the loose glass. At the tray, send the reading or hand in the glass.",
 	"lamp":"The fixed glass feeds the lamp. Leave it in place.",
@@ -65,6 +65,12 @@ static func name_of(source: String) -> String:
 
 static func contact(id: int) -> String:
 	return name_of(R.CONTACTS[id].name)
+
+
+# Only fixed places in the public chart get local names. Other addresses
+# may be assigned freely and must round-trip verbatim.
+static func port_name(site: int) -> String:
+	return contact(site) if site in R.nearshore.berths else R.CONTACTS[site].name
 
 
 static func place(id: String) -> String:

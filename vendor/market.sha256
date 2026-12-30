@@ -164,7 +164,7 @@ ce42ae30be68edcf9a7ff5fe0938e78160dc4d19620024c963b4da0b7fa6a28a  ./plaza/script
 3c18ec7d5634782ef7dd59d83e8b2e34f6462aa736e406998d0a9ba7f20beb42  ./plaza/scripts/personal_world.gd
 09d3b06e97b1b601aa8901bb9ba27cd9f5a1269ccb8313a189214308c0f9f85d  ./plaza/scripts/population.gd
 2a414d10569e96c991385dfd49a34493604fb7dc797e8d9fc97dc6b926b1a10d  ./plaza/scripts/rental_map.gd
-c1e1457f75fd68e18d1f2f0dafec8c78d544929bf38d7d5135b0ac3ba4f9a28a  ./plaza/scripts/resident_lines.gd
+c8cf253793a03553a749396fa570f76b16f8606c658bf29d1ec92a84ac0576b1  ./plaza/scripts/resident_lines.gd
 ec1b5f1a5ca25ba4bec0ea220b68901426f77bc4b1d5a53ed676964b3a62bbc3  ./plaza/scripts/service_menu.gd
 a54aab70ad24ff83e101546a83814e8ee6828529a72b90d8834158f6d89f0355  ./plaza/scripts/services_client.gd
 073391a3b976cd5c4b032ef6fc2dd675588a856ba1adfbd8997b53db20740af6  ./plaza/scripts/skyport.gd

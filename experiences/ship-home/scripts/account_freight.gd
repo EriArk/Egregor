@@ -11,6 +11,8 @@ var transit:=preload("res://scripts/shared_flight.gd").new()
 var has_flight:=false
 const Office=preload("transit_office.gd")
 var office:=Office.new()
+const Notice=preload("meridian_watch/notice.gd")
+var reed:=Notice.new()
 var account_id := ""
 var berth:Dictionary = {}
 var ticket := ""
@@ -59,6 +61,7 @@ func reset_account() -> void:
  yard_reading={};_manifest_context={};_yard_after=0;_voyage_ticket=""
  _access=Trial.WAIT;_manifest_due=0
  office=Office.new()
+ reed=Notice.new()
  transit.clear(ship.flight);has_flight=false;spending=false;outfitting=false;vessels=false;exchange_quote={};income={}
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
  active={};service={};industry={};offers=[];nearby=[];balance=0;ready_manifest=false;writing=false;next_poll=0;status=""
@@ -79,6 +82,7 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
  if not ticket.is_empty() or not host.pending.is_empty():return
  var now:=Time.get_ticks_msec()
  if ship.computer.wallet.retry():return
+ if reed.poll(self,now):return
  if office.poll(self):return
  if now<next_poll:
   var f=ship.flight
@@ -264,6 +268,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   issue=_position_issue(data.get("berth"),method=="berth")
  if pilot and pilot.actor==account_id and pilot.link and issue=="voyage_changed":pilot.link.retry()
  if method=="corridor":
+  if reed.consume(self,pilot,data,issue):return
   office.receive(self,data,issue);return
  if method=="spend":
   read_required=true;ready_manifest=false;next_poll=0;exchange_quote={}
@@ -299,6 +304,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    berth=position;active=data.active if data.get("active") is Dictionary else {}
    nearby=data.nearby if data.get("nearby") is Array else []
    office.enabled=data.get("corridor","")==Office.PROJECT
+   if same_pilot:reed.observe(data)
    spending=data.get("spending",false)==true
    outfitting=data.get("outfitting",false)==true
    vessels=data.get("vessels",false)==true

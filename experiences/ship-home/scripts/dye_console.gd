@@ -238,10 +238,10 @@ func refresh() -> void:
  else:
   color_title.text+="  ·  "+UI.t(str(spec.finish).capitalize())
   note.text=UI.t("Cartridge block: %s    Inventory: %d")%[UI.t("loaded" if loaded else "empty"),held]
-  note.text+="\n"+UI.t("Colour saved in palette" if known else "Inserting a cartridge unlocks this colour")
+  note.text+="\n"+UI.t("Colour saved in palette" if known else "Load the cartridge to add this colour to your palette")
  if same:note.text+=" · "+UI.t("Already applied")
  if not workshop.inventory.is_empty() and not workshop.inventory.has("dye_block"):note.text=UI.t("Colour changes require an updated workshop service.")
- if item.is_empty() and chosen_id.is_empty():note.text=UI.t("Print or buy a garment to try this colour.")
+ if item.is_empty() and chosen_id.is_empty():note.text=UI.t("Print or buy a garment to see how this colour looks on it.")
  if item.is_empty() and not chosen_id.is_empty():
   buttons[0].text=UI.t("Select another garment")
   note.text=UI.t("Selected garment unavailable.")

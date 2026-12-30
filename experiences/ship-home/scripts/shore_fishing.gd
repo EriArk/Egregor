@@ -195,7 +195,7 @@ func control(event:InputEvent) -> void:
  elif phase==Phase.BITE and hook:
   fight.start(specimen,reach);phase=Phase.FIGHT;cue("reel",0.5);refresh()
  elif phase==Phase.WAIT and hook:
-  miss("Too early · the float was still on the surface")
+  miss("Too soon! Wait for the float to go under")
 
 func miss(reason:String) -> void:
  walker.react("doubt")
@@ -252,7 +252,7 @@ func tick(dt:float) -> void:
    if timer<=0:phase=Phase.BITE;timer=0;cue("bite",0.65)
   elif phase==Phase.BITE:
    dest.y-=0.16+0.09*sin(elapsed*15)
-   if timer>Traits.inverse(Traits.current(home),"biology","bite_threshold",1.45):miss("The fish let go");return
+   if timer>Traits.inverse(Traits.current(home),"biology","bite_threshold",1.45):miss("Too late · The fish let go");return
   else:
    var result:=fight.advance(dt,1. if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else Input.get_action_strength("fish_reel"),aim)
    if result=="caught":

@@ -28,13 +28,13 @@ static func reason(issue: String) -> String:
 		"chef":
 			var tier: int = Career.Catalog.WORK.craft.keys().find("ration_prepared")
 			return t("%s · %d points required") % [Career.career_name("craft"),Career.Catalog.STEPS[tier-1]]
-		"portions": return t("Pack two cooked portions in the ship’s galley.")
-		"budget": return t("The lab has no funds left for meals.")
-		"served": return t("The team has eaten.")
-		"save": return t("Couldn’t save. Both portions are still yours.")
-		"camp": return t("Meet both researchers at the camp desk.")
+		"portions": return t("Cook and pack two portions in the ship’s galley.")
+		"budget": return t("The lab’s thank-you fund is empty.")
+		"served": return t("Both researchers have had lunch.")
+		"save": return t("Couldn’t save. You still have both portions.")
+		"camp": return t("Wait for both researchers at the camp desk.")
 		"": return ""
-	return t("The order changed. Check the table again.")
+	return t("The order’s changed. Check both plates again.")
 
 
 func active() -> bool:
@@ -87,7 +87,7 @@ func append(pc, world) -> void:
 	if status != "":
 		reset()
 	if not active():
-		var info := t("Two packed portions") if not served else reason("served")
+		var info := t("Treat for two") if not served else reason("served")
 		_row(pc,ITEM,t("Field kitchen"),info,t("Choose dishes"),session,pair,status)
 		return
 	# Reserving one portion here is a UI calculation. Back and closing the
@@ -97,7 +97,7 @@ func append(pc, world) -> void:
 	for entry: Array in _available(world.life,_first):
 		var sku: String = entry[0]
 		var dishes := [sku] if seat == 0 else [_first,sku]
-		var button := t("Choose for #1") if seat == 0 else t("Serve both · +%d cr") % Orders.FEE
+		var button := t("Choose for #1") if seat == 0 else t("Treat both · +%d cr") % Orders.FEE
 		_row(pc,ITEM+"/"+sku,dish(sku),t("Packed · %d") % entry[1],button,session,dishes,"")
 
 
@@ -160,4 +160,4 @@ func activate(pc, row: Dictionary) -> void:
 	var h = pc.ship
 	pc.close()
 	h.field_camp.serve(h,quote.team,quote.dishes)
-	h.notify(t("Lunch served · +%d cr") % quote.fee)
+	h.notify(t("Thanks from the lab · +%d cr") % quote.fee)

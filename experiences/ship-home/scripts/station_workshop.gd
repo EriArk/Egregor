@@ -5,9 +5,10 @@ extends "station_counter.gd"
 const Parts=preload("yard_catalog.gd")
 const Plate=preload("salvage_plate.gd")
 const Plant=preload("ship_plant.gd")
+const Labels=preload("ship_service/labels.gd")
 const TONES:=[P.SOFT,P.BLUE,P.PEACH,P.LILAC]
 const INKS:=[P.HEAD,OCEAN,HONEY,PLUM]
-const STATS:=[["user","Passenger seats","seats"],["ore","Ore per deposit","yield_ore"],["cargo","Yard sale limit","lot"],["boost","Acceleration","thrust"],["ship","Turn rate","turn"]]
+const Comparison=preload("ship_comparison.gd")
 var gauges:Array[Button]=[]
 var systems:Array[Button]=[]
 var module_buttons:Array[Button]=[]
@@ -18,10 +19,10 @@ func setup(computer):
  super.setup(computer)
  var service=pc.service_panel
  for i in service.METERS.size():
-  gauges.append(hit(Rect2(780,195+i*61,401,57),service.METERS[i],pc.select.bind(service.SERVICE[i])))
+  gauges.append(hit(Rect2(780,195+i*61,401,57),"",pc.select.bind(service.SERVICE[i])))
  for i in Plant.PARTS.size():
   var r:=Rect2(110+i%2*390,212+68*(i/2)+34*(i%2),175,58)
-  systems.append(hit(r,Plant.TITLES[i],pc.select.bind(2)))
+  systems.append(hit(r,"",pc.select.bind(2)))
  for i in capacity:
   var r:=Rect2(99+(i/3)*300,410+(i%3)*64,287,56)
   module_buttons.append(hit(r,"",pc.yard.choose_slot.bind(i)))
@@ -37,7 +38,9 @@ func present():
   pc.yard.present()
   if pc.yard.focus_slot>=0:
    pc.action.text="View module"
- if repair:pc.service_panel.present()
+ if repair:
+  pc.service_panel.present()
+  pc.service_panel.name_controls(gauges,systems)
  if pc.page==2 and pc.confirmation.has("yard") and not pc.confirmation.yard.has("move"):
   pc.action.text="Confirm · 0 cr"
   pc.notice.text="Use the listed parts from cargo?"
@@ -135,14 +138,14 @@ func draw_service():
   if health<100:damaged+=1
   box(r,bg,bg,14)
   S.Icons.draw(self,service.icons[i],r.position+Vector2(21,17),19,ink)
-  P.print_at(self,r.position+Vector2(38,23),Plant.TITLES[i],129,16,ink)
+  P.print_at(self,r.position+Vector2(38,23),Labels.t(Plant.TITLES[i]),129,16,ink)
   P.pill(self,Rect2(r.position+Vector2(13,37),Vector2(85,8)),Color(ink,.2))
   if health>0:P.pill(self,Rect2(r.position+Vector2(13,37),Vector2(maxf(5,.85*health),8)),ink)
   P.print_at(self,r.position+Vector2(102,47),"%d%%"%floori(health),62,17,ink,2)
  for i in pc.items.size():
   var item:Dictionary=pc.items[i]
-  tile(i,item.verb,"+6 cr" if item.has("shift") else ("%d cr"%item.price if item.price else "Ready"),item.symbol,TONES[i],INKS[i])
- heading("Service estimate","list",P.BLUE,OCEAN)
+  tile(i,item.verb,Labels.price(item),item.symbol,TONES[i],INKS[i])
+ heading(Labels.t("Service estimate"),"list",P.BLUE,OCEAN)
  for i in gauges.size():
   var r:=gauges[i].get_rect()
   var v:Array=service.values[i]
@@ -150,17 +153,15 @@ func draw_service():
   var tint:=P.HEAD if changed else P.MUTED
   if changed:box(r,P.SOFT,P.SOFT,15)
   S.Icons.draw(self,["fuel","ship","modules","launch"][i],r.position+Vector2(28,28),27,tint)
-  P.print_at(self,r.position+Vector2(52,25),service.METERS[i],125,19,INK)
-  var fmt:String=["%.1f","%d%%","%d%%","%d"][i]
-  var value:=fmt%v[0]+("  →  "+fmt%v[1] if changed else "  /  "+fmt%v[2])
-  P.print_at(self,r.position+Vector2(180,25),value,204,19,tint,2)
+  P.print_at(self,r.position+Vector2(52,25),Labels.t(service.METERS[i]),125,19,INK)
+  P.print_at(self,r.position+Vector2(180,25),Labels.reading(i,v),204,19,tint,2)
   var bar:=Rect2(r.position+Vector2(52,36),Vector2(332,9))
   P.pill(self,bar,P.RULE)
   for k in [1,0]:
    if v[k]>0:P.pill(self,Rect2(bar.position,Vector2(maxf(6,bar.size.x*v[k]/v[2]),9)),P.SEA if k==0 else Color("88ce9f"))
  var repair:bool=pc.wallet.shift_step<0 and pc.items[pc.index].id in ["service","repair"]
- var status:="All systems healthy" if not damaged else "%d damaged system%s"%[damaged,"s" if damaged>1 else ""]
- if repair and damaged:status+="  →  repaired"
+ var status:=Labels.t("All systems healthy")
+ if damaged:status=Labels.t("Damaged systems  %d%s")%[damaged,"  →  0" if repair else ""]
  P.print_at(self,Vector2(780,463),status,401,18,RUST if damaged and not repair else P.HEAD)
  note()
 
@@ -177,7 +178,7 @@ func draw_fleet():
   card(r,i==pc.index and yard.focus_slot<0)
   var y:=r.position.y
   centered(c.x,y+(31 if aboard else 49),model.title,258,22 if aboard else 28)
-  if not aboard:centered(c.x,y+78,model.role,253,20,P.MUTED)
+  if not aboard:centered(c.x,y+78,Comparison.t(model.role),253,20,P.MUTED)
   var mid:=Vector2(c.x,y+(94 if aboard else 197))
   var hue:=P.HEAD if item.id==yard.current else OCEAN
   for rad in [66,86]:
@@ -213,23 +214,7 @@ func draw_fleet():
    centered(at.x,347,"installed",130,18,P.MUTED)
    note()
   return
- heading("Compare ships","tune",P.BLUE,OCEAN)
- for i in 2:
-  var model:Dictionary=models[[yard.current,yard.selected][i]]
-  centered(1006+i*127,218,model.title,107,18,OCEAN if i==0 else P.HEAD)
- for i in STATS.size():
-  var stat:Array=STATS[i]
-  var y:=249.+i*46
-  if i%2==0:box(Rect2(780,y-21,401,42),P.PAPER,P.PAPER,13)
-  S.Icons.draw(self,stat[0],Vector2(801,y),21,P.MUTED)
-  P.print_at(self,Vector2(820,y+7),stat[1],154,18,INK)
-  var before:float=models[yard.current][stat[2]]
-  var after:float=models[yard.selected][stat[2]]
-  for j in 2:
-   var num:=before if j==0 else after
-   var ink:=OCEAN if j==0 else P.HEAD if after>=before else RUST
-   centered(1006+j*127,y+7,"%d%%"%roundi(100*num) if i>=3 else str(int(num)),67,19,ink)
-  S.Icons.draw(self,"next",Vector2(1069,y),19,P.MUTED)
+ Comparison.draw(self,yard.current,yard.selected)
  note()
 
 func draw_slot(r:Rect2,item:Dictionary,focus:bool,i:int,compact:=false):

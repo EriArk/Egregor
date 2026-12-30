@@ -63,16 +63,16 @@ static func margin(report: Dictionary, goal: float) -> String:
 static func lines(report: Dictionary) -> Array:
 	if report.is_empty():
 		return []
-	var trip := t("Expedition ≥%d") if report.trip else t("Expedition ≥%d · no team")
+	var trip := t("Ration ≥%d") if report.trip else t("Ration ≥%d · no team")
 	var batch: String
 	if report.ready > 0:
-		batch = t("Batch ≥%d · %d stored") % [roundi(BATCH * 100), report.ready]
+		batch = t("Batch ≥%d · %d ready") % [roundi(BATCH * 100), report.ready]
 	else:
-		batch = t("Batch ≥%d · need 1 more") % roundi(BATCH * 100)
+		batch = t("Batch ≥%d · 1 short") % roundi(BATCH * 100)
 	var rows := [
 		[trip % roundi(RATION * 100), margin(report, RATION), report.trip and report.grade >= RATION],
 		[batch, margin(report, BATCH), report.ready > 0 and report.grade >= BATCH]
 	]
 	if report.has("step"):
-		rows.append([t("Loss at step %d") % (report.step + 1), "−" + _points(report.loss), false])
+		rows.append([t("Biggest loss · step %d") % (report.step + 1), "−" + _points(report.loss), false])
 	return rows

@@ -2,6 +2,7 @@
 extends "captain_strip.gd"
 ## Selecting a gauge only selects the service. The wallet owns all quotes.
 const Plant=preload("ship_plant.gd")
+const Labels=preload("ship_service/labels.gd")
 const TINTS=[S.AQUA,ICE,S.GOLD,S.ROSE]
 const METERS=["Fuel","Hull","Fighter","Missiles"]
 const SERVICE=[1,2,2,3]
@@ -13,19 +14,27 @@ var icons:=["boost","boost","work","shield","course"]
 func setup(computer):
  super.setup(computer)
  for i in 4:
-  gauges.append(hit(Rect2(727,231+70*i,486,63),METERS[i],pc.select.bind(SERVICE[i])))
+  gauges.append(hit(Rect2(727,231+70*i,486,63),"",pc.select.bind(SERVICE[i])))
  for i in Plant.PARTS.size():
   var x:=62 if i%2==0 else 494
   var y:=224+104*floori(i*.5)
-  systems.append(hit(Rect2(x,y,185,70),Plant.TITLES[i],pc.select.bind(2)))
+  systems.append(hit(Rect2(x,y,185,70),"",pc.select.bind(2)))
+
+# Rebind the spoken names on opening, including after a language change.
+# The two compact diagrams share the full device names for screen readers.
+func name_controls(dials:Array[Button],parts:Array[Button]):
+ for i in dials.size():dials[i].accessibility_name=Labels.t(METERS[i])
+ for i in parts.size():parts[i].accessibility_name=Labels.L.t(Plant.TITLES[i],"devices")
 
 func present():
+ if pc.instrument==self:pc.nameplate.text=Labels.t("Ship service")
  arrange(88,89)
+ name_controls(gauges,systems)
  var a=pc.ship.flight.avionics
  var row:Dictionary=pc.items[pc.index]
  var checking:bool=pc.wallet.shift_step>=0 or row.has("shift")
  var repair:bool=not checking and row.id in ["repair","service"]
- var fuel:float=minf(a.TANK,a.fuel+row.price*pc.wallet.FUEL_PER_CREDIT) if row.id=="fuel" else a.TANK
+ var fuel:float=pc.wallet.Bill.tank_after(a.fuel,row.price) if not checking and row.id=="fuel" else a.TANK
  values=[
   [a.fuel,fuel if not checking and row.id in ["fuel","service"] else a.fuel,a.TANK],
   [a.hull,100. if repair else a.hull,100.],
@@ -33,8 +42,23 @@ func present():
   [a.missiles,a.RACK_SIZE if not checking and row.id in ["service","rearm"] else a.missiles,a.RACK_SIZE]]
  pc.wallet.select_service(row)
 
+# Keep the console's typography and fit limits with the local CJK fallback.
+func text(at:Vector2,value:String,width:float,px:int,tint:Color,align:=HORIZONTAL_ALIGNMENT_LEFT):
+ var font:=heading_font.base_font
+ while px>14 and font.get_string_size(value,align,-1,px).x>width:px-=1
+ draw_string(font,at,value,align,width,px,tint)
+
+func prose(r:Rect2,value:String,px:int,tone:Color):
+ var font:=heading_font.base_font
+ while px>14 and font.get_multiline_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,r.size.x,px).y>r.size.y:px-=1
+ draw_multiline_string(font,r.position+Vector2(0,font.get_ascent(px)),value,HORIZONTAL_ALIGNMENT_LEFT,r.size.x,px,-1,tone)
+
 func _draw():
  if not visible or pc.page!=pc.MAINTENANCE or values.is_empty():return
+ var face:=Labels.L.font_for(Labels.L.current())
+ if heading_font.base_font!=face:
+  heading_font.base_font=face
+  heading_font.fallbacks=face.fallbacks
  chrome()
  var a=pc.ship.flight.avionics
  var row:Dictionary=pc.items[pc.index]
@@ -46,7 +70,7 @@ func _draw():
   box(r,S.BG.lerp(tint,.19 if selected else .05),tint if selected else S.LINE,16,3 if selected else 1)
   badge(r.position+Vector2(43,45),choice.symbol,tint)
   strong(r.position+Vector2(83,39),choice.verb,192,22,S.INK)
-  text(r.position+Vector2(83,67),("+6 cr" if choice.has("shift") else ("%d credits"%choice.price if choice.price else "Ready")),192,19,tint)
+  text(r.position+Vector2(83,67),Labels.price(choice),192,19,tint)
  box(Rect2(42,192,658,328),WELL,S.LINE,18)
  dots(Rect2(62,216,620,284),S.AQUA)
  var c:=Vector2(370,355)
@@ -66,13 +90,13 @@ func _draw():
   lead(PackedVector2Array([at,Vector2(target.x+d*27,at.y),target]),tint,state<100)
   box(rect,FACE,Color(tint,.5) if state<100 else S.LINE,12)
   S.Icons.draw(self,icons[i],rect.position+Vector2(24,24),23,tint)
-  text(rect.position+Vector2(43,30),Plant.TITLES[i],136,17,S.INK)
+  text(rect.position+Vector2(43,30),Labels.t(Plant.TITLES[i]),136,17,S.INK)
   box(Rect2(rect.position+Vector2(15,47),Vector2(92,6)),S.LINE,S.LINE,3)
   if state>0:box(Rect2(rect.position+Vector2(15,47),Vector2(maxf(3.,.92*state),6)),tint,tint,3)
   text(rect.position+Vector2(112,56),"%d%%"%floori(state),58,18,tint,HORIZONTAL_ALIGNMENT_RIGHT)
  box(Rect2(713,192,523,328),FACE,S.LINE,18)
- text(Vector2(748,222),"SERVICE ESTIMATE",254,17,S.INK)
- text(Vector2(998,222),"Current    →    After",194,17,S.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
+ text(Vector2(748,222),Labels.t("Service estimate").to_upper(),254,17,S.INK)
+ text(Vector2(998,222),Labels.t("Current    →    After"),194,17,S.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
  for i in values.size():
   var v:Array=values[i]
   var r:=gauges[i].get_rect()
@@ -80,10 +104,8 @@ func _draw():
   var tint:Color=TINTS[SERVICE[i]] if changed else S.MUTED
   box(r,WELL,Color(tint,.55) if changed else S.LINE,10)
   S.Icons.draw(self,["fuel","ship","modules","launch"][i],r.position+Vector2(29,31),26,tint)
-  text(r.position+Vector2(55,28),METERS[i],150,20,S.INK)
-  var fmt:=["%.1f","%d%%","%d%%","%d"][i] as String
-  var status:=fmt%v[0]+("  →  "+fmt%v[1] if changed else "  /  "+fmt%v[2])
-  text(r.position+Vector2(208,28),status,256,19,tint,HORIZONTAL_ALIGNMENT_RIGHT)
+  text(r.position+Vector2(55,28),Labels.t(METERS[i]),150,20,S.INK)
+  text(r.position+Vector2(208,28),Labels.reading(i,v),256,19,tint,HORIZONTAL_ALIGNMENT_RIGHT)
   var bar:=Rect2(r.position+Vector2(55,40),Vector2(410,8))
   box(bar,S.LINE,S.LINE,4)
   for k in [1,0]:

@@ -3,7 +3,7 @@ extends RefCounted
 ## Metre-scale cutting bench. Pieces go straight into indexed surfaces, never
 ## into a graph of temporary MeshInstances. All contacts share one fixed body.
 const Finish = preload("finish.gd")
-enum { WOOD, METAL, ENAMEL, CLOTH, LIT, LEAF, GLASS, STONE, TILE }
+enum { WOOD, METAL, ENAMEL, CLOTH, LIT, LEAF, GLASS, STONE, TILE, CANOPY, BLADE, RIND, SPRAY }
 enum { FRAME, CARVING, INSIDE }
 const OAK := Color("a86138")
 const HONEY := Color("ce8947")

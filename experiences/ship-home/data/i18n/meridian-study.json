@@ -1,0 +1,12 @@
+[
+ ["Institute report","Отчёт института","研究所报告","Informe del instituto","Relatório do instituto","研究所の報告書"],
+ ["Strip","Лента","纸带","Tira","Fita","記録紙"],
+ ["Run","Рейс","班次","Viaje","Viagem","便"],
+ ["With ferry","С паромом","有船","Con ferry","Com balsa","船あり"],
+ ["No ferry","Без парома","无船","Sin ferry","Sem balsa","船なし"],
+ ["Yours","Твоя","你的","La tuya","A sua","あなた"],
+ ["Institute","Институт","研究所","Instituto","Instituto","研究所"],
+ ["%s s","%s с","%s 秒","%s s","%s s","%s秒"],
+ ["Difference · %d ms","Разница · %d мс","用时相差 %d 毫秒","Diferencia · %d ms","Diferença · %d ms","通過時間の差 · %dミリ秒"],
+ ["Rue was right. On both strips the ferry’s gone and the red hand’s still on duty.","А Ру-то права. На обеих лентах паром уже ушёл, а красная стрелка всё на вахте.","露说得对。你看，两条纸带上都是这样。船都开走了，红针还在值班。","Rue tenía razón. Mira las dos tiras. El ferry ya se ha ido y la aguja roja sigue de guardia.","A Rue tinha razão. Olha as duas fitas. A balsa já foi embora e o ponteiro vermelho continua de plantão.","ルーの言うとおりだ。ほら、どっちの記録紙でも、船が通り過ぎたあとまで赤い針は当直を続けてる。"]
+]

@@ -8,7 +8,7 @@ const Copy = Orders.Copy
 
 static func recall_note(w, flight) -> String:
 	if w.Trip.Recall.keep_reed(w, flight):
-		return Copy.t("The ship cannot take the team. Reed keeps all three return seats.")
+		return Copy.t("Your ship can’t take the team. Reed still has three seats reserved for the trip back.")
 	return Copy.t("The team will return on your ship.")
 
 
@@ -20,7 +20,7 @@ static func offers(pc, w) -> void:
 			var issue := Orders.problem(pc.ship, w, shown)
 			var lead: bool = kind == "expedition"
 			var plan := Copy.pair(e) if lead else Copy.assignment(e, 0)
-			var task := Copy.t("Choose the pair here. Assign both at camp.") if lead else Copy.t("Hand the first sample to #1 before comparing.")
+			var task := Copy.t("The lab sets the first sample. Pick the control now and assign one sample to each researcher at camp.") if lead else Copy.t("Give the first sample to #1 before scanning the control.")
 			var route := Copy.t("Pier 03 · Reed to Echo Orchard and back")
 			var pay: String = Copy.t("+%d cr") % shown.fee
 			var button := Copy.t("Lead this plan") if lead else Copy.t("Take commission")
@@ -67,7 +67,7 @@ static func decorate(pc, e: Dictionary) -> void:
 		"wait", "board":
 			var port: int = w.Trip.LAB if e.phase == "ready" else w.Trip.ISLAND
 			var wait: int = w.Trip.wait_for_team(port, w.now)
-			row.body += "\n" + Copy.t("Three seats paid.")
+			row.body += "\n" + Copy.t("The lab paid for all three seats.")
 			if wait:
 				row.body += " " + Copy.t("Boarding in %d s.") % wait
 			row.cta = Copy.t("Wait for Reed") if wait else Copy.t("Board with team")

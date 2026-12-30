@@ -8,6 +8,8 @@ const RADIUS:=8.0
 const U=Vector3.UP
 const Z=Vector3.BACK
 const LABELS:=["Low gravity","Tail current"]
+const L=Words.Language
+var _note_locale:=""
 var age:int
 var purpose:int
 var biome:String
@@ -80,16 +82,32 @@ func sync(records:Dictionary)->void:
  if progress==mask:return
  progress=mask
  var found:=int(connected(circuit[0]))+int(connected(circuit[1]))
- title="Strata  %d / 2  ·  "%found+("Fold online" if complete() else "Scan "+nodes[next_layer()].name)
- places.pad="Return to the ship. The two stone paths stay open."
- places.gate="Cross to the resonator." if complete() else "Follow either path. Scan both strata to expose the resonator."
- for j in 2:
-  var id:=circuit[j]
-  var hint:String="Recorded" if connected(id) else "Scan the relic at the outer rim"
-  places[nodes[id].kind]="%d cycles  ·  %s  ·  %s"%[age*100-j*70,LABELS[laws[j]],hint]
- places.crown="Cross to the pier." if complete() else "Scan the resonator." if found==2 else "Needs both strata. Either order works."
+ _describe_dig(found)
  if relic:relic.visible=found==2
  for ring in gates:ring.visible=complete()
+
+func _instrument_note(id:int)->String:
+ if connected(id):return L.t("Reading saved.","relic")
+ return L.t("Scan the instrument at the outer edge of the platform.","relic")
+
+func _describe_dig(found:int)->void:
+ _note_locale=L.current()
+ var next:String=L.t("Fold open","frontier-relic") if complete() else L.t("Scan %s","frontier-relic")%nodes[next_layer()].name
+ title=L.t("Strata  %d / 2","relic")%found+"  ·  "+next
+ places.pad=L.t("Both stone paths stay open. Follow the pier back to your ship.","relic")
+ if complete():
+  places.gate=L.t("The gate takes you straight to the resonator.","relic")
+  places.crown=L.t("The gate takes you back to the pier.","relic")
+ elif found==2:
+  places.gate=L.t("Both readings are in. The resonator’s core is in sight.","relic")
+  places.crown=L.t("Aim at the floating core and hold the scan button.","relic")
+ else:
+  places.gate=L.t("There’s an instrument on each path. Scan both to reveal the resonator.","relic")
+  places.crown=L.t("The resonator needs a reading from each stratum. You can start with either one.","relic")
+ for j in 2:
+  var id:=circuit[j]
+  var law:=L.t(LABELS[laws[j]],"frontier-relic")
+  places[nodes[id].kind]=L.t("%d cycles  ·  %s  ·  %s","relic")%[age*100-j*70,law,_instrument_note(id)]
 
 func caption(i:int)->String:
  var j:int=nodes[i].glyph
@@ -106,18 +124,20 @@ func activate(h,i:int)->void:
  if j>=0:
   enabled[j]=not enabled[j]
   fields[j].visible=enabled[j]
-  h.notify(LABELS[laws[j]]+(" on" if enabled[j] else " off")+"  ·  Scan the outer relic")
+  var law:=L.t(LABELS[laws[j]],"frontier-relic")
+  var status:String=L.t("%s on" if enabled[j] else "%s off","frontier-relic")%law
+  h.notify(status+"  ·  "+_instrument_note(i))
  elif complete():
   var to:int=stops.crown if i==stops.gate else stops.gate
   h.walker.stop_maneuvers();h.walker.velocity=Vector3.ZERO
   h.walker.global_position=frame.to_global(nodes[to].p+U*.06)
   h.walker.reset_physics_interpolation()
   direct(stops.pad if to==stops.gate else -1,nodes[to].p)
-  h.notify("Crossed  ·  "+nodes[to].name)
+  h.notify(Words.crossed(nodes[to].name))
  else:
   if i==next_layer():
    h.kit.select_slot(1)
-   h.notify("Aim at the floating core and hold scan")
+   h.notify(L.t("Aim at the floating core and hold the scan button.","relic"))
   else:
    direct(next_layer(),p)
    h.notify("Scanner  ·  "+nodes[next_layer()].name)
@@ -136,6 +156,8 @@ func leave()->void:
 
 func tick(h,dt:float)->void:
  var p:=frame.to_local(h.walker.global_position)
+ if _note_locale!=L.current():
+  _describe_dig(int(connected(circuit[0]))+int(connected(circuit[1])))
  sync(h.store.field_scans)
  clock=fmod(clock+dt,TAU*10.)
  for j in 2:
@@ -146,5 +168,5 @@ func tick(h,dt:float)->void:
  if id>=0:
   if laws[id]==0:h.walker.field_gravity=.42
   else:h.walker.field_current=frame.global_basis*Z
-  if bounds_id!=id:h.notify(LABELS[laws[id]]+"  ·  "+("Higher jumps" if laws[id]==0 else "Faster toward resonator"))
+  if bounds_id!=id:h.notify(L.t("Low gravity  ·  Higher jumps" if laws[id]==0 else "Tail current  ·  Faster to core","frontier-relic"))
  bounds_id=id

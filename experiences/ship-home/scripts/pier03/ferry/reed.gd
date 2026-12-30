@@ -7,12 +7,13 @@ const Model:=preload("res://assets/pier03/ferry/reed.scn")
 const Paint:=preload("res://assets/pier03/ferry/paint.gdshader")
 const Glass:=preload("res://assets/pier03/ferry/glass.gdshader")
 const Field:=preload("res://assets/pier03/ferry/field.res")
-const DOOR:=-5.65
+const Course=preload("course.gd")
+const DOOR:=Course.DOOR
 const SILL:=Vector3(-2.66,.306,DOOR)
 const QUAY:=Vector3(-4.68,.027,DOOR)
 # Meet the existing interchange slab. Extra reach clears the laboratory dome.
-const LAB_QUAY:=Vector3(-5.92,.027,DOOR)
-const LAB_LIP:=Vector3(-1.50,.027,-.23)
+const LAB_QUAY:=Course.LAB_QUAY
+const LAB_LIP:=Course.LAB_LIP
 const AISLE:=Vector3(-.08,.37,DOOR)
 const EXIT:=Vector3(-2.18,.34,DOOR)
 const FLOOR:=.31
@@ -191,14 +192,7 @@ func station(boat) -> String:
 # Before accelerating, lift clear of the station deck or the cove. The same
 # published 95 second leg includes door, gangway and docking movements.
 func origin(run:Dictionary,clock:float) -> Vector3:
- var elapsed:float=clock-run.leave
- var remaining:float=run.arrive-clock
- var lift:=smoothstep(2.45,8.0,minf(elapsed,remaining))
- var t:=smoothstep(run.leave+8.,run.arrive-8.,clock)
- var start:=echo if run.origin==1 else lab
- var end:=echo if run.dest==1 else lab
- var arc:=sin(t*PI)
- return start.lerp(end,t)+Vector3(-22.*arc,18.*lift+35.*arc,0.)
+ return Course.point(echo,lab,run,clock)
 
 func pose(boat,run:Dictionary,clock:float,carry:bool) -> void:
  var before:Vector3=boat.global_position

@@ -29,32 +29,32 @@ const COMPANY:={
  "homes":"Baker","coolant":"Pump keeper","lodge":"Innkeeper","exchange":"Courier"
 }
 const MEET:={
- "council":"We used to take turns sitting on a packing case.",
- "research":"I can tell when it will rain by the smell of the kettle.",
- "nursery":"There is a cutting in the window for every new neighbour.",
- "range":"The herd comes down as soon as it hears the supper bell.",
- "mine":"We saved the seat by the window for the night shift.",
+ "council":"We used to have a seating rota. One packing crate between us.",
+ "research":"One sniff of steam from the kettle and I can tell if rain’s coming.",
+ "nursery":"Every new neighbour gets a cutting. I start them on the windowsill.",
+ "range":"Ring for supper and the whole herd comes down. They think it’s for them.",
+ "mine":"We keep the window seat for whoever’s just come off nights.",
  "fishery":"We dry the nets upstairs. Mind the low beam.",
  "glass":"We made these cups from the first clear sand we found.",
- "loom":"The stripes on the cloth are a map of the old paths.",
- "homes":"We keep the first slice for whoever knocks.",
- "coolant":"You can hear the pumps through the floor after dark.",
- "lodge":"Three more pilots are coming for breakfast tomorrow.",
- "exchange":"The letters arrived just in time for supper."
+ "loom":"Trace the stripes on the tablecloth. Those are the old footpaths.",
+ "homes":"First slice goes to whoever knocks at the door. Whoever it is.",
+ "coolant":"After dark I can hear the pumps right through these floorboards.",
+ "lodge":"Let me count again. That’s three more pilots for breakfast tomorrow.",
+ "exchange":"Letters! Made it just in time for supper."
 }
 const STOVE:={
- "council":"That case holds our best cups now.",
- "research":"I just bring the washing in when you put the kettle on.",
- "nursery":"The one on the end has its first leaf today.",
- "range":"One of them can ring the bell with her nose.",
- "mine":"From here you can see the last lamp come up the hill.",
- "fishery":"A little silver fish fell out into my boot once.",
+ "council":"Mind you don’t sit on that crate now. We keep our best cups in it.",
+ "research":"My forecast? You put the kettle on, I bring the washing in.",
+ "nursery":"See the cutting on the end? First leaf today!",
+ "range":"One of them can ring the supper bell herself now. With her nose.",
+ "mine":"I watch the hillside from here till the last lamp comes up.",
+ "fishery":"Once, a little silver fish dropped out of a net straight into my boot.",
  "glass":"Hold yours up to the light. See the tiny bubble?",
- "loom":"The thread by your thumb leads to my old house.",
- "homes":"There was a little paw print on the door this morning.",
- "coolant":"The spoons tap along if you leave them in the cups.",
- "lodge":"We will need to borrow a chair again.",
- "exchange":"Read the one with the crooked stars first."
+ "loom":"Follow the thread by your thumb and you’ll come to my old front door.",
+ "homes":"Does a little tap count? There was a tiny paw print on the door this morning.",
+ "coolant":"Leave your spoon in the cup. It’ll tap in time with the pumps.",
+ "lodge":"Three more? We’ll have to borrow a chair again.",
+ "exchange":"The letter with the crooked little stars. Read that one first."
 }
 const CHEERS:={
  "orchard":"To the next harvest!",
@@ -65,7 +65,7 @@ const CHEERS:={
  "steppe":"To the wind that brings our friends home!",
  "ember":"To the last warm coal in the hearth!"
 }
-const FLIGHT:="I brought one cup on that flight. Look at us now!"
+const FLIGHT:="I packed one cup for that flight. Look how many we need now!"
 static func t(line:String)->String:return Lang.t(line,"frontier-table")
 static func mix(biome:String,flavour:int)->String:return t(HOUSE[biome][flavour])
 static func stamp(id:int)->String:
@@ -95,5 +95,5 @@ static func meal(biome:String)->String:return t(DISH[biome])
 static func first_taste(id:int,entry:Dictionary,flavour:int)->String:
  var biome:String=entry.habitat.biome
  if flavour==favourite(id,biome):return t("Just the way we make it at home.")
- return t("I would never have tried that. Save me another cup.")
+ return t("I’d never have picked that blend. Any chance of another cup?")
 

@@ -11,7 +11,7 @@ const ENTRIES := {
 	"mark": "I marked the power feed on the map.",
 	"collect": "I put the loose glass in its sleeve.",
 	"handoff": "Fenlo accepted the results.",
-	"guide": "I joined Nevi’s optional lesson.",
+	"guide": "I took Nevi up on that lesson by the water.",
 	"channel": "A drop of mana set the water moving.",
 	"release": "I stopped the flow with mana left.",
 	"wand": "Nevi fitted my first wand.",

@@ -4,6 +4,9 @@ const Worker=preload("res://scripts/shift_worker.gd")
 const Scan=preload("res://scripts/scan_target.gd")
 const Line=preload("res://scripts/public_line.gd")
 const Regions=preload("res://scripts/egregore_regions.gd")
+const Archivist=preload("linden_people/archivist.gd")
+var archivist:Archivist
+var _archive_second:=-1
 var crew:Array[Node3D]=[]
 var counters:Dictionary={}
 var archive_stock:Label3D
@@ -112,11 +115,42 @@ func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
   signboard(post+U*1.574,PI*.5,3.07,"ARCHIVES  →" if z<46. else "←   EMBASSIES",42,JADE)
  kit.flush(parent,art,226.);kit.batches.clear()
 
+func _leave_archive() -> void:
+ _archive_second=-1
+ counters.erase(Archivist.ACTION)
+ if is_instance_valid(archivist):
+  archivist.hide()
+  archivist.queue_free()
+ archivist=null
+
+# The permanent counter and its clerk stay in place. Only the visitor
+# between the west end of the counter and the stacks follows the manifest.
+func _archive_shift(world,site:int,foot:Vector3) -> void:
+ var reach:=34. if archivist else 28.
+ if site!=Archivist.Shift.ARCHIVE or foot.distance_squared_to(Plan.RECORDS)>reach*reach:
+  if _archive_second>=0:_leave_archive()
+  return
+ if _archive_second!=world.now:
+  var row:=Archivist.Shift.at(world,site)
+  if archivist and not archivist.matches(row):_leave_archive()
+  if not row.is_empty() and not archivist:
+   archivist=Archivist.new()
+   parent.add_child(archivist)
+   archivist.dress(world,row)
+   archivist.work(artist)
+  _archive_second=world.now
+ if archivist:
+  var prior:=archivist.position
+  archivist.step(world.now+world.fraction,foot)
+  if prior!=archivist.position or not counters.has(Archivist.ACTION):
+   counters[Archivist.ACTION]=archivist.position+U*.95
+
 func duty(near:bool) -> void:
  if near==active:return
  active=near
  for clerk in crew:clerk.duty(near)
  if not near:
+  _leave_archive()
   for i in visitors.size():
    var person:=visitors[i]
    person.visible=false;person.paused_at=-1.
@@ -124,11 +158,13 @@ func duty(near:bool) -> void:
    counters.erase("citizen/"+str(i))
 
 func tick(world,site:int,clock:float,at:Vector3,shared:bool) -> void:
- duty(parent.to_local(at).distance_squared_to(Plan.ORBIT)<72.*72.)
+ var foot:=parent.to_local(at)
+ duty(foot.distance_squared_to(Plan.ORBIT)<72.*72.)
  var hour:float=climate.hour(clock)
  evening.visible=hour>=17.5 or hour<6.25
  mobile.rotation.y=fposmod(clock,61.)*TAU/61.
  if not active:return
+ _archive_shift(world,site,foot)
  for clerk in crew:clerk.step(clock)
  for i in visitors.size():
   var person:=visitors[i]
@@ -147,10 +183,16 @@ func tick(world,site:int,clock:float,at:Vector3,shared:bool) -> void:
 func nearby(at:Vector3) -> String:
  var p:=parent.to_local(at)
  for key:String in counters:
+  if key==Archivist.ACTION:continue
   if p.distance_to(counters[key])<(1.58 if key.begins_with("citizen/") else 1.955):return key
+ # Approach from the aisle, never through the shelves or across the desk.
+ if archivist and p.x<Plan.RECORDS.x-2.35 and p.z>Plan.RECORDS.z-3.72 \
+   and p.distance_squared_to(archivist.position)<1.6*1.6:return Archivist.ACTION
  return ""
 
 func caption(action:String) -> String:
+ if action==Archivist.ACTION:
+  return Archivist.Aboard.t("Talk")+"  ·  "+Archivist.Aboard.member(archivist.title) if archivist else ""
  if action.begins_with("citizen/"):return "Talk to "+visitors[action.get_slice("/",1).to_int()].title
  match action:
   "assembly_board":return "Council · Mission board"
@@ -158,6 +200,9 @@ func caption(action:String) -> String:
   _:return Regions.NAMES[action.get_slice("/",1).to_int()]+" · Island directory"
 
 func interact(home,action:String) -> void:
+ if action==Archivist.ACTION:
+  if archivist and nearby(home.walker.global_position)==action:archivist.chat(home)
+  return
  if action.begins_with("citizen/"):
   var person:=visitors[action.get_slice("/",1).to_int()]
   person.speak(parent.to_local(home.walker.global_position))

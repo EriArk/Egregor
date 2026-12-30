@@ -20,7 +20,7 @@ static func fuel(f) -> String:
 		return ""
 	var line := t("Tank %.1f / %d · Lantern Reach and back with reserve · %d") % [a.fuel, int(a.TANK), quote.need]
 	if not quote.enough:
-		line += "\n"+t("Short on fuel. The splitter is beside the gauge.")
+		line += "\n"+t("Short for a round trip with reserve. The splitter’s beside the gauge.")
 	return line
 
 static func _systems(h) -> String:
@@ -55,9 +55,9 @@ static func _rescue(h) -> String:
 	var status: Dictionary = a.world.tenders.get(str(id), {})
 	if id < 0 or id >= a.CATALOG.size() or status.is_empty() or a.CATALOG[id].kind != "responder" or a.CATALOG[id].sector != a.sector:
 		return ""
-	var tender := t("Rescue boat on standby.") if status.phase == "standby" else t("Rescue boat on duty.")
+	var tender := t("Rescue boat on standby.") if status.phase == "standby" else t("Rescue boat busy.")
 	var comms := t("Comms on") if a.enabled[3] else t("Comms off")
-	return tender+"  "+comms+"\n"+t("The emergency splitter works even with an empty tank.")
+	return tender+"  "+comms+"\n"+t("Even with the tank dry, the emergency splitter can turn supplies into fuel.")
 
 static func read(h, key: String) -> String:
 	var a = h.flight.avionics
@@ -66,8 +66,8 @@ static func read(h, key: String) -> String:
 			if not is_instance_valid(h.studio.service.reader.slot):
 				return ""
 			if not a.world.devices.online():
-				return t("Hand cargo here. The compression socket is empty.")
-			return t("Compression fitted · %d stacks in the hold") % h.store.locker.held.size()
+				return t("These shelves take hand cargo. The compression module slot is empty.")
+			return t("Compression module fitted · Stacks in hold · %d") % h.store.locker.held.size()
 		"locker":
 			var kit = h.store.pilot.gear
 			var slots: Array = kit.slots()

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Append only. Surface geography, freight ports and passenger lines stay separate.
+const CORE:=Vector3(0,42,153)
 const SITES:=[
  {"key":"meridian-engine","name":"Meridian Engine","sector":0,"p":Vector3(7300,46,5700),"decks":4,"style":"orrery"},
  {"key":"inverted-archive","name":"Inverted Archive","sector":1,"p":Vector3(-11300,-130,3800),"decks":5,"style":"archive"},

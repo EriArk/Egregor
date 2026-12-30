@@ -15,6 +15,7 @@ var leg:=0
 var warned:=false
 var thrusters_only:=false
 const L=preload("game_language.gd")
+const Pump=preload("ship_service/bill.gd")
 const RESERVE:=1.
 const CRUISE_END:=120.
 signal finished(report:String)
@@ -34,7 +35,7 @@ static func contact_goal(f,id:int) -> Vector3:
  var a=f.avionics
  var entry:Dictionary=a.CATALOG[id]
  if entry.has("stand_off"):return a.ORIGINS[entry.sector]+entry.stand_off
- if entry.has("drift"):return a.position_of(id)
+ if id==a.Regions.SISKIN or entry.has("drift"):return a.position_of(id)
  return f.landing_point(entry.site)+Vector3.UP*70
 
 # The drive pays each jump once. Only the last horizontal leg uses cruise.
@@ -74,7 +75,7 @@ static func cost_line(f,id:int)->String:
   if service_port(f,id) and (not a.enabled[4] or a.fuel<e.need):
    return L.t("Thrusters only · 0 fuel","passage")
   return L.t("Autopilot · %d fuel","passage")%e.need
- return L.t("Jumps %d · Autopilot %d","passage")%[e.shift,e.need]
+ return L.t("Jump %d (%d cr) · Need %d","passage")%[e.shift,e.shift*Pump.FUEL_PRICE,e.need]
 
 func route_fuel(f,sector:int,id:int) -> int:
  if mark_sector==sector:return fuel_needed(f,sector,f.avionics.ORIGINS[sector]+mark)
@@ -156,15 +157,22 @@ func available(f,sector:int,fly:bool,goal:Vector3,port:=-1) -> bool:
   a.say("Shift drive off · Dock at a local station to restore power");return false
  var need:=fuel_needed(f,sector,goal)
  if a.fuel<need and not service_port(f,port):
-  var local:=nearest_service(f)
-  var hint:="Plot "+str(a.CATALOG[local].name) if local>=0 else "Use cargo ice"
-  a.say("Need %d fuel · Stop en route" % need if need>a.TANK else "Need %d fuel · %s" % [need,hint])
+  var station:=-1
+  if port in a.Regions.BERTH_CONTACT:
+   var choices:Array=a.itinerary.options(f,port)
+   var index:int=a.itinerary.preferred(f,choices)
+   if index>0:station=choices[index].stops[0]
+  if station<0 and need<=a.TANK:station=nearest_service(f)
+  if station>=0:
+   a.say(L.t("Need %d fuel · Refuel at %s","passage")%[need,a.CATALOG[station].name])
+  else:
+   a.say(L.t("Need %d fuel · Stop en route" if need>a.TANK else "Need %d fuel · Split cargo ice","passage")%need)
   return false
  return true
 
 func engage(f,id:int) -> bool:
  var a=f.avionics
- if id<0 or id>=a.CATALOG.size() or not (a.CATALOG[id].has("site") or a.CATALOG[id].has("drift") or a.CATALOG[id].has("stand_off")):
+ if not a.pilot_stop(id):
   a.say("Select a port or spacewalk site in the atlas");return false
  if not available(f,a.CATALOG[id].sector,true,contact_goal(f,id),id) or not a.navigate_to(id):return false
  destination=id
@@ -236,6 +244,8 @@ func departure(f,goal:Vector3) -> void:
 
 func steer(f,dt:float) -> void:
  var a=f.avionics
+ if destination==a.Regions.SISKIN and not a.eva_stop(destination):
+  stop(f,a.world.Cutter.text("Siskin under tow to Lantern Station."));return
  if not thrusters_only and (a.fuel<RESERVE or not a.enabled[4]) and service_port(f,destination):
   thrusters_only=true;a.cruise=false;a.say("Station approach · Thrusters only")
  if not a.enabled[0] or a.deployed or (not thrusters_only and (not a.enabled[4] or a.fuel<RESERVE)):
@@ -280,7 +290,7 @@ func steer(f,dt:float) -> void:
    if a.CATALOG[destination].has("stand_off"):
     f.attitude=Basis.looking_at(f.location.direction_to(a.position_of(destination)),Vector3.UP)
     stop(f,"Holding position  ·  "+a.CATALOG[destination].name);return
-   if a.CATALOG[destination].has("drift"):
+   if a.eva_stop(destination):
     f.attitude=Basis.IDENTITY
     stop(f,"Holding position · Stand and choose Spacewalk");return
    if a.itinerary.wants_landing(destination) and a.CATALOG[destination].has("site"):

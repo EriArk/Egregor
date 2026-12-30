@@ -106,7 +106,9 @@ func message(c,reason:String)->String:
  if c.reason_for=="port" and not c.nearest.is_empty():
   var ship=c.ship
   if not ship.flight.avionics.world.devices.online("fuel-loop"):return t("Fit the fuel system board before refuelling")
-  if ship.computer.wallet.total()<=0:return t("No credits · Dock shift at Repair & refuel")
+  var wallet=ship.computer.wallet
+  if wallet.pending():return wallet.account_text("Payment pending")
+  if ship.store.writable and wallet.needs_shift():return t("No credits · Dock shift at Repair & refuel")
  if reason!="":return t(reason)
  if c.goal>0:
   var shortage:float=maxf(0.,c.goal-c.quote.after)

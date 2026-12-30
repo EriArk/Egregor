@@ -307,22 +307,22 @@ func _introduce() -> void:
 	var familiar: bool = course.met(key)
 	if key == "cafe":
 		if not familiar and course.completed("rest"):
-			chat.pages = [t("I’m Nima. Want to share the window seat?")]
+			chat.pages = [t("I’m Nima. Want to squeeze in by the window with me?")]
 		chat.options["choices"] = [
-			{"id":"hum", "title":t("How do you tell the ships apart?")},
-			{"id":"quiet", "title":t("I’d like a quiet minute.")},
+			{"id":"hum", "title":t("Can you tell ships apart by ear?")},
+			{"id":"quiet", "title":t("Mind if we just sit quietly for a bit?")},
 		]
 		_say(chat,_reply.bind(self,false))
 		return
 	if not course.completed("settle"):
-		chat.pages = [Intake.t("Looking for someone? If you just landed, Orri’s at reception beside the portal.")]
+		chat.pages = [Intake.t("Looking for somebody? If you’ve just come through the portal, Orri’s right there beside it, at reception.")]
 		chat.options.erase("choices")
 		_say(chat,_early.bind(self))
 		return
 	if not familiar and course.examined("met_pip"):
-		chat.pages = [Intake.t("Oh, you got the room next to mine! I’m Pip. Two taps on the wall means hello.")]
+		chat.pages = [Intake.t("Oh, it’s you! So you’re the one next door! I’m Pip. Two taps on the wall means hello.")]
 	elif not familiar:
-		chat.pages = [t("I’m Pip, just next door. If you hear two taps on the wall, that’s me!")]
+		chat.pages = [t("I’m Pip. We share a wall. Hear a little tap-tap through it, that’s me saying hi.")]
 	chat.options["choices"] = [
 		{"id":"tap", "title":t("Tap twice in reply") if familiar else t("Hi! Two knocks for hello?")},
 		{"id":"wave", "title":t("Give a quiet wave")},
@@ -348,15 +348,15 @@ static func _reply(answer: String, visit, familiar: bool) -> void:
 	var chat: Dictionary = day.pilot.course.conversation(visit.key)
 	if chat.is_empty() or chat.identity != Roster.local(visit.key).identity:
 		return
-	var line := "A wave works too. The walls here are as thin as the pages of my notebook."
+	var line := "I’ll wave back! If you wave from your room, I bet I’ll hear your sleeve. The walls are as thin as notebook paper."
 	if answer == "hum":
-		line = "Listen to the spoon at the long table. One low note for a freighter, two high ones for the ferry."
+		line = "I let the spoon on the long table tell me. One low hum? Freighter. Two little pings against the cup? Ferry."
 	elif answer == "quiet":
-		line = "Of course. The sunny end of the table is all yours."
+		line = "Of course. See that sunny spot at the end of the table? It’s all yours."
 	elif answer == "tap":
-		line = "Two for hello. Three means the buns are out of the oven!"
+		line = "Two for hello. If you hear three, come quick. The buns are out of the oven!"
 		if familiar:
-			line = "Two back! That was a much softer landing."
+			line = "Tap-tap to you too! Now that’s what I call a soft landing."
 	chat.pages = [t(line)]
 	chat.options["mood"] = "pleased"
 	chat.options.erase("choices")

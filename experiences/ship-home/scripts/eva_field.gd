@@ -8,6 +8,7 @@ const ROCK:="bauxite"
 const WRECK:="magnetite"
 var sites:Array[Dictionary]=[]
 const G=preload("drift_generator.gd")
+const Rescue=preload("siskin/rescue.gd")
 var home
 var zone:Dictionary={}
 var centre:=Vector3.ZERO
@@ -18,6 +19,17 @@ var exit_label:="Exit"
 var detail:=preload("drift_detail.gd").new()
 var last_clock:=-1
 var next_ready:=0
+var incident
+
+# Keep the hull in place along the entire reel path. Release synchronously
+# before queue_free so a second launch cannot inherit the previous lock.
+func detach() -> void:
+ if incident:
+  incident.boarding=false
+  incident=null
+
+func _exit_tree() -> void:
+ detach()
 
 func available(site:Dictionary) -> bool:
  return home.store.drift.wait_for(site,home.flight.avionics.world.now)==0
@@ -40,14 +52,41 @@ func update(at:Vector3) -> void:
   detail.update(self,at,cell)
   return
  room="Deck %d   /   %s"%[cell.y+1,zone.plan.rooms[cell]]
+ if detail.rescue and is_instance_valid(model):room=Rescue.t("Deck %d   /   %s")%[cell.y+1,model.room_name(cell)]
  var parent:Vector3i=zone.plan.route[cell]
  var next:=G.ENTRY+Vector3(parent)*G.STEP
  exit_label="Down" if parent.y<cell.y else ("Up" if parent.y>cell.y else "Exit")
+ if detail.rescue:exit_label=Rescue.t(exit_label)
  if cell==Vector3i.ZERO:next+=Vector3.BACK*8.
  exit_point=f.to_global(centre+next)
  detail.update(self,at,cell)
 
+func attach_courier(f,a) -> bool:
+ var w=a.world
+ if a.sector!=0 or not w.siskin.stranded():return false
+ var id:int=w.R.SISKIN
+ var hull=a.bodies.get(id)
+ if not is_instance_valid(hull) or not hull.is_visible_in_tree():return false
+ var origin:Vector3=a.position_of(id)
+ var e=home.eva
+ if a.range_to(id)>e.LIMIT+G.ENTRY.length():return false
+ if not w.siskin.known():
+  if a.range_to(id)<145.:
+   e.message=Rescue.t("Hail Siskin for a position fix");e.message_time=4.
+  return false
+ if f.to_global(origin+G.ENTRY).distance_to(e.HATCH)>e.LIMIT or not Rescue.in_range(e,origin):
+  e.message=Rescue.t("Short tether · Park nearer Siskin");e.message_time=4.
+  return false
+ if home.crew.bridge.guest or f.remote_helm or f.autopilot.active():return false
+ centre=origin;model=hull
+ model.track(a.range_to(id),true,int(w.siskin.book.get("step",0)))
+ zone={"kind":"wreck","name":Rescue.t("Siskin"),"plan":model.plan,"siskin":true}
+ incident=w.siskin;incident.boarding=true
+ detail.mount(self,id)
+ return true
+
 func attach_zone(f,a) -> bool:
+ if attach_courier(f,a):return true
  for id in range(f.Regions.settled.size(),f.Regions.RAID_START):
   var row:Dictionary=a.CATALOG[id]
   if row.sector!=a.sector or a.range_to(id)>218.:continue

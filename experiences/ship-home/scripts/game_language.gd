@@ -81,3 +81,11 @@ static func apply_font(view:Control) -> void:
  # without CJK fonts. Never modify the shared default theme.
  if not view.theme:view.theme=Theme.new()
  view.theme.default_font=font_for(current())
+
+# Measure physical signboards with the actual font, including CJK fallbacks.
+static func fit_sign(label: Label3D, value: String, width: float, height: float, ink: Color) -> void:
+ label.font = font_for(current())
+ label.modulate = ink
+ label.text = value
+ var pixels := label.font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size)
+ label.pixel_size = minf(width / maxf(1., pixels.x), height / maxf(1., pixels.y))

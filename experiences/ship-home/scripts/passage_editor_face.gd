@@ -112,11 +112,11 @@ func edit(c,d,e):
  elif Plan.here(f)==e.rows.front().id:note(c,d,t("Already here · Skip the first stop"),BRASS)
  elif e.preview.beyond:note(c,d,t("Beyond tank range · Repair or stop"),RED)
  elif e.preview.dry:note(c,d,t("Refuel at a station or use the splitter"),BRASS)
- elif e.focus=="landing":note(c,d,t("Stay seated · Automatic landing needs clearance") if row.land else t("Autopilot stops above the pad"))
- elif e.focus=="purpose":note(c,d,t("Your reminder · No order or payment"))
- elif e.focus in ["pin","improve","earlier","later"]:note(c,d,t("Jobs and pinned stops keep their place"))
- elif e.focus=="remove":note(c,d,t("Only the draft changes · Jobs stay open"))
- elif e.focus=="plot" and a.itinerary.active() and e.rows!=a.itinerary.details:note(c,d,t("This will replace the saved trip"),BRASS)
+ elif e.focus=="landing":note(c,d,t("Stay seated. At stations, the ship requests landing clearance.") if row.land else t("Autopilot stops above the pad"))
+ elif e.focus=="purpose":note(c,d,t("A note to yourself. No order, no charge."))
+ elif e.focus in ["pin","improve","earlier","later"]:note(c,d,t("Pinned stops and stops tied to jobs won’t move."))
+ elif e.focus=="remove":note(c,d,t("This removes the stop from your draft. Your jobs stay active."))
+ elif e.focus=="plot" and a.itinerary.active() and e.rows!=a.itinerary.details:note(c,d,t("This route will replace your current one."),BRASS)
  elif not e.preview.is_empty() and e.preview.legs[0].price>0:
   note(c,d,t("Top up before departure · %d cr")%e.preview.legs[0].price,BRASS)
  else:note(c,d,t("Estimates exclude landing and stops"))
@@ -135,7 +135,7 @@ func picker(c,d,e):
   d.label(c,r.position.x+57,r.position.y+24,a.CATALOG[id].name,390,21,BASE if lit else INK)
   d.label(c,r.position.x+57,r.position.y+53,a.SECTORS[a.CATALOG[id].sector],390,17,BASE if lit else TEXT)
  if e.notice!="":note(c,d,e.notice,BRASS)
- else:note(c,d,t("Your reminder · No order or payment"))
+ else:note(c,d,t("A note to yourself. No order, no charge."))
  var actions_:={"prev":[t("Previous"),"back"],"next":[t("Next"),"next"],"cancel":[t("Cancel"),"clear"]}
  actions(c,d,e,a,["prev","next","cancel"] if total>1 else ["cancel"],509,actions_)
 
@@ -180,7 +180,7 @@ func compare(c,d,e):
  d.label(c,119,293,t("Suggested order"),310,20,BRASS)
  totals(c,d,293,e.proposal.after)
  strip(c,d,e,e.proposal.rows,321,e.proposal.after,true,true)
- note(c,d,t("Jobs and pinned stops keep their place"))
+ note(c,d,t("Pinned stops and stops tied to jobs won’t move."))
  actions(c,d,e,c.helm.a,["cancel","apply"],509,{"cancel":[t("Cancel"),"back"],"apply":[t("Use this order"),"course"]})
 
 func draw(c,d,e):

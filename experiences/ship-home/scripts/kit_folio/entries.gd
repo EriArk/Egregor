@@ -58,7 +58,7 @@ func card(sku: String) -> Dictionary:
 		var text := Catalog.card(sku)
 		# This line in the shared catalogue also mentions the optional course.
 		if sku == "lens" and not book.kit.has_wand():
-			text.description = t("Extends scanner and emitter range.")
+			text.description = t("Fit it to your scanner, Pulse or Prism for extra reach.")
 		_cards[sku] = text
 	return _cards[sku]
 
@@ -209,7 +209,7 @@ func _belt() -> Array:
 	for i: int in book.slots.size():
 		var thing := book.item(book.slots[i])
 		var entry := row("slot/" + str(i), slot_name(i), title(thing), thing)
-		entry.note = t("An empty slot is fine. Pick any carried item.")
+		entry.note = t("Leave the slot free or fill it with any gear you’re carrying.")
 		if book.rental:
 			if thing.is_empty():
 				rows.append(blocked(entry, t("Return the loan kit first.")))
@@ -275,7 +275,7 @@ func favorite(thing: Dictionary) -> Dictionary:
 	var sku: String = thing.sku
 	var label := t("Unpin model") if sku in book.favorites else t("Pin model")
 	var entry := row("favorite", label, t("Range favorites"), thing, "pin")
-	entry.note = t("Find the same model at Rusk’s counter.")
+	entry.note = t("Rusk stocks this model. You can check your favorites at his counter.")
 	return command(entry, book.favorite_action(sku))
 
 
@@ -297,8 +297,8 @@ func _actions(thing: Dictionary) -> Array:
 		var key := "take" if thing.on_wall else "hang"
 		var label := t("Return to bag") if thing.on_wall else book.store_label()
 		var mount := row(key, label, place(thing), thing, "ship")
-		mount.note = t("Choose a belt slot after taking it down.") if thing.on_wall \
-			else t("Removes it from your hands and belt.")
+		mount.note = t("It goes back in your bag. Want it handy? Pick a belt slot next.") if thing.on_wall \
+			else t("Once it’s in the locker, it’s out of your hands and off your belt.")
 		if key == "hang" and id == book.hand:
 			var last: String = book.kit.pair()[1]
 			mount.note += "  " + t("In hand") + "  ·  " + title(book.item(last if last != "" else "hands"))
@@ -331,7 +331,7 @@ func _facts(thing: Dictionary) -> Array:
 	rows.append(detail)
 	if thing.has("condition") and thing.source != "body":
 		var state := row("wear", condition(thing), t(SOURCE[thing.source]), thing, "work")
-		state.note = t("Below 20%, blows weaken or shots spread. Visit Rusk.")
+		state.note = t("Below 20%, expect weaker blows or wider spread. Rusk does repairs.")
 		rows.append(state)
 		var supply := row("supply", t("Supply"), "", thing, "charge")
 		match thing.ammo_source:
@@ -376,7 +376,7 @@ func _parts() -> Array:
 		else:
 			rows.append(link(entry, {"page": "mount", "part": part}, t("Choose an item")))
 	if rows.is_empty():
-		rows.append(empty(t("Rusk sells modules and plans."), "modules"))
+		rows.append(empty(t("Rusk sells modules and the plans to make them."), "modules"))
 	return rows
 
 
@@ -397,7 +397,7 @@ func change_part(thing: Dictionary, part: Dictionary, by_item: bool) -> Dictiona
 		if not mounted.is_empty() and not book.can_handle(mounted):
 			return blocked(entry, book.collect_hint())
 		if not Catalog.profile(thing.sku, thing.mods + [part.sku]):
-			return blocked(entry, t("Already fitted. Remove it first."))
+			return blocked(entry, t("One of these is fitted. Remove it first."))
 		next.mods.append(part.sku)
 		action.id = thing.id
 		entry.sub = t("Fit") if mounted.is_empty() else t("Move from %s") % title(mounted)
@@ -422,7 +422,7 @@ func _mount(part: Dictionary) -> Array:
 			rows.append(choice)
 	if rows.is_empty():
 		rows.append(empty(t("Check your locker or visit Rusk.") if book.dorm \
-			else t("No compatible item here. Check the wall or visit Rusk."), "modules"))
+			else t("Nothing here fits. Check your ship locker or see Rusk."), "modules"))
 	return rows
 
 
@@ -436,7 +436,7 @@ func _fit(thing: Dictionary) -> Array:
 				found = true
 		if not found:
 			var entry := row("need/" + sku, card(sku).name, card(sku).purpose, thing, "modules")
-			rows.append(blocked(entry, t("Rusk sells modules and plans.")))
+			rows.append(blocked(entry, t("Rusk sells modules and the plans to make them.")))
 	return rows
 
 

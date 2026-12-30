@@ -4,21 +4,21 @@ extends RefCounted
 ## another quest journal. No state writes, transactions or automatic travel.
 const Pier=preload("companion_pier.gd")
 const Orchard=preload("orchard_passage.gd")
-const STATUS:="Hull %d%%. Fuel %d out of %d."
-const BUS:="The %s module is missing. The slot is below deck."
-const REPAIR:="%s is at %d%%. Check it on the lower deck."
-const PRIORITY:="What needs attention?"
-const LOG:="What have we done?"
+const STATUS:="Our hull’s at %d%% and we’ve got %d out of %d fuel left."
+const BUS:="There’s an empty slot on the lower deck. We need the module for %s."
+const REPAIR:="I’d start on the lower deck with %s. It’s down to %d%%."
+const PRIORITY:="What needs fixing?"
+const LOG:="What trips do you remember?"
 const CARGO:="What about cargo?"
-const PROMISE:="Where is the delivery?"
+const PROMISE:="Where’s this cargo going?"
 const SELLA:="How is Sella?"
 const LANDINGS:=[
- "I remember %s. That was our latest landing.",
- "Our last port of call was %s, Captain.",
- "Last stop, %s. I still have the bearing.",
- "Last time we touched down at %s. Can we go back?",
+ "At %s. I like saying “we’ve landed”. Especially the “we” bit.",
+ "At %s, Captain. I took the liberty of remembering for both of us.",
+ "At %s. I still brace for the bump, even on a soft landing. Old habit.",
+ "At %s. Next time I want to see how long the water in the aquarium keeps rocking after we stop.",
  "Last landing recorded at %s.",
- "All four feet say %s. For once they agree."
+ "I asked all four tentacles. They say %s. Our first unanimous vote!"
 ]
 
 static func add(book:Dictionary,id:String,title:String,icon:String,source:String,args:=[],dest:=""):
@@ -59,7 +59,7 @@ static func list(facts)->Dictionary:
   var where:int=guide.destination(load)
   if where>=0 and where<h.flight.Regions.CONTACTS.size():
    var name:String=h.flight.Regions.CONTACTS[where].name
-   add(book,"freight",PROMISE,"cargo","Unload at %s. The freight desk has the receipt." if load.stage==2 else "Pick up the shipment at %s before leaving.",[name])
+   add(book,"freight",PROMISE,"cargo","It’s aboard. We unload at %s. The freight desk there needs your confirmation." if load.stage==2 else "We’ve got the job, but the cargo’s still at %s. That’s where we load up.",[name])
  elif aboard and not d.online():
   add(book,"cargo",CARGO,"cargo","Fit the module downstairs for freight. You can survey without it." if h.store.personal_modules.get("compression_matrix",0)>0 else facts.instruction("cargo"),[],"cargo")
  # Consult only the actual witnesses of a meeting, never the unrevealed
@@ -74,22 +74,25 @@ static func list(facts)->Dictionary:
  elif m.has("boarded"):
   add(book,"guest",SELLA,"friends","Sella is aboard. She needs a ride to Glass Atoll.")
  elif m.has("arranged"):
-  add(book,"guest",SELLA,"friends","Her trip is booked. Check the journal for her next stop.")
+  if Orchard.route(m)!="":
+   add(book,"guest",SELLA,"friends","Her trip is booked. Check the journal for her next stop.")
+  else:
+   add(book,"guest",SELLA,"friends","The courier found room for Sella. And both apple trees! The journal says how long till they arrive.")
  elif m.has("met") or m.has("lead"):
   add(book,"guest",SELLA,"friends","Let’s meet Sella at Reed pier 03 on Echo Orchard.")
  var logs:Dictionary=h.training.trip.payday.facts
  if logs.has("delivery") and not facts.memory.option_for("past_delivery") and logs.delivery.dest in h.flight.Regions.PORT_CONTACT:
   var port:String=h.flight.Regions.CONTACTS[logs.delivery.dest].name
-  add(book,"receipt",LOG,"manual","Our first shipment went to %s. The receipt is in the journal.",[port])
+  add(book,"receipt",LOG,"manual","Our first delivery! They took the cargo at %s. That receipt in our journal deserves a frame.",[port])
  elif logs.has("study") and not facts.memory.option_for("past_study") and h.store.field_scans.has(logs.study.id):
-  add(book,"study",LOG,"manual","I remember our first survey. Dr. Neri has the report at %s.",[h.flight.NAMES[h.flight.lab.SITE]])
+  add(book,"study",LOG,"manual","Our first field reading! I’d love to sit down with Dr. Neri at %s and compare notes.",[h.flight.NAMES[h.flight.lab.SITE]])
  if aboard:
   add(book,"health","How’s the ship?","ship",STATUS,[floori(a.hull),floori(a.fuel),int(a.TANK)])
  var spot:=Pier.topic(h,facts.memory)
  if not spot.is_empty():book["pier"]=spot
  var last:int=h.store.companion.get("last_port",-1)
  if last>=0 and last<h.flight.NAMES.size():
-  add(book,"landing","Where did we last land?","clock",facts.personal(LANDINGS),[h.flight.NAMES[last]])
+  add(book,"landing","Where did we land last?","clock",facts.personal(LANDINGS),[h.flight.NAMES[last]])
  if not aboard and h.visit_berth()>=0 and h.visit_berth()<h.flight.NAMES.size():
   add(book,"site","Where are we?","pin","We’re at %s.",[h.flight.NAMES[h.visit_berth()]])
  return book

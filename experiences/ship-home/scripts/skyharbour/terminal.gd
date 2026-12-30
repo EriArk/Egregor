@@ -137,7 +137,7 @@ func reason(ship, terms: Dictionary) -> String:
 		if action == Slip.HOLD and not world.devices.online():
 			return book.Freight.t("Install the compression module on the lower deck first.")
 		if action == Slip.HOLD and store.drift.stock.get("relay", 0) < 1:
-			return t("Bring a relay or order one from the yard.")
+			return t("No relay in the hold. Bring one along or let the yard supply it.")
 		return ""
 	if action == Slip.FIT and phase(port) == ABOARD or action == Slip.OPEN and phase(port) == FITTED:
 		return ""

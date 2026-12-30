@@ -7,15 +7,15 @@ const L = preload("../game_language.gd")
 const CLIENT := "rift/watch"
 const HELP := "assist"
 const BRIEF := {
-	HELP: "Fight in both waves. Use two weapon moves and score a kill, or defeat the Warden and one more foe. A wand hit in each wave also works.",
-	"air_defence": "Jump and hit a charging foe with a weapon, or land a diving strike.",
-	"party_guarded": "Stop a blast aimed at each scout. Kill or stagger the attacker during the red warning.",
-	"retreat_covered": "On the way back, move beyond the red circle towards the post. Stop its caster with a weapon.",
-	"expedition_protected": "Intercept a blast for the scouts. Take out the wisps before you kill the Warden with a weapon.",
-	"spell_combined": "Overlap two different elements on the ground. Hit a foe with their blend.",
-	"hazard_dispersed": "Stop a blast aimed at a scout with a spell. Try Frost during the red warning.",
-	"ward_held": "Keep a Link on the Warden until it ends. Leave the Warden alive for the whole Link.",
-	"flow_balanced": "Dispel a blast aimed at a scout. Hit with two forms and three elements, including a blend."
+	HELP: "With a weapon, hit in both waves. Land two different moves and get a kill, or kill the Warden and one other foe. With a wand, land a spell in each wave.",
+	"air_defence": "While a foe charges a blast, jump and strike them with your weapon. A diving strike also counts.",
+	"party_guarded": "Stop a blast for each scout. Kill or stagger the attacker while the scout’s in the red circle.",
+	"retreat_covered": "On the way back, move past the scout’s red circle towards the post. Stop the caster with your weapon.",
+	"expedition_protected": "Use your weapon to stop a blast aimed at a scout and kill at least one wisp. Kill the Warden last, also with your weapon.",
+	"spell_combined": "Cross two different elemental trails on the ground. Hit an enemy with the blend.",
+	"hazard_dispersed": "When a scout’s in a red circle, interrupt the attacker with a spell. Try Frost.",
+	"ward_held": "Keep the Link on the Warden until it runs out. The Warden must stay alive and in sight.",
+	"flow_balanced": "Dispel a blast threatening a scout. Land hits with two spell forms and three elements. One element must be a blend."
 }
 const HINT := {
 	HELP: "Cover the scouts",

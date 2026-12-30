@@ -11,13 +11,13 @@ const DESTINATIONS=[
  ["computer","Ship computer",2,"Systems, cargo, market, clan, business and reports."],
  ["wardrobe","Wardrobe",1,"Change outfits, individual pieces and colours."],
  ["workbench","Fabricator",3,"Print clothing and empty cartridges."],
- ["refinery","Refinery",4,"Turn ore and plants into cartridges."],
- ["galley","Kitchen",8,"Prepare a meal from your supplies."],
- ["tank","Aquarium",5,"Move fish between your collection and the tank."],
+ ["refinery","Refinery",4,"Make metal cartridges from ore and dye cartridges from plants."],
+ ["galley","Kitchen",8,"Pick a recipe and cook with what’s in the pantry."],
+ ["tank","Aquarium",5,"Pick a fish for the tank or move one back to your collection."],
  ["trophies","Trophies",7,"Browse your game trophies."],
  ["decorate","Decorate",9,"Place or move furniture, pictures and posters."],
  ["cargo","Cargo",6,"Check freight and samples."],
- ["switchboard","Engineering","charge","Power and circuit breakers."],
+ ["switchboard","Engineering","charge","Distribute power and check the circuit breakers."],
  ["fuel-loop","Fuel system","fuel","Check fuel and request service at a station."]]
 const DOMAINS={"Decorate":"controls","Ship computer":"devices","Fabricator":"devices","Refinery":"devices","Fuel system":"devices",
  "Wardrobe":"wardrobe","Cargo":"mission","My ship":"atlas","Spacewalk":"atlas","Disembark":"dock",
@@ -26,8 +26,8 @@ const POST_ICONS={"computer":"course","switchboard":"charge","cargo":"launch","p
 const POSTS={
  "computer":["Navigation","Plot a route from the left console."],
  "switchboard":["Engineering","Manage power on the right."],
- "cargo":["Fighter","Fly from the lower hangar."],
- "pilot":["My ship","Return home and stay in the crew."]}
+ "cargo":["Fighter","Pilot the fighter from the lower hangar."],
+ "pilot":["My ship","Return to your ship without leaving the crew."]}
 var tiles:Array[Button]=[]
 var destinations:Dictionary={}
 var exit_tile:=Button.new()
@@ -198,13 +198,13 @@ func refresh() -> void:
   description.text=_text("Choose a pressure suit at the airlock.") if ship.eva.in_space() else _text("Take the lower lift to %s.")%f.NAMES[f.berth]
   if ship.eva.in_space() and ship.eva.blocker()!="":description.text=ship.eva.blocker()
  elif selected=="splitter":
-  description.text=_text("Lower deck · Convert local supplies to fuel.")
+  description.text=_text("Lower deck · Turn supplies aboard your ship into fuel.")
  elif selected=="radio-scanner":
-  description.text=_text("Tune the scanner beside the computer.")
+  description.text=_text("Tune in to signals at the receiver beside the computer.")
  elif selected in destinations:
   var i:=tiles.find(destinations[selected])
   var info:=_text(DESTINATIONS[i][3])
-  if selected=="pilot" and f.autopilot.active():info=_text("Return to the helm on autopilot.")
+  if selected=="pilot" and f.autopilot.active():info=_text("Autopilot is flying. Return to the helm.")
   if selected=="workbench" or selected=="refinery":
    var job:=int(selected=="refinery")
    if plant.ready_jobs[job]>0:info=_text("Collect the finished order." if plant.ready_jobs[job]==1 else "Collect finished orders.")
@@ -214,7 +214,7 @@ func refresh() -> void:
    info=_text("Fuel %d%%")%roundi(a.fuel/a.TANK*100)+"   ·   "+_text("Service available." if service else "Refill at a station.")
   description.text=(_text("Lower deck")+"   ·   " if i>=9 else "")+info
  if selected in ship.studio.readers and not a.world.devices.online(selected):
-  description.text=_text("Wardrobe available · Hold at the booth to fit the dye module.") if selected=="wardrobe" else a.world.devices.hint(selected)
+  description.text=_text("You can change clothes now. Hold Interact at the booth to fit the dye module.") if selected=="wardrobe" else a.world.devices.hint(selected)
  if ship.crew.bridge.guest and selected in POSTS:
   var index=["pilot","computer","switchboard","cargo"].find(selected)
   var operator=ship.crew.roles[index]

@@ -40,6 +40,8 @@ var shafts:Shafts
 var sward:ShaderMaterial
 var understory:ShaderMaterial
 var tile_seed:int
+const FieldWalk=preload("fieldwalk/route.gd")
+var fieldwalk:FieldWalk
 var habitat_ready:=false
 var habitat_cut:=Rect2()
 var habitat_layout:={}

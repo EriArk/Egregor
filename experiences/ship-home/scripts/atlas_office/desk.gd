@@ -32,7 +32,7 @@ func offer() -> void:
 	if Press.owner(pc.ship).is_empty():
 		return
 	pc.add_entry(Press.t("Atlas office"), Press.t("Field notes"),
-			Press.t("Publish research and charts from your own travels. Reopen an edition to mark its destination."), "atlas-office")
+			Press.t("Turn your field notes into studies and charts. Open a published page to mark its destination."), "atlas-office")
 	pc.items.back().merge({"symbol": "chart", "cta": Press.t("Field notes")})
 
 

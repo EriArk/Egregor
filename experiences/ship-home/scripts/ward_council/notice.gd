@@ -10,16 +10,16 @@ const JOBS := ["Survey the footbridge", "Stock a shelter", "Light the landing", 
 		"Restore the power loop", "Walk a resident home", "Assign a guide team",
 		"Balance the watches", "Share relief kits", "Reopen dispatch"]
 const TASKS := [
-	"Check both bridge markers with me. We can guide one more group each way.",
-	"Bring blankets to the office. Choose which watch gets two extra crossings.",
-	"Match our beacon and check the lit route to the office.",
-	"Carry our signal to another village. Check their quay and report back here.",
-	"Route power to the longer queue. Test the circuit on both banks and return.",
-	"Walk with me past both bridge markers. Register the route at the office.",
-	"Bring the guides to the office. Choose a watch for two extra crossings.",
-	"Cover both watches. Choose which one gets the spare guide.",
-	"Send kits to two villages. Cover opposite watches and report back here.",
-	"Cover the longer queue first. Check both desks and reopen dispatch."
+	"Check both bridge markers with me. We’ll have room for one more group each way.",
+	"Take these blankets to the office. Which watch can take two more groups across?",
+	"See our beacon? Match its colour, then check the lights all the way to the office.",
+	"Show the other village our beacon colour. Check their quay and bring the report back here.",
+	"Power the watch with the longer queue at sign-up. Test the circuit on both banks and return.",
+	"Walk home with me? We’ll pass both markers on the bridge and log the route at the office.",
+	"Take the guides to the office. They can cover two more crossings. Morning or evening?",
+	"Get both watches covered. We’ve got a spare guide. Who needs a hand?",
+	"A kit for each village. One takes mornings, the other evenings. Bring the report back here.",
+	"Take the longer queue on the sign-up sheet first. Check both desks and reopen dispatch."
 ]
 const SEALS := ["File the survey", "Deliver blankets", "Open the lit path", "Open both posts",
 		"Restore power", "Finish the walk", "Deploy guides", "Post the roster", "Release both kits", "Open dispatch"]
@@ -62,10 +62,10 @@ static func clue(order: Dictionary) -> String:
 			return t("Home beacon · %s") % signal_name(order.home % 2)
 		Watch.RELIEF:
 			if order.step == 1:
-				return t("Home has %s. Cover the other watch.") % shift(order.choice)
+				return t("The first village took the %s watch. We’ll take the other one.") % shift(order.choice)
 		Watch.GRID, Watch.OFFICE:
-			return t("Waiting at sign-up · Evening %d · Morning %d") % order.gaps
-	return t("Walk past both markers on the bridge.")
+			return t("Groups waiting at sign-up · Evening %d · Morning %d") % order.gaps
+	return t("Pass both bridge markers in order. Watch for the lights to turn green.")
 
 
 static func action(order: Dictionary, option: int) -> String:

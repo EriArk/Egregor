@@ -7,28 +7,28 @@ const ID:="companion/fox"
 const DOMAIN:="helper-talk"
 # Same order as the six personalities in companion_memory.gd.
 const ASIDES:=[
- "I like the little click your boots make. I know it’s you before I look up.",
- "I can offer you my full attention. Tea is a little beyond my fittings.",
- "A quiet watch is a good watch. It’s better with company.",
- "I wonder how the ship sounds to a fish in the tank.",
- "Listening with both ears. One would do, but I like to be thorough.",
+ "There’s a little double click to your step. I always know it’s you before I even look up.",
+ "You have my undivided attention, Captain. I’d offer you tea as well, but I seem to be missing a spout.",
+ "Give me a quiet watch any day. Especially if it’s you and me on it.",
+ "If we dipped a microphone into the aquarium, could we hear the ship the way a fish does?",
+ "Both ears on duty. One would be sufficient, but I like to cross-check.",
  "My left ear votes for a nap. My right ear wants to hear everything."
 ]
 const AGAIN:=[
- "Sometimes I purr just to hear the deck hum along.",
- "Shall I keep you company? No appointment needed.",
- "Funny how your footsteps make this place feel like home.",
- "If I could draw a chart of sounds, what would we put in the middle?",
- "Requesting permission to spend a moment doing absolutely nothing.",
- "Four arms, two ears, one very ticklish spot. Classified."
+ "Sometimes I start purring very softly, just to see if the deck will hum along. It does.",
+ "Shall I keep you company, Captain? Let me see… Yes, I can give you the rest of my watch.",
+ "I’d know your footsteps on any deck. Soon as I hear them, I’m home.",
+ "Let’s draw a map of the ship with nothing but sounds. Which one goes right in the middle?",
+ "Requesting one minute of complete idleness. Shall I put you down for one too?",
+ "Four tentacles, two ears and one very ticklish spot. No, you don’t get to guess where."
 ]
 const SHORE:=[
- "I like to listen with one ear to the ground. A whole other world down there!",
- "If I hover, I can hear your steps without mine getting in the way."
+ "Have you ever listened with one ear to the ground? I keep wondering what they’re all so busy with down there.",
+ "Know why I like to hover? I can listen to your footsteps without mine getting in the way."
 ]
 const HEADSET:=[
  "You can whisper. I’m right here in your ear.",
- "I’ll keep you company on this end of the line."
+ "Still here. You don’t have to keep talking for me to stay."
 ]
 static var _translations:Array=[]
 var panel

@@ -548,14 +548,14 @@ func change(ship,id:int,action:String,shown:Dictionary={})->String:
    settlement.records.erase(id)
   elif value!=3:return error
   elif action=="request":
-   if order>=0:return t("Launch assigned to %s")%address(order)
+   if order>=0:return t("The launch is bound for %s")%address(order)
    order=id
   elif action=="land":
    if order!=id or not towing:return error
    order=-1;towing=false;passage=false;sites[id]=4
   elif action=="charter":
    if order==id:return error
-   if world.captain_credits<cost(id):return t("Short of credits? Escort the launch for free.")
+   if world.captain_credits<cost(id):return t("Short on credits? You can escort the launch for free.")
    if depot.credits>2147483647-cost(id):return error
    world.captain_credits-=cost(id);depot.credits+=cost(id)
    sites[id]=4
@@ -728,8 +728,8 @@ func assignments(ship,history:bool,only:=-1,compact:=false)->Array:
   if n==3:tip=t("Visit the survey beacon")
   if base:tip=t("Align both relays") if n<7 else finish
   if handed:tip=Settlement.t("Camp handed over")
-  if issued:tip=t("Escort the launch") if towing else t("Dock at any station. Collect the launch here.")
-  if issued and passage:tip=t("Expedition covers the jump to %s")%name
+  if issued:tip=t("Escort the launch") if towing else t("Dock at any station, then choose “Collect the launch” here.")
+  if issued and passage:tip=t("Jump to %s paid for by the expedition")%name
   if commissioned:tip=t("Trade post")
   var item:={"key":key(id),"title":title+"  ·  "+name,"art":"atoll" if not base else "yard",
    "frontier":id,"goal":-1,"pay":0,"tip":tip,"steps":steps,"drop":"","locked":"",
@@ -741,7 +741,7 @@ func assignments(ship,history:bool,only:=-1,compact:=false)->Array:
     item.pay=contract.shares.captain
     if contract.shares.own_fuel:
      var warning:=LaunchDesk.t("Used pass · Fly on your fuel")
-     item.tip=warning if towing else t("Dock at any station. Collect the launch here.")+" "+warning
+     item.tip=warning if towing else t("Dock at any station, then choose “Collect the launch” here.")+" "+warning
   if issued:result.push_front(item)
   else:result.append(item)
  if history and only<0 and not album.empty():album.append_pages(ship,result)

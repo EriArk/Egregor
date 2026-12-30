@@ -348,7 +348,7 @@ func update(dt:float) -> void:
  # A delayed dispatch reply outranks an unsubmitted survey. A finished
  # job, on the other hand, never takes control of a second booking.
  if _booking_pending():
-  coach._hint("","Checking dispatch","Wait for the station to confirm your request.");return
+  coach._hint("","Checking dispatch","We’re waiting for the station’s reply about the freight.");return
  var held:Dictionary=pc.freight.manifest()
  if not held.is_empty() and progress.field_only:
   clear_receipts()
@@ -358,7 +358,7 @@ func update(dt:float) -> void:
  if held.is_empty() and lot=="" and (progress.field_only or first_report.is_empty()):
   if ship.outside and can_finish_scan():
    target=-1
-   coach._hint("",reading_hint(_recorded_scan()),text("Your reading is saved. Gathering a sample is optional."))
+   coach._hint("",reading_hint(_recorded_scan()),text("Scan saved. Head back now or stay and collect a sample."))
    return
   if _select_study():
    enter("finish")
@@ -382,9 +382,9 @@ func _report(dt:float) -> void:
  if not ready_to_file():
   if settled>0.:settled=0.
   if coach._covered():coach.hide()
-  elif ship.outside:coach._hint("",text("Return aboard for your voyage report."),description())
+  elif ship.outside:coach._hint("",text("To file your voyage report, return to the deck while docked."),description())
   elif ship.flight.mode!=ship.flight.Mode.BERTH:_return_to_port()
-  else:coach._hint("",description(),text("Return aboard for your voyage report."))
+  else:coach._hint("",description(),text("To file your voyage report, return to the deck while docked."))
   return
  coach.hide()
  settled+=dt
@@ -436,7 +436,7 @@ func _fuel_help(id:int) -> bool:
 
 func _refuel(needed:int) -> void:
  var fuel:=text("%.0f fuel aboard · %d needed")%[ship.flight.avionics.fuel,needed]
- coach._hint("",story.text("Refuel at the helm or use the splitter below."),text("%s. Choose Refuel, or Dock shift if you have no credits.")%fuel)
+ coach._hint("",story.text("Refuel at the helm or use the splitter below."),text("%s. No credits to refuel? Check for a dock shift.")%fuel)
 
 # Use the same funded, reachable offers as the mission desk. A suggestion
 # never reserves a pallet, selects a destination or changes the journal pin.
@@ -472,7 +472,7 @@ func _trip() -> void:
   if progress.field_only:
    _field();return
   if pc.use_shared_freight() and not pc.captain_freight.ready_manifest:
-   coach._hint("","Checking dispatch","Waiting for your freight list. You can start a survey while you wait.");return
+   coach._hint("","Checking dispatch","The freight list hasn’t come in yet. You can start an island survey in the meantime.");return
   var cancelled:=lot!=""
   lot="";local_cargo="";target=-1
   if coach.lesson!="booking":enter("booking")
@@ -485,7 +485,7 @@ func _trip() -> void:
    else:coach._hint("",payday.route_label(quote),_terms(quote),false,story.text("Fit the compression module in the hold."))
    return
   var offer:=_offer()
-  if offer.is_empty():coach._hint("","No short haul here",text("Another port or a survey for Dr. Neri."))
+  if offer.is_empty():coach._hint("","No short haul here",text("Another port might have freight. Or you could survey an island for Dr. Neri."))
   else:coach._hint("",payday.route_label(offer),_terms(offer))
   return
  var changed:bool=held.id!=lot or held.shared!=(local_cargo=="")
@@ -581,13 +581,13 @@ func _no_patch() -> void:
  target=-1
  var island:=_island(false,true)
  if island>=0 and _fuel_help(island):return
- coach._hint("","No local samples in range",text("Dr. Neri can use a reading from any island."))
+ coach._hint("","No local samples in range",text("Dr. Neri can use scans from any island. Even a mined-out vein will do."))
 
 func _scan_here() -> void:
  var sku:=_patch(ship.visit_berth())
- var goal:=text("Dr. Neri can use a reading from any island.")
+ var goal:=text("Dr. Neri can use scans from any island. Even a mined-out vein will do.")
  if sku!="":goal=text("Scan %s for Dr. Neri")%good(sku)
- coach._hint("",goal,text("A recorded discovery or a sample is enough. You keep the sample."))
+ coach._hint("",goal,text("A scan or a sample will do. Whatever you collect is yours to keep."))
 
 func _field() -> void:
  var f=ship.flight
@@ -678,8 +678,8 @@ func _survey_description() -> String:
   if ship.desktop_input:station=L.t(station,"school-map")
   return story.text("Use the splitter below deck or fly on thrusters to %s for fuel. A dock shift can cover the cost.")%station
  if goal>=0 and ship.passage_site()!=goal:
-  return story.text("%s · %s. Scan a specimen and return aboard. No cargo module needed.")%[a.CATALOG[goal].name,f.autopilot.cost_line(f,goal)]
- return story.text("Scan a specimen and bring back the reading. You can leave the sample on the island.")
+  return story.text("%s · %s. Scan a find and come back aboard. No compression module needed.")%[a.CATALOG[goal].name,f.autopilot.cost_line(f,goal)]
+ return story.text("Scan a find on the island. Back aboard, send the reading to Dr. Neri. You can leave the specimen where it is.")
 
 func description() -> String:
  if progress.decision=="complete" or (progress.decision=="unset" and has_passage()):return next_chapter()
@@ -692,7 +692,7 @@ func description() -> String:
    if filed.get("id")==lot and filed.shared==_delivery.shared:
     return receipt()+" · "+payday.received_note(filed.dest,true)
    return receipt()
-  return text("Return aboard for your voyage report.")
+  return text("To file your voyage report, return to the deck while docked.")
  if progress.decision=="unset" and (not _filed("study").is_empty() or not _filed("delivery").is_empty()):
   return payday.brief()
  if _open_choice():
@@ -700,7 +700,7 @@ func description() -> String:
   if not stock.is_empty():return text("Report for Dr. Neri · %s")%good(ship.store.last_scan if ship.store.last_scan in stock else stock[0])
   var scan:=_recorded_scan()
   if scan!="":return reading_hint(scan)
- if _booking_pending():return text("Wait for the station to confirm your request.")
+ if _booking_pending():return text("We’re waiting for the station’s reply about the freight.")
  var pc=ship.computer
  var held:Dictionary=pc.freight.manifest()
  var slots=ship.flight.avionics.world.devices
@@ -714,11 +714,11 @@ func description() -> String:
  if not slots.online():
   var reason:String=slots.blocked(ship)
   if reason!="":return text(reason)
-  return text("Fit a compression module downstairs for deliveries, or survey an island without cargo.") if held.is_empty() else text("For deliveries, fit a compression module at Cargo Hold on the lower deck.")
+  return text("For deliveries, fit the compression module in the hold below deck. You can survey an island without it.") if held.is_empty() else text("For deliveries, fit a compression module at Cargo Hold on the lower deck.")
  if pc.use_shared_freight() and not pc.captain_freight.ready_manifest:
-  return text("Waiting for your freight list. You can start a survey while you wait.")
+  return text("The freight list hasn’t come in yet. You can start an island survey in the meantime.")
  var offer:=_offer()
- return _terms(offer) if not offer.is_empty() else text("Another port or a survey for Dr. Neri.")
+ return _terms(offer) if not offer.is_empty() else text("Another port might have freight. Or you could survey an island for Dr. Neri.")
 
 # The original English receipt remains the save value. Rebuild the displayed
 # line only from matching signed freight data, never from simulated stock.

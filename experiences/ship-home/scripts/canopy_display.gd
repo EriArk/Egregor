@@ -15,6 +15,7 @@ var flight
 var pilot
 var open_pad:=-1
 const Orders=preload("helm_orders.gd")
+var radio_text:=preload("ship_call_layout.gd").new()
 var instruction:=""
 var stand_fraction:=0.0
 var approach:=false
@@ -199,7 +200,9 @@ func paint() -> void:
   text_at(Vector2(103,259),survey.hint,INK,18)
  var redundant:bool=(flight.autopilot.active() and systems.reply.begins_with("Autopilot · ")) or (survey.guiding_cell(flight)>=0 and systems.reply.begins_with("Survey entry · "))
  if systems.reply_time>0 and not redundant and not (systems.deployed and (systems.reply.contains(" shield  ") or systems.reply.begins_with("Shield down"))):
-  text_at(Vector2(104,306),Orders.feedback(systems.reply),INK,19)
+  radio_text.set_message(Orders.feedback(systems.reply),instruction_font(),PIXELS.x-208)
+  for i in radio_text.lines.size():
+   text_at(Vector2(104,306-22*(radio_text.lines.size()-1-i)),radio_text.lines[i],INK,radio_text.px)
  elif systems.deployed and systems.incoming<=0 and not instruction.is_empty() and (systems.route>=0 or systems.CATALOG[systems.target].kind!="hostile"):
   # The weapon reticle uses the bottom of the glass. Reuse the idle
   # feedback line to explain why the selected drive cannot engage.

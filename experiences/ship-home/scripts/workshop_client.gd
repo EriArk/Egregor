@@ -443,7 +443,7 @@ func _packet(packet:Dictionary) -> void:
   fish_error=str(packet.get("error",{}).get("code","")).replace("_"," ").capitalize()
   if method=="workshop.fishdisplay":
    # The write may have committed even when its reply was lost. Read before offering another move.
-   fish_move_note={"Aquarium Full":"Aquarium full. Return a fish to make room.","Fish Unavailable":"This fish is no longer in your inventory."}.get(fish_error,"")
+   fish_move_note={"Aquarium Full":"Tank full. Move a fish back to the livewell or inventory.","Fish Unavailable":"This fish is no longer in your inventory."}.get(fish_error,"")
    fish_ready=false;read_fish();return
   if fish_error=="Service Busy" and entry.attempts<3:
    fish_busy=true;fish_error=""

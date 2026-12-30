@@ -4,9 +4,15 @@ extends "../quay_crew/gesture.gd"
 ## palm solve. Only this instance poses the rig. No passenger or roster entry.
 const Case = preload("case.gd")
 const FieldKit = preload("kit.gd")
+const Body = preload("../locomotion/resident_body.gd")
+const STREET := 8 # EgregoreFlight.WALK_LAYER
+const CLEAR := Body.RADIUS + .25 + .02
 const STEP := .21
 const SOLE := Vector3(0., -.06785, .032)
 var instrument: MeshInstance3D
+var _body: Body
+var _walker: CharacterBody3D
+var _waiting := false
 var _plan
 var _water := .0
 var _heading := .0
@@ -30,14 +36,74 @@ func install(kit: FieldKit, plan, spring: Vector3, visitor: Vector3, stage: Stri
 	prepare()
 	instrument = kit.probe(self)
 	_plan = plan
+	_waiting = not _find_stance(visitor, spring)
+	if _waiting:
+		hide()
+		set_process(false)
 	var water := spring - position
 	_water = atan2(water.x, water.z)
 	attend(visitor, stage)
 	rotation.y = _heading
 	_feet = [_contact(0, _heading), _contact(1, _heading)]
 	animate(.0)
+	_body = Body.new()
+	# FieldKit continues the scanner ray beyond this RID, including the
+	# last few centimetres to the speaker. Walls still stop the reading.
+	_body.add_to_group(&"scanner_glass")
+	add_child(_body)
+	_body.show()
+
+# The field renderer supplies the actual walker after sync. Own only the
+# bit we added, even if a transfer replaces the entire mask before unload.
+func bind_walker(walker: CharacterBody3D) -> void:
+	if _walker != walker: _release_walker()
+	if not is_instance_valid(walker) or not (walker.collision_mask & STREET) \
+			or (walker.collision_mask & Body.PERSON_LAYER) or not is_visible_in_tree() \
+			or not walker.is_inside_tree() or walker.get_world_3d() != get_world_3d(): return
+	_walker = walker
+	walker.collision_mask |= Body.PERSON_LAYER
+
+func _release_walker() -> void:
+	if is_instance_valid(_walker):
+		_walker.collision_mask &= ~Body.PERSON_LAYER
+	_walker = null
+
+func _exit_tree() -> void:
+	_release_walker()
+
+# Talk parks the pilot before framing the portrait. Its camera excludes
+# the speaker RID, but this performer's torso is a separate child.
+func holding_chat(active: bool) -> void:
+	_body.visible = not active
+
+func _occupied(visitor: Vector3) -> bool:
+	var delta := position - visitor
+	return absf(delta.y) < Body.HEIGHT and delta.slide(U).length_squared() < CLEAR * CLEAR
+
+# A resumed visit can put the pilot right on the last trail sample.
+# Choose once, before planting either boot. Stay within the .85 m mark.
+func _find_stance(visitor: Vector3, spring: Vector3) -> bool:
+	if not _occupied(visitor): return true
+	var away := (position - visitor).slide(U).normalized()
+	if away.is_zero_approx(): away = (spring - position).cross(U).normalized()
+	if away.is_zero_approx(): away = Vector3.RIGHT
+	for turn: int in [0, 1, -1, 2, -2, 3, -3, 4]:
+		var at := position + away.rotated(U, turn * PI * .25) * (CLEAR + .10)
+		if (at - visitor).slide(U).length_squared() < CLEAR * CLEAR: continue
+		var flat := Vector2(at.x, at.z)
+		if not _plan.safe(flat, Body.RADIUS): continue
+		at.y = _plan.floor_height(flat)
+		if not at.is_finite() or absf(at.y - position.y) > .15: continue
+		position = at
+		return true
+	return false
 
 func attend(visitor: Vector3, stage: String) -> void:
+	if _waiting and not _occupied(visitor):
+		_waiting = false
+		show()
+		set_process(true)
+		reset_physics_interpolation()
 	var to_pilot := visitor - position
 	_engaged = to_pilot.length() < (3.6 if _engaged else 2.75)
 	_reading = stage == "decide"

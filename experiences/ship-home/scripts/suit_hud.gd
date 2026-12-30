@@ -2,6 +2,7 @@
 extends Control
 ## On-foot visor. The two clusters leave the reticle, interactions and toolbelt clear.
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Channel=preload("field_channel.gd")
 const HP:=Color("ff777c")
 const SHIELD:=Color("78e8ff")
 const ENERGY:=Color("ffe197")
@@ -23,7 +24,7 @@ var figures:=FontVariation.new()
 func _ready() -> void:
  mouse_filter=MOUSE_FILTER_IGNORE
  set_anchors_and_offsets_preset(PRESET_FULL_RECT)
- figures.base_font=ThemeDB.fallback_font
+ figures.base_font=Channel.L.font_for(Channel.L.current())
  figures.variation_embolden=.6
  figures.variation_transform=Transform2D(Vector2(1,0),Vector2(-.15,1),Vector2.ZERO)
  visibility_changed.connect(_reset)
@@ -127,7 +128,7 @@ func _draw() -> void:
  if impact>0:
   if hit_tone==HP:_rail(Vector2(-55,52),193,7,Color(hit_tone,impact*1.7))
   else:_rail(Vector2(-51,44),193,5,Color(hit_tone,impact*1.7))
- if stance!="":_word(Vector2(-60,81),stance,16,Deck.INK,true)
+ if stance!="":_word(Vector2(-60,81),Channel.t(stance),16,Deck.INK,true)
  if not resources:return
  draw_set_transform(Vector2(edge,size.y-25))
  if capacity[2]>0:

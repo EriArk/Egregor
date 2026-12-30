@@ -87,7 +87,7 @@ func talk(ship)->void:
  if target!=book.passengers.target:return
  var role:=Ledger.role(book,target)
  var options:={"role":role,"camera":false,"alive":_alive.bind(ship),"done":_release.bind(ship),
-  "note":Ledger.garden("Take %s to the village office at %s")%[Ledger.person(target),book.address(target)]}
+  "note":Ledger.garden("%s is aboard. Next stop, the village office at %s")%[Ledger.person(target),book.address(target)]}
  w.acknowledge(actor.target())
  if not Aboard.begin(ship,Ledger.identity(target),caption(ship),"specialist",actor.guest,{"role":role},
   options,Ledger.t(Ledger.NEED[role])):return

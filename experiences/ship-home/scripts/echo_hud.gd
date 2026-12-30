@@ -16,6 +16,13 @@ func configure(scene,layer:CanvasLayer) -> void:
  layer.add_child(self);set_anchors_and_offsets_preset(PRESET_FULL_RECT)
  hide()
 
+# Leave the compass and tally on the left and the suit gauges on the
+# right. Move the actual touch target with the ribbon on narrow screens.
+func ribbon_origin(normal:Vector2,screen:Vector2,extent:Vector2)->Vector2:
+ if screen.x>=extent.x+688.:
+  return Vector2((screen.x-extent.x)*.5,normal.y)
+ return Vector2(normal.x,maxf(normal.y,screen.y-extent.y-76.))
+
 func refresh() -> void:
  var trail=home.region_session.shore.campus.guide(home.island_trail())
  var guiding:bool=trail!=null and trail.destination>=0
@@ -29,8 +36,11 @@ func refresh() -> void:
  queue_redraw()
 
 func label(at:Vector2,msg:String,tone:Color,px:=18) -> void:
- var font:=ThemeDB.fallback_font
- var point:=at-Vector2(ceilf(font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x/2.),0)
+ var font:=Lang.font_for(Lang.current())
+ # Keep the marker in world space. Only the text moves at the frame edge.
+ var width:=ceilf(font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x)
+ var x:=clampf(at.x-ceilf(width*.5),12.,maxf(12.,size.x-12.-width))
+ var point:=Vector2(x,clampf(at.y,px+6.,maxf(px+6.,size.y-9.)))
  draw_string_outline(font,point,msg,HORIZONTAL_ALIGNMENT_LEFT,-1,px,4,EDGE)
  draw_string(font,point,msg,HORIZONTAL_ALIGNMENT_LEFT,-1,px,tone)
 
@@ -74,7 +84,7 @@ func _draw() -> void:
    # The course already has a verb and landmark in its own ribbon.
    # A building label here can hide the actual handle or face.
    if not trail.guiding_course():
-    label(at-Vector2(0,17),"%s  %d m"%[trail.nodes[trail.destination].name,ceili(trail.remaining)],FX.GOLD,16)
+    label(at-Vector2(0,17),Lang.t("%s  %d m","crown-watch")%[trail.nodes[trail.destination].name,ceili(trail.remaining)],FX.GOLD,16)
  if not rift.gate:return
  if rift.watch.draw(self,rift):
   threats(center)
@@ -86,15 +96,15 @@ func _draw() -> void:
   if distance<3.6 or distance>68:return
   var here:=point_to(rift.global_position+Vector3.UP*2.63,FX.VIOLET)
   if here.is_finite():
-   mark(here,FX.VIOLET);label(here-Vector2(0,16),"Echo rift  %d m"%roundi(distance),FX.VIOLET,16)
+   mark(here,FX.VIOLET);label(here-Vector2(0,16),Lang.t("%s  %d m","crown-watch")%[Lang.t("Echo rift","crown-watch"),roundi(distance)],FX.VIOLET,16)
   return
  var corner:=Vector2(115,115)
  mark(corner-Vector2(80,6),FX.VIOLET)
- var title="Echo rift   %d / 2"%rift.wave
- if rift.shared() and rift.link().actors.size()>1:title="Co-op rift   %d / 2"%rift.wave
+ var together:bool=rift.shared() and rift.link().actors.size()>1
+ var title:=Lang.t("Co-op rift" if together else "Echo rift","crown-watch")+"   %d / 2"%rift.wave
  label(corner,title,Deck.INK,19)
  if rift.intermission>0:
-  label(Vector2(center.x,115),"Warden incoming",FX.GOLD,21)
+  label(Vector2(center.x,115),Lang.t("Warden incoming","crown-watch"),FX.GOLD,21)
  if not home.foot.visible:
   var spells:bool=home.foot.can_cast()
   var strike:=Lang.t("Strike","school-range")
@@ -133,6 +143,9 @@ func threats(center:Vector2) -> void:
   if foe.bud:tone=FX.GOLD
   var at:=point_to(foe.visual.global_position+Vector3.UP*(2.5 if foe.bud else (1.1 if foe.elder else .83)),tone)
   if not at.is_finite():continue
+  # Keep the sight, contact, and reticle in world space. Skip a floating
+  # tag behind the radar or yield tally. Incoming attacks are still timed.
+  if rift.on_crown() and at.x<403. and at.y<(252. if home.store.bloom_pack.max()>0 and at.x<280. else 207.):continue
   var strength:float=foe.pools.health/foe.pools.max_health
   draw_rect(Rect2(at-Vector2(42,3),Vector2(84,8)),EDGE)
   draw_rect(Rect2(at-Vector2(40,1),Vector2(80*strength,4)),tone)
@@ -140,14 +153,14 @@ func threats(center:Vector2) -> void:
   if foe.warning_left>0:
    draw_arc(at+Vector2(58,0),9,-PI*.5,TAU*(1.-foe.warning_left/rift.WARNING_TIME)-PI*.5,22,FX.GOLD,3,true)
   var text:="Frozen" if foe.state.frozen>0 else ("Resonant" if foe.state.marked>0 else ("Warden" if foe.elder else "Wisp"))
-  if foe.bud:text="Break bloom"
+  if foe.bud:text="Crack the shell"
   elif rift.on_crown() and text=="Wisp":text="Silkmoth"
-  label(at-Vector2(0,9),text,Deck.INK,16)
+  label(at-Vector2(0,9),Lang.t(text,"crown-watch"),Deck.INK,16)
   if foe.hurt>0:label(at+Vector2(50,-28-(.54-foe.hurt)*54),str(foe.amount),FX.GOLD,22)
  if is_finite(threat):
   var time:float=threat/rift.WARNING_TIME
   var at:=center+Vector2(0,86)
-  label(at,"Evade",FX.HOT,20)
+  label(at,Lang.t("Evade","helm"),FX.HOT,20)
   draw_line(at+Vector2(-44,9),at+Vector2(44,9),EDGE,6,true)
   draw_line(at+Vector2(-43*time,9),at+Vector2(43*time,9),FX.HOT,3,true)
 
@@ -202,18 +215,18 @@ func draw_crown() -> void:
   var filled:bool=i<g.kills%g.GOAL
   draw_circle(at,7.,EDGE)
   draw_circle(at,4.5,FX.GOLD if filled else Color("546e81"))
- label(title+Vector2(0,47),"%d / %d  ·  next bud"%[g.kills%g.GOAL,g.GOAL],Deck.INK,15)
+ label(title+Vector2(0,47),Lang.t("Moths %d/%d","crown-watch")%[g.kills%g.GOAL,g.GOAL],Deck.INK,15)
  if g.buds>0:
   rosette(title+Vector2(-43,68),8.)
-  label(title+Vector2(10,74),"%d  closed"%g.buds,FX.GOLD,16)
- if g.safe(flat):label(origin+Vector2(66,82),"Safe harbour  ·  Head inland",FX.ICE,15)
- elif g.buds==0 and g.kills==0:label(origin+Vector2(64,87),"Defeat moths to grow a bloom",Deck.INK,16)
- var label_text:="Bloom"
+  label(title+Vector2(10,74),Lang.t("Buds %d","crown-watch")%g.buds,FX.GOLD,16)
+ if g.safe(flat):label(origin+Vector2(66,82),Lang.t("Safe harbour · Hunt inland","crown-watch"),FX.ICE,15)
+ elif g.buds==0 and g.kills==0:label(origin+Vector2(64,87),Lang.t("Defeat 5 moths to grow a bud","crown-watch"),Deck.INK,16)
+ var label_text:=Lang.t("Bud","crown-watch")
  if rift.tracked<0:
   var goal:=Vector3(g.PAD.x,0,g.PAD.y)
-  label_text="Pad"
+  label_text=Lang.t("Pad","crown-watch")
   if g.Lodge.STOPS.has(rift.tracked):
-   label_text=g.Lodge.STOPS[rift.tracked][0]
+   label_text=Lang.t(g.Lodge.STOPS[rift.tracked][0],"crown-watch")
    goal=g.Lodge.STOPS[rift.tracked][1]
   next=home.flight.lodge.trail.guide_to(pos,rift.tracked)
   nearest=pos.distance_to(goal)
@@ -224,7 +237,7 @@ func draw_crown() -> void:
    else:rosette(locate,10.,tint)
    var rise:float=next.y-pos.y-g.TIP
    var level:="  ↑" if rise>4. else ("  ↓" if rise< -4. else "")
-   label(locate-Vector2(0,17),"%s  %d m"%[label_text,roundi(nearest)]+level,FX.GOLD,16)
+   label(locate-Vector2(0,17),Lang.t("%s  %d m","crown-watch")%[label_text,roundi(nearest)]+level,FX.GOLD,16)
  if home.store.bloom_pack.max()>0:
   for i in 3:
    var at:=Vector2(44+i*59,203)

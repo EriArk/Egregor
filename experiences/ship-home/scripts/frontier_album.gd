@@ -5,13 +5,13 @@ extends RefCounted
 const Plan=preload("atlas_region_plan.gd")
 const L=preload("game_language.gd")
 const TRACKS:={
- "orchard":["Golden crossing","Wings brush past the recorder. The far tree hums."],
- "autumn":["Amber spiral","A rush of leaves. Two winged seeds spin down together."],
- "fen":["Lantern bloom","The lilies open one by one, each with a bell-like sigh."],
- "reed":["Rain fountains","Dew leaps from cup to cup. Each reed answers in its own pitch."],
- "prism":["Countertide","Two notes meet as the opals pass, then drift apart."],
- "steppe":["Wind choir","Sand whispers through the grass. Hollow spires sing back."],
- "ember":["Glassfall","A deep thud, then the ticking of hot glass as it cools."]}
+ "orchard":["Golden crossing","Wings skim the recorder. Under the flutter I can hear the far tree humming."],
+ "autumn":["Amber spiral","The leaves stir all at once. Two winged seeds spin down side by side."],
+ "fen":["Lantern bloom","I can count the lilies by ear. Each opens with a soft sigh that rings like a bell."],
+ "reed":["Rain fountains","A drop of dew hops from cup to cup. Same drop, a different note from every reed."],
+ "prism":["Countertide","For an instant the two opals sound like one. They pass and the notes drift apart."],
+ "steppe":["Wind choir","Down in the grass I hear sand hissing past. High up, the hollow spires sing back."],
+ "ember":["Glassfall","A low thump, then a tiny ticking sound. That’s the hot glass cooling."]}
 var _first:Dictionary[String,int]={}
 
 static func t(source:String)->String:return L.t(source,"frontier-album")

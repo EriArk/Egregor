@@ -35,7 +35,7 @@ static func entry(pc, w, site: int) -> void:
 	if not w.get("trade_office") or M.berth(pc.ship, w) != site:
 		return
 	var r: Dictionary = w.trade_office.order
-	var info := M.t("Plan a market delivery or connect with a ferry.")
+	var info := M.t("Take a market order or pick up a shipment from the ferry.")
 	if not r.is_empty():
 		info = Paper.state(w, r) + "\n" + Paper.invoice(w, r)
 	_row(pc, Paper.title(""), Paper.header(w, site), info, "open", {}, "market")
@@ -57,7 +57,7 @@ func populate(pc, w, site: int) -> bool:
 		_catalog(pc, w, office, view)
 	if pc.items.is_empty():
 		_row(pc, M.t("No funded route here"), Paper.title(view.get("job", "")),
-				M.t("Try another producer. Only free stock, real demand and funded buyers qualify."), "refresh")
+				M.t("Try another producer. You need stock to spare and a buyer who wants it and can cover both goods and freight."), "refresh")
 		if view.get("job") in ["special_cargo", "line_restored"] and w.fuel_platform(site) != site:
 			_pin(pc, w, w.fuel_platform(site))
 	return true
@@ -105,7 +105,7 @@ func _catalog(pc, w, office, view: Dictionary) -> void:
 				if base.hub >= 0:
 					detail += "\n" + M.Line.NAMES[base.line] + " → " + Paper.name_at(w, base.hub)
 				if bid.repeat_order:
-					detail += "\n" + M.t("Repeat order after consumption")
+					detail += "\n" + M.t("The buyer used some stock and wants more.")
 				var caption := Paper.product(base.good) + " ×" + str(bid.units)
 				if base.line >= 0:
 					caption += " · " + M.Line.NAMES[base.line]
@@ -119,7 +119,7 @@ func _volumes(pc, w, office, base: Dictionary, bid: Dictionary, first: Array) ->
 		if first.is_empty() and base.job in ["shortage_relieved", "special_cargo"] and left > n:
 			var next := {"job": base.job, "line": base.line, "good": base.good, "first": part}
 			_row(pc, M.t("Add a second stop"), Paper.name_at(w, bid.dest) + " ×" + str(n),
-					M.t("Choose the first share, then the next buyer and amount."), "select", next, "course")
+					M.t("Set the first buyer’s share. Then pick a second buyer and how much to send."), "select", next, "course")
 		if base.job == "shortage_relieved" and first.is_empty():
 			continue
 		var allocations := [part] if first.is_empty() else [first, part]
@@ -209,7 +209,7 @@ static func _command(pc, w, office, op: String, req := {}) -> void:
 		if op in ["retry", "redirect"]:
 			label = M.Line.NAMES[data.line] + " → " + Paper.name_at(w, M.Line.other(r.source, data.line))
 		if op in ["cancel", "return", "waive"]:
-			detail = M.t("No new payment. Settled stops stand.") + "\n" + detail
+			detail = M.t("No further payment. You keep the fees for stops already served.") + "\n" + detail
 	_row(pc, title, label, detail, op, data)
 
 
