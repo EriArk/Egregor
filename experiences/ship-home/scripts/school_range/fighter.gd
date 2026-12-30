@@ -7,6 +7,7 @@ const Catalog = Action.Catalog
 const Stance = preload("../armory_pose/stance.gd")
 const Traits = preload("../pilot_traits/effects.gd")
 const Drill = preload("drill.gd")
+const Lessons = Drill.Lessons
 const Tryout = preload("tryout.gd")
 const Trace = preload("trace.gd")
 const Hand = preload("hand.gd")
@@ -35,6 +36,7 @@ var _at := ""
 var _isle
 var _feet := Vector3.INF
 var _engaged := false
+var _put_away := false
 var _bound := false
 var _guard := false
 var _aim := false
@@ -67,6 +69,7 @@ func setup(h) -> void:
 			_wheel.queue_free()
 		_wheel = null
 	_h = h
+	h.day.tryout.bind(h.day)
 	if not h.echoes.channeled.is_connected(_paid_cast):
 		h.echoes.channeled.connect(_paid_cast)
 	_controls.sync(h.desktop_input)
@@ -79,6 +82,28 @@ func setup(h) -> void:
 # This is a routing guard for old damage paths, not permission to fight.
 func managed() -> bool:
 	return is_instance_valid(_h) and (_h.day.pilot != null or _h.store.pilot != null)
+
+
+# The island owns the trail and the shared conversation. These queries
+# never select a pin, lend equipment or advance the course.
+func range_target() -> Dictionary:
+	if not _owned() or not _h.day.ashore():
+		return {}
+	var isle = _h.day.grounds()
+	if not isle:
+		return {}
+	var target := Lessons.guidance(_h.day.pilot.course,isle.origin.to_local(_h.walker.global_position))
+	if target.get("place") == "yard":
+		target.look = isle.trail.staff("yard")+Vector3.UP*.86
+	return target
+
+
+func dialogue(id: String, chat: Dictionary) -> void:
+	if not _owned() or not _h.day.ashore() or chat.is_empty():
+		return
+	var line := Lessons.instructor(_h.day.pilot.course,id)
+	if not line.is_empty():
+		chat.pages = [line]
 
 
 func _owned() -> bool:
@@ -178,6 +203,7 @@ func clear() -> void:
 	_pilot = null
 	_rig = null
 	_bound = false
+	_put_away = false
 	_at = ""
 	_site = -1
 	_feet = Vector3.INF
@@ -222,6 +248,7 @@ func _bind(p) -> void:
 
 func _exit_zone() -> void:
 	_driver = ""
+	_put_away = false
 	suspend()
 	var slot := _drill.leave()
 	if _at in FIELD and _hand.valid(_pilot):
@@ -269,6 +296,7 @@ func _locate() -> bool:
 		place = ""
 	var site: int = _h.visit_berth()
 	if _at != "" and (_at != place or _site != site or _isle != isle \
+			or (_at in PRACTICE and _drill.owns(p.gear) and not Lessons.admits(p.course,_at)) \
 			or _drill.invalidated(p.gear) or _drill.owns(p.gear) and not _drill.here(p.gear,isle,place)):
 		# Finish the fitting only on an actual walk out of the marked yard.
 		# A map change, a different pilot, or a ship transfer wins.
@@ -308,7 +336,23 @@ func _ready() -> bool:
 	_engaged = true
 	_controls.sync(_h.desktop_input)
 	_gain = clampf(float(_h.preferences.values.get("Effect intensity",100.))*.01,0.,1.)
+	if _at in PRACTICE and not _wheel.opened():
+		_offer_lesson()
 	return true
+
+
+func _offer_lesson() -> void:
+	# Input may precede the first pose sample at the line. Issue the same
+	# loan on either path, without synthesising Aim, Fire or a draw receipt.
+	if not Drill.station_at(_at,_feet):
+		_put_away = false
+		return
+	var w = _h.walker
+	if _put_away or _hand.gear.in_range() or not Lessons.teaching(_pilot.course,_at) \
+			or w.require_neutral or not w.is_on_floor() or w.motor.gait in ["roll","bullet_jump","jetpack"] \
+			or _h.kit.held or _h.kit.charging:
+		return
+	_borrow(0,Drill.first_slot(_at))
 
 
 func _fail_save() -> void:
@@ -343,12 +387,23 @@ func _selected() -> void:
 
 
 func _borrow(page: int, index: int) -> bool:
-	if _at not in PRACTICE or not _isle or not _h.walker.is_on_floor():
+	if _at not in PRACTICE or not _isle or not _owned() or _h.day.pilot != _pilot \
+			or not _hand.valid(_pilot) or not _free() or _h.kit.held or _h.kit.charging:
 		return false
-	if not _drill.borrow(_hand.gear,_isle,_at,page,index,_h.kit.slot,_pilot.get("world")):
+	var previous := _action.state() if _drill.owns(_hand.gear) else {}
+	if not _drill.borrow(_hand.gear,_isle,_at,page,index,_h.kit.slot,_pilot.world,_h.day):
 		return false
+	if not previous.is_empty():
+		# The wheel cancels the move before opening. Scrolling may switch
+		# between the two rounds of a burst, before cancellation.
+		var remaining := maxf(previous.lock,previous.stagger)
+		if previous.phase in ["active","recovery"] and not previous.move.is_empty():
+			remaining = maxf(remaining,previous.move.duration-previous.elapsed)
+		_recover_until = maxi(_recover_until,Time.get_ticks_msec()+ceili(remaining*1000.))
+	_put_away = false
+	_trace.clear(false)
 	_action.set_ground(Traits.ground(_pilot.career))
-	if not _drill.comparison:
+	if not _drill.comparison and not _drill.carbine_only:
 		_drill.start_work(_action)
 	_selected()
 	return true
@@ -375,11 +430,12 @@ func _selection(tap: bool, index: int, page: int, changed := false) -> void:
 			if not changed:
 				_selected()
 		return
-	if _at in PRACTICE and (not _drill.owns(kit) or _drill.page != page):
+	if _at in PRACTICE and (not _drill.owns(kit) or _drill.page != page \
+			or (_drill.carbine_only and (tap or index > 0))):
 		if tap:
 			var sample := Tryout.suggested(_h.day,_at)
 			page = sample.get("page",0)
-			index = sample.get("index",Drill.first_slot(_at))
+			index = sample.get("index",2 if _drill.carbine_only else Drill.first_slot(_at))
 		if index >= 0:
 			_borrow(page,index)
 		return
@@ -400,8 +456,12 @@ func _selection(tap: bool, index: int, page: int, changed := false) -> void:
 
 func _cycle(direction: int) -> void:
 	var kit := _hand.gear
+	if _at in PRACTICE and _drill.carbine_only:
+		if Lessons.phase(_pilot.course) != "shot":
+			_borrow(0,1 if direction > 0 else Drill.RACKS[0].size()-1)
+		return
 	if _at in PRACTICE and not _drill.owns(kit):
-		_borrow(0,0 if direction > 0 else 2)
+		_borrow(0,Drill.first_slot(_at))
 		return
 	var slots := kit.slots()
 	var current := slots.find(kit.hand())
@@ -419,6 +479,12 @@ func _cycle(direction: int) -> void:
 
 
 func _open(e: InputEvent) -> void:
+	if _at in PRACTICE and Lessons.phase(_pilot.course) == "shot":
+		# One issued gun. Only a completely spent loan can be exchanged
+		# here. A partial magazine still uses the real reload action.
+		if not _drill.owns(_hand.gear) or (_drill.exhausted() and _action.state().phase == "idle"):
+			_borrow(0,0)
+		return
 	if _action.state().quick:
 		_stay()
 		return
@@ -491,8 +557,10 @@ func _permitted(command: String, sku: String) -> bool:
 	if _at in FIELD:
 		return not _hand.gear.in_range() and (_at != "wild" or (sku in ["pulse","prism"] \
 				and command in ["primary","alt","reload"] and not (sku == "prism" and command == "alt")))
-	if not _drill.here(_hand.gear,_isle,_at):
+	if not _drill.here(_hand.gear,_isle,_at) or not Lessons.admits(_pilot.course,_at):
 		_coach.notice("borrow")
+		return false
+	if _drill.carbine_only and command in ["quick","dodge"]:
 		return false
 	var blade := command == "quick" or Catalog.profile(sku).family == "melee"
 	if command == "dodge":
@@ -526,10 +594,10 @@ func _start(command: String, owner := "") -> bool:
 	var item := kit.current()
 	if not _permitted(command,item.sku):
 		return false
-	if _at in FIELD and Time.get_ticks_msec() < _recover_until:
+	if (_at in FIELD or _at in PRACTICE) and Time.get_ticks_msec() < _recover_until:
 		_coach.notice("stagger")
 		return false
-	if not _armed and item.sku != "hands" and command != "quick":
+	if not _armed and item.sku != "hands" and command != "quick" and _at not in PRACTICE:
 		return false
 	if _guard and command != "block":
 		_action.cancel()
@@ -660,7 +728,7 @@ func _route(id: String, e: InputEvent) -> bool:
 			return false
 		if _at == "wild" and kit.current().sku not in ["pulse","prism"]:
 			return false
-		if not _armed and kit.hand() != "hands" and not tool:
+		if not _armed and not loan and kit.hand() != "hands" and not tool:
 			return true
 	var edge := _controls.edge(id,e)
 	if id == "fire" and (edge < 0 or not e.is_pressed() and not _controls.held.has(id)):
@@ -673,6 +741,11 @@ func _route(id: String, e: InputEvent) -> bool:
 			_open(e)
 		else:
 			_down(id)
+	# A ribbon swap normally gives its release to the wheel. Exchanging
+	# the empty lesson gun is immediate, so no wheel will clear this press.
+	if _at in PRACTICE and id == "swap" and edge > 0 and not _wheel.opened() \
+			and (e is InputEventScreenTouch or e is InputEventMouseButton):
+		_controls.held.erase(id)
 	return true
 
 
@@ -691,6 +764,9 @@ func handle(event: InputEvent) -> bool:
 		return false
 	if _wheel.opened():
 		return _wheel_input(event)
+	if _at in PRACTICE and (not Lessons.admits(_pilot.course,_at) \
+			or (not _drill.owns(_hand.gear) and not Drill.station_at(_at,_feet))):
+		return false
 	if event is InputEventScreenTouch or event is InputEventMouseButton:
 		if event is InputEventMouseButton:
 			if event.device == InputEvent.DEVICE_ID_EMULATION:
@@ -851,7 +927,8 @@ func _events(events: Array, state: Dictionary, before: Dictionary, old_move: Dic
 		if _shown != kit.hand():
 			_shown = kit.hand()
 			audio.practice({"kind":"draw","sku":actual.sku})
-			if _at in PRACTICE and _drill.owns(kit) and _h.day.get("tryout"):
+			if _at in PRACTICE and _drill.owns(kit) and _h.day.get("tryout") \
+					and _h.day.chosen == _at and Tryout.allowed(_pilot.course,actual.sku):
 				_h.day.tryout.shown(_pilot.actor,_at,_drill.page,kit.current())
 		_drill.raised(_h.day,_feet,actual)
 	for e: Dictionary in events:
@@ -1017,9 +1094,15 @@ func tick(delta: float) -> bool:
 			# takes the hands back. Keep the tool just chosen, not the older one.
 			suspend()
 			_drill.leave()
+			_put_away = true
 			return false
 		if _at == "ring" and not Drill.on_mat(_feet):
 			_drill.spar(false)
+		elif _at == "ring" and not _drill.awaiting_blow() and Drill.at_guard(_feet) \
+				and Lessons.phase(_pilot.course) == "guard" and w.is_on_floor():
+			# Returning from a menu or another visit starts a fresh visible
+			# wind-up. No second cut or preliminary block is required.
+			_drill.spar(true)
 	elif _at == "circuit":
 		if _driver.is_empty():
 			return false

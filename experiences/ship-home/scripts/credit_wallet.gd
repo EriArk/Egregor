@@ -3,6 +3,7 @@ extends RefCounted
 ## Campaign earnings are spent first. Only the shortfall crosses the account
 ## boundary. No amount read from a campaign can become Sparks or a tradeable kit.
 const YardParts=preload("res://scripts/yard_catalog.gd")
+const Channel=preload("res://scripts/nearshore/channel.gd")
 const Fleet=preload("fleet.gd")
 const Armory=preload("armory/payment.gd")
 const PENDING:="Confirming payment…"
@@ -76,8 +77,18 @@ func cancel_shift() -> void:
  shift_step=-1;shift_port=-1;shift_pilot=""
 
 func needs_shift() -> bool:
- var a=pc.ship.flight.avionics
- return not pending() and total()==0 and a.fuel<a.JUMP_COST+1. and blocked("fuel",pc.freight_port())==""
+ if pending() or total()!=0:return false
+ var f=pc.ship.flight
+ var a=f.avionics
+ if a.fuel>=a.TANK or blocked("fuel",pc.freight_port())!="":return false
+ if a.fuel<a.JUMP_COST+f.autopilot.RESERVE:return true
+ # A gate crossing does not cover the cruise from the exit to the home pad.
+ # Price the real return from this berth even before the pilot sets a course.
+ var day=pc.ship.day
+ if not day.ready() or not day.pilot.course.graduated or day.parked():return false
+ var goal:Vector3=f.autopilot.contact_goal(f,Channel.HOME)
+ var need:int=f.autopilot.fuel_needed(f,Channel.SECTOR,goal)
+ return need<=a.TANK and a.fuel<need
 
 func shift_valid() -> bool:
  return needs_shift() and pc.ship.store.writable and pc.ship.profile==shift_pilot and pc.freight_port()==shift_port

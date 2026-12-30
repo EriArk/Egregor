@@ -15,6 +15,8 @@ func wear_set(id:String) -> bool:
  return true
 
 func show_set(id:String) -> bool:
+ var wearer=walker.get_meta(&"_arrival_wearer") if walker.has_meta(&"_arrival_wearer") else null
+ if wearer and not active:return wearer.uniform(walker,id)
  return FlightSet.dress(walker.visual,id)
 
 signal changed

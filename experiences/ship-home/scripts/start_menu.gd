@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 const Deck=preload("world_paper.gd")
+const Recovery=preload("nearshore/body_wait.gd")
 const POINTER_SETTINGS:=["Menu pointer","Pointer speed","Pointer deadzone"]
 const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
 const SYMBOLS={"Start":"pause","Inventory":"bag","Journal":"assigned","Encyclopedia":"search","Online":"radio","Training":"assigned","Pilot card":"ticket","First day":"course","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
- "Save and update":"refresh","Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Graphics":"terminal","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
+ "Try again":"refresh","Save and update":"refresh","Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Graphics":"terminal","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear","Companion":"friends"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
 var ship
 var daily:=preload("res://scripts/daily_notice.gd").new()
 var page:=""
+var cinema:=preload("arrival_art/screening.gd").new()
 var book:=preload("seeker_book.gd").new()
 var pockets:=preload("personal_inventory.gd").new()
 var journal=preload("job_journal.gd").new()
@@ -66,6 +68,7 @@ func update_button() -> void:
  book.arrange()
 
 func _exit_tree() -> void:
+ cinema.close(self,false)
  for node in [guide,hint,ship.save_problem,ship.discard_exit]:
   if is_instance_valid(node) and not node.get_parent():node.free()
 
@@ -146,6 +149,7 @@ func topic_step(e:InputEvent)->int:
  return 0
 
 func build(section:String,studio:="") -> void:
+ cinema.close(self,false)
  if is_instance_valid(courses):
   remove_child(courses);courses.queue_free();courses=null
  book.reset();pockets.close();journal.close();strip.hide()
@@ -162,6 +166,9 @@ func build(section:String,studio:="") -> void:
  card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
  card.offset_left=32
  match page:
+  Recovery.ROUTE:
+   board.color=Color("0c211ed1")
+   Recovery.build(self)
   "root":
    card.hide();book.show()
    board.color=Color("0c211ed1")
@@ -172,7 +179,7 @@ func build(section:String,studio:="") -> void:
    elif ship.harbour.active:
     button("Return to beacon",func():ship._pause(false);ship.harbour.finish(),COLORS[2])
    elif ship.get(&"day") and ship.day.in_school():
-    button("Pilot card" if ship.day.pilot.course.completed("badge") else "First day",open_card,COLORS[0])
+    button("Pilot card" if ship.day.pilot.course.completed("pass_claim") else "First day",open_card,COLORS[0])
    else:
     button("Training",open_training,COLORS[0])
     if ship.get(&"day") and ship.day.ready():button("Pilot card",open_card,COLORS[0])
@@ -212,6 +219,7 @@ func build(section:String,studio:="") -> void:
     button("Stick travel",build.bind("travel"),COLORS[1])
     button("Flight display",build.bind("optics"),COLORS[1])
     button("Audio",build.bind("audio"),COLORS[1])
+    button(preload("game_language.gd").t("Replay intro","watch-controls"),replay_intro,COLORS[1])
     button("Graphics",open_graphics,COLORS[1])
    if page=="audio":
     footer(track_caption())
@@ -403,6 +411,10 @@ func layout_card() -> void:
  card.offset_right=card.offset_left+extent.x
  card.offset_top=-extent.y/2;card.offset_bottom=extent.y/2
 
+func replay_intro() -> void:
+ if page in ["settings","desktop"] and ship.paused and is_visible_in_tree() and not ship.closing:
+  cinema.start(self)
+
 func open_graphics() -> void:
  if not is_instance_valid(desktop_settings):
   desktop_settings=preload("res://scripts/game_settings.gd").new()
@@ -501,9 +513,16 @@ func update_guide() -> void:
  guide.queue_redraw()
 
 func back() -> void:
+ if page==Recovery.ROUTE:
+  if not items.is_empty():items[0].grab_focus()
+  return
+ if page=="intro":cinema.close(self);return
  if photo.rendering:return
  if page=="training" and not _studio().is_empty():ship._pause(false);return
- if page=="campus":ship.day.desk.back();return
+ if page=="campus":
+  if ship.day.desk.kind=="appearance":ship.day.desk.dressing.depart(ship.day.desk)
+  else:ship.day.desk.back()
+  return
  if page=="voyage_invite":decline_voyage("later");return
  if page=="inventory" and pockets.dismiss():return
  if page in ["root","voyage_end"] or (page=="inventory" and direct_bag):ship._pause(false);return
@@ -549,6 +568,11 @@ func _input(e:InputEvent) -> void:
  # Releasing a chapter trigger still counts with an editor or a reply on top.
  if e is InputEventJoypadMotion and e.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT] and e.axis_value<.35:
   triggers[int(e.axis==JOY_AXIS_TRIGGER_RIGHT)]=false
+ if page=="intro" and ship.paused:
+  if e is InputEventKey and e.keycode==KEY_F11:return
+  cinema.handle(self,e)
+  get_viewport().set_input_as_handled()
+  return
  if ship.comms.visible or (ship.get(&"speech") and ship.speech.visible):return
  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F4 and not e.alt_pressed and not (ship.harbour.active or ship.frontier.active) and not ship.paused and ship._free_look():
   ship.comms.open(false);get_viewport().set_input_as_handled();return
@@ -579,7 +603,8 @@ func _input(e:InputEvent) -> void:
   # START may be the first input after a mouse or touch. This handler
   # consumes it before the in-world prompts get their usual _input.
   ship.prompts._input(e)
-  if page=="voyage_invite":decline_voyage("later")
+  if page==Recovery.ROUTE:back()
+  elif page=="voyage_invite":decline_voyage("later")
   elif not photo.rendering:ship._pause(not ship.paused)
  elif not ship.paused or page=="desktop":return
  elif photo.rendering:pass
@@ -619,6 +644,9 @@ func _input(e:InputEvent) -> void:
  get_viewport().set_input_as_handled()
 
 func _process(delta:float) -> void:
+ if ship.paused and page==Recovery.ROUTE:Recovery.poll(self)
+ if cinema.active():cinema.update(self,delta)
+ if page=="campus" and ship.paused and ship.day.desk.kind=="appearance":ship.day.desk.dressing.poll(ship.day.desk,delta)
  if page=="campus" and ship.paused and ship.day.desk.kind=="smith":ship.day.desk.poll_smith()
  if page!="course" and ship.paused and not ship.suspended_for_focus and not ship.training.voyage and ship.training.lesson in ship.training.GOALS:ship.training.tasks.update()
  if daily.poll(delta):

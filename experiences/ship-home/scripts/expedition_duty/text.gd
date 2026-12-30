@@ -25,6 +25,14 @@ static func site(index: int) -> String:
 	return [t("Lagoon water"), t("Beach sand"), t("Orchard pollen")][index]
 
 
+static func samples(mask: int) -> String:
+	var names := PackedStringArray()
+	for index in Plan.KEYS.size():
+		if mask & (1 << index):
+			names.append(site(index))
+	return " + ".join(names)
+
+
 static func pair(e: Dictionary) -> String:
 	return "%s → %s" % [sample(Plan.first(e)), sample(Plan.control(e))]
 

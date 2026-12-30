@@ -29,6 +29,13 @@ var seat := 0.
 var backrest := false
 var segment := -1
 
+# The schedule stops in the aisle. The pose and the occupied space travel
+# together from that mark onto the cushion and back, in shore coordinates.
+func anchor() -> Vector3:
+	if action != "meal" or seat <= 0.:
+		return p
+	return p + p.direction_to(target) * seat * (-AISLE if backrest else AISLE)
+
 func stay(stop: String, at: Vector3, look: Vector3, what: String, seconds: float, backed := false) -> void:
 	if not steps.is_empty() and not end.is_equal_approx(at):
 		valid = false

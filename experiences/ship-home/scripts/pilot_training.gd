@@ -298,8 +298,7 @@ func _position() -> void:
   position.y=maxf(position.y,87.*minf(screen.x/1152.,screen.y/648.))
 
 func _step_count()->int:
- if lesson=="" or trip.story.preview>0.:return 0
- if voyage:return trip.Progress.STEPS[trip.Progress.STAGES.find(lesson)]
+ if lesson=="" or voyage or trip.story.preview>0.:return 0
  return LESSONS[lesson][3]
 
 func _hint(key:String,action:String,why:String,station_note:=false,short:="",objective:Dictionary={}) -> void:
@@ -310,9 +309,9 @@ func _hint(key:String,action:String,why:String,station_note:=false,short:="",obj
  var heading:=Card.title("Pilot training")
  var signal_hint:=trip.story.preview>0.
  if signal_hint:heading=trip.story.text(trip.story.CHAPTER)
- elif voyage:heading="%d / %d   ·   "%[trip.Progress.STAGES.find(lesson)+1,trip.Progress.STAGES.size()]+Card.title(trip.TITLES[lesson][0])
+ elif voyage:heading=trip.text(trip.TITLES[lesson][0])
  elif lesson!="":heading=Card.title(LESSONS[lesson][0])
- if ship.quick.visible and not station_note and lesson not in OPERATIONS and lesson not in GOALS and lesson not in MISSIONS:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
+ if not voyage and ship.quick.visible and not station_note and lesson not in OPERATIONS and lesson not in GOALS and lesson not in MISSIONS:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
  if voyage or intro or lesson in ["contract","cargo"]:
   action=trip.text(action);why=trip.text(why)
  if lesson in ["scanner","fishing"] and ship.desktop_input and not signal_hint:

@@ -5,25 +5,41 @@ extends RefCounted
 const Wire = preload("protocol.gd")
 const Journal = preload("journal.gd")
 const Course = Wire.Course
+const Plan = Course.Plan
 const Catalog = Wire.Catalog
 const Ledger = Wire.Ledger
 const Career = Journal.Career
 
 static func course_action(course: Course, data: Dictionary) -> Dictionary:
-	var done := {}
+	var recorded := {}
 	for id: String in data.lessons:
-		done[id] = true
-	if course.graduated and not data.issued and Course.Plan.eligible(done):
+		recorded[id] = true
+	var active := Plan.active(recorded, data.issued)
+	if course.graduated and not data.issued and Plan.eligible(active):
 		return {"action": "issue"}
 	var additions := []
-	for id: String in course.summary().events:
-		if done.has(id) or (not data.issued and Course.Plan.group(id) == "magic"):
+	# Walk the topological order once. A new prerequisite can reopen a
+	# whole paid chain in this batch without submitting those IDs again.
+	for id: String in Plan.STEPS:
+		if active.has(id) or not course.completed(id) or not Plan.missing(id, active, data.issued).is_empty():
 			continue
-		if done.has_all(Course.Plan.STEPS[id].needs):
-			additions.append(id)
-			done[id] = true
-			if additions.size() == Wire.BATCH:
-				break
+		# A real 84 delivery supplies all four facts to a new server, but
+		# an account that already has its kit never receives extra items.
+		if id in Plan.TRAY and recorded.has("badge"):
+			continue
+		# Profile.release_trial commits a fresh release and frame together.
+		# A second device must not restore a release it cannot finish.
+		if id == "clearance" and additions.size() == Wire.BATCH - 1 \
+				and not recorded.has(Plan.YARD.frame) and course.completed(Plan.YARD.frame):
+			break
+		active[id] = true
+		if recorded.has(id):
+			continue
+		# Plan.active credits the two new gates to an already signed old
+		# captain. An issued server already has that credit implicitly.
+		additions.append(id)
+		if additions.size() == Wire.BATCH:
+			break
 	return {"action": "lesson", "events": additions} if not additions.is_empty() else {}
 
 static func _recorded(row: Array, data: Dictionary, seen: Dictionary) -> bool:
@@ -53,10 +69,10 @@ static func _confirmed(state: Dictionary, data: Dictionary, seen: Dictionary) ->
 		return false
 	match order.action:
 		"lesson":
-			for event: String in order.events:
-				if event not in data.lessons:
-					return false
-			return true
+			# A later replay may have a suffix, never a different batch at
+			# the sealed version. The prefix itself was checked by newer().
+			var offset: int = state.head.lessons.size()
+			return data.lessons.slice(offset, offset + order.events.size()) == order.events
 		"issue":
 			return data.issued
 	return _recorded(state.rows[0], data, seen)
@@ -65,7 +81,13 @@ static func reconcile(state: Dictionary, data: Dictionary, seen: Dictionary, ref
 		capped: Dictionary = {}, displaced: Array = []) -> String:
 	if not state.pending.is_empty():
 		var action: String = state.pending.order.action
-		if refusal in ["practice_unconfirmed", "practice_complete"] and action == "practice" and state.rows[0][0] == "w":
+		if data.operation_id == "" and Journal.obsolete(state):
+			# Read finishes any server-owned yard intent. An unchanged stamp
+			# proves this old client-only command was never accepted. A newer
+			# head supersedes its version. Neither case grants local credit.
+			if not Journal.newer(state.head, data):
+				return "stale_voyage_reply"
+		elif refusal in ["practice_unconfirmed", "practice_complete"] and action == "practice" and state.rows[0][0] == "w":
 			# No server commitment. Keep the selector in the save without letting
 			# an expired receipt stall the other 23 receipts or the offline pilot.
 			state.rows[0][0] = "held"
@@ -121,6 +143,8 @@ static func reconcile(state: Dictionary, data: Dictionary, seen: Dictionary, ref
 static func matches(state: Dictionary, course: Course, career: Career) -> bool:
 	if career.owner != state.owner or course.summary().get("owner") != state.owner or course.graduated != (career.rank >= 0):
 		return false
+	if course.recorded("badge") and not course.completed("badge"):
+		return false
 	var head: Dictionary = state.head
 	var book := Ledger.new()
 	if not book.read(career.snapshot(), state.owner, Career.rules()):
@@ -131,7 +155,9 @@ static func matches(state: Dictionary, course: Course, career: Career) -> bool:
 		if head.rank > career.rank or head.applied > career.applied:
 			return false
 		for event: String in head.lessons:
-			if not course.completed(event):
+			# A remote claim may be covered by the old local kit. Conversely
+			# a paid historical trial can be recorded without being active.
+			if not course.recorded(event) and not course.completed(event):
 				return false
 		for id: String in head.points:
 			if career.score(id) < head.points[id] or book.data.effects.get(id, []).size() < head.choices.get(id, 0):
@@ -162,11 +188,20 @@ static func matches(state: Dictionary, course: Course, career: Career) -> bool:
 	if state.pending.is_empty():
 		return true
 	var order: Dictionary = state.pending.order
+	var previous := Journal.obsolete(state)
 	if order.action == "issue":
-		return course.graduated
+		if not course.graduated:
+			return false
+		if not previous:
+			return true
+		var carried := {}
+		for event: String in head.lessons:
+			if course.carried(event):
+				carried[event] = true
+		return Plan.eligible(Plan.active(carried, true))
 	if order.action == "lesson":
 		for event: String in order.events:
-			if not course.completed(event):
+			if not (course.carried(event) if previous else course.completed(event)):
 				return false
 		return true
 	return guard(state.rows[0], head) == ""

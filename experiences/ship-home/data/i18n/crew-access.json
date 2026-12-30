@@ -1,0 +1,8 @@
+[
+  ["Boarding opens when the captain receives a personal ship.","На борт можно будет подняться, когда капитан получит свой корабль.","船长领到自己的飞船后，船员才能登船。","Podrás subir a bordo cuando el capitán reciba su nave.","Você poderá embarcar quando o capitão receber a própria nave.","船長が自分の船を受け取ると乗船できます。"],
+  ["Boarding is unavailable on this link.","По этому каналу посадка недоступна.","当前连接不支持登船。","Esta conexión no permite el embarque.","Esta conexão não permite o embarque.","この接続では乗船できません。"],
+  ["Crew link lost. Boarding cancelled.","Связь с экипажем потеряна. Посадка отменена.","与船员的连接已断开，登船已取消。","Se perdió la conexión con la tripulación. Embarque cancelado.","Conexão com a tripulação perdida. Embarque cancelado.","クルーとの接続が切れたため、乗船を中止しました。"],
+  ["Boarding timed out. Try again in Crew.","Время ожидания истекло. Повтори посадку в разделе «Экипаж».","登船请求超时。请在船员菜单中重试。","Se agotó el tiempo de embarque. Vuelve a intentarlo en Tripulación.","O tempo de embarque acabou. Tente de novo em Tripulação.","乗船の待ち時間が切れました。クルー画面でもう一度お試しください。"],
+  ["Join & request boarding","Войти и запросить посадку","加入并申请登船","Unirse y solicitar embarque","Entrar e pedir embarque","参加して乗船を申請"],
+  ["Wait for landing clearance from the captain.","Дождись разрешения капитана на переход.","请等待船长允许通行。","Espera a que el capitán autorice el paso.","Aguarde a autorização do capitão para passar.","船長からの乗降許可を待って。"]
+]

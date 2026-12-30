@@ -8,11 +8,12 @@ const Outfit = preload("outfit.gd")
 const Example = preload("example.gd")
 const Markers = preload("markers.gd")
 const Coach = preload("coach.gd")
+const Briefing = preload("briefing.gd")
 const Traits = preload("../pilot_traits/effects.gd")
 const Plan = Track.Plan
 const P = Plan.POINTS
 const Site = Plan.Site
-const Lessons = Evidence.Where
+const Lessons = preload("../academy_day/syllabus.gd")
 const PROOF := {
 	"equip":"suit_worn", "power":"charge_checked", "tool":"tool_drawn",
 	"jump":"lifted", "dash":"dashed", "grapple":"anchor_tension",
@@ -42,9 +43,6 @@ var _pending := {}
 var _action := ""
 var _drawn := ""
 var _where_drawn := ""
-var _loan
-var _ticket := -1
-var _prior := 0
 var _meter := -1
 var _boots_done := false
 var _inverted := false
@@ -107,7 +105,7 @@ func _ashore() -> bool:
 	if not is_instance_valid(_h) or not _h.outside or _h.closing or not _day:
 		return false
 	var day = _day.get_ref()
-	return day and day.ashore() and not day.opening.busy() and _owned() and _pilot.course.completed("rise")
+	return day and day.ashore() and not day.opening.busy() and _owned() and _pilot.course.completed("reach")
 
 
 func _free() -> bool:
@@ -150,7 +148,6 @@ func _clear(local: bool) -> void:
 	track.locked = false
 	track.unhook()
 	_neutral_lens()
-	_end_loan()
 	outfit.remove()
 	marks.erase()
 	example.clear()
@@ -183,6 +180,13 @@ func guided() -> bool:
 	return track.hooked or track.locked
 
 
+func on_strip() -> bool:
+	# The live target and movement recorder share the same physical gate.
+	# Standing in the Academy or owning the uniform proves neither fact.
+	return _place == "court" and not _declined and track.valid() and _ashore() \
+			and _day.get_ref().grounds() == _isle and _locate(track.feet()) == "court" and outfit.wearing(_w)
+
+
 func quiet() -> bool:
 	return _declined and _place in ["court","academy"]
 
@@ -197,28 +201,73 @@ func coaching() -> bool:
 
 
 func choices() -> Array:
+	if not _ashore():
+		return []
+	if not _pending.is_empty():
+		return [{"id":"practice","title":Coach.text("Save failed. Retry")},
+				{"id":"leave","title":Coach.text("Take a break")}]
+	var offer := Briefing.t("Continue the course")
+	if _finished() and not _replay:
+		offer = Briefing.t("Another run")
+	elif not outfit.wearing(_w):
+		offer = Briefing.t("Put on Tavi’s suit")
 	return [
-		{"id":"practice","title":Coach.text("I'll try it")},
+		{"id":"practice","title":offer},
 		{"id":"show","title":Coach.text("Show me how")},
 		{"id":"leave","title":Coach.text("Take a break")}
 	]
 
 
+func dialogue(id: String, chat: Dictionary) -> void:
+	if id not in ["court","academy"] or chat.is_empty() or not _owned() or not _day.get_ref().ashore():
+		return
+	# Keep the speaker, choices, visit callback and any other desk actions.
+	chat.pages = Briefing.pages(id,_pilot.course,_phase(),outfit.wearing(_w),_done("dash"),not _pending.is_empty())
+
+
+func _tavi() -> Node3D:
+	var day = _day.get_ref()
+	var who: Node3D = day._cast.get("court")
+	if not is_instance_valid(who) or not who.is_visible_in_tree() or day.grounds() != _isle:
+		return null
+	return who
+
+
+func _at_tavi() -> bool:
+	var who := _tavi()
+	if not who:
+		return false
+	var gap: Vector3 = who.global_position - _w.global_position
+	return absf(gap.y) < 1. and gap.length() < _day.get_ref().TALK_RANGE
+
+
 func answer(answer_id: String) -> void:
-	if not _ashore() or _place != "court":
+	if not _ashore() or not track.valid() or _place != "court" or _locate(track.feet()) != "court" \
+			or not _at_tavi():
 		return
 	match answer_id:
 		"leave":
 			leave()
 		"practice","show":
+			if guided() or not _w.is_on_floor():
+				coach.notice("Set both feet down")
+				return
 			_declined = false
 			_safe_exit = false
-			_restart()
+			_action = ""
+			if not _pending.is_empty():
+				if answer_id == "practice":
+					_retry()
+				return
+			if not _replay and _finished():
+				_restart()
 			_chosen = ""
+			example.clear()
 			if answer_id == "show":
 				demonstrate()
-			else:
-				example.clear()
+			elif not outfit.wearing(_w) or not _done("equip"):
+				_fit()
+			_goal = _wanted()
 
 
 func _finished() -> bool:
@@ -236,30 +285,50 @@ func _done(key: String) -> bool:
 	return _repeated.has(key) if _replay else _pilot.course.completed(key)
 
 
-func _wanted() -> String:
-	if not _chosen.is_empty():
-		return _chosen
+func _phase() -> String:
 	for key: String in _moves:
 		if not _done(key):
 			return key
 	return ""
 
 
+func _wanted() -> String:
+	return _phase() if _chosen.is_empty() else _chosen
+
+
+func _open(key: String) -> bool:
+	# A single uninterrupted ride or flight can produce both facts even
+	# when the first write fails. It cannot open the next exercise.
+	for need: String in Lessons.STEPS[key].needs:
+		if need not in _moves:
+			if not _pilot.course.completed(need):
+				return false
+		elif not _done(need) and not (_pending.has(need) and Lessons.goal_for(need) == Lessons.goal_for(key)):
+			return false
+	return true
+
+
 func demonstrate(id := "") -> bool:
 	if not _ashore() or not track.valid() or _place not in ["court","academy"] \
-			or not (id.is_empty() or PROOF.has(id)):
+			or not _pending.is_empty() or not (id.is_empty() or PROOF.has(id)):
 		return false
 	var goal: String = id if not id.is_empty() else _wanted()
 	if goal.is_empty():
 		goal = "jump" if _place == "court" and outfit.wearing(_w) else "equip"
-	if _place == "academy" and goal not in ["equip","power","tool"]:
+	if not _open(goal) or (_place == "academy" and goal not in ["equip","power","tool"]):
 		return false
+	var tool: Example.HeldItem
+	if goal == "tool":
+		var slot: int = _h.kit.IDS.find(_field_tool())
+		if slot <= 0:
+			return false
+		tool = _h.kit.ITEMS[slot]
 	_declined = false
 	if not _replay and _finished():
 		_restart()
 	_chosen = goal
 	coach.reset()
-	example.begin(_isle,_w,goal,_place == "academy")
+	example.begin(_isle,_w,goal,_place == "academy",tool)
 	return true
 
 
@@ -283,11 +352,15 @@ func _publish(key: String, at: String) -> bool:
 
 
 func _result(key: String, at: String) -> void:
-	if _declined or not _ashore() or not Lessons.at(key,at) or _pending.has(key):
+	if _declined or not Lessons.at(key,at) or _pending.has(key):
 		return
-	for prerequisite: String in Lessons.STEPS[key].needs:
-		if not _pilot.course.completed(prerequisite) and not _pending.has(prerequisite):
+	if key in _moves or key == "return_pad":
+		if at != "court" or not on_strip():
 			return
+	elif not _ashore():
+		return
+	if not _open(key):
+		return
 	if _replay:
 		# A replay is local, including optional readings absent from an
 		# eight-fact save. Never publish a second visit or change its anchor.
@@ -295,6 +368,8 @@ func _result(key: String, at: String) -> void:
 			_accepted(key)
 		return
 	if not _pilot.course.completed(key):
+		if _pilot.course.recorded(key) or (_pending.is_empty() and not _pilot.course.available(key)):
+			return
 		if not _pending.is_empty() or not _publish(key,at):
 			# Only retry measured facts in this session, on explicit request.
 			_pending[key] = at
@@ -315,13 +390,12 @@ func _accepted(key: String) -> void:
 		_replay = false
 		_repeated.clear()
 		evidence.reset()
+	_goal = _wanted()
 	coach.success(key)
 	if key == "touchdown" and not practice and _place == "court" and track.pad() == "landing" and _finished() \
 			and _day.get_ref().chosen in ["","lab"] and not _pilot.route.has("cleared") \
 			and _pilot.course.current().get("place","") == "lab":
 		coach.notice("Down the ramp to the lab")
-	if key == "tool" and _loan_active():
-		coach.notice("Loan scanner · returned on exit")
 	if _h.sound.enabled:
 		_h.sound.cue("toggle",-14.,1.18)
 
@@ -330,8 +404,15 @@ func _retry() -> void:
 	for key: String in _pending.keys():
 		if not _ashore():
 			return
-		if not _pilot.course.completed(key) and not _publish(key,_pending[key]):
-			return
+		# Each successful write replaces the course. Check the next fact
+		# against that new ledger, in the order the activity happened.
+		if not _pilot.course.completed(key):
+			if _pilot.course.recorded(key) or not _pilot.course.available(key) \
+					or (key == "equip" and not outfit.wearing(_w)):
+				_pending.erase(key)
+				continue
+			if not _publish(key,_pending[key]):
+				return
 		_pending.erase(key)
 		_accepted(key)
 
@@ -349,54 +430,21 @@ func _selected(id: String) -> void:
 		_where_drawn = at
 
 
-func _loan_active() -> bool:
-	if not _loan or not _pilot or _loan != _pilot.gear or _loan.session() != _ticket or not _loan.in_range():
-		return false
-	var held: Dictionary = _loan.current()
-	return held.get("sku","") == "scanner" and held.source == "loan" and held.condition > 0
-
-
-func _end_loan() -> void:
-	if not _loan:
-		return
-	var mine: bool = _loan.session() == _ticket and _loan.in_range()
-	if mine:
-		_loan.end_range()
-	# A profile refresh can have ended this loan already. Never end a new
-	# range session or stow a different pilot's active tool.
-	if is_instance_valid(_h) and _pilot and _h.store.pilot == _pilot and not _pilot.gear.in_range() \
-			and _h.kit.slot == 1 and (mine or Outfit.personal(_pilot.gear,"ship-field-scanner").is_empty()):
-		_h.kit.stow()
-		if _prior > 1 and _h.kit.available() and (_prior != 2 \
-				or not Outfit.personal(_pilot.gear,"ship-field-rod").is_empty()):
-			_h.kit.select_slot(_prior)
-	_loan = null
-	_ticket = -1
-	_prior = 0
+func _field_tool() -> String:
+	if _pilot.gear.in_range():
+		return ""
+	for sku: String in ["ship-field-scanner","ship-field-rod"]:
+		if not Outfit.personal(_pilot.gear,sku).is_empty():
+			return sku
+	return ""
 
 
 func _tool() -> void:
-	if not _h.kit.available():
-		return
-	var gear = _pilot.gear
-	var id := ""
-	for sku: String in ["ship-field-scanner","ship-field-rod"]:
-		if not Outfit.personal(gear,sku).is_empty():
-			id = sku
-			break
-	if id.is_empty():
-		if not _loan_active():
-			if gear.in_range() or not gear.begin_range(["scanner"]):
-				coach.notice("Finish the other loan first")
-				return
-			_loan = gear
-			_ticket = gear.session()
-			_prior = _h.kit.slot
-		id = "ship-field-scanner"
-	_h.kit.select_slot(_h.kit.IDS.find(id))
-	if _w.equipment.instance_id != id:
-		_end_loan()
-		coach.notice("Try the other tool")
+	var id := _field_tool()
+	if not id.is_empty() and _h.kit.available():
+		_h.kit.select_slot(_h.kit.IDS.find(id))
+		if _w.equipment.instance_id != id:
+			coach.notice("Try the other tool")
 
 
 func _instruments() -> void:
@@ -407,8 +455,7 @@ func _instruments() -> void:
 			var gear = _pilot.gear
 			var device := _drawn
 			_drawn = ""
-			if (_loan_active() and device == "ship-field-scanner") \
-					or not Outfit.personal(gear,device).is_empty():
+			if not Outfit.personal(gear,device).is_empty():
 				_result("tool",_place)
 			elif _place in ["court","academy"]:
 				coach.notice("Try the other tool")
@@ -426,7 +473,7 @@ func _instruments() -> void:
 
 func _fit() -> void:
 	if not outfit.fit(_w,_pilot.card.uniform):
-		coach.notice("Check the fit at the mirror")
+		coach.notice("Suit loose. Try again at the gold ring")
 		return
 	_result("equip",_place)
 
@@ -453,7 +500,6 @@ func tick(dt: float) -> void:
 		if _place == "court" or (_place == "academy" and at != "court"):
 			_safe_exit = false
 			_release()
-			_end_loan()
 			example.clear()
 			marks.erase()
 			_neutral_lens()
@@ -470,7 +516,7 @@ func tick(dt: float) -> void:
 		_goal = ""
 		_pointing = false
 	if _place not in ["court","academy"]:
-		# The path between the two fittings remains walkable in the suit.
+		# Keep the suit for the walk from the strip to the lab.
 		if not _campus(p):
 			if is_instance_valid(outfit.visual) or not _pending.is_empty():
 				_clear(true)
@@ -486,33 +532,30 @@ func tick(dt: float) -> void:
 		return
 	coach.advance(dt)
 	_goal = _wanted()
-	if not _goal.is_empty() and _pilot.course.completed("equip") and not _replay \
+	if _place == "court" and not _goal.is_empty() and _done("equip") \
 			and not is_instance_valid(outfit.visual) and is_instance_valid(_w.visual) \
 			and _fit_attempt != _w.visual.get_instance_id():
 		_fit_attempt = _w.visual.get_instance_id()
 		if not outfit.fit(_w,_pilot.card.uniform):
-			coach.notice("Check the fit at the mirror")
+			coach.notice("Suit loose. Try again at the gold ring")
 	if is_instance_valid(outfit.visual):
 		if outfit.wearing(_w):
-			if not _done("equip") and not _pending.has("equip"):
-				_result("equip",_place)
 			outfit.animate(_w,dt,track.hooked,_reduced)
 		else:
 			outfit.remove()
 			_fit_attempt = 0
-	if _loan and (_h.kit.slot != 1 or not _loan_active()):
-		_end_loan()
 	_instruments()
 	if not example.id.is_empty():
 		example.advance(dt,_reduced)
+		if example.id.is_empty() and (example.error or _done(_chosen)):
+			_chosen = ""
 		if example.error:
 			coach.notice("Clear the lane and try again")
 	_goal = _wanted()
 	if _place == "court":
 		# Facing the winch after release should not revive its finished cue.
 		_pointing = false
-		if not _goal.is_empty() and not guided() and not evidence.approaching() and p.x < P.anchor.x \
-				and (_goal == "grapple" or (_w.pitch > .08 and not _done("grapple"))) and outfit.wearing(_w):
+		if _can_hook() and not guided() and outfit.wearing(_w):
 			var look := _view()
 			_pointing = track.sight(look.origin,-look.basis.z,true).is_finite()
 		var target := Coach.target(_cue(),p,track.locked,track.hooked or _pointing,
@@ -521,8 +564,11 @@ func tick(dt: float) -> void:
 
 
 func _cue() -> String:
-	# A real early flight takes precedence over directions back to the runway.
-	return "touchdown" if evidence.approaching() and not _done("touchdown") else _goal
+	if _goal in _moves and not outfit.wearing(_w):
+		return "equip"
+	if _goal in ["glide","touchdown"] and evidence.launched_over_ring():
+		return "takeoff"
+	return "touchdown" if _goal == "glide" and evidence.approaching() else _goal
 
 
 func _campus(p: Vector3) -> bool:
@@ -540,8 +586,16 @@ func _view() -> Transform3D:
 	return _w.camera.get_camera_transform()
 
 
+func _can_hook() -> bool:
+	if _goal == "grapple":
+		return _open("grapple")
+	# On a voluntary return the pilot may aim straight at the winch.
+	# This never awards the earlier moves or reopens a completed cue.
+	return _replay and _goal in ["jump","dash"] and _pilot.course.completed("grapple") and _w.pitch > .08
+
+
 func _context() -> String:
-	if _place not in ["court","academy"] or _declined:
+	if _place not in ["court","academy"] or _declined or not track.valid() or _locate(track.feet()) != _place:
 		return ""
 	if track.hooked or track.locked:
 		return "release"
@@ -551,26 +605,28 @@ func _context() -> String:
 	if _goal.is_empty():
 		return ""
 	var p := track.feet()
-	var boots: bool = _place == "court" and p.x >= Plan.CENTER.x-Plan.RUN-.1 \
-			and p.x < Plan.CENTER.x+.1 and absf(p.z-P.boots.z) <= Track.LANE+.2 and p.y < P.boots.y+.3
-	if _pointing and outfit.wearing(_w) and (_goal == "grapple" or _w.pitch > .08):
+	if _place == "court" and _pointing and outfit.wearing(_w) and _can_hook():
 		return "grapple"
 	if not _w.is_on_floor():
 		return ""
 	if _goal in ["power","tool"]:
 		return _goal
+	if _place != "court":
+		return ""
 	if not outfit.wearing(_w) or _goal == "equip":
-		return "equip"
-	if boots:
+		return "equip" if Plan.support(p,Vector3.UP) == "start" and _tavi() else ""
+	var boots := p.x >= Plan.CENTER.x-Plan.RUN and p.x <= Plan.CENTER.x \
+			and absf(p.z-P.boots.z) <= Track.LANE and Plan.support(p,Vector3.UP) == "boots"
+	if boots and ((_goal in ["boots","invert"] and _open("boots")) or _pilot.course.completed("boots")):
 		return "boots"
 	# The gold ring still serves as a voluntary instrument station.
 	# Inspecting the gauge is never inferred from movement or HUD visibility.
-	if _place == "court" and _goal in ["jump","dash"] and Plan.support(p,Vector3.UP) == "start":
+	if _goal in ["jump","dash"] and Plan.support(p,Vector3.UP) == "start":
 		if not _done("power"):
 			return "power"
-		if not _done("tool"):
+		if not _done("tool") and not _field_tool().is_empty():
 			return "tool"
-	if _place == "court" and _goal == "grapple":
+	if _goal == "grapple" and _open("grapple"):
 		return "grapple"
 	return ""
 
@@ -607,7 +663,9 @@ func _apply(action: String) -> void:
 		"retry":
 			_retry()
 		"equip":
-			_fit()
+			# Tavi's marked fitting station also works without a conversation.
+			if track.pad() == "start":
+				_fit()
 		"power":
 			_meter = Engine.get_process_frames()
 		"tool":
@@ -641,10 +699,13 @@ func hint(ribbon) -> bool:
 			and not coach.has_notice() and _pending.is_empty():
 		return false
 	var action := _context()
-	if not action.is_empty() and not _h._station().is_empty():
+	var goal := _cue()
+	if _place == "court" and goal == "equip" and action != "retry" and _at_tavi():
+		action = "tavi"
+	elif not action.is_empty() and not _h._station().is_empty():
 		action = "clear"
-	return coach.show(ribbon,_h,_cue(),action,track.feet(),track.locked,track.hooked,
-			_pointing,evidence.approaching(),example,_taut,not _done("dash"))
+	return coach.show(ribbon,_h,goal,action,track.feet(),track.locked,track.hooked,
+			_pointing,evidence.approaching(),example,_taut,not _done("dash"),track.obstructed)
 
 
 func _prepare() -> void:
@@ -807,7 +868,7 @@ func _guided(dt: float, direction: Vector3) -> bool:
 func before(dt: float, direction: Vector3, active: bool, request: StringName,
 		jump: bool, drop: bool) -> bool:
 	_record = false
-	if not _isle or _declined or _place not in ["academy","court","quay"] or dt <= 0.:
+	if not _isle or _declined or _place not in ["academy","court"] or dt <= 0.:
 		return false
 	if not track.valid() or not _ashore():
 		_clear(false)
@@ -831,13 +892,19 @@ func before(dt: float, direction: Vector3, active: bool, request: StringName,
 			_release()
 			return false
 	if track.locked or track.hooked:
-		if not outfit.wearing(_w) or jump or drop or request == &"jetpack":
-			_release()
+		if outfit.wearing(_w) and not jump and not drop and request != &"jetpack":
+			return _guided(dt,direction)
+		_release()
+		# Walker applies thrust on this very tick. Measure it from the
+		# released pose, never from the guided move on the reverse face.
+		if request != &"jetpack" or _w.require_neutral:
 			return false
-		return _guided(dt,direction)
-	var homeward := _place == "court" and evidence.on_return() and not _done("return_pad")
-	if _goal.is_empty() and not homeward and (_place != "quay" or (_done("jump") and _done("dash"))):
+	var homeward := evidence.on_return() and not _done("return_pad")
+	if (_goal.is_empty() and not homeward) or not on_strip() or not _open("jump"):
+		evidence.reset()
 		return false
+	if request == &"jetpack" and _done("invert") and track.motor.crouched and not track.motor.can_stand():
+		coach.notice("Low ceiling. Fly out from under it")
 	evidence.begin(track,dt,_place,jump)
 	_record = true
 	return false
@@ -871,18 +938,23 @@ func after(impact: float) -> float:
 		return impact
 	var now := _locate(feet)
 	var homeward := _done("touchdown") or _pending.has("touchdown")
-	var events := evidence.finish(track,_w,now,homeward)
+	var events := evidence.finish(track,_w,now,homeward,_done("invert"))
 	for key: String in events:
 		_result(key,now)
 	if not training:
 		return impact
 	if not _w.is_on_floor() and not events.is_empty() and _wanted().is_empty():
 		_safe_exit = true
+	if _done("invert") and _w.motor.gait == "jetpack" and _w.is_on_ceiling():
+		# Keep the warning long enough to read after the power wheel closes.
+		coach.notice("Low ceiling. Fly out from under it")
+	elif evidence.problem == "takeoff":
+		coach.notice("Take off from the blue mat")
+	elif evidence.problem in ["landing","glide"]:
+		coach.notice("Aim for the high ring" if evidence.problem == "landing" else "Fly forward under thrust")
+	elif evidence.problem == "dash" and not _done("dash"):
+		coach.notice("Dash in open air")
 	if _w.motor.landed:
-		if evidence.problem in ["landing","glide"]:
-			coach.notice("Aim for the high ring" if evidence.problem == "landing" else "Fly forward under thrust")
 		# The catch mat cushions an actual touchdown. It never grants one.
 		return minf(impact,10.)
-	if evidence.problem == "dash":
-		coach.notice("Dash in open air")
 	return impact

@@ -39,7 +39,7 @@ func paint(panel:Rect2,id:String,tab:int) -> void:
  var trip=board.coach.trip
  var active:bool=id=="voyage" and trip.progress.decision=="started"
  var lot:Dictionary={}
- if active and trip.progress.chapter in ["booking","chart","flight","approach","receipt"]:
+ if active and not trip.progress.field_only and trip.progress.chapter in ["booking","chart","approach","receipt"]:
   lot=board.menu.ship.computer.freight.manifest()
  var sky:bool=id in ["voyage","invite","report","fishing","mining","scanner","charting","biology","tracks","team","buggy"]
  var home:bool=id in ["walk","deck","survival"]
@@ -65,11 +65,9 @@ func paint(panel:Rect2,id:String,tab:int) -> void:
    board.draw_rect(image,Color("08172c9a"))
  fade(Rect2(320,image.position.y,420,image.size.y),base,Color(base,0))
  if not lot.is_empty():
-  _manifest(center+Vector2(0,-31),lot)
- elif active and trip.sample!="" and trip.progress.chapter in ["hold","finish"]:
-  _recipe(center+Vector2(0,-35),trip.sample)
+  _manifest(center,lot)
  elif id in ["voyage","invite","report"]:
-  var craft:=center+Vector2(17,-18 if id=="voyage" else -4)
+  var craft:=center+Vector2(17,-4)
   board.draw_texture_rect(Ship,Rect2(craft-Vector2(201,110),Vector2(402,220)),false)
  elif id=="meal":
   var kitchen=board.menu.ship.galley
@@ -115,21 +113,6 @@ func paint(panel:Rect2,id:String,tab:int) -> void:
   board.draw_circle(center,75,Color("0e2533dc"))
   board.symbol(entry[1],center,83,board.accent)
  board.frame(panel.grow(1),Color.TRANSPARENT,Color("376073"),2,2)
-
-func route(y:float) -> void:
- var p=board.coach.trip.progress
- var chapter:int=p.STAGES.find(p.chapter) if p.decision=="started" else 0
- var current:=int(chapter>=2)+int(chapter>=3)+int(chapter>=7)+int(chapter>=10)
- var stages:=[["terminal","Deck"],["ticket","Job"],["ship","Flight"],["scan","Scan"],["bag","Cargo"]]
- if p.field_only and p.decision=="started":stages[1]=["chart","Survey"]
- var box:=Rect2(569,y-23,532,61)
- board.frame(box,Color("0b2235ea"),Color("a3dce778"),21)
- for i in stages.size():
-  var pos:=Vector2(623+i*106,y)
-  var tint:Color=GOLD if i==current else (MINT if i<current else Color("cce6ef"))
-  if i<4:board.draw_dashed_line(pos+Vector2(26,0),pos+Vector2(80,0),Color(tint,.56),2,6)
-  board.symbol("assigned" if i<current else stages[i][0],pos,23,tint)
-  board.label(pos+Vector2(-44,29),stages[i][1],88,15,tint,true,true)
 
 func _manifest(center:Vector2,lot:Dictionary) -> void:
  var ports=board.menu.ship.flight.avionics.CATALOG

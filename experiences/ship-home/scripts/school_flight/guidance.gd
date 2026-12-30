@@ -111,7 +111,7 @@ static func _plot(f, id: int, direct: bool, note := "") -> Dictionary:
 	var initial: bool = a.route < 0 and a.target == a.Regions.GATE_CONTACT[a.sector]
 	if direct and (initial or Route.on_course(f, id)) and f.autopilot.mark_sector < 0 \
 			and not a.itinerary.active() and a.incoming <= 0 and f.guidance.contact_intent(f).is_empty() \
-			and (not f.landing.offer(f) or id == Route.HOME):
+			and not f.landing.offer(f):
 		var row := _step("heading", "course", t("Set course for %s.") % name, note)
 		row["contact"] = id
 		return row
@@ -121,11 +121,10 @@ static func _plot(f, id: int, direct: bool, note := "") -> Dictionary:
 static func _launch(f, day, plan: Dictionary) -> Dictionary:
 	var a = f.avionics
 	var here := Route.at_yard(f)
-	if here and day.chapter_done("pilot"):
-		if day.ready_to_graduate():
-			return _step("graduate", "stand", t("Return to Brin at the yard."))
-		var remaining: Dictionary = day.current()
-		return _step(remaining.id, "stand", remaining.hint)
+	if here and day.completed("dock"):
+		return _step("graduate", "stand", t("Return to Brin at the yard."))
+	if not Route.allowed_leg(f, day):
+		return _plot(f, plan.contact, false)
 	var blocker: String = f.launch_blocker()
 	if not blocker.is_empty():
 		var action := "land" if not a.world.devices.missing_power().is_empty() else "systems"
@@ -173,11 +172,9 @@ static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dic
 	if local_leg and selected and f.in_approach(Route.BERTH) and not f.autopilot.active():
 		if f.landing.busy(f, f.landing_point(Route.BERTH)):
 			return _step("approach", "brake", f.landing.t("Pad occupied. Hold clear and call again."))
-		if a.cruise or f.velocity.length() > 2.5:
-			return _step("approach", "brake", t("Slow to 2.5 m/s over the pad."))
-		if f.landing.offer(f) and (not day.completed("dock") or not speed_due):
-			if day.completed("transit") and not day.completed("heading") and picked != id:
-				return _plot(f, id, direct)
+		# Only manual landing needs the tighter speed and height window.
+		# Both assisted modes own their braking and levelling.
+		if f.landing.offer(f):
 			return _step("approach", "land", t("Pad 33 · choose a landing mode."), t("Manual · within 8 m, height up to 9 m."))
 	if not plan.can_shift:
 		return _shortage(f, plan)
@@ -195,7 +192,9 @@ static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dic
 		if f.velocity.length() < BRAKE:
 			return _step("brake", "thrust", t("Build speed before braking."))
 		return _step("brake", "brake", t("Brake while moving."), t("Coasting alone does not use the brake."))
-	if not selected or (picked != id and not day.completed("heading")):
+	# A pilot can accept an early selection by actually charging the
+	# aligned drive now. Do not loop on an already selected chart row.
+	if not selected:
 		return _plot(f, id, direct, t("No need to dock at Lantern.") if Route.outbound(f, id) else "")
 	if not local_leg:
 		var issue: String = a.blocker("jump")

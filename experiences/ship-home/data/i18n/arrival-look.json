@@ -1,0 +1,23 @@
+[
+  ["Appearance","Внешность","外观","Apariencia","Aparência","外見"],
+  ["Confirm look","Подтвердить облик","确认外观","Confirmar aspecto","Confirmar visual","この姿に決める"],
+  ["Tee and breeches","Футболка и бриджи","T恤和马裤","Camiseta y pantalón pirata","Camiseta e calça capri","Tシャツと七分丈パンツ"],
+  ["T-shirt","Футболка","T恤","Camiseta","Camiseta","Tシャツ"],
+  ["Breeches","Бриджи","马裤","Pantalón pirata","Calça capri","七分丈パンツ"],
+  ["Socks","Носки","袜子","Calcetines","Meias","靴下"],
+  ["Shoes","Кеды","帆布鞋","Zapatillas","Tênis","スニーカー"],
+  ["Portrait","Портрет","肖像","Retrato","Retrato","ポートレート"],
+  ["Full length","В полный рост","全身","Cuerpo entero","Corpo inteiro","全身"],
+  ["Turn","Поворот","旋转","Girar","Girar","回転"],
+  ["Zoom","Масштаб","缩放","Zoom","Zoom","ズーム"],
+  ["Zoom in","Приблизить","放大","Acercar","Aproximar","拡大"],
+  ["Zoom out","Отдалить","缩小","Alejar","Afastar","縮小"],
+  ["Change","Изменить","更改","Cambiar","Alterar","変更"],
+  ["Select","Выбрать","选择","Elegir","Selecionar","選択"],
+  ["Try again","Повторить","重试","Reintentar","Tentar de novo","再試行"],
+  ["Couldn’t save","Не удалось сохранить","未能保存","No se pudo guardar","Falha ao salvar","保存できませんでした"],
+  ["Character unavailable","Герой не загрузился","角色加载失败","Personaje no disponible","Personagem indisponível","キャラクターの読み込み失敗"],
+  ["Loading character…","Загружаем героя…","正在加载角色…","Cargando personaje…","Carregando personagem…","キャラクターを読み込み中…"],
+  ["The portal is on hold. Try loading your character again.","Переход приостановлен. Попробуй ещё раз загрузить героя.","传送已暂停。请重试加载角色。","El paso está en pausa. Vuelve a cargar tu personaje.","Travessia em pausa. Tente carregar seu personagem de novo.","転送を一時停止しました。もう一度キャラクターを読み込んでください。"],
+  ["Character files are unavailable. Check the installation before restarting.","Файлы героя недоступны. Проверь установку игры и запусти её заново.","无法访问角色文件。请检查游戏安装后重新启动。","Faltan los archivos del personaje. Comprueba la instalación y reinicia el juego.","Os arquivos do personagem estão indisponíveis. Verifique a instalação antes de reiniciar.","キャラクターファイルが見つかりません。インストールを確認してゲームを再起動してください。"]
+]

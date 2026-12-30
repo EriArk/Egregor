@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
+const Intake = preload("../academy_day/intake.gd")
 ## One short visit. The port, pilot and actor still belong to Day even when
 ## a book is open. Don't retain a room, a pilot, or a character across visits.
 const Site = preload("../nearshore/site.gd")
@@ -64,9 +65,7 @@ static func focus(id: String) -> Vector3:
 static func _open(id: String, course) -> bool:
 	if not course.completed("rise"):
 		return false
-	if id in [BED, LOCKER]:
-		return course.completed("badge") and not course.graduated
-	return id != RAIL or course.completed("badge")
+	return id not in [BED, LOCKER, RAIL] or course.completed("settle")
 
 
 static func distance(id: String, feet: Vector3) -> float:
@@ -216,6 +215,23 @@ func rested() -> bool:
 	return day.pilot.course.completed("rest") or day.note("rest",SPOTS[key].place,"break_taken")
 
 
+# A bench also counts as floor to the motor. Leave both pupils their seats
+# and check the step around the end of the table without moving the walker.
+static func _table_step(walker: CharacterBody3D, room: Node3D, tread: Vector3) -> bool:
+	var up := room.global_basis.y.normalized()
+	var feet := walker.global_position
+	if absf((feet-tread).dot(up)) > .08 or walker.get_floor_normal().dot(up) < .9:
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(tread+up*.1,tread-up*.1,walker.collision_mask,[walker.get_rid()])
+	ray.hit_from_inside = true
+	var floor_hit := walker.get_world_3d().direct_space_state.intersect_ray(ray)
+	if floor_hit.is_empty() or up.dot(floor_hit.normal) < .9:
+		return false
+	var from := walker.global_transform
+	from.origin += up*.02
+	return not walker.test_move(from,tread-feet,null,walker.safe_margin,true)
+
+
 # The avatar steps from the aisle to the cushion. Its standing capsule stays
 # on the same piece of floor for the whole visit, even across interruptions.
 func settle(h) -> bool:
@@ -228,10 +244,13 @@ func settle(h) -> bool:
 	var seat := Places.mount(room,place)
 	if not seat or not seat.is_visible_in_tree():
 		return false
+	var tread := room.to_global(Places.tread(place))
+	if key == TABLE and not _table_step(h.walker,room,tread):
+		return false
 	_seat = seat.get_instance_id()
 	h.leisure = seat
 	h.walker.velocity = Vector3.ZERO
-	h.walker.rest_at(seat,room.to_global(Places.tread(place)))
+	h.walker.rest_at(seat,tread)
 	return true
 
 
@@ -295,13 +314,29 @@ func _introduce() -> void:
 		]
 		_say(chat,_reply.bind(self,false))
 		return
-	if not familiar and (course.completed("neighbour") or not course.completed("badge")):
+	if not course.completed("settle"):
+		chat.pages = [Intake.t("Looking for someone? If you just landed, Orri’s at reception beside the portal.")]
+		chat.options.erase("choices")
+		_say(chat,_early.bind(self))
+		return
+	if not familiar and course.examined("met_pip"):
+		chat.pages = [Intake.t("Oh, you got the room next to mine! I’m Pip. Two taps on the wall means hello.")]
+	elif not familiar:
 		chat.pages = [t("I’m Pip, just next door. If you hear two taps on the wall, that’s me!")]
 	chat.options["choices"] = [
 		{"id":"tap", "title":t("Tap twice in reply") if familiar else t("Hi! Two knocks for hello?")},
 		{"id":"wave", "title":t("Give a quiet wave")},
 	]
 	_say(chat,_reply.bind(self,familiar))
+
+
+static func _early(answer: String, visit) -> void:
+	if answer != "done" or visit._answered or not visit.current():
+		return
+	visit._answered = true
+	var pilot = visit._day.get_ref().pilot
+	if not pilot.course.completed("settle") and not pilot.course.examined("met_pip"):
+		pilot.visit("dorm","met_pip",true)
 
 
 static func _reply(answer: String, visit, familiar: bool) -> void:

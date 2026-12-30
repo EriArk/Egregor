@@ -3,6 +3,7 @@ extends RefCounted
 ## The printed name and chosen outfit are part of this game, independent of
 ## the account provider. The public card projection is built separately.
 const Outfit = preload("res://addons/avatar/items/pressure_outfit.gd")
+const Look = preload("../arrival_look/adapter.gd")
 const Catalog = preload("../armory/catalog.gd")
 const FIELDS := ["name","callsign","appeared","uniform","favorites"]
 const LIMIT := 24
@@ -10,7 +11,11 @@ var name := ""
 var callsign := ""
 var appeared := ""
 var uniform := ""
+var hook := ""
 var favorites := []
+# A saved draft may resume the editor but is never worn or shared.
+var look := {}
+var draft := {}
 
 static func label(raw: String) -> String:
 	var text := ""
@@ -26,11 +31,25 @@ static func label(raw: String) -> String:
 	return text.strip_edges()
 
 func snapshot() -> Dictionary:
-	return {"name":name,"callsign":callsign,"appeared":appeared,"uniform":uniform,
+	var dto := {"name":name,"callsign":callsign,"appeared":appeared,"uniform":uniform,
 			"favorites":favorites.duplicate()}
+	if hook != "": dto.hook = hook
+	if not look.is_empty(): dto.look = look.duplicate()
+	if not draft.is_empty(): dto.draft = draft.duplicate()
+	return dto
 
 func restore(data: Variant) -> bool:
-	if not data is Dictionary or not data.has_all(FIELDS) or data.size() != FIELDS.size():
+	if not data is Dictionary or not data.has_all(FIELDS):
+		return false
+	for key in data:
+		if key not in FIELDS and key not in ["hook","look","draft"]:
+			return false
+	var appearance := Look.clean(data.get("look"))
+	var sketch := Look.clean(data.get("draft"))
+	if data.has("look") == appearance.is_empty() or data.has("draft") == sketch.is_empty() \
+			or (not sketch.is_empty() and not appearance.is_empty()):
+		return false
+	if data.has("hook") and (not data.hook is String or data.hook not in Outfit.IDS):
 		return false
 	for key: String in ["name","callsign","appeared","uniform"]:
 		if not data[key] is String or label(data[key]) != data[key]:
@@ -50,7 +69,10 @@ func restore(data: Variant) -> bool:
 	name = data.name
 	callsign = data.callsign
 	uniform = data.uniform
+	hook = data.get("hook","")
 	appeared = date
+	look = appearance
+	draft = sketch
 	favorites = seen.keys()
 	return true
 

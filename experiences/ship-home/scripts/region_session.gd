@@ -11,6 +11,7 @@ var room:=""
 var actor:="solo"
 var people=preload("res://scripts/crew_visitors.gd").new()
 var send_at:=0
+var _waiting_for_arrival:=false
 var link:=Session.new()
 var ship
 var flight
@@ -55,8 +56,9 @@ func _process(dt:float) -> void:
  var client=ship.avatar_client
  var enabled:bool=client.world_capable and client.boarding_authorized and not ship.profile.is_empty() and client.profile_id==ship.profile and not client.dispatch_player.is_empty()
  var next_sector:int=flight.avionics.sector
- if enabled and ship.outside and ship.visit_berth()>=0:
-  next_sector=Regions.CONTACTS[Regions.BERTH_CONTACT[ship.visit_berth()]].sector
+ var berth:int=ship.visit_berth() if enabled and ship.outside else -1
+ if berth>=0:
+  next_sector=Regions.CONTACTS[Regions.BERTH_CONTACT[berth]].sector
  var requested:String=ship.preferences.values.get("World", "Public")
  if not enabled or ship.clan_visit or flight.expedition.away() or ship.harbour.active or flight.remote_helm or ship.crew.bridge.guest or ship.crew.bridge.field.site>=0:requested="Solo"
  if OS.has_environment("EGREGORE_TITLE"):
@@ -73,12 +75,20 @@ func _process(dt:float) -> void:
   flight.traffic.clear_pilots()
  sky.update(dt)
  _garden_step(dt)
+ var waiting:=_before_arrival(berth)
+ if waiting!=_waiting_for_arrival:
+  # Withdraw the previous detail or offer the committed outfit immediately.
+  # Keep the world session, incoming actors and host relay live in both cases.
+  _waiting_for_arrival=waiting
+  send_at=0
+  shore.next_send=0
+  link.frame_at=0
  shore.update()
  shore.campus.step(shore)
  if not enabled or ship.crew.bridge.guest:return
  if link.linked and Time.get_ticks_msec()>=send_at:
   send_at=Time.get_ticks_msec()+550
-  people.exchange(ship.outside and flight.mode==flight.Mode.BERTH)
+  people.exchange(ship.outside and flight.mode==flight.Mode.BERTH and not waiting)
  display=("Friends · "+friends_wait) if friends_wait else mode
  if mode!="Solo":
   display+=" · "+(str(link.poses.size()+1)+" here" if not link.poses.is_empty() else link.status)
@@ -125,10 +135,13 @@ func _garden_step(dt:float) -> void:
  garden.advance(dt,participants)
  garden.acknowledge(actor)
 
+func _before_arrival(berth:int) -> bool:
+ return berth==Regions.Channel.BERTH and people.Appearance.before_arrival(ship)
+
 func _pose() -> Array:
  if ship.outside:
   var berth:int=ship.visit_berth()
-  if berth<0:return [0]
+  if berth<0 or _before_arrival(berth):return [0]
   var p:Vector3=flight.to_local(ship.walker.global_position)-flight.BERTHS[berth]
   var yaw:float=ship.walker.visual.rotation.y if is_instance_valid(ship.walker.visual) else ship.walker.yaw
   var pose:=[2,berth,p.x,p.y,p.z,yaw,int(ship.walker.velocity.length_squared()>.04)]
@@ -146,7 +159,9 @@ func _pose() -> Array:
 
 func _visual():
  if not ship.outside and flight.mode==flight.Mode.FLYING:return sky.visual()
- if not ship.outside or ship.visit_berth()<0:return null
+ if not ship.outside:return null
+ var berth:int=ship.visit_berth()
+ if berth<0 or _before_arrival(berth):return null
  var w=ship.walker
  var yaw=w.visual.rotation.y if is_instance_valid(w.visual) else w.yaw
  var frame=[int(not w.is_on_floor()),clampi(roundi(w.motor.surface_speed*10),0,240),ship.crew.bridge.activity.capture(ship,yaw)]
@@ -235,6 +250,7 @@ func _visitor(peer:String,sample:Array,dt:float) -> void:
  actor.badge=pupil.get("badge",{})
  actor.weapon_pose=people.weapon_view(peer,a[3]) if a.size()==4 and not inside else []
  people._animate(actor,int(pupil.get("sit",0)),a[1]*.1,dt,bool(a[0]),a[2])
+ people.space_visitor(actor,pupil,a[2],not inside and sample[1]==shore.Campus.Channel.BERTH and link.visuals.has(peer) and not bool(a[0]),snap)
 
 func _remove(peer:String) -> void:
  if visitors.has(peer):people._drop(peer)

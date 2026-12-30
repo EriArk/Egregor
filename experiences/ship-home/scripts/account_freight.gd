@@ -2,6 +2,7 @@
 extends "res://scripts/captain_freight.gd"
 const Forwarding = preload("registry/freight_permit.gd")
 const YardBoard = preload("school_map/board.gd")
+const Trial = preload("freight_trial.gd")
 const MANIFEST_MS := 5000
 ## The shell owns authentication. The native world owns this account's berth and pallet.
 var host
@@ -13,6 +14,9 @@ var office:=Office.new()
 var account_id := ""
 var berth:Dictionary = {}
 var ticket := ""
+var _voyage_ticket := ""
+var _access: int = Trial.WAIT
+var _manifest_due := 0
 var read_required := true
 var last_course := -1
 var queued:Dictionary = {}
@@ -38,8 +42,22 @@ func configure(home,client) -> void:
 func account_enabled() -> bool:
  return is_instance_valid(host) and ship.computer.shared_dispatch.port==0 and host.dispatch_enabled and host.boarding_authorized and host.profile_id==ship.profile and not ship.profile.is_empty()
 
+func _visiting() -> bool:
+ return ship and "crew" in ship and ship.crew and ship.crew.bridge.guest
+
+# The visitor borrows Flight for the captain's view. Retire only the old
+# position request, even if its reply arrives after disembarkation. Keep
+# receipts and the personal berth. The next poll reads that berth first.
+func park_for_visit() -> void:
+ if ticket!="" and ticket==_voyage_ticket:
+  ticket="";writing=not queued.is_empty()
+ _voyage_ticket="";_manifest_context={};yard_reading={}
+ _access=Trial.WAIT;_manifest_due=0
+ ready_manifest=false;read_required=true;next_poll=0;last_course=-1
+
 func reset_account() -> void:
- yard_reading={};_manifest_context={};_yard_after=0
+ yard_reading={};_manifest_context={};_yard_after=0;_voyage_ticket=""
+ _access=Trial.WAIT;_manifest_due=0
  office=Office.new()
  transit.clear(ship.flight);has_flight=false;spending=false;outfitting=false;vessels=false;exchange_quote={};income={}
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
@@ -49,6 +67,7 @@ func reset_account() -> void:
  changed.emit()
 
 func poll(identity:String,endpoint:int,local_site:int) -> void:
+ if _visiting():return
  if not account_enabled():
   if account_id!="":reset_account()
   super.poll(identity,endpoint,local_site)
@@ -65,6 +84,8 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
   var f=ship.flight
   var in_field:bool=f.mode==f.Mode.FLYING or (f.mode==f.Mode.BERTH and f.relic_course()>=0)
   if has_flight and not read_required and transit.control=="mine" and in_field and now>=transit.next_sample:
+   var access:=_movement_access()
+   if access!=Trial.GENERAL and (access!=Trial.OPEN or int(berth.port) not in Trial.CORRIDOR):return
    # Direct world links already carry movement. Keep the tighter service cadence
    # for convoy formation and pickup checks against the dispatcher's six-second window.
    transit.next_sample=now+(3500 if transit.private_samples and service.is_empty() else 1500)
@@ -74,22 +95,40 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
   var reported:=int(berth.port) if berth.departed==null else -1
   if reported<0 and has_flight and transit.control!="mine":
    if transit.following:_send("manifest",{})
-   else:_send("berth",{"action":"take_helm","site":int(berth.port),"revision":int(berth.revision)})
+   else:_maneuver("take_helm",int(berth.port))
    return
-  if reported<0 and berth.target!=course():
-   _send("berth",{"action":"plot","site":course(),"revision":int(berth.revision)})
-   return
+  if reported<0:
+   var target:=course()
+   if berth.target!=target:
+    _maneuver("plot",target)
+    return
   if reported!=site:
    var departing:=reported>=0
    var destination:=reported if departing else site
-   _send("berth",{"action":"depart" if departing else "dock","site":destination,"revision":int(berth.revision)})
+   _maneuver("depart" if departing else "dock",destination)
    return
  _send("manifest",{})
+
+func _movement_access() -> int:
+ if _access!=Trial.OPEN:return _access
+ var pilot=_pilot()
+ if not pilot or pilot.actor!=account_id or not pilot.course.completed("helm"):return Trial.WAIT
+ return Trial.RETURNING if pilot.course.completed("dock") else Trial.OPEN
+
+func _maneuver(action:String,target:int) -> void:
+ # Docking at Lantern selects contact 1 on the instruments. Keep the
+ # dispatcher's current leg until the pilot actually chooses a legal one.
+ if not Trial.permits(_movement_access(),action,int(berth.port),target):
+  next_poll=_manifest_due
+  if Time.get_ticks_msec()>=next_poll:_send("manifest",{})
+  return
+ _send("berth",{"action":action,"site":target,"revision":int(berth.revision)})
 
 func _pilot():
  return ship.store.pilot if ship and "store" in ship and ship.store and "pilot" in ship.store else null
 
 func _send(method:String,args:Dictionary) -> void:
+ if _visiting():return
  writing=method not in ["manifest","flight"]
  if writing:ready_manifest=false
  _manifest_context={}
@@ -100,12 +139,14 @@ func _send(method:String,args:Dictionary) -> void:
  args["expected_player_id"]=account_id
  if method=="freight":track_order(args)
  ticket=host.send_dispatch(method,args)
+ _voyage_ticket=ticket if method in ["manifest","berth","flight"] else ""
 
 func _same_pilot(context:Dictionary,pilot) -> bool:
  return context.pilot and context.pilot.get_ref()==pilot and context.client.get_ref()==host \
   and context.profile==profile and context.actor==account_id
 
 func _yard_berth() -> bool:
+ if _visiting():return false
  # A failed ordinary read may have left a previous address, or none yet.
  # Its replacement must prove the current port without enabling freight.
  if read_required:
@@ -152,6 +193,7 @@ func _yard_reply(chart:Dictionary,pilot,data:Dictionary,issue:String) -> void:
  if not yard_reading.is_empty() and ready_manifest:next_poll=maxi(next_poll,_yard_after)
 
 func submit(row:Dictionary,local_site:int) -> void:
+ if _visiting():return
  if row.freight_op in ["reserve","load"] and ship and ship.flight.avionics.world.get("trade_office") and ship.flight.avionics.world.trade_office.aboard():
   status=ship.flight.avionics.world.trade_office.hint();changed.emit();return
  if row.freight_op in ["reserve","load"] and ship and not ship.flight.avionics.world.devices.online():
@@ -170,6 +212,7 @@ func submit(row:Dictionary,local_site:int) -> void:
  status="Sending to dispatch…";changed.emit()
 
 func exchange(lots:int,cursor:int) -> bool:
+ if _visiting():return false
  if ship.computer.wallet.pending():return false
  if not account_enabled() or not ready_manifest or not ticket.is_empty() or not host.pending.is_empty():return false
  if site!=ship.flight.Regions.BAZAAR_CONTACT or berth.get("port")!=site or berth.get("departed")!=null:return false
@@ -178,8 +221,26 @@ func exchange(lots:int,cursor:int) -> bool:
  _send("exchange",{"lots":lots,"cursor":cursor,"policy":exchange_quote.policy})
  return true
 
+func _position_issue(incoming:Variant,maneuver:bool) -> String:
+ if not incoming is Dictionary or not Trial.Yard.whole(incoming.get("revision"),0,Trial.Yard.MAX_TOTAL) \
+   or not Trial.Yard.whole(incoming.get("port")) or not incoming.has("departed"):return "invalid_berth"
+ if incoming.departed!=null and (not Trial.Yard.whole(incoming.departed,0,Trial.Yard.MAX_TOTAL) \
+   or not incoming.has("target") or (incoming.target!=null and not Trial.Yard.whole(incoming.target))):
+  return "invalid_berth"
+ # A read can skip revisions. Each successful native maneuver advances
+ # exactly once, and samples never change the route at the same revision.
+ var prior:=int(berth.get("revision",-1))
+ if incoming.revision<prior or (maneuver and (prior<0 or incoming.revision!=prior+1)):return "stale_berth"
+ if incoming.revision==prior:
+  for field in ["port","departed","target","due"]:
+   if incoming.get(field)!=berth.get(field):return "stale_berth"
+ return ""
+
 func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
  if id.is_empty() or ticket!=id:return
+ if _visiting() and method in ["manifest","berth","flight"]:
+  park_for_visit();return
+ _voyage_ticket=""
  var pilot=_pilot()
  var context:=_manifest_context
  _manifest_context={}
@@ -196,6 +257,11 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   return
  if not account_enabled() or account_id!=host.dispatch_player:return
  ticket="";writing=false
+ if method=="manifest" and context.get("pilot") and not same_pilot:
+  ready_manifest=false;read_required=true;next_poll=0
+  return
+ if issue=="" and method in ["manifest","berth"] and data.get("player_id")==account_id:
+  issue=_position_issue(data.get("berth"),method=="berth")
  if pilot and pilot.actor==account_id and pilot.link and issue=="voyage_changed":pilot.link.retry()
  if method=="corridor":
   office.receive(self,data,issue);return
@@ -218,18 +284,16 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+1000
   if issue in ["service_busy","backend_unavailable","dispatch_timeout","dispatch_unavailable"]:
    status="Reconnecting to the station…" if method=="manifest" else "Checking the station for updates…"
+  elif issue=="Ship still in transit":status=issue
   else:status=issue.replace("_"," ").capitalize() if issue!="" else "Dispatch identity changed."
  elif method=="manifest":
-  if not data.get("berth") is Dictionary or not data.get("offers") is Array:
+  if not data.get("offers") is Array:
    status="Dispatch returned an incomplete manifest.";ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+5000
   else:
    if pilot and pilot.actor==account_id and pilot.link and pilot.active():pilot.link.observe_manifest(data)
+   _access=Trial.access(data,pilot,account_id)
    var position:Dictionary=data.berth
-   var restore:bool=berth.get("revision",-1)!=position.revision
-   if restore:
-    _restore_position(position)
-   has_flight=host.flight_capable and data.get("flight") is Dictionary
-   if has_flight:transit.apply_manifest(ship,position,data.flight,restore)
+   _apply_position(position,data.get("flight"),pilot)
    service=data.service if data.get("service") is Dictionary else {}
    industry=data.industry if data.get("industry") is Dictionary else {}
    berth=position;active=data.active if data.get("active") is Dictionary else {}
@@ -242,7 +306,8 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    balance=int(data.balance);offers=data.offers;read_required=false
    record_income(data.get("income",{}))
    ready_manifest=site==int(berth.port) if berth.departed==null else site<0
-   next_poll=Time.get_ticks_msec()+MANIFEST_MS if ready_manifest else 0
+   _manifest_due=Time.get_ticks_msec()+MANIFEST_MS
+   next_poll=_manifest_due if ready_manifest else 0
    if same_pilot and queued.is_empty():_remember_yard(pilot,data)
    if has_flight and position.departed!=null and transit.control!="mine" and not transit.following:next_poll=0
    if status!="Ship still in transit" or ready_manifest:status=""
@@ -274,6 +339,23 @@ func record_income(totals:Dictionary) -> void:
     earned+=gain;labels.append(ACTIVITIES[key])
   if earned>0:ship.notify("%s   ·   +%d cr"%[labels[0] if labels.size()==1 else "Egregore",earned])
  income=totals
+
+func _apply_position(position:Dictionary,flight_data:Variant,pilot) -> void:
+ has_flight=host.flight_capable and flight_data is Dictionary
+ var restore:bool=berth.get("revision",-1)!=position.revision
+ # A new login still needs the usual revision-checked take_helm. A transfer
+ # away from a live local writer must instead follow the new writer.
+ var displaced:bool=has_flight and transit.control=="mine" and flight_data.control=="remote"
+ # A late manifest can still show a service stop or an airborne frame.
+ # Keep the server's actual berth and revision for the remaining CAS steps.
+ # SharedFlight also restores on first acquiring the helm, even without restore.
+ if not displaced and not transit.following and Trial.landed(ship,pilot,_access):
+  site=Trial.Route.HOME
+  restore=false
+  if has_flight:flight_data=flight_data.merged({"frame":null},true)
+ elif restore:
+  _restore_position(position)
+ if has_flight:transit.apply_manifest(ship,position,flight_data,restore)
 
 func _restore_position(position:Dictionary) -> void:
  var flight=ship.flight
@@ -307,6 +389,7 @@ func course() -> int:
  return int(flight.Regions.BERTH_CONTACT[flight.destination])
 
 func observe() -> void:
+ if _visiting():return
  if not account_enabled():
   if account_id!="":reset_account()
   return

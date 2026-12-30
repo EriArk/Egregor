@@ -209,5 +209,5 @@ func tick(dt:float)->bool:
  if preview<=0.:
   coach.hide();return false
  var fragment:=text("…if you can hear this…") if preview>5.8 else text("The receiver behind the helm")
- coach._hint("",fragment,text("A recording from tomorrow. Check the right side of the console or open Journal."))
+ coach._hint("",fragment,text("My call sign. Sent tomorrow."))
  return true

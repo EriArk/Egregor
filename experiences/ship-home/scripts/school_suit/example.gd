@@ -5,6 +5,7 @@ extends RefCounted
 const Track = preload("traverse.gd")
 const Motor = Track.Motor
 const Parkour = preload("res://addons/avatar/avatar_parkour.gd")
+const HeldItem = preload("res://addons/avatar/held_item.gd")
 const Shell = preload("res://addons/avatar/items/pressure_suit.gd")
 const Markers = preload("markers.gd")
 const P = Track.P
@@ -16,6 +17,7 @@ var _motor: Motor
 var _dash := Parkour.new()
 var _dummy: CharacterBody3D
 var _shell: Shell
+var _tool: HeldItem
 var _state := ""
 var _time := 0.
 var _stride := 0.
@@ -30,6 +32,7 @@ func clear() -> void:
 	_dummy = null
 	_motor = null
 	_shell = null
+	_tool = null
 	_track = Track.new()
 	_dash.reset()
 	id = ""
@@ -39,10 +42,11 @@ func clear() -> void:
 	_lit = 0.
 
 
-func begin(isle, w, move: String, in_room: bool) -> void:
+func begin(isle, w, move: String, in_room: bool, tool: HeldItem = null) -> void:
 	clear()
 	error = false
 	id = move
+	_tool = tool
 	_dummy = CharacterBody3D.new()
 	_dummy.name = "TaviDemonstrator"
 	_dummy.collision_layer = 0
@@ -123,10 +127,10 @@ func advance(dt: float, reduced: bool) -> void:
 		_motor.step(dt,Vector3.ZERO)
 		if _time >= .45 and _state == "go":
 			_shell.pack.show()
-			if id == "tool":
-				var scanner: Node3D = preload("res://addons/avatar/items/field_scanner.tres").model.instantiate()
-				_shell.hands[0].add_child(scanner)
-				scanner.transform = preload("res://addons/avatar/items/field_scanner.tres").grip
+			if id == "tool" and _tool:
+				var model: Node3D = _tool.model.instantiate()
+				_shell.hands[0].add_child(model)
+				model.transform = _tool.grip
 			_state = "show"
 		if _time >= 3.:
 			_state = "finish"

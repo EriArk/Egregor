@@ -64,10 +64,14 @@ func cost_to(dest:int) -> int:
 
 # Only a funded shipment available here, in this region, with enough fuel.
 # Prefer the shortest accessible flight. Never invent a starter consignment.
-func recommend(lots:Array) -> Dictionary:
+func recommend(lots:Array,preview:=false) -> Dictionary:
  var a=pc.ship.flight.avionics
  var site:int=pc.freight_port()
- if site<0 or not a.world.devices.online() or not a.enabled[0] or not a.enabled[4]:return {}
+ if site<0 or not a.enabled[0] or not a.enabled[4]:return {}
+ # The journal can quote a job while the captain's own matrix is in
+ # the bag. Promotion, booking and loading keep their normal interlocks.
+ var slots=a.world.devices
+ if not slots.online() and (not preview or slots.blocked(pc.ship)!=""):return {}
  var best:Dictionary={}
  var shortest:=INF
  for lot:Dictionary in lots:
@@ -83,10 +87,10 @@ func recommend(lots:Array) -> Dictionary:
   shortest=distance;best=lot
  return best
 
-func shared_offer() -> Dictionary:
+func shared_offer(preview:=false) -> Dictionary:
  var feed=pc.captain_freight
  if not feed.ready_manifest or feed.profile!=pc.ship.profile or feed.site!=pc.freight_port() or feed.service.get("status")=="active":return {}
- return recommend(feed.offers.map(network))
+ return recommend(feed.offers.map(network),preview)
 
 func promote(rows:Array) -> void:
  if pc.visiting() or pc.ship.crew.bridge.guest:return
@@ -204,8 +208,12 @@ func present(row:Dictionary) -> void:
  if paid_out:
   pc.action.visible=at>=0 and not pc.visiting()
   pc.action.disabled=false;pc.action.text="Browse local jobs"
-  var balance:String=pc.atlas_count.text if lot.shared else pc.wallet.caption()
-  pc.notice.text="New balance    ·    "+balance if not lot.shared or pc.captain_freight.ready_manifest else "Updating balance…"
+  var pay=pc.ship.training.trip.payday
+  if (lot.shared and not pc.captain_freight.ready_manifest) or pc.wallet.pending():
+   pc.notice.text=pay.t("Updating balance…")
+  elif lot.shared and not pc.captain_freight.account_enabled():
+   pc.notice.text=pay.t("Carrier balance · %d cr")%pc.captain_freight.balance
+  else:pc.notice.text=pay.t("Balance · %d cr")%pc.wallet.total()
  elif at!=target and pc.notice.text=="":
   var cost:=cost_to(target)
   var heading:bool=(a.arrival_target if a.route>=0 else a.target)==target and pc.ship.flight.autopilot.mark_sector<0

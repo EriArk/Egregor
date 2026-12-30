@@ -5,11 +5,14 @@ extends "people/actor.gd"
 const Art = preload("people/company_art.gd")
 const IK = preload("res://addons/avatar/limb_ik.gd")
 const Duties = preload("people/duties.gd")
+const Gesture = preload("people/gesture.gd")
 const SEAT_ALLOWANCE := .064
 var visual: Art.Presenter
 var look: Dictionary
 var _ik := IK.new()
 var _duties := Duties.new()
+var _gesture: Gesture
+var _waiting_help := false
 var _stride := 0.
 var _express := ""
 var _blink := 0.
@@ -25,19 +28,59 @@ var _speaking := 0.
 var _face_elapsed := 0.
 
 func setup(person: Dictionary, art: Art) -> void:
-	identify(person)
 	look = Art.Cast.look(person.id)
+	identify(person,HEIGHT * float(look.size))
 	cadence = look.tempo
 	visual = art.present(self,look)
 	rig = visual.get_node("Skeleton3D") as Skeleton3D
 	player = visual.animation_player
 	_ik.bind(rig)
 	_duties.bind(_ik,role)
+	if person.id in ["portal","reception"] and identity == "academy_day/" + person.id:
+		_gesture = Gesture.new(_ik)
+		visibility_changed.connect(_gesture_visibility)
 	_stride = art.clips.walk_speed * visual.scale.y
 	_shadow = rig.get_node("Trainer_Body") as MeshInstance3D
 	_kit = rig.get_node("DutyKit") as MeshInstance3D
 	_blink = 1.3 + fposmod(phase,3.8)
 	_express = look.expression
+
+# A cue belongs to this local speaker. There is no retargeting onto the
+# player, a visiting actor or a borrowed cutscene model.
+func point_out(world_point: Vector3, offer_hand := false) -> void:
+	if not _gesture or not is_instance_valid(visual) or not is_instance_valid(rig) or _ik.rig != rig \
+			or rig.get_parent() != visual or visual.get_parent() != self:
+		return
+	if not world_point.is_finite() or not is_visible_in_tree() or is_queued_for_deletion():
+		_release_gesture()
+		return
+	_waiting_help = false
+	_gesture.request(world_point,offer_hand)
+
+func _gesture_visibility() -> void:
+	if not is_visible_in_tree():
+		_release_gesture()
+
+func _release_gesture() -> void:
+	if not _gesture or not _gesture.active():
+		return
+	_waiting_help = activity == "help"
+	_gesture.clear()
+	# A closing portrait can be followed immediately by a pause. Remove
+	# the overlay even if the next company pose won't run this frame.
+	if is_inside_tree() and is_instance_valid(player) and player.active and not _clip.is_empty():
+		player.seek(player.current_animation_position,true)
+
+func holding_chat(active: bool) -> void:
+	# The first syllable may arrive before the next stage call. Set the
+	# resting expression once, without cancelling a live mouth override.
+	if active and not listening and _gesture and not _open and _express != "neutral":
+		_express = "neutral"
+		visual.set_expression(_express,1.,.12)
+		visual.set_process(false)
+	super.holding_chat(active)
+	if not active:
+		_release_gesture()
 
 # Optional Talk.options.height for the existing non-Citizen portrait path.
 func portrait_height() -> float:
@@ -49,7 +92,7 @@ func syllable(strength: float, seconds: float) -> void:
 	super.syllable(strength,seconds)
 	_speaking = _speech+.26
 	# A long vowel and a short consonant need different mouth apertures.
-	var wide := _strength > .77 and _next_word > .5
+	var wide := not (_gesture and listening) and _strength > .77 and _next_word > .5
 	_next_word = fposmod(_next_word+.381,1.)
 	_open = visual.set_mouth("laugh" if wide else "open",
 			(.27+.68*_strength) * (.84 if wide else 1.),.0)
@@ -76,6 +119,7 @@ func _pose(path: Walk, target: Vector3, dt: float, fresh: bool, reduced: bool) -
 	if fresh or activity != _prior:
 		_time = 0.
 		_prior = activity
+		_waiting_help = false
 	_time += dt
 	_nod = maxf(0.,_nod-dt)
 	_speaking = maxf(0.,_speaking-dt) if listening else 0.
@@ -84,12 +128,22 @@ func _pose(path: Walk, target: Vector3, dt: float, fresh: bool, reduced: bool) -
 	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _detail == 2 \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visual.position = Vector3.ZERO
+	if _gesture and _gesture.active():
+		if _detail != 2 or activity not in ["help","duty","greet","salute"] \
+				or (not listening and _observer.is_finite() and position.distance_squared_to(_observer) > 3.8*3.8):
+			_gesture.clear()
+		else:
+			_gesture.advance(dt,reduced,listening)
 	var pose := _select(path,reduced)
 	_play(pose,path,dt,fresh)
 	if activity == "meal":
 		_sit(path)
 	if _detail == 2:
-		_duties.apply(path,activity,_beat,dt,listening,fresh,reduced)
+		# Waiting on the mat keeps the crouch. Let the automatic help
+		# reach settle too, until another answer or a change of duty.
+		_duties.apply(path,"rest" if _waiting_help else activity,_beat,dt,listening,fresh,reduced)
+		if _gesture and _gesture.active():
+			_gesture.apply(activity == "help",reduced)
 		_watch(path,target,reduced)
 	else:
 		_duties.release()
@@ -102,6 +156,8 @@ func _select(path: Walk, reduced: bool) -> StringName:
 		return &"Sitting_Exit" if path.left < Walk.RISE else &"Sitting_Idle"
 	if activity == "help" or (activity == "steady" and path.age < 1.4):
 		return &"Crouch_Idle"
+	if _gesture and _gesture.active():
+		return &"Idle"
 	if listening:
 		return &"Idle_Talking" if not reduced and _speaking > 0. else &"Idle"
 	if activity == "walk":
@@ -203,6 +259,9 @@ func _watch(path: Walk, target: Vector3, reduced: bool) -> void:
 			turn = glance * (1.-smoothstep(2.,3.5,toward.length()))
 	elif activity in ["stir","bake","measure","pack","unpack","fit","inspect","sketch","read","study"]:
 		pitch = .26
+	if _gesture and _gesture.active():
+		turn += _gesture.glance.x
+		pitch += _gesture.glance.y
 	if not reduced:
 		pitch += .13*sin(PI*_ack/.56) + .047*sin(PI*_nod/.31) + .014*sin(_beat*1.8)
 	# The rest basis of this head is not the world basis. Express the desired
@@ -223,7 +282,9 @@ func _face_step(dt: float) -> void:
 	if _open and _speech <= 0.:
 		rest()
 	var expression: String = look.expression
-	if _clip == &"Wave":
+	if _gesture and listening:
+		expression = "neutral"
+	elif _clip == &"Wave":
 		expression = "delighted"
 	elif activity == "help":
 		expression = "worried"

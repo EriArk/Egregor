@@ -192,7 +192,7 @@ func _describe()->void:
   var logbook=home.training.trip.payday
   var field:Dictionary=logbook.facts.get("study",{})
   if logbook.owner_here() and not field.is_empty():
-   var thanks:=t("I filed your reading, %s. The label says “%s”.")%[field.call,t(field.id.capitalize())]
+   var thanks:=t("I filed your reading, %s. The label says “%s”.")%[field.call,logbook.study_name(field)]
    body.text=thanks+" "+t("Bring me a glassfin and a copper loach from Echo Orchard. I only need a look." if choice==FISH else "Follow the tracks in the reeds on Echo Orchard. Scan a reedhare and bring me the reading.")
   else:body.text=t(job.offer)
   primary.text=t("Accept");return

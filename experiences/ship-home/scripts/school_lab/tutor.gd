@@ -3,6 +3,7 @@ extends RefCounted
 ## Extend Day's actual conversations. A ticket is consumed even on Back;
 ## delayed answers cannot act on a new pilot, booth, speaker or course.
 const Journal = preload("journal.gd")
+const Fenlo = preload("fenlo.gd")
 var _ticket := 0
 var _open := false
 
@@ -42,7 +43,11 @@ func _valid(desk, token: Dictionary) -> bool:
 	if p.actor != token.actor or p.course.get_instance_id() != token.course:
 		return false
 	if token.place == "tray":
-		return desk._at("lab")
+		return p.course.completed("scan") and desk._at("lab")
+	return _near_speaker(desk, token)
+
+
+func _near_speaker(desk, token: Dictionary) -> bool:
 	if not desk._at(token.place):
 		return false
 	var who: Node3D = token.who.get_ref()
@@ -52,22 +57,40 @@ func _valid(desk, token: Dictionary) -> bool:
 
 
 func dialogue(desk, id: String, chat: Dictionary, speaker: Node3D) -> void:
-	if id not in ["lab", "magic", "academy"] or not desk._bind() or not desk._at(id) \
-			or not is_instance_valid(speaker) or desk.h.day._cast.get(id) != speaker:
+	if id not in ["lab", "magic", "academy"] or not is_instance_valid(speaker) or desk.h.day._cast.get(id) != speaker:
 		return
-	var c = desk.h.day.pilot.course
+	var p = desk.h.day.pilot
+	var c = p.course
 	var opts: Dictionary = chat.options
+	var scanner := ""
+	if id == "lab":
+		scanner = Fenlo.scanner(p.gear)
+		chat.pages = Fenlo.pages(p, scanner)
+		if not c.completed("touchdown") or scanner == "loan":
+			# A visit before the lesson must leave the introduction available.
+			opts.erase("choices")
+			opts.erase("done")
+			return
+	if not desk._bind() or not desk._at(id):
+		return
 	var choices: Array = opts.get("choices", []).duplicate(true)
 	match id:
 		"academy":
-			if not c.graduated or choices.size() > 3:
-				return
+			# Ending a conversation must not implicitly open another window.
 			if choices.is_empty():
-				choices.append(_option("done", "Open Atlas"))
-			choices.append(_option("water_route", "Where is Nevi?"))
+				choices.append(_option("leave", "Another time"))
+				choices.append(_option("open_atlas", "Open Atlas"))
+			if c.graduated:
+				choices.append(_option("water_route", "Where is Nevi?"))
 		"lab":
-			choices = [_option("practise", "I’ll try"), _option("demo", "Show me the wire")]
-			if c.completed("handoff"):
+			choices = []
+			var handed_in: bool = c.completed("handoff")
+			if scanner == "issue":
+				choices.append(_option("scanner", "Take the field scanner"))
+			elif scanner == "ready" or c.completed("scan"):
+				choices.append(_option("practise", "Thanks, Fenlo!" if handed_in else "I’ll try"))
+			choices.append(_option("demo", "Show me the wire"))
+			if handed_in:
 				choices.append(_option("rehearse", "Another sample for practice"))
 			choices.append(_option("leave", "Another time"))
 		"magic":
@@ -151,7 +174,18 @@ func _reply(answer: String, desk, token: Dictionary) -> void:
 		desk._quiet = place
 		return
 	desk._quiet = ""
-	if answer == "demo":
+	if place == "lab" and answer == "scanner":
+		# Day may replace the course when recording the first meeting.
+		# Check the live owner, post and equipment again after that write.
+		if not c.completed("touchdown") or not _near_speaker(desk, token) or Fenlo.scanner(p.gear) != "issue":
+			return
+		if not p.issue_field("scanner", "lab"):
+			desk.tell("Couldn’t save. Try again here.")
+			return
+		if desk.active("lab") and p == desk.h.day.pilot:
+			desk.tell("Field scanner in your kit. Try the glass on the shared bench.")
+			desk._equip("scanner", 1)
+	elif answer == "demo":
 		desk.demonstrate(place)
 	elif answer == "flow_again" and place == "magic" and c.graduated and c.completed("release"):
 		desk.water.practice = true

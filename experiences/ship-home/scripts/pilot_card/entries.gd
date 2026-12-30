@@ -109,7 +109,7 @@ func read(day: Course, career: Career, keel: KeelBook, identity: Dictionary) -> 
 		pilot.registration = "TH-" + ("nearshore/pilot-card/1/" + actor).sha256_text().left(12).to_upper()
 	rank = career.rank
 	applied = career.applied
-	form = "pilot" if day.graduated else ("temporary" if day.completed("badge") else "")
+	form = "pilot" if day.graduated else ("temporary" if day.completed("pass_claim") else "")
 	serial = yard.serial if yard.booked else ""
 	progress = day.progress()
 	_lesson = day.current()
@@ -165,7 +165,17 @@ func can_wear(id: String) -> bool:
 func heading() -> String:
 	if form == "pilot":
 		return t("Independent pilot")
-	return t("Temporary pass") if form == "temporary" else t("Registration pending")
+	if form == "temporary":
+		return t("Temporary pass")
+	return t("Pass pending") if _day.completed("register") else t("Registration pending")
+
+
+func pass_hint() -> String:
+	if _day.completed("allot"):
+		return t("Pick up your pass from the tray on Orri’s counter.")
+	if _day.completed("stabilize"):
+		return t("Orri can prepare your pass at reception.")
+	return t("Asha needs a stable reading before Orri can issue a pass.")
 
 
 func rank_text(level: int) -> String:
@@ -204,8 +214,10 @@ func _route(row: Dictionary, place: String) -> Dictionary:
 	row.value = "deck" if place == "flight" else place
 	row.verb = t({
 		"clinic": "To the centre", "council": "To the council", "yard": "To the shipyard",
-		"magic": "To the water court", "deck": "To the gangway", "reception": "To reception"
+		"magic": "To the water court", "deck": "To the gangway"
 	}.get(row.value, "Set route"))
+	if row.value in ["reception", "dorm"]:
+		row.verb = Language.t("Show path", "journal-academy")
 	return row
 
 
@@ -256,7 +268,8 @@ func _front() -> Array:
 		rows.append(_promotion())
 	var id := pinned if not pinned.is_empty() else best
 	if id.is_empty():
-		rows.append(_row("summary", "work", t("Careers"), t("Find your first assignment."), [],
+		var hint := Career.reason_text("graduate") if rank < 0 else t("Find your first assignment.")
+		rows.append(_row("summary", "work", t("Careers"), hint, [],
 			"page", "careers", "View careers"))
 	else:
 		var p: Dictionary = records[id]
@@ -472,18 +485,33 @@ func _ledger(yard: Dictionary, state: Dictionary) -> Array:
 			], "page", id, "View career"))
 		for i: int in range(p.milestones.size() - 1, -1, -1):
 			rows.append(_milestone(p, i))
-	for event: String in ["wand", "badge", "stabilize", "fall"]:
+	for event: String in ["wand", "key_claim", "pass_claim", "stabilize", "fall"]:
 		if not _day.completed(event):
 			continue
 		var lesson := _day.lesson(event)
-		var label := t({"wand": "First wand", "badge": "Temporary pass", "stabilize": "Stabilization",
+		var label := t({"wand": "First wand", "pass_claim": "Temporary pass", "key_claim": "Room key activated", "stabilize": "Stabilization",
 			"fall": "Arrival"}[event])
-		var facts := [[t("Place"), lesson.landmark]]
+		var detail: String = lesson.landmark
+		var facts := [[t("Place"), detail]]
 		if event == "fall":
 			facts.append([t("Arrival"), pilot.appeared])
-		if event == "badge":
-			facts.append([t("Registration"), pilot.registration])
-		rows.append(_route(_row("lesson/" + event, "ticket", label, lesson.landmark, facts), lesson.place))
+		elif event in ["key_claim", "pass_claim"]:
+			# The number on the key stays put. The next usable address
+			# changes only when the entire kit has been received.
+			var room := _day.lesson("settle")
+			var key := event == "key_claim"
+			detail = room.landmark if key else pilot.registration
+			if not _day.completed("settle"):
+				lesson = room if _day.completed("badge") else _day.lesson("badge")
+				facts = [[t("Place"), lesson.landmark], [t("Next step"), lesson.hint]]
+			elif key:
+				lesson = room
+				facts = [[t("Place"), detail]]
+			else:
+				facts = [[t("Place"), _place("reception")]]
+			if not key:
+				facts.append([t("Registration"), pilot.registration])
+		rows.append(_route(_row("lesson/" + event, "ticket", label, detail, facts), lesson.place))
 	if rows.is_empty():
 		rows.append(_lesson_row(_lesson))
 	return rows

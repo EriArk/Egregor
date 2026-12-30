@@ -82,8 +82,10 @@ func set_roster(all:Array):
  if transfer:
   var leaders=members.filter(func(row):return row.captain)
   var title="Captain  ·  "+str(leaders[0].get("name","")).left(24) if leaders else "New captain"
-  if captain:ship.notify("You are captain  ·  Hosting from your ship")
-  elif follow and id and not bridge.request_board(true):ship.notify(title+"  /  Boarding…")
+  if captain:ship.notify(bridge.access_notice() if bridge.unavailable() else "You are captain  ·  Hosting from your ship")
+  elif follow and id:
+   var reason=bridge.request_board(true)
+   ship.notify(title+"  /  "+(reason if reason else "Boarding…"))
   else:ship.notify(title+"  /  Board from Field link → Crew")
 
 func _build(i:int)->Node3D:
@@ -147,10 +149,11 @@ func nearby(p:Vector2)->String:
  return ""
 
 func take(index:int):
+ if bridge.unavailable():ship.notify(bridge.access_notice());return
  if captain:
   var name=net.members.get(roles[index],"Free")
   ship.notify(TITLES[index]+"  ·  "+name+"   /   Centre helm reserved for you");return
- if index<=0 or index>=roster.size() or not net.admitted or net.releasing or not net.last_snapshot:
+ if index<=0 or index>=roster.size() or not net.admitted or net.releasing or not net.last_snapshot or not telemetry.has("vessel"):
   ship.notify("Waiting for the captain’s link");return
  if roles[index] and roles[index]!=net.visit:ship.notify("Station occupied");return
  if index<3:
@@ -169,6 +172,7 @@ func leave():
  else:ship.walker.stationary=false;ship.walker.require_neutral=true
 
 func outline()->String:
+ if group and bridge.unavailable():return bridge.access_notice()
  if roster.size()<2:return "Centre helm  ·  Invite a friend to unfold the left console."
  var active=0
  for i in range(1,4):
@@ -188,6 +192,10 @@ func _valid(data)->bool:
   if data[i]<0 or int(data[i])!=data[i]:return false
  for i in range(4,13):
   if absf(data[i])>1.:return false
+ # WorldSession relays accepted poses before the next station tick.
+ if captain and not bridge.personal_ship():
+  if data[0] or data[2]:return false
+  if data.size()==14 and int(data[13][0]) not in [bridge.ABSENT,bridge.SHORE]:return false
  return data[0]<=3 and data[2]<=BYPASS
 
 func _pose()->Array:
@@ -200,8 +208,12 @@ func _controls()->Array:
  return [seat]+order+(wing.controls() if seat==3 and roles[3]==net.visit else NONE.slice(4))
 
 func _snapshot()->Dictionary:
+ # Keep the crew checkpoint alive without advertising a cabin or instruments.
+ if captain and not bridge.personal_ship():return {"roles":[net.visit,"","",""],"reply":{}}
  var a=ship.flight.avionics
  var state={"roles":roles.duplicate(),"reply":feedback.duplicate(true),"sector":a.sector,"pips":a.pips.duplicate(),"shield":a.shield,"target":a.target,"cell":a.plant.cell,"hull":a.plant.fighter,"kite":[]}
+ # WorldSession runs during pause, before assign() gets its first physics tick.
+ if captain:state.roles[0]=net.visit
  if wing.active:
   var v=wing.position-a.ORIGINS[a.sector]
   var q=wing.quaternion
@@ -220,13 +232,21 @@ func _snapshot()->Dictionary:
  state.vessel=bridge.vessel();state.ashore=bridge.ashore.duplicate()
  return state
 
+func _presence_only()->bool:
+ leave()
+ roles=[net.host,"","",""]
+ telemetry={"roles":roles,"reply":{}}
+ if bridge.waiting or bridge.guest:bridge.decline(bridge.access_notice())
+ return true
+
 func _restore(data:Dictionary)->bool:
  if captain:return false
- var a=ship.flight.avionics
  var r=data.get("roles")
  if not r is Array or r.size()!=4 or r[0]!=net.host or not data.get("reply") is Dictionary:return false
  for id in r:
   if not id is String or (id and r.count(id)>1):return false
+ if data.size()==2 and r==[net.host,"","",""] and data.reply.is_empty():return _presence_only()
+ var a=ship.flight.avionics
  if not Session.numbers(data.get("pips"),3,4) or not Session.numbers(data.get("kite"),12,100000) and data.get("kite")!=[]:return false
  if data.get("loader",[])!=[]:
   var movement=data.loader
@@ -247,6 +267,7 @@ func _restore(data:Dictionary)->bool:
  if data.has("space") and not a.sky.valid_cabin(data.space,int(data.sector)):return false
  var answer=data.reply.get(net.visit,[])
  if answer and (not answer is Array or answer.size()!=2 or not answer[1] is String):return false
+ if not data.has("vessel"):return _presence_only()
  roles=r;telemetry=data
  if seat and roles[seat]==net.visit:
   if notice=="Connecting…":notice=""
@@ -260,6 +281,10 @@ func send(op:int,arg:=0):
 
 # Keep existing claims first. A seated player wins over a late packet or a simultaneous claim.
 func assign(poses:Dictionary,held:Dictionary={}):
+ if captain and not bridge.personal_ship():
+  roles=[net.visit,"","",""];feedback.clear()
+  if wing.active:wing.orders=NONE.slice(4);wing.returning=true
+  return
  var before=roles.duplicate()
  roles[0]=net.visit
  for i in range(1,4):
@@ -290,6 +315,7 @@ func assign(poses:Dictionary,held:Dictionary={}):
  if wing.active or roles[3]:wing.orders=poses.get(roles[3],NONE).slice(4,13)
 
 func command(peer:String,op:int,arg:int)->String:
+ if captain and not bridge.personal_ship():return "Station released"
  var owners=duties(roles)
  var a=ship.flight.avionics
  if peer.is_empty() or peer==roles[0] or not peer in roles:return "Station released"

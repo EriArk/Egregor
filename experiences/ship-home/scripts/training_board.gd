@@ -89,7 +89,11 @@ func _curriculum() -> void:
  if studio.is_empty():
   for i in coach.TABS.size():
    tabs.append(hit(tab_rect(i),coach.TABS[i][0],menu.switch_training.bind(i),false))
- if tab==0 and coach.trip.story.available():choice("voyage",coach.trip.caption(),"course",menu.begin_voyage)
+ if tab==0 and coach.trip.story.available():
+  var caption:="First voyage"
+  if coach.trip.progress.decision=="started":caption=coach.trip.caption()
+  elif coach.trip.progress.decision=="complete":caption="Replay voyage"
+  choice("voyage",caption,"course",menu.begin_voyage)
  var exercises:Array=coach.section(tab) if studio.is_empty() else Studios.PROGRAMS[studio]
  for id in exercises:
   var info:Array=coach.LESSONS[id]
@@ -100,9 +104,9 @@ func _curriculum() -> void:
  row(0,first,372,81)
  row(first,main-first,464,81)
  if tab==0 and coach.trip.survey_allowed():
-  choice("survey",coach.trip.text(coach.trip.SURVEY),"scan",menu.survey,coach.trip.text("Fly to an island and scan a specimen. No shipment or compression module needed."))
+  choice("survey",coach.trip.SURVEY,"scan",menu.survey,"A recorded discovery or a sample is enough. You keep the sample.")
  if tab==0 and coach.trip.can_finish_scan():
-  choice("reading",coach.trip.text(coach.trip.READING),"assigned",menu.finish_scan,coach.trip.text("Use your recorded discovery. Return aboard for the report."))
+  choice("reading",coach.trip.READING,"scan",menu.finish_scan,"Use your recorded discovery. Return aboard for the report.")
  if studio.is_empty():
   if coach.lesson in coach.GOALS and not coach.voyage:
    choice("goal",t("Resume")+" · "+t(coach.GOALS[coach.lesson][0]),coach.GOALS[coach.lesson][1],menu.begin_lesson.bind(coach.lesson))
@@ -203,8 +207,7 @@ func tab_rect(i:int) -> Rect2:
 func label(at:Vector2,value:String,width:float,px:int,colour:Color,center:=false,strong:=false) -> void:
  Paper.print_at(self,at,t(value),width,px,colour,HORIZONTAL_ALIGNMENT_CENTER if center else HORIZONTAL_ALIGNMENT_LEFT,900 if strong else 800)
 
-# The illustrator uses these callbacks for the actual instruments, route
-# diagram and cargo manifest in the right half of the lesson.
+# The illustrator uses these callbacks for instruments and the cargo manifest.
 func frame(rect:Rect2,fill:Color,edge:Color,r:=12,w:=1) -> void:
  draw_style_box(Paper.frame(fill,edge,0,0,r,w),rect)
 
@@ -228,11 +231,7 @@ func _draw() -> void:
    label(box.position+Vector2(39,30),coach.TABS[i][0],box.size.x-48,19,ink,true,true)
   if not studio.is_empty():
    symbol("ship" if studio=="flight_pod" else "sos",Vector2(53,40),36,Paper.HEAD)
-   label(Vector2(88,51),L.t(Studios.NAMES[studio],"nearshore-rooms"),650,29,Paper.HEAD,false,true)
-   var count:=0
-   for id in Studios.PROGRAMS[studio]:
-    if id in coach.done:count+=1
-   label(Vector2(782,48),t("Completed")+"   %d / %d"%[count,main_count],339,22,Paper.HEAD,true,true)
+   label(Vector2(88,51),L.t(Studios.NAMES[studio],"nearshore-rooms"),1024,29,Paper.HEAD,false,true)
   elif not menu.ship.prompts.touch:
    var pair:PackedStringArray=menu.ship.prompts.glyph("tab_pair").split(" ",false)
    for i in mini(2,pair.size()):
@@ -261,9 +260,7 @@ func current_note(id:String)->Dictionary:
 func _current(y:float,note:Dictionary) -> void:
  # Explain the same observed step the pilot just left. Never tick a lesson
  # from the pause screen or reset the motion reference on resume.
- var count:int=note.count
- var progress:="    ·    %d / %d"%[mini(note.step+1,count),count] if count>1 else ""
- var text:String=note.title+progress
+ var text:String=note.title
  var span:=minf(494.,Card.width(text,16)+32.)
  Paper.pill(self,Rect2(48,y+14,span,34),Paper.SELECTED)
  Card.line(self,Rect2(62,y+14,span-28,34),text,16,Paper.HEAD)
@@ -289,11 +286,11 @@ func _poster(info:Dictionary) -> void:
  if voyage:
   var p=coach.trip.progress
   var resume:bool=p.decision=="started"
-  title="First voyage" if not resume else coach.trip.TITLES[p.chapter][0]
-  tag=t("FIRST VOYAGE    /    %02d OF %02d")%[p.STAGES.find(p.chapter)+1,p.STAGES.size()] if resume else "GUIDED TRIP    /    ABOUT 35 MIN"
+  title=coach.trip.TITLES[p.chapter][0] if resume else "First voyage"
+  if resume:tag="First voyage"
   if id=="invite":title="Try the new first voyage?"
   action="Resume voyage" if resume else ("Replay voyage" if p.decision=="complete" else "Start voyage")
-  copy=coach.trip.description() if resume else coach.trip.text("Take a delivery or go straight to an island survey. Pause and resume whenever you like.")
+  copy=coach.trip.description() if resume else "Take a delivery or go straight to an island survey. Pause and resume whenever you like."
   tone=Paper.SUN
  elif id==coach.lesson and not coach.voyage:action="Resume lesson"
  elif id in coach.done:action="Practise again"
@@ -322,8 +319,7 @@ func _poster(info:Dictionary) -> void:
  else:
   var selected:Dictionary=cards[menu.highlighted]
   Paper.lines(self,Rect2(50,y+205,490,60),selected.help if selected.help!="" else selected.label,18,Paper.HEAD)
- if voyage and header.visible:art.route(y+224)
- elif header.visible and id in coach.done:
+ if header.visible and not voyage and id in coach.done:
   symbol("assigned",Vector2(350,y+230),22,Paper.HEAD)
   label(Vector2(369,y+237),"Completed",159,18,Paper.HEAD)
 
@@ -353,7 +349,7 @@ func _tile(i:int,focus:bool) -> void:
   var x:=rect.position.x
   draw_circle(Vector2(x+36,center.y),23,tone,true,-1,true)
   symbol(data.icon,Vector2(x+36,center.y),27,Paper.DARK)
-  var complete:bool=id in coach.done or (id=="voyage" and coach.trip.progress.decision=="complete")
+  var complete:bool=coach.trip.progress.decision=="complete" if id=="voyage" else id in coach.done
   var active:bool=(id==coach.lesson and not coach.voyage) or (id=="voyage" and coach.trip.progress.decision=="started")
   var width:=rect.size.x-80
   var room:=48. if complete or active else 65.

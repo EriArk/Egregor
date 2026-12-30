@@ -26,6 +26,7 @@ var session:=0
 var face:Font
 var bold:Font
 var summary_key:=""
+var quote:Dictionary={}
 
 func _ready()->void:
  size=book.BASE;mouse_filter=MOUSE_FILTER_IGNORE
@@ -36,7 +37,7 @@ func _ready()->void:
 
 func stop()->void:
  player.stop();player.stream_paused=false
- view="summary";pilot="";session=0;position_s=0.;summary_key=""
+ view="summary";pilot="";session=0;position_s=0.;summary_key="";quote={}
  set_process(false)
  hide()
 
@@ -64,6 +65,7 @@ func present()->Array:
  var data:Dictionary=story.record
  var trip=book.ship.training.trip
  if view=="work" and not trip.work_choice():view="summary"
+ quote=trip.proposal() if view=="work" else {}
  if view=="work":keys=["survey","freight","free"]
  elif view in ["play","paused"]:
   keys=["pause" if view=="play" else "play","text","later" if data.phase!="complete" else "summary"]
@@ -77,7 +79,9 @@ func present()->Array:
   "summary":"Back","text":"Read text","replay":"Replay","hide":"Hide guide","voyage":"First voyage",
   "work":"Choose work","survey":"Survey","freight":"Freight"}
  var result:=[]
- for key in keys:result.append(t(labels[key]))
+ for key in keys:
+  if key=="voyage" and trip.pending_report():result.append(trip.text("Send report"))
+  else:result.append(t(labels[key]))
  queue_redraw()
  return result
 
@@ -128,6 +132,8 @@ func act(slot:int)->void:
   "work":
    view="work"
   "voyage","survey","freight":
+   if keys[slot]=="freight" and quote!=ship.training.trip.proposal():
+    error("The freight list changed. Check your current job.");return
    if keys[slot]!="voyage" and not ship.training.trip.work_choice():
     view="summary";error("The freight list changed. Check your current job.");return
    if not ship.training.voyage and ship.training.lesson!="":
@@ -238,9 +244,18 @@ func summary()->void:
  var next_px:=21
  var next:="Listen here or at the receiver behind the helm. Take any flight. This message will wait."
  if data.heard:next="Start your first voyage with a delivery or survey an island without cargo. The recording stays here."
+ var heading:=t("Freight" if view=="work" else ("What changed" if data.phase=="complete" else "What I can try"))
  if view=="work":
-  learned="Scan a specimen and bring back the reading. You can leave the sample on the island."
-  next="Freight needs a cargo module. Choose a job at the port. Nothing is booked until you confirm there."
+  learned="Dr. Neri needs island readings. One scan from the field is enough. Leave the specimen where it is if you like."
+  var trip=book.ship.training.trip
+  if quote.is_empty():
+   next=trip.description()
+  else:
+   heading=trip.payday.offer_status({"shipment":quote})
+   next=trip.payday.forecast(quote,true)+"\n"
+   if not book.ship.flight.avionics.world.devices.online():
+    next+=t("Fit the compression module in the hold.")+" "
+   next+=t("Confirm at the port to take the job.")
  elif data.phase=="complete":
   next="First voyage complete. The recording and the original call sign are in History."
   if data.get("outcome")=="survey":next="Island survey complete. The recording and the original call sign are in History."
@@ -253,7 +268,7 @@ func summary()->void:
   next=book.ship.training.trip.description()
  line(695,213,book.ship.training.trip.text("Survey without cargo") if view=="work" else t("What I know"),430,19,book.TEAL,true)
  block(695,226,learned,431,99,21,book.INK)
- line(695,364,t("Freight" if view=="work" else ("What changed" if data.phase=="complete" else "What I can try")),430,19,book.RUST,true)
+ line(695,364,heading,430,19,book.RUST,true)
  block(695,377,next,431,124 if book.message=="" else 84,next_px,Paper.DARK)
 
 func _draw()->void:

@@ -215,7 +215,7 @@ func step(art, world, actor: String, dt: float, eye: Vector3, reduced: bool,
 	if not here.is_finite() and not _previous.is_finite():
 		return {}
 	_previous = here
-	company.tick(dt,here,reduced)
+	company.tick(dt,here,reduced,walker)
 	var close := here.distance_squared_to(Site.LANDING) < 35.*35.
 	var guest := company.arrival_id()
 	if close and not guest.is_empty() and guest != _on_mat:

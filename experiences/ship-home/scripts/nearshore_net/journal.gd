@@ -47,6 +47,11 @@ static func newer(head: Dictionary, data: Dictionary) -> bool:
 	var reg: Dictionary = data.registry
 	if not Wire.prefix(head.lessons, data.lessons) or reg.rank < head.rank or reg.applied < head.applied:
 		return false
+	if "badge" in head.lessons:
+		# Later practice cannot rewrite a completed delivery or a signature.
+		for id: String in data.lessons.slice(head.lessons.size()):
+			if id in Wire.Course.Plan.TRAY or (head.rank >= 0 and Wire.Course.Plan.group(id) == "required"):
+				return false
 	if head.title != "" and reg.title == "":
 		return false
 	for id: String in head.points:
@@ -71,8 +76,9 @@ static func _head(head: Variant, owner: String) -> bool:
 		return false
 	if not Ledger.whole(head.rank, -1, Catalog.GATES.size()) or not Ledger.whole(head.applied, 0, maxi(0, head.rank)):
 		return false
-	var course := Wire.Course.new()
-	if not course.restore_summary({"owner": owner, "events": head.lessons, "graduated": head.rank >= 0}, owner):
+	if owner.is_empty() or Yard.uuid(owner) != owner or Wire.Lessons.read(head.lessons, head.rank >= 0).is_empty():
+		return false
+	if head.version < ceili(head.lessons.size() / float(Wire.BATCH)) + int(head.rank >= 0):
 		return false
 	if not head.title is String or not head.points is Dictionary or not head.verified is Dictionary or not head.choices is Dictionary:
 		return false
@@ -165,25 +171,21 @@ static func _pending(state: Dictionary) -> bool:
 	action.erase("version")
 	if not action.get("action") is String:
 		return false
-	if action.action == "issue":
-		var heard := {}
-		for id: String in state.head.lessons:
-			heard[id] = true
-		return action.size() == 1 and state.head.rank == -1 and Wire.Course.Plan.eligible(heard)
-	if action.action != "lesson":
+	if action.action == "lesson":
+		if not Ledger.exact(action, ["action", "events"]) or not action.events is Array or action.events.size() not in range(1, Wire.BATCH + 1):
+			return false
+	elif action.action == "issue":
+		if action.size() != 1:
+			return false
+	else:
 		return not state.rows.is_empty() and action == body(state.rows[0])
-	if not Ledger.exact(action, ["action", "events"]) or not action.events is Array or action.events.size() not in range(1, Wire.BATCH + 1):
-		return false
-	var done := {}
-	for id: String in state.head.lessons:
-		done[id] = true
-	for id: Variant in action.events:
-		if not id is String or not Wire.Course.Plan.STEPS.has(id) or done.has(id):
-			return false
-		if not done.has_all(Wire.Course.Plan.STEPS[id].needs) or (state.head.rank < 0 and Wire.Course.Plan.group(id) == "magic"):
-			return false
-		done[id] = true
-	return true
+	return Wire.Lessons.permits(state.head, action) or Wire.Lessons.permits(state.head, action, true)
+
+# Called only on a validated journal. Never convert a saved lesson into an
+# accepted fact or rewrite its operation ID merely because the graph changed.
+static func obsolete(state: Dictionary) -> bool:
+	var order: Dictionary = state.pending.get("order", {})
+	return order.get("action") in ["issue", "lesson"] and not Wire.Lessons.permits(state.head, order)
 
 static func valid_rows(rows: Variant) -> bool:
 	if not rows is Array or rows.size() > MAX_ROWS:

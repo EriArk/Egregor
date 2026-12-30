@@ -42,6 +42,7 @@ var _first := -1.
 var _wait := .0
 var _accent := .0
 var _manual := false
+var _in_replay := false
 var _page := -1
 var _presented := false
 var _repeat_after := 0
@@ -57,8 +58,10 @@ func _init() -> void:
 	add_child(_voice)
 
 
-func bind(ship) -> void:
+func bind(ship, replay := false) -> void:
 	stop()
+	_in_replay = replay
+	process_mode = PROCESS_MODE_ALWAYS if replay else PROCESS_MODE_PAUSABLE
 	_ship = ship
 	_bound = true
 	_page = -1
@@ -67,14 +70,20 @@ func bind(ship) -> void:
 
 
 func _allowed() -> bool:
-	if blocked or level <= 0. or not is_inside_tree() or get_tree().paused:
+	if blocked or level <= 0. or not is_inside_tree() or (get_tree().paused and not _in_replay):
 		return false
 	if _bound:
-		if not is_instance_valid(_ship) or _ship.paused or _ship.suspended_for_focus:
+		if not is_instance_valid(_ship) or _ship.paused != _in_replay or _ship.suspended_for_focus:
 			return false
 		if _ship.closing or _ship.transit_locked:
 			return false
 		var mix = _ship.sound
+		# Only the paused screening owns this voice. The live world and
+		# its alerts stay paused until Settings gives the controls back.
+		if _in_replay:
+			return _ship.menu.page == "intro" and _ship.menu.is_visible_in_tree() \
+					and mix.enabled and not mix.silent and mix.values.get("Effects",0) > 0 \
+					and mix.values.get("Game volume",0) > 0
 		if not mix.enabled or mix.silent or mix.danger > 0. or mix.duck > 0.:
 			return false
 		if mix.values.get("Effects", 0) <= 0 or mix.values.get("Game volume", 0) <= 0:

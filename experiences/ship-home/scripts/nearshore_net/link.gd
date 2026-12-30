@@ -368,11 +368,10 @@ func _project(course: Course, career: Career) -> Dictionary:
 		if state == _state:
 			_accept(data)
 			return {}
-		# Journal.newer verified the exact digest for this version. A reread
-		# can seal a pending order or park a refused selector, but it cannot
-		# import the very same authority into Keel a second time.
-		if _state.head.get("version", -1) == data.version:
-			changes.import_keel = false
+	# A reread may repair provenance or retire an obsolete intent without
+	# importing the same authority into Keel a second time.
+	if _state.head.get("version", -1) == data.version:
+		changes.import_keel = false
 	return _propose(state, "reply", data, changes)
 
 func _send(order: Dictionary) -> void:
@@ -419,6 +418,10 @@ func poll(course: Course, career: Career) -> Dictionary:
 	elif not _state.pending.is_empty():
 		if not matches(course, career):
 			_fail("journal_mismatch", true)
+		elif Journal.obsolete(_state):
+			# The service can finish a previously accepted intent on read.
+			# Never present a now-ineligible batch as a fresh command.
+			_send({})
 		else:
 			_send(_state.pending.order.duplicate(true))
 	elif _latest.is_empty() or now >= _due:

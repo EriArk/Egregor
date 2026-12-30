@@ -2,6 +2,7 @@
 extends RefCounted
 ## One graph for terrain, map and visor. Coordinates are local to a landing site.
 const Seed=preload("res://scripts/region_generator.gd")
+const CourseSite=preload("res://scripts/nearshore/site.gd")
 const PAD:=Vector3(-30.,0.,48.)
 var key:String
 var seed_key:String
@@ -12,7 +13,11 @@ var guide:=AStar3D.new()
 var destination:=-1
 var next_step:=Vector3.INF
 var remaining:=0.
-var frame:Node3D
+var _course_path
+var frame:Node3D:
+ set(value):
+  if value!=frame:clear_course()
+  frame=value
 var title:String
 var places:Dictionary={}
 var waters:Array[PackedVector3Array]=[]
@@ -51,6 +56,9 @@ func route(p:Vector3,stop:int) -> PackedVector3Array:
  return guide.get_point_path(nearest(p),stop)
 
 func update_guide(p:Vector3) -> void:
+ if guiding_course():
+  _advance_course(p)
+  return
  var path:=route(p,destination)
  next_step=Vector3.INF;remaining=0.
  if path.is_empty():return
@@ -63,8 +71,49 @@ func update_guide(p:Vector3) -> void:
  if p.distance_to(path[-1])<2.35:destination=-1;next_step=Vector3.INF
 
 func track(stop:int,at:Vector3) -> void:
+ # A manual request for the same building still starts a manual route.
+ clear_course()
  destination=-1 if stop==destination else stop
  update_guide(at)
+
+# The owner supplies today's actionable side and availability in island space.
+# Never queue a suggestion behind a pin or change the shared graph/map route.
+func guide_course(stop:String,target:Vector3,landmark:Vector3,local_feet:Vector3,available:bool) -> bool:
+ if destination>=0 and not guiding_course():return false
+ if available or key!=CourseSite.KEY or not stops.has(stop) or not local_feet.is_finite() \
+    or not target.is_finite() or not landmark.is_finite():
+  clear_course()
+  return false
+ if _course_path==null:
+  _course_path=load("res://scripts/nearshore/approach.gd").new()
+ _course_path.aim(self,stop,target,landmark,local_feet)
+ destination=stops[stop]
+ _advance_course(local_feet)
+ return guiding_course()
+
+func guiding_course() -> bool:
+ return _course_path!=null and destination>=0 and destination==_course_path.index
+
+func clear_course() -> void:
+ if guiding_course():
+  destination=-1
+  next_step=Vector3.INF
+  remaining=0.
+ _course_path=null
+
+# Walking points only. The visor can turn towards a raised object while
+# the last ground point remains on the visitor's side of the counter.
+func course_path() -> PackedVector3Array:
+ if not guiding_course():return PackedVector3Array()
+ return _course_path.ahead()
+
+func _advance_course(feet:Vector3) -> void:
+ if not feet.is_finite():
+  clear_course()
+  return
+ next_step=_course_path.advance(self,feet)
+ remaining=_course_path.remaining
+ if not next_step.is_finite():destination=-1
 
 func walk_distance(p:Vector3,path:PackedVector3Array) -> float:
  var total:=0.

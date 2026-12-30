@@ -71,7 +71,10 @@ func _draw() -> void:
   var at:=point_to(trail.frame.to_global(trail.next_step+Vector3.UP*.57),FX.GOLD)
   if at.is_finite():
    mark(at,FX.GOLD)
-   label(at-Vector2(0,17),"%s  %d m"%[trail.nodes[trail.destination].name,ceili(trail.remaining)],FX.GOLD,16)
+   # The course already has a verb and landmark in its own ribbon.
+   # A building label here can hide the actual handle or face.
+   if not trail.guiding_course():
+    label(at-Vector2(0,17),"%s  %d m"%[trail.nodes[trail.destination].name,ceili(trail.remaining)],FX.GOLD,16)
  if not rift.gate:return
  if rift.watch.draw(self,rift):
   threats(center)

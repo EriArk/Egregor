@@ -6,6 +6,7 @@ const Service=preload("res://scripts/passenger_service.gd")
 const Resident=preload("res://scripts/port_resident.gd")
 const Target=preload("res://scripts/scan_target.gd")
 const Badges=preload("expedition_duty/badges.gd")
+const Reaction=preload("field_meals/reaction.gd")
 const DESK:=Vector3(0,0.72,0.65)
 # Sand must be on the camp side of the district quay railing, clear of its scan ray.
 const SITES:=[Vector3(-1.8,0,7.4),Vector3(2.38,0,.51),Vector3(-4.7,0,-1.5)]
@@ -13,6 +14,39 @@ const HUES:=[Color("#56bbb7"),Color("#de9760"),Color("#eed06e")]
 var markers:Array[Node3D]=[]
 var people:Node3D
 var crew:=""
+var _meal:Reaction
+
+func _ready() -> void:
+ set_process(false)
+
+# Explicitly triggered by a successful order only. sync never starts a meal.
+func serve(home,team:String,dishes:Array) -> void:
+ if not is_inside_tree() or not is_visible_in_tree():return
+ if _meal:
+  if _meal.current(self,home):return
+  _end_meal()
+ var reaction:=Reaction.new()
+ if reaction.prepare(self,home,team,dishes):
+  _meal=reaction
+  set_process(true)
+
+func serving() -> bool:
+ return _meal!=null
+
+func _process(dt:float) -> void:
+ if _meal and not _meal.step(self,dt):_end_meal()
+
+func _end_meal() -> void:
+ if not _meal:return
+ set_process(false)
+ _meal.clear()
+ _meal=null
+
+func _notification(what:int) -> void:
+ if what==NOTIFICATION_VISIBILITY_CHANGED and _meal and not is_visible_in_tree():_end_meal()
+
+func _exit_tree() -> void:
+ _end_meal()
 
 static func field_case(art,parent,at:Vector3) -> Node3D:
  var node:=Node3D.new();parent.add_child(node);node.position=at
@@ -70,6 +104,7 @@ func sync(home) -> void:
  var inland:bool=e.has("rover")
  position=home.flight.BERTHS[1]+Vector3.UP*home.flight.GROUND_Y+home.flight.coast.SURVEY_FLAT if inland else preload("pier03/plan.gd").camp(home.flight)
  visible=home.outside and home.visit_berth()==1 and e.get("phase") in ["field","packed"] and (not inland or e.rover.cargo in ["sampling","samples","camped"])
+ if _meal and not _meal.current(self,home):_end_meal()
  if not visible:return
  if markers.is_empty():build(home)
  for i in markers.size():markers[i].get_parent().visible=bool(int(e.need)&(1<<i))

@@ -4,6 +4,7 @@ extends RefCounted
 const Plan=preload("expedition_duty/plan.gd")
 const Orders=preload("expedition_duty/orders.gd")
 const Recall=preload("expedition_duty/recall.gd")
+const Life=preload("district_life.gd")
 const LAB:=Plan.LAB
 const ISLAND:=1
 const PEOPLE:=2
@@ -153,6 +154,13 @@ static func recall(w,flight=null) -> bool:
  w.passage=e.prior;e.erase("prior");e.erase("anchor");e.carrier="private"
  return false
 
+# One local dish per seat, in crew order. Takeaway bread is outside MENU.
+static func valid_rations(dishes:Variant) -> bool:
+ if not dishes is Array or dishes.size()!=PEOPLE:return false
+ for sku in dishes:
+  if not sku is String or not Life.MENU.any(func(row):return row[0]==sku):return false
+ return true
+
 static func valid(e:Variant,now:int,parties:Dictionary,ticket:Dictionary) -> bool:
  if not e is Dictionary:return false
  if e.is_empty():return true
@@ -160,6 +168,7 @@ static func valid(e:Variant,now:int,parties:Dictionary,ticket:Dictionary) -> boo
  if e.get("role") not in ["researcher","pilot","traverse"] or e.get("carrier") not in ["private","reed"]:return false
  if e.role!="researcher" and e.carrier!="private":return false
  if e.get("phase") not in ["ready","out","field","packed","back","lab","done"]:return false
+ if e.has("rations") and (e.phase in ["ready","out"] or not valid_rations(e.rations)):return false
  if not Line.whole(e.get("need")) or int(e.need) not in MASKS or not Line.whole(e.get("samples")):return false
  if e.has("rover")!=(e.role=="traverse"):return false
  if e.has("rover"):
@@ -167,7 +176,7 @@ static func valid(e:Variant,now:int,parties:Dictionary,ticket:Dictionary) -> boo
   if not cart is Dictionary or cart.get("pad") not in ["coast","meadow"]:return false
   var allowed:Array=["hangar","instruments","sampling","camped"] if e.phase=="field" else (["samples"] if e.phase=="packed" else ["hangar"])
   if cart.get("cargo") not in allowed:return false
-  if e.phase=="field" and cart.cargo not in ["sampling","camped"] and e.samples!=0:return false
+  if e.phase=="field" and cart.cargo not in ["sampling","camped"] and (e.samples!=0 or e.has("rations")):return false
   for key in ["x","y","z","yaw"]:
    if typeof(cart.get(key)) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(cart[key])) or absf(float(cart[key]))>250:return false
  var archive:Variant=e.get("archive")

@@ -121,7 +121,9 @@ func update(guard:float)->void:
  var depth:=upper-platform.position.y
  parked=platform.position.y
  viewer_peer="";plate.position.y=0.
- barrier.collision_layer=1 if depth>.008 else 0
+ # An outer shutter closes the same aperture the car seals when up.
+ # A walker below uses the hull layer, a passenger above the cabin layer.
+ barrier.collision_layer=platform.collision_layer if depth>.008 else 0
  _render(depth,guard)
 
 func watch(peer:String,at:Vector3,observer:Vector3)->bool:

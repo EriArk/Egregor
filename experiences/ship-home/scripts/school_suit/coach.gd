@@ -2,6 +2,7 @@
 extends RefCounted
 ## One device-aware action in the existing lesson ribbon. No second HUD.
 const Language = preload("../game_language.gd")
+const Briefing = preload("briefing.gd")
 const Outfit = preload("outfit.gd")
 const Example = preload("example.gd")
 const Plan = preload("../practice_art/layout.gd")
@@ -17,7 +18,8 @@ var tapped := false
 
 
 static func text(words: String) -> String:
-	return Language.t(words,"school-suit")
+	var line := Language.t(words,"school-suit")
+	return Briefing.t(words) if line == words else line
 
 
 func reset() -> void:
@@ -96,7 +98,7 @@ static func target(goal: String, p: Vector3, locked: bool, hooked: bool, grounde
 			return "reverse"
 		return "landing" if goal in ["glide","touchdown"] else ""
 	match goal:
-		"equip","power","tool","jump","dash","return_pad":
+		"equip","power","tool","return_pad":
 			return "start"
 		"grapple":
 			# The chase lens stops at +.45 rad. Suggest a sightline there
@@ -104,6 +106,8 @@ static func target(goal: String, p: Vector3, locked: bool, hooked: bool, grounde
 			return "start" if p.x >= P.anchor.x-5.3 or absf(p.z-P.start.z) > 3. else "anchor"
 		"boots","invert":
 			return "boots"
+		"takeoff":
+			return "catch_mat"
 		"glide","touchdown":
 			var d: Vector3 = p-P.landing
 			if grounded and absf(d.y) < .1 and maxf(absf(d.x),absf(d.z)) <= Plan.LAND_HALF:
@@ -126,8 +130,13 @@ static func _arrow(w, frame: Node3D, goal: Vector3) -> String:
 static func _jet(h) -> String:
 	if not h.prompts.gamepad:
 		return h.desktop_input.caption(0,8) if h.desktop_input else h.prompts.glyph("field_jet")
-	# FootControls uses the shoulder modifier and the remappable jump face.
-	return h.prompts.glyph("next_item")+" + "+h.prompts.glyph("field_jump")
+	# FootControls maps both halves of the power chord in group 2.
+	var shoulder: int = JOY_BUTTON_RIGHT_SHOULDER
+	var jet: int = JOY_BUTTON_A
+	if h.desktop_input:
+		shoulder = h.desktop_input.physical(2,shoulder)
+		jet = h.desktop_input.physical(2,jet)
+	return h.prompts.button_name(shoulder)+" + "+h.prompts.button_name(jet)
 
 
 static func _charge_line(w, line: String) -> String:
@@ -137,7 +146,8 @@ static func _charge_line(w, line: String) -> String:
 
 
 func show(ribbon, h, goal: String, action: String, p: Vector3, locked: bool,
-		hooked: bool, aiming: bool, flying: bool, demo: Example, taut: bool, dash_due := true) -> bool:
+		hooked: bool, aiming: bool, flying: bool, demo: Example, taut: bool, dash_due: bool,
+		blocked: bool) -> bool:
 	var key := ""
 	var line := ""
 	var w = h.walker
@@ -166,7 +176,7 @@ func show(ribbon, h, goal: String, action: String, p: Vector3, locked: bool,
 	elif action == "grapple" and aiming:
 		key = use
 		line = text("Hook the orange hub")
-	elif has_notice() and not flying:
+	elif has_notice() and not flying and (w.is_on_floor() or goal not in ["jump","dash"]):
 		line = text(_message)
 		if _message == "Battery %d / %d":
 			line = line % [_charge.x,_charge.y]
@@ -182,11 +192,15 @@ func show(ribbon, h, goal: String, action: String, p: Vector3, locked: bool,
 			var sample := Outfit.reading(h)
 			if sample.x >= 0:
 				line = text("Battery %d / %d") % [sample.x,sample.y]
+	elif action == "tavi":
+		line = Briefing.t("Ask Tavi for a suit")
 	elif action == "clear":
 		line = text("Step clear of the instructor")
 	elif action == "equip":
 		key = use
-		line = text("Put on the flight suit")
+		line = Briefing.t("Put on Tavi’s suit")
+	elif goal == "equip":
+		line = _arrow(w,frame,P.start)+Briefing.t("Find Tavi by the gold ring")
 	elif action == "power" and (goal == "power" or w.pitch < -.65):
 		key = use
 		line = text("Read the battery gauge")
@@ -194,12 +208,21 @@ func show(ribbon, h, goal: String, action: String, p: Vector3, locked: bool,
 		key = use
 		line = text("Draw a tool or choose one in Inventory")
 	elif action == "boots" and goal not in ["glide","touchdown"]:
-		key = use
-		line = text("Lock your boots")
+		if w.motor.crouched:
+			line = text("Stand tall on the blue strip")
+		else:
+			key = use
+			line = text("Lock your boots")
 	elif goal in ["jump","dash"]:
-		if w.is_on_floor():
+		if w.motor.gait == "jetpack":
+			line = Briefing.t("Release thrust to jump or dash")
+		elif w.is_on_floor():
 			key = h.prompts.glyph("field_jump")
 			line = text("Jump and air dash") if dash_due else text("Jump from the ground")
+		elif dash_due and not w.parkour.dash_used and w.field_aiming:
+			line = Briefing.t("Stop aiming to dash")
+		elif dash_due and not w.parkour.dash_used and w._sprint_was_down and not h.prompts.gamepad:
+			line = Briefing.t("Release sprint, then tap it again")
 		elif dash_due and not w.parkour.dash_used:
 			key = h.prompts.glyph("eva_boost")
 			line = text("Dash now")
@@ -207,12 +230,18 @@ func show(ribbon, h, goal: String, action: String, p: Vector3, locked: bool,
 			line = text("Set both feet down")
 		line = _charge_line(w,line)
 	elif goal == "grapple":
-		if target(goal,p,false,false) == "start":
+		if w.motor.crouched:
+			line = text("Stand up to cast the hook")
+		elif blocked:
+			line = text("Line blocked. Step sideways")
+		elif target(goal,p,false,false) == "start":
 			line = _arrow(w,frame,P.start)+text("Aim from the gold ring")
 		else:
 			line = _arrow(w,frame,P.anchor)+text("Look up at the orange hub")
 	elif goal in ["boots","invert"]:
 		line = _arrow(w,frame,P.boots)+text("Stand on the blue strip")
+	elif goal == "takeoff":
+		line = _arrow(w,frame,P.catch_mat)+text("Take off from the blue mat")
 	elif goal in ["glide","touchdown"]:
 		var along := _arrow(w,frame,P.landing)
 		var d: Vector3 = p-P.landing
@@ -234,7 +263,7 @@ func show(ribbon, h, goal: String, action: String, p: Vector3, locked: bool,
 			line = along+text("Hold thrust toward the high ring")
 	elif goal == "return_pad":
 		line = _arrow(w,frame,P.start)+text("Return to the gold ring")
-	elif goal in ["equip","power","tool"]:
+	elif goal in ["power","tool"]:
 		line = text("Set both feet down")
 	else:
 		return false

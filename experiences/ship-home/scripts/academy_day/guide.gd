@@ -17,7 +17,7 @@ const CHAPTERS = {
 }
 const LANDMARKS = {
 	"portal": "Portal · patched mat",
-	"reception": "Reception · low awning",
+	"reception": "Reception · lit doorway",
 	"clinic": "Clinic · ring of lights",
 	"dorm": "Dorm · twin galleries",
 	"cafe": "Canteen · terrace",
@@ -47,18 +47,22 @@ const NOTES = {
 		"Look for the stone bird between the old boards at the edge of the mat."],
 	"rise": ["Get up beside Ves.",
 		"Take your time. From the mat you can see the crane and the Academy sail."],
-	"register": ["Confirm your name and appearance.",
-		"Walk under the awning. Keep your current look or adjust it before confirming."],
+	"register": ["Tell Orri your name.",
+		"Orri needs a name for my room and my ship order. I can pick one, even if I can’t remember mine."],
 	"stabilize": ["Complete the stability check.",
-		"Start the scan at the ring. When you rank up, take the west ramp to the upgrade capsules."],
-	"badge": ["Collect your uniform, pass and room key.",
-		"Use the tray to the right of the front door or ask Orri. This pass becomes your pilot card."],
+		"Asha’s ring checks for aftereffects of the crossing. She’ll send the result to Orri."],
+	"badge": ["Collect your uniform, pass and key.",
+		"Orri’s set my things aside in the tray at her counter. The key has my room number on it."],
+	"settle": ["Open your room with the key.",
+		"The door number is on your key. Your room stays yours when you leave the island."],
 	"harbor": ["Find the passenger line by the scales.",
 		"Trace the line to Alder 06. It brings you home even without your ship."],
 	"contracts": ["Check one job and its requirements.",
 		"Read the destination and what the client needs. Leave the job on the board."],
 	"atlas": ["Locate Lantern Reach in the Atlas.",
 		"Follow the shipping lane out of Nearshore. Select the neighbouring region to see its ports."],
+	"clearance": ["Ask Brin to release %s for a trial.",
+		"The yard owns the ship until it passes its trial. Brin matches your order to the berth."],
 	"hull": ["Find your Wayfarer · %s",
 		"Check the order with Brin at the gangway or read the number under the crane."],
 	"pin": ["Mark the Academy entrance.",
@@ -121,8 +125,8 @@ const NOTES = {
 		"Meet the swing just before contact. A held guard counts as a block."],
 	"switch_back": ["Switch back to the firearm.",
 		"After a hit, let the same gun come back. If interrupted, face the dummy with it and tap the blade strike again."],
-	"match_hull": ["Match the gangway plate to %s.",
-		"Read the plate beside the ramp or step on the boarding lift to check your hull."],
+	"match_hull": ["Board Wayfarer %s.",
+		"The lift recognises your ship. The plate beside the ramp shows the same order."],
 	"fox": ["Link up with your mechanical fox.",
 		"Check your companion’s response. You can keep the name and turn the voice down."],
 	"cabin": ["Step into your cabin.",
@@ -188,7 +192,7 @@ const NOTES = {
 	"weave": ["Combine a weapon mark and a spell.",
 		"Mark the practice target at the basin. Switch to the wand and trigger the mark."],
 	"graduate": ["Collect Wayfarer %s from Brin.",
-		"Meet Brin by the shipyard crane. Check your name and hull number before you sign."],
+		"Brin has the transfer papers by the shipyard crane."],
 }
 
 
@@ -214,7 +218,7 @@ const OBJECTIVES = {
 
 
 const PURPOSE := {
-	"arrival": "Your pass opens the Academy. The room is yours whenever you want to rest.",
+	"arrival": "Orri places the order. Asha clears you for fieldwork.",
 	"campus": "The Academy lets you practise working outside a ship before your first expedition.",
 	"suit": "A dash carries you over a gap. Check the charge on your suit as you go.",
 	"rope": "The cable pulls you up ledges you cannot reach with a jump.",
@@ -225,7 +229,7 @@ const PURPOSE := {
 	"shot": "Range weapons and ammunition are free. One aimed hit is enough.",
 	"blade": "The lines on the mat help you judge the reach of your blade.",
 	"guard": "Watch the padded arm. Its backswing gives you time to react.",
-	"bridge": "Brin can check your number at the lift. The ship will be yours after the trial.",
+	"bridge": "The boarding lift takes you straight to your ship for the trial.",
 	"launch": "Clear the berth before turning. Leave enough fuel to get back to pad 33.",
 	"speed": "Speed builds quickly in open sky. Braking early makes the approach easier.",
 	"crossing": "The gate opens a way to the next region. Cruise is optional.",
@@ -249,7 +253,7 @@ static func text(source: String) -> String:
 static func page(event: String, step: Dictionary, serial: String) -> Dictionary:
 	var lines: Array = NOTES[event]
 	var hint: String = text(lines[0])
-	if event in ["hull", "match_hull", "graduate"]:
+	if event in ["clearance", "hull", "match_hull", "graduate"]:
 		hint = hint % serial
 	return {
 		"id": event, "chapter": step.chapter, "place": step.place, "proof": step.proof,

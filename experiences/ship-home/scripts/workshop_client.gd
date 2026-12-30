@@ -135,6 +135,7 @@ var boarding_required := false
 # a frame may stall between queuing avatar.subscribe and flushing it.
 var boarding_timeout_ms := 30000
 var boarding_authorized := false
+var avatar_local := false
 var supported := false
 signal looks_changed
 signal parts_received(ticket:int,items:Array,error:String)
@@ -205,6 +206,14 @@ func _request(method: String, params: Dictionary={}) -> void:
   pending[str(serial)].production={"pilot":profile_id,"player":inventory.get("player_id",""),"kind":kind}
  if method.begins_with("workshop."):pending[str(serial)].deadline=Time.get_ticks_msec()+25000
 
+func retry_avatar(owner:String) -> bool:
+ # Read only the current local model. Never restart the host connection,
+ # issue a second hello or replay a workshop transaction here.
+ if not active or not boarding_authorized or not avatar_local or owner.is_empty() or owner!=profile_id or awaiting_avatar():
+  return false
+ _request("avatar.subscribe")
+ return true
+
 func awaiting_avatar() -> bool:
  for request in pending.values():
   if request.method=="avatar.subscribe":return true
@@ -217,6 +226,7 @@ func disconnect_host() -> void:
  voyage_capable=false;dispatch_enabled=false;dispatch_player="";dispatch_capable=false;flight_capable=false;radio_capable=false;service_capable=false
  world_capable=false
  boarding_authorized=false
+ avatar_local=false
  photos_supported=false;finish_photo(false)
  trophies_supported=false;trophies_disconnected.emit()
  fish_supported=false;reset_fish()
@@ -470,6 +480,7 @@ func _packet(packet:Dictionary) -> void:
  if method=="hello":
   var context:Dictionary=packet.get("result",{}).get("context",{})
   var account:Dictionary=context.get("account",{})
+  avatar_local=packet.get("result",{}).get("capabilities",{}).get("avatar.local")==1
   service_capable=packet.get("result",{}).get("capabilities",{}).get("ship.service")==1
   radio_capable=packet.get("result",{}).get("capabilities",{}).get("ship.radio")==1
   flight_capable=packet.get("result",{}).get("capabilities",{}).get("ship.flight")==1

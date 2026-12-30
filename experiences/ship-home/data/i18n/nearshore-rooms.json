@@ -13,7 +13,7 @@
   ["Note the find","Записать находку","记下发现","Anotar el hallazgo","Anotar a descoberta","発見を書き留める"],
   ["Noted the stone bird at the first landing.","В записях появилась каменная птица с первой площадки.","已记下最早的着陆点上的石鸟。","Has anotado el hallazgo del pájaro de piedra en el primer lugar de llegada.","Você anotou a descoberta do pássaro de pedra no primeiro ponto de chegada.","最初の着地点の石の鳥を記録した。"],
   ["Couldn’t save the note. Inspect the boards again.","Не удалось сохранить запись. Осмотри доски ещё раз.","笔记未能保存。请再查看一次木板。","No se pudo guardar la nota. Vuelve a examinar las tablas.","Não foi possível salvar a anotação. Examine as tábuas de novo.","記録を保存できなかった。もう一度板を調べよう。"],
-  ["A folded uniform, a room key and a temporary pass are ready for you.","В лотке аккуратно сложенная форма, ключ от комнаты и временный пропуск.","托盘里有叠好的制服、房间钥匙和临时通行证。","Te esperan un uniforme doblado, la llave de tu habitación y un pase temporal.","Há um uniforme dobrado, a chave do seu quarto e um passe provisório à sua espera.","たたんだ制服と部屋の鍵、それに仮証が入っている。"],
+  ["Orri left your room key and pass in the tray.","В лотке твой пропуск и ключ от комнаты.","托盘里有你的房间钥匙和通行证。","Tu pase y la llave están en la bandeja.","Seu passe e a chave estão na bandeja.","トレイに通行証と部屋の鍵が置いてある。"],
   ["Collect my things","Забрать вещи","领取物品","Recoger mis cosas","Pegar minhas coisas","受け取る"],
   ["Assembly line","Сборочная линия","装配线","Línea de montaje","Linha de montagem","組立ライン"],
   ["Read the load meter","Сверить нагрузку","查看负载","Ver la demanda","Ver a carga","電力計を見る"],
@@ -28,5 +28,8 @@
   ["Dressing mirror","Зеркало","穿衣镜","Espejo de cuerpo entero","Espelho de vestir","姿見"],
   ["Diagnostic ring","Кольцо диагностики","诊断环","Anillo de diagnóstico","Anel de diagnóstico","診断リング"],
   ["Enhancement chamber","Капсула усиления","强化舱","Cápsula de mejora","Cápsula de aprimoramento","強化カプセル"],
-  ["Qualification board","Аттестационная комиссия","资格评审会","Junta de evaluación","Comissão de avaliação","資格審査会"]
+  ["Qualification board","Аттестационная комиссия","资格评审会","Junta de evaluación","Comissão de avaliação","資格審査会"],
+  ["Pass active. Your key opens the dorm room.","Пропуск действует. Ключ от комнаты у тебя.","通行证已生效。宿舍钥匙已交给你。","El pase está activo. Ya tienes la llave de tu habitación.","Passe ativo. Você já tem a chave do quarto.","通行証が有効になり、寮の鍵を受け取った。"],
+  ["Reading not saved. Try the ring again.","Осмотр не сохранился. Пройди через кольцо ещё раз.","检查未保存。请重新进入诊断环。","No se guardó el examen. Vuelve al aro.","O exame não foi salvo. Volte ao aro.","検査結果を保存できなかった。もう一度リングへ。"],
+  ["View my record","Открыть моё дело","查看我的档案","Ver mi expediente","Ver meu registro","自分の記録を見る"]
 ]

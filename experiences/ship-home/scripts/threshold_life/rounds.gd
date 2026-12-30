@@ -162,6 +162,15 @@ func _yard(trail) -> void:
 		var lane: PackedVector3Array = trail.route(end, trail.stops.yard)
 		if lane.is_empty() or not lane[0].is_equal_approx(end) or not lane[-1].is_equal_approx(centers.yard):
 			continue
+		# Peel off the walking line before the junction. The return uses
+		# the reverse path, so there is no snap back to the public mark.
+		var post := Shipwright.work_post(end_id)
+		for i in lane.size():
+			var distance := lane[i].distance_to(end)
+			if distance >= 2.6:
+				break
+			lane[i] += (post - end) * (1. - smoothstep(0.,2.6,distance))
+		lane[0] = post
 		# The last stretch from the ways already runs beside the tool
 		# station. Do not walk past it to the reader and double back.
 		if end_id == "ways":
@@ -173,7 +182,7 @@ func _yard(trail) -> void:
 		var outbound := lane.duplicate()
 		outbound.reverse()
 		route.walk("yard", outbound)
-		route.stay("yard", end, Site.LAST_FLOOR, "check" if end_id == "ways" else "signal", 14.)
+		route.stay("yard", post, Site.LAST_FLOOR, "check" if end_id == "ways" else "signal", 14.)
 		route.walk("yard", lane)
 	if route.ready():
 		paths.rivet = route

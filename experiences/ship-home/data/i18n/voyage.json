@@ -1,4 +1,13 @@
 [
+ ["Voyage report","Отчёт о рейсе","航程报告","Informe de viaje","Relatório de viagem","航海報告"],
+ ["Fuel at %s","Заправка на %s","前往%s补充燃料","Repostaje en %s","Abastecimento em %s","%sで給油"],
+ ["Report at any landing pad","Для отчёта подойдёт любая посадочная площадка","可在任意着陆坪提交报告","Informa al aterrizar en cualquier plataforma","Entregue o relatório ao pousar em qualquer plataforma","どの発着場に着いても報告できる"],
+ ["Another port or a survey for Dr. Neri.","Можно сменить порт или помочь доктору Нери с обследованием.","可以换个港口，也可以帮内里博士做调查。","Prueba en otro puerto o investiga para la Dra. Neri.","Tente outro porto ou faça uma pesquisa para a Dra. Neri.","別の港に行くか、ネリ博士の調査を手伝おう。"],
+ ["Dr. Neri can use a reading from any island.","Доктору Нери пригодится запись с любого острова.","内里博士需要观测记录，哪个岛的都可以。","A la Dra. Neri le sirve una lectura de cualquier isla.","A Dra. Neri aceita uma leitura de qualquer ilha.","ネリ博士の調査にはどの島の記録でも役立つ。"],
+ ["Scan %s for Dr. Neri","Доктору Нери нужен скан · %s","为内里博士扫描%s","Escanea %s para la Dra. Neri","Escaneie %s para a Dra. Neri","ネリ博士のために%sをスキャン"],
+ ["A recorded discovery or a sample is enough. You keep the sample.","Хватит записи об открытии или образца. Образец останется у тебя.","发现记录或样本有一样就够了。样本归你。","Basta con un hallazgo registrado o una muestra. Te quedas con la muestra.","Basta uma descoberta registrada ou uma amostra. A amostra fica com você.","発見の記録か標本があれば十分。標本は手元に残る。"],
+ ["Survey for Dr. Neri · %s","Обследование для доктора Нери · %s","内里博士的调查 · %s","Estudio para la Dra. Neri · %s","Pesquisa para a Dra. Neri · %s","ネリ博士の調査 · %s"],
+ ["Report for Dr. Neri · %s","Отчёт для доктора Нери · %s","给内里博士的报告 · %s","Informe para la Dra. Neri · %s","Relatório para a Dra. Neri · %s","ネリ博士への報告 · %s"],
  ["Survey without cargo","Обследование без груза","空船勘察","Explorar sin carga","Explorar sem carga","荷物なしで調査"],
  ["Finish with a scan","Завершить по скану","用扫描记录完成","Terminar con el escaneo","Concluir com a leitura","スキャン記録で完了"],
  ["On the deck","На палубе","甲板上","En cubierta","No convés","デッキにて"],
@@ -17,7 +26,7 @@
  ["Choose Journal → First voyage. Take a delivery or go straight to an island survey.","Открой Journal → Первый рейс. Возьми груз или сразу лети обследовать остров.","选择 Journal → 首次航行。你可以送货，也可以直接去岛上勘察。","Elige Journal → Primer viaje. Haz una entrega o ve a explorar una isla.","Abra Journal → Primeira viagem. Faça uma entrega ou vá explorar uma ilha.","Journal → 初航海 へ。配達を引き受けるか、すぐに島の調査に向かおう。"],
  ["Take a delivery or go straight to an island survey. Pause and resume whenever you like.","Возьми заказ на доставку или сразу лети обследовать остров. Прервать рейс и продолжить можно в любой момент.","接一单送货任务，或直接去岛上勘察。随时可以暂停，再接着玩。","Haz una entrega o ve a explorar una isla. Puedes pausar y reanudar el viaje cuando quieras.","Faça uma entrega ou vá explorar uma ilha. Pause e retome a viagem quando quiser.","配達を引き受けるか、すぐに島の調査に出よう。いつでも中断して、続きから再開できる。"],
  ["Fly to an island and scan a specimen. No shipment or compression module needed.","Слетай на остров и просканируй находку. Заказ и плата сжатия не нужны.","飞到岛上，扫描一个样本。无需接单，也不需要压缩模块。","Vuela a una isla y escanea un ejemplar. No necesitas un encargo ni el módulo de compresión.","Voe até uma ilha e escaneie um exemplar. Não precisa de encomenda nem de módulo de compressão.","島に飛び、標本をスキャンしよう。配達の依頼も圧縮モジュールも不要だ。"],
- ["Use your recorded discovery. Return aboard for the report.","Зачти запись сканера и вернись на борт за отчётом.","使用已有的发现记录，回到船上查看报告。","Usa el descubrimiento registrado. Vuelve a bordo para ver el informe.","Use a descoberta registrada. Volte a bordo para ver o relatório.","記録済みの発見を使おう。船に戻れば報告を確認できる。"],
+ ["Use your recorded discovery. Return aboard for the report.","Для отчёта хватит записи сканера. Отправить её можно с корабля.","使用已有的发现记录，回到船上查看报告。","Usa el descubrimiento registrado. Vuelve a bordo para ver el informe.","Use a descoberta registrada. Volte a bordo para ver o relatório.","記録済みの発見を使おう。船に戻れば報告を確認できる。"],
  ["Bring a sample aboard or finish with your recorded discovery.","Вернись на борт с образцом или заверши рейс с записью сканера.","带样本回船，或用已记录的发现完成航程。","Vuelve con una muestra o termina con el descubrimiento registrado.","Volte com uma amostra ou conclua com a descoberta registrada.","サンプルを船に持ち帰るか、記録済みの発見で旅を終えよう。"],
  ["Your freight is booked. Follow the shipment in the journal.","Ты уже взял заказ. Отслеживай груз в журнале.","你已接下货运订单。到日志里追踪货物。","Ya tienes una entrega. Sigue el envío en el diario.","Você já aceitou um frete. Acompanhe a carga no diário.","貨物は予約済み。日誌で配送状況を確認しよう。"],
  ["Cargo is ready. Take a delivery at the mission board or survey an island.","Трюм готов. Возьми доставку на доске заданий или лети обследовать остров.","货舱已就绪。在任务板接单送货，或去岛上勘察。","La bodega está lista. Acepta una entrega en el tablón de misiones o explora una isla.","O porão está pronto. Aceite uma entrega no quadro de missões ou explore uma ilha.","貨物室の準備ができた。掲示板で配達を引き受けるか、島の調査に行こう。"],
@@ -173,7 +182,7 @@
  ["Scan a specimen, gather a flower or ore and return aboard.","Сделай скан, возьми цветок или руду и вернись на корабль.","扫描标本，采集花或矿石，然后返回飞船。","Escanea una muestra, recoge una flor o mineral y vuelve a bordo.","Faça uma leitura, colha uma flor ou minério e volte a bordo.","スキャンして花か鉱石を採取し、船に戻ろう。"],
  ["Review your sample in Cargo and see what it can make at the refinery.","Посмотри на образец в трюме и проверь, что из него получится в переработчике.","查看货舱中的样本，了解它能在精炼机中制成什么。","Examina la muestra en la bodega y comprueba qué produce en la refinería.","Veja a amostra no porão e confira o que ela rende na refinaria.","貨物室の標本を調べ、精製機で何が作れるか確認しよう。"],
  ["Take the boarding lift, scan a specimen and gather a flower or ore for the refinery.","Спустись на лифте. Сделай скан и возьми цветок или руду для переработки.","乘登船升降梯下去，扫描标本，采集花或矿石用于精炼。","Baja por el ascensor, escanea una muestra y recoge una flor o mineral para la refinería.","Desça pelo elevador, faça uma leitura e colete uma flor ou minério para a refinaria.","乗降リフトで降りて標本をスキャンし、精製用に花か鉱石を集めよう。"],
- ["Return aboard for your voyage report.","Вернись на корабль за отчётом о рейсе.","返回飞船查看航行报告。","Vuelve a bordo para ver el informe del viaje.","Volte a bordo para ver o relatório da viagem.","船に戻って航海報告を見よう。"],
+ ["Return aboard for your voyage report.","Отчёт сохранится, когда ты вернёшься на корабль.","返回飞船查看航行报告。","Vuelve a bordo para ver el informe del viaje.","Volte a bordo para ver o relatório da viagem.","船に戻って航海報告を見よう。"],
  ["Return to the helm","Вернись к штурвалу","返回驾驶座","Vuelve al mando","Volte ao comando","操縦席に戻る"],
  ["Open journal","Открой журнал","打开日志","Abre el diario","Abra o diário","日誌を開く"],
  ["Review port services","Загляни в службы порта","查看港口服务","Consulta servicios","Veja os serviços","港の案内を見る"],
@@ -255,5 +264,8 @@
  ["Abandon job?","Отказаться от заказа?","放弃任务？","¿Abandonar el encargo?","Abandonar o pedido?","依頼を辞退しますか？"],
  ["This also removes the tracker.","Метка задания тоже исчезнет.","追踪标记也会消失。","También se quitará el marcador.","O marcador também será removido.","マーカーも消えます。"],
  ["Dispatch can offer the pallet to another captain. No cargo has been loaded.","Диспетчер сможет отдать палету другому капитану. Груз ещё не на борту.","货物尚未装船，调度员可将货物交给其他船长。","La carga aún no está a bordo. El despacho podrá ofrecérsela a otro capitán.","A carga ainda não está a bordo. A central poderá oferecê-la a outro capitão.","荷物はまだ積み込まれていません。配車係が別の船長に依頼できるようになります。"],
- ["Payment received","Оплата получена","已收到报酬","Pago recibido","Pagamento recebido","報酬を受け取りました"]
+ ["Payment received","Оплата получена","已收到报酬","Pago recibido","Pagamento recebido","報酬を受け取りました"],
+ ["Send report","Передать отчёт","提交报告","Entregar informe","Enviar relatório","調査報告を送る"],
+ ["Dr. Neri can use your scan of %s. No sample needed.","Доктору Нери пригодится запись «%s». Образец не нужен.","内里博士只需你的「%s」扫描记录，无需样本。","A la doctora Neri le sirve tu registro de %s. No hace falta la muestra.","A doutora Neri pode usar sua leitura de %s. Não precisa da amostra.","ネリ博士には「%s」のスキャンだけで十分。標本は不要だ。"],
+ ["Back on board, send Dr. Neri the scan of %s.","С корабля можно отправить Нери запись «%s».","回到船上就能向内里博士提交「%s」的扫描记录。","Desde la nave podrás enviar a la doctora Neri tu registro de %s.","A bordo, envie a leitura de %s à doutora Neri.","船からネリ博士に「%s」の記録を送れる。"]
 ]

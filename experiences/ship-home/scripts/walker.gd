@@ -50,10 +50,11 @@ var sticks:=preload("res://scripts/stick_travel.gd").new()
 var shore_motion:=Vector2.ZERO
 var look_sensitivity:=1.0
 var look_y_sign:=1.0
-const Motor=preload("res://addons/avatar/character_motor.gd")
+const Motor=preload("res://scripts/locomotion/curb_motor.gd")
 const Vitals=preload("res://addons/avatar/character_vitals.gd")
 const WARD_COST:=10.0
 var motor:=Motor.new()
+var _step_view:=0.
 const Parkour=preload("res://addons/avatar/avatar_parkour.gd")
 var parkour:=Parkour.new()
 var vitals:=Vitals.new()
@@ -94,6 +95,7 @@ var require_neutral:=false
 var transfer:=preload("res://addons/avatar/avatar_transition.gd").new()
 var helm_transfer:=preload("res://scripts/pilot_transfer.gd").new()
 var lift_view:=false
+var before_arrival:=false
 var pivot_from:Transform3D
 var pivot_goal:Transform3D
 var rest_visual:=Transform3D.IDENTITY
@@ -133,14 +135,8 @@ const PILOT_EYE=Vector3(0,1.14,0.0)
 func _ready() -> void:
  add_child(equipment);add_child(shadow);add_child(wake)
  collision_layer=4;collision_mask=3;floor_snap_length=0.3
- # The hull, lift and furnishings were built for the ship avatar's capsule.
- motor.standing_height=1.3;motor.crouch_height=0.85;motor.radius=0.25
- motor.gait_on_surface=true;motor.slide_gravity=10.0;motor.slide_steer=1.2
- motor.run_speed=3.45;motor.sprint_speed=7.4;motor.run_threshold=1.62
+ motor.slide_gravity=10.0;motor.slide_steer=1.2
  motor.bullet_speed=18.4;motor.bullet_exit_speed=8.6;motor.bullet_lift=6.35
- # Both takeoffs use the same impulse. Keep local gravity and analogue
- # steering in control of the arc, including a jump from a standstill.
- motor.jump_speed=5.2
  # At the higher apex a tall wall still needs a grip before a pull-up.
  parkour.auto_mantle_ratio=.65
  motor.slide_speed=6.2;motor.slide_duration=.72
@@ -231,18 +227,28 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  if owner!=avatar_owner:
   discard_previous_avatar()
   if not avatar_owner.is_empty():anonymous()
+ # A confirmed, local costume is staged before the outgoing rig is retired.
+ # Keep the SDK owner, public recipe and both real cache keys unchanged.
+ var wearer=get_meta(&"_arrival_wearer") if has_meta(&"_arrival_wearer") else null
+ var appearance=descriptor.get("appearance",descriptor.get("recipe",{}).get("appearance",{}))
+ var fitting:=not preview_owner.is_empty() and not worn_key.is_empty()
  if owner==avatar_owner and key==visual_key:
+  if wearer and not wearer.installing(self,visual,owner,appearance,fitting):return false
   if preview_owner.is_empty():discard_previous_avatar()
   return true
  var presenter:Node3D
  if key==previous_key and owner==avatar_owner:
-  presenter=previous_avatar;previous_avatar=null;previous_key=""
+  presenter=previous_avatar
  else:
   presenter=prepared if prepared else Presenter.from_descriptor(descriptor)
  if not is_instance_valid(presenter):return false
+ if wearer and not wearer.installing(self,presenter,owner,appearance,fitting):
+  if presenter!=previous_avatar:presenter.free()
+  return false
+ if presenter==previous_avatar:
+  previous_avatar=null;previous_key=""
  if weapons:weapons.clear()
  worn_items.clear()
- var appearance=descriptor.get("appearance",descriptor.get("recipe",{}).get("appearance",{}))
  for slot in ["top","bottom","socks","shoes","gloves","headwear"]:
   worn_items.append(str(appearance.get(slot,"")))
  var facing=visual.rotation.y if is_instance_valid(visual) else PI
@@ -494,6 +500,8 @@ func fitting_copy()->Node3D:
   rig.reset_bone_poses()
   var suit:=rig.get_node_or_null("FlightOutfit")
   if suit:suit.free()
+ if has_meta(&"_arrival_wearer"):
+  get_meta(&"_arrival_wearer").fitting_copy(self,model)
  return model
 
 func _process(_delta:float) -> void:
@@ -508,7 +516,7 @@ func _process(_delta:float) -> void:
  elif distance>1.05:camera_occludes_avatar=false
  if is_instance_valid(visual):
   var at_counter:=is_instance_valid(counter_camera) and counter_camera.current
-  visual.visible=not sight.active and not at_counter and (seated or stationary or not camera_occludes_avatar)
+  visual.visible=not before_arrival and not sight.active and not at_counter and (seated or stationary or not camera_occludes_avatar)
 
 func update_camera_distance(distance:float) -> void:
  chase_distance=distance
@@ -549,7 +557,12 @@ func clear_gesture() -> void:
  sample_model=null
  if is_instance_valid(motion):motion.cancel_gesture()
 
+func _clear_step_view() -> void:
+ if _step_view!=0.:
+  _step_view=0.;sight.offset_camera(self)
+
 func stop_maneuvers() -> void:
+ _clear_step_view()
  if not stationary:_settle_pose()
  wake.clear()
  diving=false;melee_time=0
@@ -688,7 +701,9 @@ func _physics_process(delta:float) -> void:
  # Movement stays available even when combat has drained the suit.
  var sprint:=active and (field_sprinting or run_key) and not field_aiming
  if field_aiming:direction*=0.65
- if school_suit and school_suit.before(delta,direction,active,request,jump,drop):return
+ if school_suit and school_suit.before(delta,direction,active,request,jump,drop):
+  _clear_step_view()
+  return
  # Fields never push a stationary pilot or change stick dead zones.
  var gravity:=motor.gravity
  var jog:=motor.run_speed
@@ -703,9 +718,17 @@ func _physics_process(delta:float) -> void:
  if guided:
   if pad_crouch_time>=0:pad_crouch_moving=false
  else:
+  motor.allow_steps=active and not (diving or lift_view or gear_open or jet or jump) and request==&""
   motor.step(delta,direction,sprint,active and crouch and not airborne and (not pad_crouch_moving or pad_crouch_time<0 or pad_crouch_time>=.18),active and jump and not crouch and not diving and request!=&"air_step",
      walking and (not require_neutral) and vitals.health>0,false,request,glide)
  motor.gravity=gravity;motor.run_speed=jog;motor.sprint_speed=dash
+ # Ease the view only. Keep the feet, shoulder offsets and spring-arm
+ # collision on their real transforms, including in first person.
+ if motor.step_height!=0. or _step_view!=0.:
+  _step_view=clampf(_step_view-motor.step_height,-.12,.12)*exp(-delta*19.)
+  if absf(_step_view)<.001 or guided or not exploring or not is_on_floor():_step_view=0.
+  sight.offset_camera(self)
+  camera.v_offset+=_step_view*cos(pitch)
  if motor.started_mobility in [&"air_step",&"wall_kick"]:
   if motor.started_mobility==&"air_step":
    var seal:=AirSeal.new()

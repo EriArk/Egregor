@@ -24,7 +24,8 @@ static func selected(f) -> int:
 static func outbound(f, id: int) -> bool:
 	var a = f.avionics
 	return a.sector == SECTOR and id in a.Regions.PORT_CONTACT \
-		and a.CATALOG[id].sector == LANTERN and a.Regions.linked(SECTOR, LANTERN)
+		and a.CATALOG[id].sector == LANTERN and a.CATALOG[id].kind == "station" \
+		and a.Regions.linked(SECTOR, LANTERN)
 
 
 static func on_course(f, id: int) -> bool:
@@ -40,6 +41,27 @@ static func on_course(f, id: int) -> bool:
 	return outbound(f, id) if a.sector == SECTOR else id in [HOME, a.Regions.GATE_CONTACT[SECTOR]]
 
 
+static func allowed_leg(f, course) -> bool:
+	# Service and local manoeuvres remain possible, including a second
+	# final. Do not let a through route use Lantern as a free first hop.
+	var a = f.avionics
+	if a.route < 0:
+		# The default yard target is the local service station. A station
+		# may select a different neighbour when resetting its instruments.
+		if f.mode == f.Mode.BERTH and f.berth == BERTH:
+			return selected(f) == HOME or f.autopilot.service_port(f, selected(f))
+		if f.autopilot.active() and f.autopilot.destination >= 0:
+			return f.autopilot.destination == HOME or f.autopilot.service_port(f, f.autopilot.destination)
+		return true
+	if a.sector == SECTOR:
+		return not course.completed("transit") and on_course(f, selected(f))
+	if a.sector == LANTERN:
+		return on_course(f, selected(f))
+	# A pilot already away from the corridor must still be able to return.
+	var path: Array = a.Regions.passage(a.sector, SECTOR)
+	return not path.is_empty() and path[0] == a.route and selected(f) in [HOME, a.Regions.GATE_CONTACT[SECTOR]]
+
+
 static func next_contact(f, course, picked := -1) -> int:
 	var a = f.avionics
 	if a.sector != SECTOR or course.completed("transit"):
@@ -49,9 +71,11 @@ static func next_contact(f, course, picked := -1) -> int:
 	if not course.completed("undock") and (f.mode == f.Mode.FLYING or (f.mode == f.Mode.BERTH and f.berth != BERTH)):
 		return HOME
 	var id := selected(f)
-	# A restored target or the pad under the ship is not a request to turn
-	# around. Respect an explicit early return, even without a crossing.
-	if id == HOME and (picked == HOME or f.mode == f.Mode.LANDING) and f.mode != f.Mode.BERTH:
+	# A deliberate abort is safe. Once the pilot has stopped over the yard
+	# without a crossing, the next course must lead out again. The ordinary
+	# landing selector remains available independently of this suggestion.
+	if id == HOME and (f.mode == f.Mode.LANDING or (picked == HOME and f.mode == f.Mode.FLYING \
+			and (f.autopilot.active() or not f.in_approach(BERTH)))):
 		return HOME
 	return id if outbound(f, id) else a.Regions.GATE_CONTACT[LANTERN]
 

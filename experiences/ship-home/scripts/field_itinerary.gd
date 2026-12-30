@@ -4,6 +4,9 @@ extends "research_panel.gd"
 ## until the team reaches the field, then the strip becomes the camp map.
 const Camp=preload("field_camp.gd")
 
+const Meals=preload("field_meals/desk.gd")
+const Serving=preload("field_meals/paper.gd")
+var meals:=Meals.new()
 var order:Array[int]=[]
 
 func present():
@@ -11,7 +14,10 @@ func present():
  order.clear()
  var camp=pc.ship.field_camp
  var e:Dictionary=pc.ship.flight.avionics.world.expedition
- if e.get("phase")=="field":
+ if e.get("phase")=="field" and not meals.active():
+  # The map begins just below the last request, including two possible
+  # duty assignments and the optional meal. The hit areas share this grid.
+  arrange_counter(112.+54.*(pc.items.size()-1))
   var pos:Vector3=camp.to_local(pc.ship.walker.global_position) if camp.visible else Camp.DESK
   var next_need:=Camp.Trip.open_samples(e)|collected
   for step:Array in Camp.survey_plan(pos,next_need,collected):
@@ -21,13 +27,17 @@ func _draw():
  if not visible or pc.page!=pc.PASSAGE or not pc.field_only or pc.items.is_empty():return
  var row:Dictionary=pc.items[pc.index]
  var w=pc.ship.flight.avionics.world
- var e:Dictionary=w.expedition if row.id=="field-status" else {}
- paper("Field expeditions","scan",pc.latest_label.text)
+ var e:Dictionary=w.expedition
+ var field:bool=e.get("phase")=="field"
+ var location:String=pc.latest_label.text
+ if field:location=w.R.CONTACTS[w.Trip.ISLAND].name+"   ·   "+Meals.Lang.t("Field camp","frontier")
+ paper(Serving.title(row),"bag" if meals.active() else "scan",location)
  requests()
- field_case(row)
- if pc.items.size()!=1:return
- if e.get("phase")=="field":survey()
- elif row.id=="field-idle":
+ if row.has("meal"):Serving.details(self,row)
+ else:field_case(row)
+ if field and not meals.active():survey()
+ if field or pc.items.size()!=1:return
+ if row.id=="field-idle":
   P.print_at(self,Vector2(103,385),"Next stop",500,20,P.MUTED)
   P.print_at(self,Vector2(103,426),w.R.CONTACTS[w.Trip.LAB].name,545,29,P.HEAD)
   P.print_at(self,Vector2(103,468),"Reed   ·   Pier 03",530,21,OCEAN)
@@ -44,12 +54,15 @@ func _draw():
    centered(at.x,516,stages[i],114,18,P.HEAD if i<=stage else P.MUTED)
 
 func survey():
- var rect:=Rect2(99,341,587,252)
+ var top:float=buttons[mini(capacity,pc.items.size()-first)-1].get_rect().end.y+14.
+ var rect:=Rect2(P.GRID.x,top,P.SHELF.size.x-P.INSET*2,P.ACTION.end.y-top)
  box(rect,P.PAPER,P.RULE,23);dots(rect.grow(-18),P.SEA,19)
  var camp=pc.ship.field_camp
  var e:Dictionary=pc.ship.flight.avionics.world.expedition
  var duty:=e.has("duty")
- var project:=func(p:Vector3)->Vector2:return Vector2(416+p.x*48,417+p.z*17)
+ var base:=rect.position.y+maxf(49.,rect.size.y*.30)
+ var depth:=(rect.end.y-base-29.)/7.4
+ var project:=func(p:Vector3)->Vector2:return Vector2(416+p.x*48,base+p.z*depth)
  var desk:Vector2=project.call(Camp.DESK)
  var pos:Vector3=camp.to_local(pc.ship.walker.global_position) if camp.visible else Camp.DESK
  var here:Vector2=project.call(pos)
@@ -66,8 +79,7 @@ func survey():
    var number:=2 if duty and e.duty.handed else order.find(i)+1
    centered(p.x,p.y+7,str(number),39,22,INK)
   else:S.Icons.draw(self,"bag" if i==3 else ("assigned" if collected&(1<<i) else "scan"),p,23,INK)
-  var caption:String=SHORT[i] if i<3 else "Camp"
-  if duty:caption=FieldText.sample(i) if i<3 else FieldText.t("Camp")
+  var caption:String=FieldText.sample(i) if i<3 else FieldText.t("Camp")
   P.print_at(self,p+Vector2(26,7) if i!=3 else p+Vector2(-57,-33),caption,113,18,INK,0 if i!=3 else 1)
  if camp.visible and rect.grow(-9).has_point(here):
   draw_circle(here,8,P.CREAM)

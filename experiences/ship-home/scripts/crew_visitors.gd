@@ -5,6 +5,9 @@ const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
 const Activity=preload("res://scripts/crew_activity.gd")
 const Stance=preload("armory_pose/stance.gd")
 const Campus=preload("campus_net/campus.gd")
+const Spacing=preload("locomotion/visitor_spacing.gd")
+const Appearance=preload("crew_appearance/projection.gd")
+const Language=preload("game_language.gd")
 const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
 const Motion=preload("res://addons/avatar/avatar_locomotion.gd")
 const TONES=[Color("70dbcb"),Color("f5c77a"),Color("afa5de"),Color("73b3d7")]
@@ -15,8 +18,55 @@ var net
 var actors:={}
 var pending:=""
 var tag:=""
+var _request:={}
 var serial:=0
 var retry_at:=0
+var _spacing:=Spacing.new()
+
+func _ready()->void:
+ process_physics_priority=10 # After the local walker's move_and_slide.
+ set_physics_process(not _spacing.guests.is_empty())
+
+func _unspace(id:String)->void:
+ if not _spacing.guests.has(id):return
+ _spacing.forget(id)
+ if _spacing.guests.is_empty():set_physics_process(false)
+
+# Both renderers submit the final pose, including Court, even on the frame
+# a pedestrian becomes ineligible. Neither renderer runs a physics query.
+func space_visitor(actor:Dictionary,pupil:Dictionary,motion:Array,grounded:bool,snap:bool)->void:
+ if not grounded or not is_instance_valid(actor.body) or not actor.body.is_visible_in_tree() or actor.sit!=0 or actor.has("car") \
+  or actor.transfer.active or pupil.get("act",Campus.Court.WALK)!=Campus.Court.WALK \
+  or not pupil.get("shift",Vector3.ZERO).is_zero_approx() or motion.size()!=16 \
+  or motion[3] in [1,12,16,18,19,20,21] or Activity.movement(motion) not in ["idle","walk","run","sprint","crouch"] \
+  or not h.walker is ShipWalker or actor.root.global_position.distance_squared_to(h.walker.global_position)>Spacing.NEAR*Spacing.NEAR:
+  _unspace(actor.member)
+  return
+ if _spacing.guests.is_empty():set_physics_process(true)
+ _spacing.watch(actor.member,actor.root,actor.view,snap)
+
+func _physics_process(dt:float)->void:
+ if h.paused or h.suspended_for_focus:return
+ var w:ShipWalker=h.walker
+ if h.closing or h.transit_locked or h.fold_space or h.riding or not h.day.ashore() \
+  or h.day.opening.busy() or h.day.suit.guided() or not w.can_explore() or w.before_arrival \
+  or w.lift_view or w.transfer.active or w.helm_transfer.active or not w.is_on_floor() or w.parkour.mode!="" \
+  or w.up_direction.dot(Vector3.UP)<.99 or not (w.collision_mask & Spacing.STREET) \
+  or not net.linked or not net.admitted or net.releasing or net.legacy:
+  _spacing.clear()
+  set_physics_process(false)
+  return
+ var isle=h.day.grounds()
+ if not isle or isle.tram.riding() or not Spacing.on_plaza(isle.origin.to_local(w.global_position)):
+  _spacing.clear()
+  set_physics_process(false)
+  return
+ var now:=Time.get_ticks_msec()
+ for id:String in _spacing.guests.keys():
+  if not net.poses.has(id) or not net.members.has(id) or not net.last_seen.has(id) or now-int(net.last_seen[id])>net.SILENCE_MS:
+   _unspace(id)
+ if not _spacing.guests.is_empty():_spacing.step(w,isle.origin,dt)
+ if _spacing.guests.is_empty():set_physics_process(false)
 
 func setup(owner):
  bridge=owner;net=owner.net;h=owner.h;details=owner.details
@@ -45,82 +95,118 @@ func bind_client():
 
 func clear():
  for id in actors.keys():_drop(id)
- pending="";tag=""
+ _forget_request()
+
+func _forget_request():
+ pending="";tag="";_request={}
+
+func _scope()->Array:
+ return [net.instance,net.generation,net.host,net.visit,net.account,net.admitted,net.linked,
+  h.profile,h.avatar_client.profile_id,h.avatar_client.dispatch_player,h.avatar_client.boarding_authorized]
 
 func _drop(id):
+ _unspace(id)
  var root=actors[id].root
  if actors[id].get("arms"):actors[id].arms.unbind()
  _release_lift(actors[id])
  _release_helm(actors[id])
  if actors[id].sit==1:h.art.deflect(Vector2.ZERO,0.)
  root.hide();root.queue_free();actors.erase(id)
- if id==pending:pending="";tag=""
+ if id==pending:_forget_request()
+
+# Only update a label on an actor already placed by the ordinary pose path.
+# The badge, task and seat captions stay independent of the pilot's name.
+func _label(actor):
+ var id:String=actor.member
+ var name_tag:String=details.get(id,{}).get("name","")
+ if name_tag=="":name_tag=str(net.members.get(id,"Crew")).replace("\n"," ").left(20)
+ actor.name=name_tag
+ var text:String=name_tag+actor.get("suffix","")
+ if actor.label.text!=text:actor.label.text=text
 
 func _spawn(id:String,shore:bool):
  var root=Node3D.new()
  var parent=(h if shore else h.cabin) if bridge else h.flight
  parent.add_child(root)
- var label=Label3D.new();root.add_child(label)
- label.text=str(net.members.get(id,"Crew")).replace("\n"," ").left(20)
+ var view=Node3D.new();root.add_child(view)
+ var label=Label3D.new();view.add_child(label)
+ label.font=Language.font_for(Language.current())
  label.position.y=1.56;label.pixel_size=.003;label.font_size=30;label.outline_size=9
  label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.visibility_range_end=22
  var index=posmod(net.members.keys().find(id),4)
  label.modulate=TONES[index]
- actors[id]={"member":id,"root":root,"body":null,"label":label,"name":label.text,"shore":shore,"motion":null,
+ actors[id]={"member":id,"root":root,"view":view,"body":null,"label":label,"name":label.text,"shore":shore,"motion":null,
  "rig":null,"sit":-1,"recipe":{},"fresh":true,"retry":0,"serial":0,"task":-1}
- label.text+="  ·  …"
+ _label(actors[id])
 
 static func public_recipe(recipe)->bool:
- if not recipe is Dictionary:return false
- if recipe.is_empty():return true
- if recipe.size()!=3 or recipe.get("schema")!=1 or not recipe.get("appearance") is Dictionary:return false
- var revision=recipe.get("packRevision")
- if not revision is String or revision.length()!=64 or not revision.is_valid_hex_number(false):return false
- for value in recipe.appearance.values():
-  if not (value is String or value is float or value is int or value is bool):return false
- return JSON.stringify(recipe).to_utf8_buffer().size()<=2048
+ return Appearance.public_recipe(recipe)
+
+func _withdraw(actor):
+ _unspace(actor.member)
+ if actor.get("arms"):actor.arms.unbind()
+ if actor.sit==1:h.art.deflect(Vector2.ZERO,0.)
+ if is_instance_valid(actor.body):
+  actor.body.hide()
+  actor.body.queue_free()
+ for key in ["arms","gear","behavior","wake","helm","transfer","shown_pass","shown_face","shown_text"]:
+  actor.erase(key)
+ actor.body=null;actor.motion=null;actor.rig=null;actor.projected=false
+ actor.recipe={};actor.sit=-1;actor.task=-1;actor.suffix=""
+ actor.label.position.y=1.56
+ _label(actor)
 
 func _resolved(key:String,descriptor:Dictionary):
  if key!=tag or not tag or not actors.has(pending):return
  var id=pending
- pending="";tag=""
+ var request:=_request
+ _forget_request()
+ if net.releasing or net.legacy or not net.members.has(id) or request.scope!=_scope():return
+ if h.closing or not h.avatar_client.recipe_supported or descriptor.has("profile"):return
  var actor=actors[id]
- var recipe=details.get(id,{}).get("recipe",{})
- if recipe.is_empty() or recipe!=descriptor.get("recipe",{}):return
- var model=Presenter.from_descriptor(descriptor)
+ var detail:Dictionary=details.get(id,{})
+ var recipe:Dictionary=detail.get("recipe",{})
+ if recipe.is_empty() or recipe!=request.recipe:return
+ var model=Appearance.model(recipe,h.fitting.live_descriptor,descriptor,detail.get("kit",""))
  if not model:return
- actor.root.add_child(model)
+ model.hide();actor.view.add_child(model)
  model.scale=Vector3.ONE*(ShipWalker.AVATAR_EYE_HEIGHT/maxf(.5,model.eye_height))
  var motion=Motion.new();model.add_child(motion)
  motion.compact_stride=true;motion.balance_joints=true
  if not motion.bind(model):
   model.queue_free();return
- if actor.get("arms"):actor.arms.unbind()
- if is_instance_valid(actor.body):actor.body.hide();actor.body.queue_free()
+ if actor.body:_withdraw(actor)
  actor.body=model;actor.motion=motion;actor.rig=motion.target
  actor.transfer=preload("res://addons/avatar/avatar_transition.gd").new()
  actor.wake=preload("res://scripts/ground_motion_fx.gd").new()
  model.add_child(actor.wake)
- actor.kit=""
+ actor.kit=detail.get("kit","")
  actor.recipe=recipe;actor.sit=-1;actor.task=-1
  Activity.bind(actor)
  var arms:=Stance.new()
  actor.arms=arms if arms.bind(actor.rig,actor.behavior) else null
  actor.projected=false
+ model.show()
 
 func _failed(key:String,_message:String):
- if tag==key:tag="";pending=""
+ if tag==key:_forget_request()
 
 func _appearance(id,actor):
  var client=h.avatar_client
  var now=Time.get_ticks_msec()
- if pending and not client.resolving_key:pending="";tag=""
- if pending or not client.recipe_supported or client.resolving_key or now<retry_at or now<actor.retry or h.fitting.active:return
- var recipe=details.get(id,{}).get("recipe",{})
+ if pending and client.resolving_key!=tag:_forget_request()
+ _label(actor)
+ var recipe:Dictionary=details.get(id,{}).get("recipe",{})
+ if not client.recipe_supported or net.releasing or net.legacy or not net.members.has(id):recipe={}
+ if actor.body and actor.recipe!=recipe:_withdraw(actor)
  if recipe.is_empty() or actor.recipe==recipe:return
+ if pending or client.resolving_key or now<retry_at or now<actor.retry or h.fitting.active:return
+ var revision:=Appearance.revision(h.fitting.live_descriptor)
+ if revision!="" and recipe.packRevision!=revision:return
  serial+=1
  var key="crew/"+str(get_instance_id())+"/"+str(serial)
  if client.resolve_recipe(recipe,key):
+  _request={"scope":_scope(),"recipe":recipe.duplicate(true)}
   pending=id;tag=key;actor.retry=now+5000;retry_at=now+550
 
 func _stow_weapon(actor):
@@ -160,6 +246,8 @@ func _on_foot(actor,a:Array,gait:String,speed:float,dt:float,airborne:bool):
 
 func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
  if not actor.body:return
+ # Never bake the previous walking offset into a seat's pelvis alignment.
+ if sitting or actor.has("car") or actor.has("helm_move"):_unspace(actor.get("member",""))
  var kit:String=details.get(actor.get("member",""),{}).get("kit","")
  if actor.get("kit","")!=kit:
   FlightSet.dress(actor.body,kit);actor.kit=kit
@@ -170,7 +258,8 @@ func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
  if actor.task!=task or actor.get("last_school","")!=school or actor.get("last_pass","")!=proof:
   var caption:String=proof if proof else (Campus.Words.tag(school) if school else Activity.TASKS[task])
   actor.last_pass=proof
-  actor.label.text=actor.name+("  ·  "+caption if caption else "")
+  actor.suffix="  ·  "+caption if caption else ""
+  _label(actor)
   actor.task=task;actor.last_school=school
  if actor.get("arms"):actor.arms.begin_frame()
  if sitting or actor.transfer.active or actor.has("helm_move"):_stow_weapon(actor)
@@ -223,37 +312,47 @@ func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
  _on_foot(actor,a,gait,speed,dt,airborne)
  if actor.wake.visible or gait in ["bullet_jump","sprint","wall_kick","air_dash"]:
   var velocity:Vector3=actor.root.global_basis*Vector3(sin(a[6]*.01),0.,cos(a[6]*.01))*speed
-  actor.wake.step(dt,actor.root.global_position,velocity,gait,not airborne,actor.shore)
+  actor.wake.step(dt,actor.get("view",actor.root).global_position,velocity,gait,not airborne,actor.shore)
 
 func receive_detail(peer:String,packet:Dictionary):
  if not packet.has("detail") or not net.admitted or net.releasing or not net.members.has(peer) or packet.get("epoch")!=net.generation:return
+ if net.legacy or net.generation=="" or not net.members.has(net.visit) or not net.members.has(net.host):return
  var actor=packet.get("actor")
  if not actor is String or actor==net.visit or not net.members.has(actor):return
  if (net.is_host() and peer!=actor) or (not net.is_host() and peer!=net.host):return
  var item=packet.detail
  if not item is Dictionary or not item.get("recipe") is Dictionary:return
  if not public_recipe(item.recipe):return
- var safe={"recipe":item.recipe}
- if item.get("kit") in FlightSet.IDS:safe.kit=item.kit
+ var safe={"recipe":item.recipe.duplicate(true)}
+ var name_tag:=Appearance.spoken(item.get("name"))
+ if name_tag!="":safe.name=name_tag
+ if item.get("kit") is String and item.kit in FlightSet.IDS:safe.kit=item.kit
  if bridge and actor==net.host and item.has("layout"):
   if not bridge._valid_plan(item.layout):return
-  safe.layout=item.layout
- if item.get("vessel") in h.store.Fleet.MODELS:safe.vessel=item.vessel
+  safe.layout=item.layout.duplicate(true)
+ if item.get("vessel") is String and item.vessel in h.store.Fleet.MODELS:safe.vessel=item.vessel
+ var changed:bool=details.get(actor,{}).get("recipe",{})!=safe.recipe
  details[actor]=safe
+ if changed and actor==pending:_forget_request()
+ if actors.has(actor):
+  var visitor=actors[actor]
+  if changed:
+   visitor.retry=0
+   if visitor.body:_withdraw(visitor)
+  _label(visitor)
 
 func exchange(share:bool):
- if not net.admitted or net.releasing or not net.linked:return
+ if not net.admitted or net.legacy or net.releasing or not net.linked or net.generation=="":return
+ if not net.members.has(net.visit) or not net.members.has(net.host):return
  for actor in details.keys():
   if not net.members.has(actor):details.erase(actor)
- var recipe=h.fitting.live_descriptor.get("recipe",{}) if share else {}
- if not public_recipe(recipe):recipe={}
- var mine={"recipe":recipe}
+ var mine:=Appearance.local(h,net,share,bridge!=null and bridge.guest)
  if not bridge and h.store.model!="saucer":mine.vessel=h.store.model
- if share and h.fitting.equipped_set in FlightSet.IDS:mine.kit=h.fitting.equipped_set
  if bridge and bridge.crew.captain:mine.layout=bridge._plan();mine.vessel=h.store.model
  var senders=details.duplicate() if net.is_host() else {}
  senders[net.visit]=mine
  for peer in net.records.links.keys():
+  if not net.members.has(peer) or peer==net.visit or (not net.is_host() and peer!=net.host):continue
   var link=net.records.links[peer]
   if not link.connected or link.has("deferred"):continue
   # The host can announce a member before the next roster heartbeat arrives.
@@ -385,6 +484,8 @@ func step(dt:float):
   _follow_lift(actor,p)
   actor.fresh=false
   var riding:bool=actor.has("car")
-  _animate(actor,sit,0. if riding else p[6],dt,not riding and bool(p[4]),p[9] if p.size()>=10 else Activity.EMPTY)
+  var motion:Array=p[9] if p.size()>=10 else Activity.EMPTY
+  _animate(actor,sit,0. if riding else p[6],dt,not riding and bool(p[4]),motion)
+  space_visitor(actor,pupil,motion,landing and p[8]==Campus.Channel.BERTH and not riding and not bool(p[4]),snap)
  for id in actors.keys():
   if not present.has(id):_drop(id)

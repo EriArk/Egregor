@@ -12,12 +12,19 @@ const PANELS := {
 }
 const REACH := .82
 
+var _day: WeakRef
 var _owner := ""
 var _model := ""
 var _place := ""
 var _page := -1
 var _index := -1
 var _tried := false
+
+
+# Day keeps the slip across profile changes. Never cache its pilot or
+# a course snapshot, which can be replaced while the desk is open.
+func bind(day) -> void:
+	_day = weakref(day)
 
 
 func reset() -> void:
@@ -29,8 +36,14 @@ func reset() -> void:
 	_tried = false
 
 
+func can_request(actor: String, sku: String) -> bool:
+	var day = _day.get_ref() if _day else null
+	return day and day.ready() and day.ashore() and day.pilot.actor == actor \
+			and not day.pilot.gear.in_range() and allowed(day.pilot.course,sku)
+
+
 func request(actor: String, sku: String) -> String:
-	if actor.is_empty() or sku.is_empty() or sku == Drill.Loadout.FREE:
+	if not can_request(actor,sku):
 		return ""
 	for page in Drill.RACKS.size():
 		var i: int = Drill.RACKS[page].find(sku)
@@ -60,11 +73,21 @@ func choice(actor: String, at: String) -> Dictionary:
 	return {"page":_page,"index":_index,"sku":_model}
 
 
+# The desk can check this before offering a route. A fitting is optional
+# and must never displace the instructor's first loan on either ground.
+static func allowed(course, sku: String) -> bool:
+	if sku not in Catalog.IDS or sku == Drill.Loadout.FREE:
+		return false
+	var at := "ring" if Catalog.profile(sku).family == "melee" else "range"
+	return Drill.Lessons.free_practice(course,at)
+
+
 static func suggested(day, at: String) -> Dictionary:
 	var slip = day.get("tryout")
-	if not slip or day.get("chosen") != at or not day.pilot or day.pilot.gear.in_range():
+	if not slip or day.get("chosen") != at or not day.ready() or day.pilot.gear.in_range():
 		return {}
-	return slip.choice(day.pilot.actor,at)
+	var sample: Dictionary = slip.choice(day.pilot.actor,at)
+	return sample if not sample.is_empty() and allowed(day.pilot.course,sample.sku) else {}
 
 
 func shown(actor: String, at: String, page: int, item: Dictionary) -> void:

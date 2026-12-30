@@ -2,6 +2,7 @@
 extends RefCounted
 ## The JSON boundary of the existing workshop.voyage SDK channel.
 const Course = preload("../academy_day/course.gd")
+const Lessons = preload("lesson_history.gd")
 const Catalog = preload("../registry/catalog.gd")
 const Ledger = preload("../registry/ledger.gd")
 const Yard = preload("../keel_book/rules.gd")
@@ -121,18 +122,9 @@ static func _course_valid(data: Dictionary, owner: String) -> bool:
 		return false
 	if (data.version == 0 and data.started_at != null) or (data.version > 0 and not timestamp(data.started_at)):
 		return false
-	var course := Course.new()
-	if not course.restore_summary({"owner": owner, "events": data.lessons, "graduated": data.issued}, owner):
-		return false
-	if course.serial() != data.serial or course.has_wand() != data.wand or data.stage != stage(data.lessons, data.issued):
-		return false
-	# The server returns its ordered receipt history, not an arbitrary set.
-	var seen := {}
-	for event: String in data.lessons:
-		if not seen.has_all(Course.Plan.STEPS[event].needs):
-			return false
-		seen[event] = true
-	return true
+	var history := Lessons.read(data.lessons, data.issued)
+	return not history.is_empty() and Yard.serial(owner) == data.serial \
+		and history.ledger.has(Course.Plan.WAND) == data.wand and data.stage == stage(data.lessons, data.issued)
 
 static func _work(data: Dictionary, id: String, refs: Dictionary) -> bool:
 	var book: Dictionary = data.registry

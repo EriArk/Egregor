@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 @abstract
-extends Node3D
-## Conversation and route anchor. Only this root faces the visitor. The
-## ground and the chair stay in the shore frame. Neither blocks a doorway.
+extends StaticBody3D
+## The portrait excludes the speaker's own RID. A static contact follows
+## the staged pose without imparting platform velocity to the walker.
+const PERSON_LAYER := 1 << 20
+const RADIUS := .24
+const HEIGHT := 1.30
 const Walk = preload("../walk.gd")
 const Work = preload("shift_hands.gd")
 const WardrobeLOD = preload("wardrobe_lod.gd")
@@ -30,6 +33,34 @@ var _strength := 0.
 var _ack := 0.
 var _seated := false
 var _clip := &""
+var _height := HEIGHT
+var _shape := CapsuleShape3D.new()
+var _contact := CollisionShape3D.new()
+
+func _init() -> void:
+	hide()
+	collision_layer = 0
+	collision_mask = 0
+	input_ray_pickable = false
+	add_to_group(&"egregore_person")
+	_shape.radius = RADIUS
+	_contact.name = "Torso"
+	_contact.shape = _shape
+	add_child(_contact)
+	visibility_changed.connect(_visibility)
+
+func _visibility() -> void:
+	collision_layer = PERSON_LAYER if is_visible_in_tree() else 0
+
+func _fit(path: Walk, reduced: bool) -> void:
+	var seat := path.seat if activity == "meal" else 0.
+	var low := seat * (Walk.CUSHION - .12)
+	var high := lerpf(_height, Walk.CUSHION + _height * .54, seat)
+	if activity == "help" or (activity == "steady" and path.age < 1.4) or (activity == "fall" and reduced):
+		high = _height * .72
+	if not is_equal_approx(_shape.height, high - low):
+		_shape.height = high - low
+		_contact.position.y = (high + low) * .5
 
 # Both local variants call Art.present and then bind the very same IK
 # instance. The ferry guest has a different skeleton and no wardrobe.
@@ -39,7 +70,8 @@ func fit_hands(ik: Work.IK) -> Work:
 		footing = Contact.new(rig,stock)
 	return tools
 
-func identify(person: Dictionary) -> void:
+func identify(person: Dictionary, height := HEIGHT) -> void:
+	_height = height
 	identity = person.identity
 	role = person.role
 	set_meta("traveller",identity)
@@ -109,24 +141,21 @@ func _face(at: Vector3) -> void:
 		rotation.y = atan2(ray.x,ray.z)
 
 func stage(path: Walk, aim: Vector3, what: String, clock: float, dt: float, detail: int,
-		reduced: bool, observer := Vector3.INF) -> void:
+		reduced: bool, observer := Vector3.INF, offset := Vector3.ZERO) -> void:
 	var fresh := not visible
 	var changed := fresh or activity != what or detail != _detail
 	activity = what
 	_observer = observer
 	_detail = detail
 	_seated = what == "meal" and path.seat > .1
-	position = path.p
+	position = path.anchor() + offset
 	var target := _focus if listening and _focus.is_finite() else aim
 	var ray := ((path.target if _seated else target)-position).slide(Vector3.UP)
 	if ray.length_squared() > .0001:
 		var yaw := atan2(ray.x,ray.z)
 		rotation.y = yaw if fresh or listening else rotate_toward(rotation.y,yaw,dt*5.8)
-	if activity == "meal":
-		# A backed bench is approached from the front. Keep the shift in
-		# the shore frame through the pose, hand and sole passes.
-		var offset := -Walk.AISLE if path.backrest else Walk.AISLE
-		position += path.seat * offset * (path.target-path.p).normalized()
+	# Contact follows every step, even when distant animation skips a frame.
+	_fit(path,reduced)
 	if fresh:
 		show()
 	_speech = maxf(0.,_speech-dt)

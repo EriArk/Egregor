@@ -201,7 +201,7 @@ func ticket(r:Rect2,row:Dictionary,selected:bool):
   var lot:Dictionary=row.shipment
   pay=t("%d cr")%lot.fee
   status=["Freight","Reserved","On board","Paid"][lot.stage]
-  line="%d × %s"%[lot.units,t(lot.cargo)]
+  line=pc.ship.training.trip.payday.cargo_label(lot)
   if lot.stage in [1,2]:title=pc.ship.flight.avionics.CATALOG[pc.freight.destination(lot)].name
  elif row.has("plan"):
   pay=t("%d cr")%row.plan.fee
@@ -265,7 +265,8 @@ func details(row:Dictionary):
   if payroll.first_order(lot):
    summary=payroll.offer_status(row)
    body=payroll.board_note(row,body)
-  if pc.cargo_required(row):body=t("Fit your compression module in Cargo downstairs, or survey an island without freight.")
+  if pc.cargo_required(row) and not pc.needs_local_ship(row):
+   body=payroll.forecast(lot)+"\n"+pc.ship.training.trip.story.text("Fit the compression module in the hold.")
  elif str(row.id).begins_with("sounding-"):body=body.get_slice("\nChart fee",0)
  Paper.print_at(self,Vector2(x,y+20),summary,w,20,Paper.SEA)
  var end:float=col.position.y-11 if pc.action.visible else col.end.y

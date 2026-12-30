@@ -3,6 +3,7 @@ extends RefCounted
 ## The same Walker rides an induction pallet through a real well in the
 ## floor. No reparent, alternate avatar, permanent flag or input handler.
 const Line = preload("line.gd")
+const Person = preload("../threshold_life/people/actor.gd")
 const UP := Vector3.UP
 const RIM := 1.06
 const FOOT := .043
@@ -25,6 +26,7 @@ var _shore: Node3D
 var _layer := 0
 var _from := Vector3.ZERO
 var _support := Vector3.INF
+var _origin := Vector3.INF
 var _last := Vector3.INF
 var _safe := Vector3.INF
 var _elapsed := 0.
@@ -51,6 +53,16 @@ static func on_pad(p: Vector3, centre: Vector3) -> bool:
 	var d := p-centre
 	return absf(d.y) <= .105 and d.x*d.x+d.z*d.z <= RIM*RIM
 
+# Check support on the walk layer only. A resident cannot be a floor.
+static func _supported(space: PhysicsDirectSpaceState3D, ray: PhysicsRayQueryParameters3D, at: Vector3) -> bool:
+	for side: Vector3 in [Vector3.ZERO,Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
+		ray.from = at+side*.24+UP*.19
+		ray.to = ray.from-UP*.35
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty() or hit.normal.y < .94 or absf(hit.position.y-at.y) > .095:
+			return false
+	return true
+
 # Check the actual walk layer on the action edge and again before lowering.
 # A bridge, roof, parked object or missing slab isn't a boarding surface.
 func clear(shore: Node3D, layer: int, row: Dictionary, w) -> bool:
@@ -58,16 +70,17 @@ func clear(shore: Node3D, layer: int, row: Dictionary, w) -> bool:
 		return false
 	var at := shore.to_global(row.point)
 	var space := shore.get_world_3d().direct_space_state
-	var ray := PhysicsRayQueryParameters3D.create(at+UP*.19,at-UP*.16,layer,[w.get_rid()])
-	var hit := space.intersect_ray(ray)
-	if hit.is_empty() or hit.normal.y < .94 or absf(hit.position.y-at.y) > .095:
+	var ray := PhysicsRayQueryParameters3D.create(at,at,layer,[w.get_rid()])
+	if not _supported(space,ray,at):
 		return false
 	var query := PhysicsShapeQueryParameters3D.new()
-	_shaft.height = row.dock.y-row.point.y+1.57
+	var span: float = row.dock.y-row.point.y+1.57
+	if not is_equal_approx(_shaft.height,span):
+		_shaft.height = span
 	query.shape = _shaft
 	query.transform = Transform3D(Basis.IDENTITY,at+UP*(.11+_shaft.height*.5))
 	query.exclude = [w.get_rid()]
-	query.collision_mask = layer
+	query.collision_mask = layer | Person.PERSON_LAYER
 	return space.intersect_shape(query,1).is_empty()
 
 func owned(w, actor: String) -> bool:
@@ -107,6 +120,7 @@ func begin(shore: Node3D, layer: int, line: Line, index: int, w, actor: String) 
 	_elapsed = 0.
 	_from = local
 	_support = row.point + UP*FOOT
+	_origin = _support
 	_safe = shore.to_global(_support)
 	_last = w.global_position
 	_prior = {"visual":w.visual, "visible":w.visual.visible, "owner":w.avatar_owner,
@@ -137,12 +151,45 @@ func look(amount: Vector2) -> void:
 	_view.x = wrapf(_view.x-amount.x,-PI,PI)
 	_view.y = clampf(_view.y-amount.y,-.88,.56)
 
+# A cancelled ride may have lost its original landing to a pedestrian.
+# Check the whole footprint and sweep back to the centre against solid walls.
+func _landing(mark: Vector3) -> Vector3:
+	var space := _shore.get_world_3d().direct_space_state
+	var centre := _shore.to_global(mark-UP*FOOT)
+	var ray := PhysicsRayQueryParameters3D.create(centre,centre,_layer,[_walker.get_rid()])
+	var body := CylinderShape3D.new()
+	body.radius = .27
+	body.height = 1.32
+	var probe := PhysicsShapeQueryParameters3D.new()
+	probe.shape = body
+	probe.exclude = ray.exclude
+	for i in 9:
+		var step := Vector3.ZERO if i == 0 else Vector3.RIGHT.rotated(UP,i*PI/4.)*.69
+		var at := centre + _shore.global_basis*step
+		probe.transform = Transform3D(Basis.IDENTITY,at+UP*(body.height*.5+FOOT))
+		probe.motion = Vector3.ZERO
+		probe.collision_mask = _layer | Person.PERSON_LAYER
+		if not space.intersect_shape(probe,1).is_empty():
+			continue
+		if i > 0:
+			probe.motion = centre-at
+			probe.collision_mask = _layer
+			var sweep := space.cast_motion(probe)
+			if sweep.is_empty() or sweep[0] < 1.:
+				continue
+		if _supported(space,ray,at):
+			return at+UP*FOOT
+	return Vector3.INF
+
 func safe_point() -> Vector3:
 	if mode == FREE:
 		return Vector3.INF
-	if is_instance_valid(_shore) and _shore.is_inside_tree():
-		return _shore.to_global(_support)
-	return _safe
+	if not is_instance_valid(_shore) or not _shore.is_inside_tree() or not is_instance_valid(_walker):
+		return _safe
+	var point := _landing(_support)
+	if not point.is_finite() and _support != _origin:
+		point = _landing(_origin)
+	return point
 
 func advance(line: Line, dt: float) -> void:
 	var run := line.cars[car]
@@ -155,20 +202,29 @@ func advance(line: Line, dt: float) -> void:
 		station = run.stop
 		if clear(_shore,_layer,row,_walker):
 			_support = row.point + UP*FOOT
-			missed = 0
-			if not through:
+			if through:
+				missed = 0
+			else:
 				mode = DESCEND
+				_elapsed = TIME-run.age
 		else:
 			missed += 1
-			if missed >= line.stops.size():
+		through = false
+	elif mode == DESCEND:
+		# The doors stay docked longer than a full down/up stroke. Reverse
+		# from the last safe pose, without recalling a car or moving the clock.
+		if not clear(_shore,_layer,row,_walker):
+			mode = ASCEND
+			_from = carrier.origin
+			missed += 1
+		else:
+			_elapsed = TIME - run.age
+			if _elapsed <= 0.:
 				release()
 				return
-		through = false
-	if mode == DESCEND:
-		_elapsed = TIME - run.age
-		if _elapsed <= 0.:
-			release()
-			return
+	if missed >= line.stops.size() and mode == ABOARD and not run.moving and safe_point().is_finite():
+		release()
+		return
 	_pose(run,row)
 
 func _pose(run: Line.Run, row: Dictionary) -> void:

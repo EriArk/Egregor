@@ -3,6 +3,7 @@ extends Node
 ## Presentation only. Never advance simulation, change shared RNG, or send audio events over the network.
 const Spell=preload("res://addons/avatar/items/spell_motion.gd")
 const Score=preload("adaptive_score.gd")
+const Programme=preload("score_places.gd")
 const FrontierAudio=preload("frontier_sound.gd")
 const Drive=preload("ship_drive_audio.gd")
 const ROOT:="res://assets/audio/"
@@ -61,6 +62,8 @@ func setup(scene) -> void:
  home=scene
  process_mode=PROCESS_MODE_ALWAYS
  add_child(score)
+ if "day" in home and home.day:
+  home.day.trial.accepted.connect(score.took_off)
  add_child(soundings)
  spatial.setup(self,home)
  boots.bind(self,home)
@@ -97,6 +100,7 @@ func configure(settings:Dictionary) -> void:
  var changed:bool=profile!=home.profile
  if changed:
   profile=home.profile
+  score.reset()
   previous.clear();last_play.clear();variation.clear()
   danger=0.;protection=-1.;duck=0.;drive.spool=0.;drive.relief=0.
   mechanics.resync()
@@ -131,7 +135,7 @@ func suspend(value:bool) -> void:
  AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Engineering"),value)
  for node in get_children():
   if node is AudioStreamPlayer or node is AudioStreamPlayer3D:node.stream_paused=value
- for deck in score.decks:deck.stream_paused=value
+ score.hold(value)
 
 func _impact(direction:Vector3,hull:bool) -> void:
  if not enabled or silent or home.paused or home.outside:return
@@ -303,7 +307,8 @@ func _tools(dt:float,f,aboard:bool) -> void:
  var kit=home.kit
  # The existing record() call owns the post-save confirmation. A lost
  # target, a cancelled hold or a failed save only releases the scanning bed.
- var reading:bool=not aboard and not home.paused and kit.slot==1 and kit.held and kit.locked!="" and kit.progress>0.
+ var reading:bool=not aboard and not home.paused and kit.slot==1 and kit.held and kit.progress>0. \
+    and (kit.locked!="" or ("study" in home and home.study.scanning()))
  _sustain(scanner,dt,.246 if reading else 0.,.83+.29*clampf(kit.progress/kit.SCAN_SECONDS,0.,1.))
 
 func _beds(dt:float,wanted:Dictionary,opening:float) -> void:
@@ -419,12 +424,16 @@ func _process(dt:float) -> void:
   if book.passengers.aboard() and book.available(home):place="settler"
  if below or (field.active and (field.ride or (field.get(&"hydro") and field.hydro.inside()))):wanted.clear()
  elif field.active:FrontierAudio.mix(wanted,field,a.world.now+a.world.fraction)
+ var isle=f.nearshore if "nearshore" in f and home.outside and not field.active and home.visit_berth()==Programme.DECK else null
+ place=Programme.sample(home,isle,place,wanted,score,aboard)
  _beds(dt,wanted,opening)
  mechanics.tick(dt)
- var quiet:bool=(below!=null and danger<=0.) or (home.paused and home.menu.page!="audio") or duck>0. or a.receiver.playing or home.fishing.phase in [home.fishing.Phase.BITE,home.fishing.Phase.FIGHT]
+ var paused_low:bool=home.paused and home.menu.page not in ["audio","intro"] and place!="mirror" \
+    and (home.menu.page!="desktop" or home.menu.desktop_settings.tab!=1)
+ var quiet:bool=(below!=null and danger<=0.) or paused_low or duck>0. or a.receiver.playing or home.fishing.phase in [home.fishing.Phase.BITE,home.fishing.Phase.FIGHT]
  if field.active and field.get(&"conversation") and field.conversation.active():quiet=true
  if home.get(&"speech") and home.speech.is_inside_tree() and home.speech.visible:quiet=true
+ if not quiet and Programme.speaking(home,isle):quiet=true
  score.tick(place,dt,quiet,values.Music==0 or values["Game volume"]==0)
- var isle=f.nearshore if "nearshore" in f and home.outside and not field.active and home.visit_berth()==preload("nearshore/channel.gd").BERTH else null
  if isle and isle.ready:quay.tick(dt,isle.origin,isle.slip.running(),isle.slip.seconds())
  else:quay.tick(dt)

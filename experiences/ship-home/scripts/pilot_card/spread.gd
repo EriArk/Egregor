@@ -165,7 +165,7 @@ func _face(c: Control, book: Entries, portrait: Texture2D, rows: Array) -> void:
 	if rows.size() == 3:
 		_command(c, "row/2", rows[2].name, true)
 	else:
-		_text(c, P.ACTION, Entries.t("Collect your pass at reception."), 22, P.MUTED, 850, 2)
+		_text(c, P.ACTION, book.pass_hint(), 22, P.MUTED, 850, 2)
 
 
 static func _metric(c: Control, x: float, label: String, value: String, ink: Color) -> void:

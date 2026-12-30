@@ -61,6 +61,8 @@ var _bone:=-1
 var _body_turn:Attention
 var _neck_turn:Attention
 var _height:=1.02
+var _line:=EYE_LINE
+var _half_view:=.56
 var _unit:=1.
 var _lumi:=false
 var _focus:=Vector3.INF
@@ -79,6 +81,13 @@ func _borrow(part:Node3D)->Attention:
  var gaze:=Attention.new()
  part.set_meta(TURN,gaze)
  return gaze
+
+# Frame once for the tallest reply on this page. The speaker's face
+# stays above both the name plaque and a two-row response or keyboard.
+func reserve(clear_height:float)->void:
+ var filled:=clampf((492.-clear_height)/160.,0.,1.)
+ _line=lerpf(EYE_LINE,.237,filled)
+ _half_view=lerpf(.56,.735,filled)
 
 func bind(w:CollisionObject3D,who:Node3D,eye_height:float,species:String)->void:
  _actor=who
@@ -185,6 +194,6 @@ func follow(w:CollisionObject3D,eye_offset:Vector3,dt:float)->bool:
   # hands and counter stay well beyond this plane in the close shot.
   near=clampf(.30*_reach*_unit,.05,.46)
   # Preserve the same projected size when the wall requires a shorter shot.
-  fov=rad_to_deg(2.*atan(.56/_reach))
- global_transform=frame_eyes(eye,site,up,.56/_reach)
+  fov=rad_to_deg(2.*atan(_half_view/_reach))
+ global_transform=frame_eyes(eye,site,up,_half_view/_reach,_line)
  return true

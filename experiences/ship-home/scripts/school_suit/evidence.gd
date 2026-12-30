@@ -4,7 +4,6 @@ extends RefCounted
 ## history survives a discontinuity, a free transfer or a change of owner.
 const Track = preload("traverse.gd")
 const Plan = Track.Plan
-const Where = preload("../academy_day/syllabus.gd")
 var problem := ""
 var flying := false
 var _dt := 0.
@@ -56,6 +55,10 @@ func approaching() -> bool:
 	return flying or _settling
 
 
+func launched_over_ring() -> bool:
+	return _departed and not _crossed
+
+
 func begin(track: Track, dt: float, place: String, jump: bool) -> void:
 	var p := track.feet()
 	if _place != place or _last.distance_to(p) > .045:
@@ -68,12 +71,12 @@ func begin(track: Track, dt: float, place: String, jump: bool) -> void:
 	problem = ""
 
 
-func finish(track: Track, w, place: String, returning: bool) -> Array[String]:
+func finish(track: Track, w, place: String, returning: bool, flight_open: bool) -> Array[String]:
 	var events: Array[String] = []
 	var p := track.feet()
 	var shift := p - _from
 	var measured: Vector3 = track.shore.global_basis.inverse() * w.get_position_delta()
-	if not _from.is_finite() or _place != place or _dt <= 0. \
+	if not _from.is_finite() or place != "court" or _place != place or _dt <= 0. \
 			or shift.distance_to(measured) > .035 or shift.length() > _dt*26.+.05:
 		reset()
 		return events
@@ -81,7 +84,7 @@ func finish(track: Track, w, place: String, returning: bool) -> Array[String]:
 	_from = Vector3.INF
 	var m := track.motor
 	var ground: bool = w.is_on_floor()
-	if Where.at("jump",place):
+	if not flight_open:
 		# A normal take-off has no started_mobility. Require the impulse,
 		# separation and lift. Stepping off a ledge never qualifies.
 		if _jump and not ground and w.velocity.y > m.jump_speed*.72 \
@@ -109,7 +112,7 @@ func finish(track: Track, w, place: String, returning: bool) -> Array[String]:
 			if not _dash.is_zero_approx() and (m.gait != "air_dash" or w.parkour.mode == ""):
 				problem = "dash"
 				_dash = Vector3.ZERO
-	if place != "court":
+		# An early flight cannot steer the coach or prime the next landing.
 		return events
 	var planar := Vector2(shift.x,shift.z).length()
 	if not ground:
@@ -119,21 +122,27 @@ func finish(track: Track, w, place: String, returning: bool) -> Array[String]:
 		if m.gait == "jetpack" and not w.is_on_ceiling() and shift.y > .001:
 			_jet += shift.y
 			_departed = true
-		if _departed and (m.gait == "jetpack" or m.gliding):
+		# A short burst can carry the pilot across after the button is
+		# released. Count ordinary airborne travel, never a wall move or dash.
+		if _departed and (m.gait in ["jetpack","idle","walk","run","sprint"] or m.gliding):
 			# A burst entirely over the pad after walking up the ramp
 			# does not cross to it. Either side and any take-off are fine.
 			var offset: Vector3 = p-Plan.POINTS.landing
 			if maxf(absf(offset.x),absf(offset.z)) > Plan.LAND_HALF:
 				_crossed = true
 			_drift += planar
-			if not flying and _jet >= .22 and _drift >= .62:
+			if not flying and _crossed and _jet >= .22 and _drift >= .62:
 				flying = true
 				events.append("glide")
 	elif not _planted:
-		var settled: bool = m.landed and m.landing_speed > .25 and shift.y <= .002 \
+		# A soft arrival is valid. The motor reports the air-to-floor
+		# transition even at very low speed. Confirm support again below.
+		var settled: bool = m.landed and shift.y <= .002 \
 				and m.gait not in ["vault","hang","mantle","wall_run"] and not w.diving
 		_settling = flying and _crossed and settled and track.pad() == "landing"
-		if _departed and not _settling:
+		if launched_over_ring():
+			problem = "takeoff"
+		elif _departed and not _settling:
 			problem = "landing" if flying else "glide"
 		_air_reset()
 	elif _settling:

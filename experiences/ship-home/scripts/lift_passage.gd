@@ -2,6 +2,7 @@
 extends RefCounted
 ## A trip belongs to the platform. A call from the other landing moves the
 ## empty car, while the caller retains their footing, camera and controls.
+const Dock=preload("dock_access.gd")
 const Assembly=preload("lift_assembly.gd")
 const DeckText=preload("deck_labels.gd")
 const SECONDS:=1.75
@@ -9,6 +10,7 @@ const NO_ROOM:="The lift path is blocked."
 const WAIT:="Wait for the lift to arrive."
 var gate:Assembly
 var occupied:=false
+var departure:={}
 var step_from:Vector3
 var feet:Vector3
 var start:=0.
@@ -127,6 +129,14 @@ func begin(h,car:Assembly,target:float)->void:
   h.notify(DeckText.t(WAIT));return
  var w:ShipWalker=h.walker
  if not available(car,w.position):return
+ departure={}
+ if car.outer and h.crew.bridge.guest:
+  departure=Dock.ticket(h.crew.bridge,car)
+  if departure.is_empty() or not Dock.reachable(h,car):
+   departure={};Dock.reject(h);return
+ elif car.outer and h.outside:
+  if car!=h.studio.dock_gate or not h.day.board_at_lift():return
+  if h.day.yard_lift():departure=h.day.boarding.ticket()
  gate=car;start=car.platform.position.y
  occupied=not call_needed(gate,w.position)
  stop=target if occupied else (car.upper if absf(w.position.y-car.upper)<.35 else car.lower)
@@ -168,6 +178,7 @@ func _position(h,height:float)->void:
  else:gate.platform.position.y=height
 
 func abort(h)->void:
+ departure={}
  if not active:return
  _position(h,start)
  gate.update(0.)
@@ -215,6 +226,13 @@ func advance(h,dt:float)->bool:
   h.ride_time=phase
   _ride(h,motion,dt)
  if phase>0. and phase<1.:return false
+ if phase>=1. and not departure.is_empty():
+  if departure.has("visit"):
+   if departure!=Dock.ticket(h.crew.bridge,gate):
+    abort(h);Dock.reject(h);return false
+  elif not h.day.boarding.arrive(h.day,gate,departure,occupied):
+   abort(h);return false
+ departure={}
  if occupied:
   _restore(h)
   h.ride_time=1.;h.lift_end=gate.lower if absf(height-gate.lower)<.2 else gate.upper

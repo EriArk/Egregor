@@ -3,7 +3,9 @@ extends Node
 ## Cabin coordinates stay fixed while the sky and dock move around the crew.
 ## Never load a foreign profile, replace personal rows, or write a guest's berth.
 const Wire=preload("res://addons/avatar/world_session.gd")
+const Dock=preload("dock_access.gd")
 const Visitors=preload("res://scripts/crew_visitors.gd")
+const Language=preload("game_language.gd")
 enum {ABSENT, CABIN, LOCK, SHORE, REQUEST}
 const Activity=preload("res://scripts/crew_activity.gd")
 var activity=Activity.new()
@@ -21,6 +23,7 @@ var parked:={}
 var ashore:=[]
 var docked:=false
 var epoch:=""
+var visit:={}
 var layout:Node3D
 var current_plan:=[]
 var plan_ready:=false
@@ -36,9 +39,36 @@ func setup(owner):
  net.records.received.connect(_receive_detail)
  h.flight.crew_interlock=launch_blocker
 
+# Profile.bind checks the personal ledger against the yard. Only handover
+# publishes graduation. A later fleet change need not retain the training hull.
+func personal_ship()->bool:
+ var p=h.day.pilot
+ if not p:return not h.get("staged_start") and not h.store.get("pilot")
+ return p.course.graduated and h.day.ready() and h.flight.hull_type==h.store.model
+
+func unavailable()->bool:
+ if net.legacy:return true
+ if crew.captain or not crew.group:return not personal_ship()
+ return not crew.telemetry.is_empty() and not crew.telemetry.has("vessel")
+
+func access_notice()->String:
+ if net.legacy:return Language.t("Boarding is unavailable on this link.","crew-access")
+ return Language.t("Boarding opens when the captain receives a personal ship.","crew-access")
+
+func cancel_on_loss():
+ if waiting:decline(Language.t("Crew link lost. Boarding cancelled.","crew-access"))
+
+func decline(reason:String):
+ if guest:return_home(reason)
+ elif waiting:
+  waiting=false;wait_until=0;transfer_until=0
+  h.notify(reason)
+
 func ready_to_board()->String:
  if not crew.group or crew.captain:return "Only guests can board."
+ if unavailable():return access_notice()
  if guest:return ""
+ if h.day.in_school() and not h.day.can_board():return h.day.pilot.course.current().hint
  if h.outside or h.riding or h.walker.seated or h.walker.helm_transfer.active or h.fighter.active or h.eva.active or h.rover.driving or h.flight.mode!=h.flight.Mode.BERTH:
   return "Park your ship and stand inside to board."
  if h.flight.remote_helm or h.transit_locked or h.editing or h.fitting.active or h.computer.visible or h.fabricator.visible or h.store.shore_berth>=0 or h.store.recall or h.flight.avionics.world.passage:
@@ -48,7 +78,9 @@ func ready_to_board()->String:
 func request_board(transfer:=false)->String:
  transfer_until=0
  var reason=ready_to_board()
- if reason:return reason
+ if reason or guest:
+  waiting=false;wait_until=0
+  return reason
  # Joining an existing crew can also need a new offer, the transport's
  # 45-second handshake and the captain's first vessel snapshot.
  var connecting=transfer or not net.linked or not crew.telemetry.has("vessel")
@@ -56,6 +88,14 @@ func request_board(transfer:=false)->String:
  return ""
 
 func _embark():
+ if guest or not waiting:return
+ var reason=ready_to_board()
+ if reason:decline(reason);return
+ if not net.admitted or net.releasing or not net.linked or not crew.telemetry.has("vessel") \
+   or not net.last_snapshot or Time.get_ticks_msec()-net.last_snapshot>Wire.SILENCE_MS:return
+ var approved:=Dock.binding(self)
+ if approved.is_empty():return
+ visit=approved
  var f=h.flight
  h._close_quick();crew.leave();h._end_leisure()
  h.remember_voyage()
@@ -65,8 +105,10 @@ func _embark():
  # The captain's encounters are transient, even if our next role is captain.
  var a=f.avionics
  parked.watch=a.watch;parked.raid=a.raid;parked.retaliation=a.retaliation
+ parked.lock_id=a.lock_id;parked.seeker=a.seeker
  a.watch=preload("encounter_watch.gd").new();a.raid=a.Snare.new()
- guest=true;waiting=false;epoch=net.generation
+ guest=true;waiting=false;wait_until=0;epoch=net.generation
+ h.computer.captain_freight.park_for_visit()
  h.furnishings.hide();h.furnishings.process_mode=Node.PROCESS_MODE_DISABLED
  h.passengers.hide()
  layout=Node3D.new();h.cabin.add_child(layout)
@@ -84,7 +126,7 @@ func _embark():
 func return_home(reason:="",temporary:=false):
  if not temporary:transfer_until=0
  elif guest:transfer_until=Time.get_ticks_msec()+45000
- waiting=false;pending_exit=0
+ waiting=false;wait_until=0;pending_exit=0
  if not guest:return
  h.bay.detach_peer()
  crew.leave();h._end_leisure();h._close_quick()
@@ -100,7 +142,7 @@ func return_home(reason:="",temporary:=false):
  if h.outside:h._outside(false)
  else:h._set_ship_view(false)
  field.reset()
- guest=false;epoch="";docked=false
+ epoch="";visit={};docked=false
  h.show_hull(h.store.model)
  visitors.clear()
  if is_instance_valid(layout):
@@ -112,14 +154,16 @@ func return_home(reason:="",temporary:=false):
  f.avionics.sky.reset();f.traffic.clear_pilots()
  f.avionics.shield_by_region=parked.shields;f.avionics.recovery_by_region=parked.recovery;f.avionics.orbit_time=parked.clock
  f.avionics.watch=parked.watch;f.avionics.raid=parked.raid;f.avionics.retaliation=parked.retaliation
+ f.avionics.lock_id=parked.lock_id;f.avionics.seeker=parked.seeker
  f.berth=parked.berth;f.avionics.sector=parked.sector
  f.location=parked.location;f.attitude=parked.basis;f.sync_view()
  h.walker.stop_maneuvers();h.walker.position=parked.position
  h.walker.yaw=parked.yaw;h.walker.pitch=parked.pitch;h.walker.require_neutral=true
- h.walker.reset_physics_interpolation();parked={}
+ h.walker.reset_physics_interpolation();parked={};guest=false
  if reason:h.notify(reason)
 
 func reset(temporary:=false):
+ cancel_on_loss()
  return_home("Crew link ended  ·  Back on your ship",temporary)
  ashore=[];details.clear();visitors.clear();field.reset();activity.until=0
 
@@ -133,6 +177,7 @@ func sample()->Array:
   if h.visit_berth()!=h.flight.berth:return [ABSENT]
   zone=SHORE
  elif pending_exit:zone=REQUEST
+ if crew.captain and zone!=SHORE and not personal_ship():return [ABSENT]
  var p:Vector3=w.position
  var yaw:float=w.visual.rotation.y if is_instance_valid(w.visual) else w.yaw
  var sitting=0
@@ -223,10 +268,17 @@ func step(dt:float):
  if not crew.group:return
  var now=Time.get_ticks_msec()
  if crew.captain:
+  if not personal_ship():
+   ashore=[]
+   if field.site>=0:field.reset()
+   if visitors.actors:visitors.clear()
+   return
   if net.is_host() and net.admitted:_clearance()
   else:ashore=[]
+ elif (waiting or guest) and unavailable():
+  decline(access_notice());return
  elif guest:
-  if not net.admitted or net.releasing or epoch!=net.generation or now-net.last_snapshot>3200 or not crew.telemetry.has("vessel"):
+  if not net.admitted or net.releasing or epoch!=net.generation or visit!=Dock.binding(self) or now-net.last_snapshot>Wire.SILENCE_MS or not crew.telemetry.has("vessel"):
    return_home("Crew link lost  ·  Back on your ship",true);return
   if (h.outside or h.riding and h.ride_platform==h.studio.exit_lift) and (not crew.telemetry.vessel[0] or h.flight.berth!=crew.telemetry.vessel[1]):
    return_home("The captain departed  ·  Back on your ship");return
@@ -237,11 +289,9 @@ func step(dt:float):
    elif net.visit in crew.telemetry.ashore:
     pending_exit=0;h.notify("Landing cleared");h._ride(h.studio.exit_lift,h.flight.GROUND_Y)
  elif waiting and now>wait_until:
-  waiting=false;h.notify("Boarding timed out  ·  Retry from Field link → Crew")
- elif waiting and net.linked and crew.telemetry.has("vessel") and not h.paused and now-net.last_snapshot<=3200:
-  var reason=ready_to_board()
-  if reason:waiting=false;h.notify(reason)
-  else:_embark()
+  decline(Language.t("Boarding timed out. Try again in Crew.","crew-access"))
+ elif waiting and net.linked and crew.telemetry.has("vessel") and not h.paused:
+  _embark()
  field.step()
  if now>=next_detail:
   next_detail=now+450;_exchange_details()
@@ -267,8 +317,8 @@ func _valid_plan(rows)->bool:
  return true
 
 func _furnish():
- if not guest or not details.has(net.host) or not details[net.host].has("layout"):return
- h.show_hull(details[net.host].get("vessel",h.store.Fleet.HOME))
+ if not guest or visit.is_empty() or visit!=Dock.binding(self):return
+ h.show_hull(visit.hull)
  var rows=details[net.host].layout
  if plan_ready and rows==current_plan:return
  current_plan=rows;plan_ready=true
@@ -284,5 +334,6 @@ func _receive_detail(peer:String,packet:Dictionary):
 
 func _exchange_details():
  if crew.captain!=net.is_host():return
+ if crew.captain and not personal_ship():return
  if guest:_furnish()
  visitors.exchange(guest or crew.captain)

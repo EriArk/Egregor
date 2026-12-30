@@ -148,6 +148,9 @@ func counter(art:ShipInterior) -> void:
  for i in 15:box(Vector3(2.91+i*.203,.276,.071),Vector3(.19,.424,.026),TEAK)
  for x in [2.79,4.22,5.86]:box(Vector3(x,.27,.04),Vector3(.065,.52,.053),BRASS)
  box(Vector3(4.33,.567,.48),Vector3(3.27,.08,.94),CREAM)
+ # The strip between the terminal (ends at 3.41) and the first goods
+ # (start at 4.061 or farther) is clear on every counter. Customers face +Z.
+ parent.set_meta(&"payday_shelf",origin+Vector3(3.735,TOP,.35))
  # A low working step behind the goods keeps the clerk visible.
  box(RISER,Vector3(2.98,.16,.59),TEAK)
  solid(RISER,Vector3(2.98,.16,.59))

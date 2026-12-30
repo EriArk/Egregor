@@ -7,6 +7,7 @@ const Rounds = preload("rounds.gd")
 const Walk = preload("walk.gd")
 const Shift = preload("shift.gd")
 const Body = preload("people/actor.gd")
+const Passing = preload("people/passing.gd")
 const Wanderer = preload("resident.gd")
 const Visitor = preload("people/visitor.gd")
 const Wardrobe = preload("people/company_art.gd")
@@ -29,8 +30,8 @@ const ARRIVALS := ["reed", "cinder"]
 # identity all the way through the rig, face, gait and activity bindings.
 class Colleague extends Wanderer:
 	func setup(person: Dictionary, art: Art) -> void:
-		identify(person)
 		look = Cast.appearance(person.id)
+		identify(person,HEIGHT * float(look.size))
 		cadence = look.tempo
 		visual = art.present(self,look)
 		rig = visual.get_node("Skeleton3D") as Skeleton3D
@@ -55,6 +56,8 @@ class Member:
 	var distance := INF
 	var priority := INF
 	var turn := -1
+	var offset := Vector3.ZERO
+	var waiting := false
 
 	func _init(spec: Dictionary, path: Walk) -> void:
 		person = spec
@@ -65,6 +68,11 @@ class Member:
 
 	func shown() -> bool:
 		return is_instance_valid(body) and body.visible
+
+	func _notification(what: int) -> void:
+		# Named rigs sleep off-tree. The island owns only the ones on stage.
+		if what == NOTIFICATION_PREDELETE and is_instance_valid(body) and not body.get_parent():
+			body.free()
 
 var rounds: Rounds
 var _root: Node3D
@@ -79,6 +87,7 @@ var _graduate := false
 var _arrival := ""
 var _mat: Member
 var _library: Wardrobe
+var _passing := Passing.new()
 
 # Optional loading step for the shore builder. Normal mount/tick needs no
 # additional calls. Nothing from the current pilot is needed to warm the art.
@@ -94,6 +103,7 @@ func mount(parent: Node3D, _art, trail, world) -> void:
 	_world = world
 	_root = Node3D.new()
 	_root.name = "ThresholdLife"
+	_root.tree_exiting.connect(_passing.release)
 	parent.add_child(_root)
 	rounds = Rounds.new()
 	rounds.build(trail)
@@ -128,6 +138,7 @@ func bind_tram(tram: Dispatch.Transit) -> void:
 			member.asleep_until = -INF
 
 func unmount() -> void:
+	_passing.release()
 	bind_tram(null)
 	if is_instance_valid(_root):
 		_root.free()
@@ -193,7 +204,7 @@ func points() -> Array[Dictionary]:
 				"action":person.body.activity, "place":person.route.place})
 	return results
 
-func tick(dt: float, observer: Vector3, reduced: bool) -> void:
+func tick(dt: float, observer: Vector3, reduced: bool, walker: CharacterBody3D = null) -> void:
 	if not is_instance_valid(_root) or not _root.is_inside_tree() or not is_finite(dt):
 		return
 	dt = clampf(dt, 0., .3)
@@ -209,6 +220,7 @@ func tick(dt: float, observer: Vector3, reduced: bool) -> void:
 	var count := QUIET_VISIBLE if reduced else VISIBLE
 	var animated := QUIET_NEAR if reduced else NEAR
 	var on_stage: bool = observer.is_finite() and _root.is_visible_in_tree()
+	_passing.begin(_root,walker if on_stage else null)
 	if on_stage and _library:
 		_library.wardrobe_lod.begin(_root)
 	for person: Member in _members.values():
@@ -263,6 +275,10 @@ func tick(dt: float, observer: Vector3, reduced: bool) -> void:
 	_visible.resize(kept)
 	_at_work.clear()
 	for member: Member in _visible:
+		if not _passing.places.is_empty():
+			# Reserve the previous footprint even for a walker staged later.
+			var at := member.route.anchor() if member.person.post else Vector3.INF
+			_passing.places.append(member.body.position if member.shown() else at)
 		if member.shift:
 			continue
 		if member.route.action in ["study","practice","measure","arrive","fit","report","inspect","sketch","file"]:
@@ -270,14 +286,18 @@ func tick(dt: float, observer: Vector3, reduced: bool) -> void:
 	var created := 0
 	for i in _visible.size():
 		var person: Member = _visible[i]
-		if not is_instance_valid(person.body):
+		var fresh := not is_instance_valid(person.body)
+		if fresh:
 			# Never delay a nearby contact for a distant rig.
-			if person.shift and created > 0:
+			if (person.shift and created > 0) or (created >= 2 and person.distance > 36.) or (
+					person != _visitor and not warm(_root)):
+				if not _passing.places.is_empty():
+					_passing.places[i+1] = Vector3.INF
 				continue
-			if created >= 2 and person.distance > 36.:
-				continue
-			if person != _visitor and not warm(_root):
-				continue
+		if not _passing.places.is_empty() and not _place(person,i+1,clock,elapsed,observer,reduced,rewind):
+			_park(person)
+			continue
+		if fresh:
 			if person.shift:
 				person.body = Colleague.new()
 			else:
@@ -289,10 +309,13 @@ func tick(dt: float, observer: Vector3, reduced: bool) -> void:
 			else:
 				(person.body as Wanderer).setup(person.person,_library)
 			created += 1
+		elif not person.body.get_parent():
+			_root.add_child(person.body)
 		var detail := 1 if person.distance < 21. * 21. else 0
 		if person.speaking() or (i < animated and person.distance < 13. * 13.):
 			detail = 2
 		_stage(person, observer, clock, dt, detail, reduced)
+		person.body.force_update_transform()
 		if _library and person.body.far_outfit:
 			_library.wardrobe_lod.observe(person.body.far_outfit, person.body.global_position, person.speaking())
 	if on_stage and _library and created == 0 and dt > 0.:
@@ -301,7 +324,49 @@ func tick(dt: float, observer: Vector3, reduced: bool) -> void:
 static func _closer(a: Member, b: Member) -> bool:
 	return a.priority < b.priority
 
+func _place(member: Member, slot: int, clock: float, elapsed: float, observer: Vector3,
+		reduced: bool, rewind: bool) -> bool:
+	var prior := member.body.position if member.shown() else Vector3.INF
+	var at := member.route.anchor()
+	var job := member.dispatch
+	if member.speaking() or (job and job.active and job._ride()):
+		# The conversation already holds its own clock. The tram reserves
+		# both ends of a transfer and cannot pause halfway through a lift.
+		if not member.speaking():
+			member.offset = Vector3.ZERO
+			member.waiting = false
+		_passing.places[slot] = at + member.offset
+		return true
+	var pilot := _passing.places[0]
+	# A released newcomer cannot be respawned or held in mid-air. Include
+	# the frame which crosses from the descent into the landing pose.
+	var landing := not rewind and member.shown() and member.body.activity == "fall" \
+			and member.route.action in ["fall","steady"]
+	if not landing and (rewind or elapsed > .35 or prior.distance_squared_to(at + member.offset) > 1.):
+		prior = Vector3.INF
+	elif not landing and absf(prior.y-pilot.y) < .65 and (prior-pilot).slide(Vector3.UP).length_squared() < .4*.4:
+		# Loading directly onto a visible mark is distinct from touching
+		# it normally. Only the resident may take a neighbouring spot.
+		prior = Vector3.INF
+	var next := _passing.place(slot,member.route,prior,member.offset,elapsed,landing)
+	_passing.places[slot] = next
+	if not next.is_finite():
+		if member.route.action == "fall":
+			member.delay += member.route.age
+			if _mat == member:
+				_mat = null
+		return false
+	member.waiting = _passing.waiting
+	if member.waiting and not member.person.post and not (job and job.active):
+		member.delay += elapsed
+		if not _sample(member,clock,0.,observer,reduced):
+			return false
+	member.offset = next - member.route.anchor()
+	return true
+
 static func _park(person: Member) -> void:
+	person.offset = Vector3.ZERO
+	person.waiting = false
 	if person.dispatch:
 		person.dispatch.lift.hide()
 	# Preserve named actors for conversation and arrival continuity. A city
@@ -311,6 +376,7 @@ static func _park(person: Member) -> void:
 		person.body = null
 	elif person.shown():
 		person.body.park()
+		person.body.get_parent().remove_child(person.body)
 
 func _manifest() -> void:
 	var row: Dictionary = Cast.ashore(_world)
@@ -343,7 +409,7 @@ func _sample(member: Member, clock: float, elapsed: float, observer: Vector3, re
 		if member.dispatch:
 			var job := member.dispatch
 			if job.available():
-				var journey := job.sample(t,observer,member.speaking())
+				var journey := job.sample(t,observer,member.speaking() or member.waiting)
 				if journey:
 					member.route = journey
 					return true
@@ -420,7 +486,7 @@ func _stage(member: Member, observer: Vector3, clock: float, dt: float, detail: 
 		what = "help"
 		aim = observer
 	elif id in ["portal", "watch"] and _mat and what != "walk":
-		aim = _mat.route.p
+		aim = _mat.route.p + _mat.offset
 		# Ves keeps the main post. His partner covers the second landing
 		# during the first rise and takes turns welcoming later arrivals.
 		var main: bool = not offering and (_graduate or _mat.person.id == ARRIVALS[0])
@@ -465,6 +531,10 @@ func _stage(member: Member, observer: Vector3, clock: float, dt: float, detail: 
 		if member.dispatch.active and not member.speaking():
 			dt = minf(dt,member.dispatch.advanced)
 			clock = member.dispatch.pose_clock()
-	member.body.stage(path, aim, what, clock, dt, detail, reduced, observer)
+	if what == "walk":
+		aim += member.offset
+		if member.waiting:
+			what = "rest"
+	member.body.stage(path, aim, what, clock, dt, detail, reduced, observer, member.offset)
 	if member.dispatch:
 		member.dispatch.present(member.body)

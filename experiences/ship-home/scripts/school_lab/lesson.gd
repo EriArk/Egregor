@@ -10,6 +10,7 @@ const Journal = preload("journal.gd")
 const GearBook = preload("../kit_folio/binding.gd")
 const Water = preload("water.gd")
 const Tutor = preload("tutor.gd")
+const Fenlo = preload("fenlo.gd")
 const PREFIX := "study/"
 const READABLE := ["loose", "lamp", "light", "distortion"]
 signal map_requested(page: String, focus: String)
@@ -70,6 +71,14 @@ func notes() -> Array[Dictionary]:
 	return Journal.notes(h.day.pilot.course if _owned() else null)
 
 
+# Read-only, also usable by the map while paused. Never select a route.
+func lab_target() -> Dictionary:
+	if not _owned() or not h.day.ashore():
+		return {}
+	var campus = h.day.grounds()
+	return Fenlo.target(h.day.pilot, campus) if campus else {}
+
+
 func append_pages(book) -> void:
 	if _owned() and book.ship == h:
 		Journal.append_pages(book, h.day.pilot.course)
@@ -113,6 +122,10 @@ func _free() -> bool:
 
 
 func _at(place: String) -> bool:
+	# Applies to the live ray, belt, demonstrations, queued replies and pins.
+	# An older pilot may already carry a usable scanner on arrival.
+	if place == "lab" and not h.day.pilot.course.completed("touchdown"):
+		return false
 	# Both floors are at the same height. Reject the veranda, roof, other
 	# storeys and characters reaching through a side wall or from the street.
 	var feet: Vector3 = isle.origin.to_local(h.walker.global_position)
@@ -232,6 +245,8 @@ func _drawn(slot: int) -> bool:
 func held(sku: String, slot: int) -> bool:
 	var p = h.day.pilot
 	var k = h.kit
+	if sku == "scanner" and not p.course.completed("touchdown"):
+		return false
 	if not _drawn(slot) or p.gear.in_range():
 		return false
 	var item: Dictionary = p.gear.current()
@@ -414,7 +429,8 @@ func station() -> String:
 		return PREFIX + "demo" if _same() and _free() else ""
 	if _hit.is_empty() or not active(room) or not _focus.get("ok", false):
 		return ""
-	return PREFIX + _hit.id + "/" + _mode() + "/" + str(_serial)
+	var mode := _mode()
+	return "" if mode.is_empty() else PREFIX + _hit.id + "/" + mode + "/" + str(_serial)
 
 
 func target(id: String) -> Variant:
@@ -434,6 +450,8 @@ func _mode() -> String:
 	var id: String = _hit.id
 	var c = h.day.pilot.course
 	if room == "lab":
+		if id == "tray" and not c.completed("scan"):
+			return ""
 		if id == "tray" or (id == "loose" and _known(id)):
 			if _hit.distance > Lab.REACH:
 				return "near"
@@ -445,7 +463,10 @@ func _mode() -> String:
 			return "map"
 		if id == "distortion" and _focus.get("measurement", {}).get("resolved", false):
 			return "measure"
-		return "read" if held("scanner", 1) else "equip"
+		if held("scanner", 1):
+			return "read"
+		# Do not shadow a real conversation with an impossible equip action.
+		return "equip" if Fenlo.scanner(h.day.pilot.gear) == "ready" else ""
 	if not c.graduated:
 		return "later"
 	if not c.completed("guide") or (c.completed("release") and not c.has_wand() and not water.practice):
@@ -613,7 +634,9 @@ func _deliver(data: bool) -> void:
 	elif not _replay and result.event == "handoff" and result.detail.get("proof") == expected:
 		if publish(result, ["handoff"]):
 			cue("scan" if data else "glass", _hit.point)
-			tell("Reading sent to Fenlo." if data else "Sample delivered to Fenlo.")
+			var receipt := Journal.t("Reading sent to Fenlo." if data else "Sample delivered to Fenlo.")
+			var onward := Fenlo.next_stop(h.day.pilot.course)
+			h.notify(receipt if onward.is_empty() else receipt + " " + onward)
 	else:
 		_sync()
 
@@ -672,6 +695,13 @@ func _read(hit: Dictionary, dt: float, duration: float) -> float:
 
 # FieldKit owns held/released and the one SDK hand. Its existing wildlife
 # counter, survey registry and crew rescan must not also handle this ray.
+# A workbench reading shares the field tool's progress bar, but never
+# claims a target from the field notebook. This frame must still own it.
+func scanning() -> bool:
+	return room == "lab" and _last_scan >= 0 and _last_scan == _last_tick \
+			and not _scanner.is_empty() and _scanner == _hit.get("id")
+
+
 func scanner(dt: float) -> bool:
 	if room != "lab" or _hit.get("id") not in READABLE or not active("lab") or not held("scanner", 1):
 		return false
@@ -877,35 +907,40 @@ func _lab_hint(ribbon) -> bool:
 	var c = h.day.pilot.course
 	if not _replay and c.completed("handoff"):
 		return false
-	var page: Dictionary = c.lesson("handoff") if _replay else c.current_at("lab")
 	var target_id: String = _hit.get("id", "")
 	var key := ""
-	var line: String = page.get("hint", "")
-	match page.get("id", ""):
-		"scan":
-			if target_id == "loose":
-				if held("scanner", 1):
-					key = h.prompts.glyph("tool_primary")
-					line = Journal.t("Hold to scan")
-				else:
-					key = h.prompts.action_symbol()
-					line = Journal.t("Equip scanner")
-			elif target_id == "tray":
-				line = Journal.t("Scan the loose glass first.")
-		"handoff":
-			if target_id == "tray":
-				if _hit.distance > Lab.REACH:
-					line = Journal.t("Move closer")
-				else:
-					key = h.prompts.action_symbol()
-					line = Journal.t("Use sample tray")
-			elif not _has_sample():
-				# The loose piece has its own pickup prompt. Sending data
-				# takes no bag slot and uses the tray, not that pickup key.
-				line = Journal.t("Send the reading at the tray.")
-		_:
-			return false
-	ribbon._hint(key, line, page.explanation)
+	var line := ""
+	var explanation := ""
+	if not c.completed("scan"):
+		var state := Fenlo.scanner(h.day.pilot.gear)
+		if state != "ready":
+			ribbon._hint("", Fenlo.directions(h.day.pilot, state), "")
+			return true
+		# Both unknown panes get the same prompt, in either order.
+		line = Journal.t("Scan the glass on the shared bench.")
+		explanation = Journal.t("One piece powers the lamp. Look for a reading with no current.")
+		if target_id in ["loose", "lamp"] and not _known(target_id):
+			if held("scanner", 1):
+				key = h.prompts.glyph("tool_primary")
+				line = Journal.t("Hold to scan")
+			else:
+				key = h.prompts.action_symbol()
+				line = Journal.t("Equip scanner")
+	else:
+		explanation = Journal.t("The tray is at the front of the bench. A reading takes no bag space.")
+		if target_id == "tray":
+			if _hit.distance > Lab.REACH:
+				line = Journal.t("Move closer")
+			else:
+				key = h.prompts.action_symbol()
+				line = Journal.t("Use sample tray")
+		elif _has_sample():
+			line = Journal.t("Use Fenlo’s tray to send the reading or return the glass.")
+		elif not _replay and c.completed("collect"):
+			line = Journal.t("Send the reading at the tray.")
+		else:
+			line = Journal.t("Send the reading at the tray or take the loose glass.")
+	ribbon._hint(key, line, explanation)
 	return true
 
 
@@ -915,7 +950,7 @@ func hint(ribbon) -> bool:
 	if _showing():
 		ribbon._hint(h.prompts.action_symbol(), Journal.t("End demonstration"), "")
 		return true
-	if _quiet == room:
+	if _quiet == room and (room != "lab" or _hit.is_empty()):
 		return false
 	if room == "lab":
 		return _lab_hint(ribbon)

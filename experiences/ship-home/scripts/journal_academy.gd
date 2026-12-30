@@ -60,7 +60,7 @@ func append_pages(book)->void:
  row.available=available
  row.session=session
  row.course=course.get_instance_id()
- row.endpoint=Language.t("Threshold Isle","pilot-card") if book.archive else now.landmark
+ row.endpoint=Language.t("Threshold Isle","pilot-card") if book.archive else story.landmark
  row.serial=""
  row.work=""
  # Only a real local reservation may be shown. Before registration the
@@ -73,16 +73,27 @@ func append_pages(book)->void:
  if book.archive:book.pages.append(row)
  else:book.pages.push_front(row)
 
-# Only a walking route can be offered here. The journal never plots a
-# flight, selects a navigation contact or issues a manual map proof.
-static func _stop(h,row:Dictionary)->String:
- if not row.available or not h.day.ashore() or h.day.opening.busy():return ""
- var isle=h.day.grounds()
- if not isle or not h.day.pilot.course.completed("rise"):return ""
+# The notebook pauses the walker. Check the walking context here and let
+# Day resolve the live object (including a change of counter) on resume.
+static func _offer(h,row:Dictionary)->Dictionary:
+ var day=h.day
+ if not row.available or not day.ashore() or day.opening.busy() or day.desk.resting() \
+   or h.closing or h.transit_locked or h.suspended_for_focus or h.riding or h.lift_passage.active \
+   or not is_instance_valid(h.walker) or not h.walker.is_inside_tree() or h.walker.seated or h.walker.stationary \
+   or h.walker.avatar_owner not in ["",day.pilot.profile]:return {}
+ var isle=day.grounds()
+ if not isle or day._ward!=isle.get_instance_id() or not isle.origin.is_inside_tree() or isle.tram.riding() or not isle.trail \
+   or isle.trail.frame!=isle.origin or not day.pilot.course.completed("rise"):return {}
+ if row.current.id=="register" and not h.arrival_identity_resolved:return {}
  var place:String=row.current.place
  if place=="flight":place="deck"
- if place=="deck" and not h.day.parked():return ""
- return place if isle.trail.stops.has(place) else ""
+ if place in ["deck","yard"] and (not day.parked() or not day.Deck.order_matches(day.pilot,row.serial)):return {}
+ if place=="deck" and not day.deck.assigned(day.pilot):return {}
+ if not isle.trail.stops.has(place):return {}
+ # A saved pin can be at this same building, covered by the course or
+ # temporarily superseded by a practice trip. Compare both on confirmation.
+ return {"ward":day._ward,"trail":isle.trail.get_instance_id(),"stop":place,
+   "showing":day.showing_path(),"chosen":day.chosen,"route":day.pilot.route.duplicate(true)}
 
 func actions(book,row:Dictionary)->Array:
  var keys:=[]
@@ -92,31 +103,28 @@ func actions(book,row:Dictionary)->Array:
   return keys
  if book.archive or row.current.get("goal")!="graduate":keys.append("Activities")
  var h=book.ship
- row.stop=""
+ row.offer={}
  if not book.archive and _owned(h) and row.session==h.day.pilot.get_instance_id() and row.course==h.day.pilot.course.get_instance_id():
-  row.stop=_stop(h,row)
-  row.previous=h.day.chosen
-  # A practice route can temporarily cover the pilot's saved destination.
-  row.route=h.day.pilot.route.duplicate()
-  if row.stop!="" and row.stop!=row.previous:
-   keys.append("Replace route" if row.previous!="" or row.route.has("stop") else "Set route")
+  row.offer=_offer(h,row)
+  if not row.offer.is_empty():keys.append("Hide path" if row.offer.showing else "Show path")
  return keys
 
-func label(key:String,row:Dictionary)->String:
- if key=="Set route":return Language.t("To the gangway" if row.stop=="deck" else key,"pilot-card")
+func label(key:String,_row:Dictionary)->String:
  return t(key)
 
 func act(book,row:Dictionary,slot:int)->void:
  var h=book.ship
  if slot<0 or slot>=book.action_keys.size() or not book.is_visible_in_tree():return
+ if book.index<0 or book.index>=book.pages.size() or not is_same(book.pages[book.index],row):return
  if not h.paused or h.menu.page!="journal" or h.menu.journal!=book or h.closing or h.transit_locked or h.suspended_for_focus:return
  if not _owned(h) or book.reader!=h.profile or row.session!=h.day.pilot.get_instance_id():
   book.open()
   return
  var course=h.day.pilot.course
  var now:Dictionary=course.current()
- if row.course!=course.get_instance_id() or course.graduated!=book.archive or now.get("id")!=row.current.get("id") \
-   or row.progress!=course.progress():
+ # Scanner briefing and partial collections can keep the same fact and goal count.
+ if row.course!=course.get_instance_id() or course.graduated!=book.archive or now!=row.current \
+   or row.progress!=course.progress() or Story.heading(now,course)!=row.story:
   book.section(book.tab)
   return
  match book.action_keys[slot]:
@@ -125,10 +133,12 @@ func act(book,row:Dictionary,slot:int)->void:
    slot=0
   "Next page":
    _start=_start+WINDOW if _start+WINDOW<row.academy.size() else 0
-  "Set route","Replace route":
-   if not book.archive and not now.is_empty() and now.place==row.current.place and row.stop!="" \
-     and row.previous==h.day.chosen and row.route==h.day.pilot.route and _stop(h,row)==row.stop:
-    h.day.set_destination(row.stop)
+  "Show path","Hide path":
+   var enabled:bool=book.action_keys[slot]=="Show path"
+   if not book.archive and not row.details and not row.offer.is_empty() \
+     and enabled!=row.offer.showing and row.offer==_offer(h,row):
+    h.day.show_path(enabled)
+ # Read back the effective mode even when saving the preference failed.
  book.present(slot)
 
 func dismiss(book)->bool:
@@ -155,8 +165,7 @@ static func postcard(book,row:Dictionary)->void:
  book.text(Vector2(36,189),row.work,21,book.PAPER,370)
 
 static func landmark(row:Dictionary)->String:
- var place:String=Language.t("Wayfarer · gangway","academy-day") if row.stop=="deck" else row.endpoint
- return t("Route set")+"  ·  "+place if row.stop!="" and row.stop==row.previous else place
+ return row.endpoint
 
 static func overview(book,row:Dictionary)->void:
  # The right page is a first-person log. No checklist, next button,
@@ -198,7 +207,7 @@ func checklist(book,row:Dictionary)->void:
    book.draw_polyline(PackedVector2Array([at+Vector2(-8,0),at+Vector2(-2,6),at+Vector2(8,-6)]),book.PAPER,3.,true)
   elif current:book.Icons.draw(book,"next",at,20,book.INK)
   elif page.available:book.draw_circle(at,5,book.TEAL)
-  var place:String=page.landmark
+  var place:String=row.endpoint if current else page.landmark
   if not page.available and not page.completed:place=t("Later · %s")%place
   book.text(at+Vector2(32,-1),page.title,20,book.INK if current else book.PEN,390)
   book.text(at+Vector2(32,21),place,17,book.TEAL if current else book.PEN,390)

@@ -1,53 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node
-## Two local decks. ShipSound pauses both, and Lantern's player grand applies
-## its own fade to both after tick(). No transport state belongs to a save.
+## Local two-deck transport. A door, lesson, retry or map page is not a cue.
+## Quietly hand the mix to in-world instruments after tick(), just as before.
+const Book = preload("score_book.gd")
 const ROOT := "res://assets/audio/music/"
-const PROGRAMS := {
-	"cabin": ["paper_suns", "particles", "airy"],
-	"port": ["quay_lights", "snow", "particles", "airy"],
-	"orbit": ["golden_wake", "airy", "sector", "exploration"],
-	"cruise": ["outworld", "golden_wake", "exploration", "pulse"],
-	"approach": ["quay_lights", "exploration", "particles"],
-	"tension": ["pulse", "urgent"],
-	"grove": ["glass_orchard", "snow", "particles", "exploration"],
-	"wild": ["glass_orchard", "sector", "pulse", "airy"],
-	"craft": ["cedar_and_thread", "particles"],
-	"line": ["windows_in_motion", "exploration"],
-	"glasshouse": ["leaves_in_orbit", "particles"],
-	"settler": ["a_shared_horizon", "exploration"],
-	"copper": ["cg_watermark", "particles"],
-	"copper_flow": ["cg_small_rivers", "exploration"],
-	"rift": ["battle", "urgent", "pursuit"],
-	"alert": ["pursuit", "eclipse", "urgent"],
-}
-# Four movements play two variations of the same 24 bars without a gap.
-# The four earlier recordings have one pass and a free decay.
-const LOOPS := ["cedar_and_thread", "windows_in_motion", "leaves_in_orbit", "a_shared_horizon", "cg_watermark", "cg_small_rivers"]
-const SUITE := ["paper_suns", "golden_wake", "glass_orchard", "quay_lights"] + LOOPS
-const BAR := 3.0 # 12/8 at 80 dotted quarters per minute, tools/music/suite.py
-const CHART := 24. * BAR
-const BLEND := 2.6
-# Entry cues let the first orchestral phrase surface through the engines.
-# A return from combat always uses the bookmark instead.
-const IN_POINT := {"outworld": 15.9, "pulse": 2.15, "eclipse": 7.35, "sector": 1.25}
-const TITLE := {
-	"paper_suns": "Paper Suns", "golden_wake": "Golden Wake",
-	"glass_orchard": "Glass Orchard", "quay_lights": "Quay Lights",
-	"cedar_and_thread": "Cedar and Thread", "windows_in_motion": "Windows in Motion",
-	"leaves_in_orbit": "Leaves in Orbit", "a_shared_horizon": "A Shared Horizon",
-	"cg_watermark": "The High-Water Mark", "cg_small_rivers": "Small Rivers in the Leaves",
-	"pursuit": "Determined Pursuit", "eclipse": "Eclipse Legion", "outworld": "Outworld",
-	"particles": "First Light Particles", "exploration": "Exploration Theme",
-	"snow": "Through the Snow", "sector": "Sector", "airy": "Airy",
-	"pulse": "Pulse", "urgent": "Urgent", "battle": "Space Battle",
-}
+const PROGRAMS := Book.PROGRAMS
+const TITLE := Book.TITLE
+# Only the in-world instruments use the older common chart internally.
+# No independent performance is locked to their phase.
+const SUITE := []
+const BAR := 3.
+const CHART := 72.
+const LOOPS := []
+const GAP := .04
+const SILENT := -80.
 var decks: Array[AudioStreamPlayer] = []
 var levels: Array[float] = [0., 0.]
 var names: Array[String] = ["", ""]
 var cursor := {}
 var bookmarks := {}
-var reprise := {}
 var current := -1
 var program := ""
 var candidate := ""
@@ -55,8 +26,16 @@ var waited := 0.
 var space := 0.
 var pending := ""
 var duck := 1.
-var blend := BLEND
-var barline := 0.
+var blend := 2.6
+var _intro := -1.
+var _lift := false
+var _lift_due := 0.
+var _lifted := false
+var _ended_film := false
+var _unavailable := {}
+var _recent := ""
+var _lost := false
+
 
 func _ready() -> void:
 	for i in 2:
@@ -66,193 +45,221 @@ func _ready() -> void:
 		decks.append(player)
 		player.finished.connect(_ended.bind(i))
 
-func _track(zone: String) -> String:
-	return PROGRAMS[zone][cursor.get(zone, 0)]
+
+func reset() -> void:
+	for i in decks.size(): _release(i, false)
+	program = ""
+	candidate = ""
+	_recent = ""
+	waited = 0.
+	space = 0.
+	current = -1
+	_intro = -1.
+	duck = 1.
+	_lift = false
+	_lift_due = 0.
+	_lifted = false
+	_ended_film = false
+	_unavailable.clear()
+	cursor.clear()
+	bookmarks.clear()
+	# A request already submitted to Godot still needs to be drained.
+
+
+# Connect to a local post-commit signal, never to descent, a panel, a
+# rehydrated manifest or a press of the throttle. Even a muted pilot can
+# never collect this cue later by moving the slider or restarting a save.
+func took_off(event: String) -> void:
+	if event != "undock" or _lifted: return
+	_lifted = true
+	_lift = true
+	_lift_due = 4.
+
+
+func align_intro(seconds: float) -> void:
+	_intro = seconds
+
 
 func _advance(zone: String) -> void:
-	cursor[zone] = (cursor.get(zone, 0) + 1) % PROGRAMS[zone].size()
+	var n: int = PROGRAMS[zone].size()
+	if n: cursor[zone] = (cursor.get(zone,0) + 1) % n
 
-func _ended(index: int) -> void:
-	var track := names[index]
-	bookmarks.erase(track)
-	names[index] = ""
-	levels[index] = 0.
-	decks[index].stream = null
-	if current != index:
-		return
-	current = -1
-	# A natural ending while another cue loads must not skip the new cue.
-	if _track(program) != track:
-		return
-	_advance(program)
-	# Walking off the ramp or crossing a climate boundary should not replay
-	# the same arrangement immediately after its cadence.
-	if track in SUITE:
-		for zone: String in PROGRAMS:
-			if _track(zone) == track:
-				_advance(zone)
-	space = 0. if program in ["alert", "rift"] else 9.
 
-func _release(i: int) -> void:
+func _track(zone: String) -> String:
+	if not PROGRAMS.has(zone): return ""
+	var list: Array = PROGRAMS[zone]
+	for i in list.size():
+		var name_key: String = list[cursor.get(zone,0)]
+		if not _unavailable.has(name_key) and (list.size()==1 or name_key != _recent):
+			return name_key
+		_advance(zone)
+	# After a real ending and a rest, a single surviving recording is
+	# preferable to silencing the entire region when a file is missing.
+	if _recent in list and not _unavailable.has(_recent):
+		cursor[zone] = list.find(_recent)
+		return _recent
+	return ""
+
+
+func _release(i: int, keep := true) -> void:
 	var player := decks[i]
-	if player.playing:
+	var track := names[i]
+	if keep and not track.is_empty() and track not in ["skyward","signallamp"] and player.playing and player.stream:
 		var pos := player.get_playback_position()
-		var carried := current >= 0 and current != i and names[current] in SUITE and names[i] in SUITE
-		if carried and names[i] in LOOPS:
-			# A fresh visit can hear the other variation even after a short stay.
-			reprise[names[i]] = pos < CHART
-		elif not carried and (names[i] in LOOPS or player.stream.get_length() - pos > 5.):
-			bookmarks[names[i]] = pos
-		player.stop()
-	names[i] = ""
+		if player.stream.get_length() - pos > 5.:
+			bookmarks[track] = pos
+		else:
+			_recent = track
+	player.stop()
 	player.stream = null
+	names[i] = ""
 	levels[i] = 0.
+	if i == current: current = -1
 
-func _select(index: int, entry := -1.) -> void:
-	var short_visit := names[index] in LOOPS
-	blend = BAR * .5 if short_visit else BLEND
-	barline = 0.
-	if current >= 0 and names[current] in SUITE and names[index] in SUITE:
-		# End on the incoming clock's downbeat. A short visit needs one
-		# dotted quarter of lead instead of the usual two.
-		var pos := decks[current].get_playback_position()
-		if short_visit or names[current] in LOOPS:
-			pos = entry if entry >= 0. else decks[index].get_playback_position()
-		var lead := BAR * (.25 if short_visit else .5)
-		blend = lead + fposmod(-pos - lead, BAR)
-		barline = pos + blend
-	current = index
+
+func _ended(i: int) -> void:
+	# An old stream's completion cannot consume the incoming movement.
+	if names[i].is_empty() or decks[i].playing: return
+	var track := names[i]
+	var active := current == i
+	bookmarks.erase(track)
+	_release(i, false)
+	if not active: return
+	if track == "skyward":
+		_lift = false
+		space = 6.
+	elif track == "signallamp":
+		_ended_film = true
+	elif _track(program) == track:
+		_recent = track
+		_advance(program)
+		space = Book.HUSH.get(program, 12.)
+
 
 func _start(track: String, stream: AudioStream) -> void:
-	var index := names.find("")
-	var pos: float = bookmarks.get(track, IN_POINT.get(track, 0.))
-	var carried := track in SUITE and current >= 0 and names[current] in SUITE
-	if track in SUITE:
-		# One shared place in the arrangement, even after a detour through
-		# cruise or combat. A running deck's audio clock beats any bookmark.
-		var source := ""
-		for key: String in SUITE:
-			if bookmarks.has(key):
-				source = key
-				pos = bookmarks[key]
-				bookmarks.erase(key)
-		if carried:
-			source = names[current]
-			pos = decks[current].get_playback_position()
-		if (track in LOOPS) != (source in LOOPS):
-			pos = fposmod(pos, CHART)
-			if track in LOOPS and reprise.get(track, false):
-				pos += CHART
+	var i := names.find("")
+	if i < 0 or not stream or track in names: return
+	var pos: float = bookmarks.get(track, Book.CUES.get(track, 0.))
+	if track == "signallamp": pos = maxf(0.,_intro)
 	bookmarks.erase(track)
-	var player := decks[index]
-	player.stream = stream
-	names[index] = track
-	player.volume_db = -80.
-	player.play(pos)
-	if carried and (track in LOOPS or names[current] in LOOPS):
-		# A cold Vorbis seek can miss a buffer. Correct while silent and
-		# allow one retry if the correction itself straddled a mix. Take
-		# only the clock snapshot under lock, never play or seek.
-		for attempt in 2:
-			AudioServer.lock()
-			var source_pos := decks[current].get_playback_position()
-			var at := player.get_playback_position()
-			AudioServer.unlock()
-			var drift := wrapf(source_pos - at, -CHART * .5, CHART * .5)
-			if drift <= .035:
-				break
-			pos = fposmod(at + drift, stream.get_length())
-			player.seek(pos)
-	_select(index, pos)
+	var p := decks[i]
+	if pos >= stream.get_length() - .08:
+		if track == "signallamp":
+			_ended_film = true
+			return
+		pos = 0.
+	p.stream = stream
+	p.volume_db = SILENT
+	names[i] = track
+	levels[i] = 0.
+	current = i
+	p.play(pos)
+
 
 func _failed(track: String) -> void:
-	if track in SUITE:
-		_advance(program) # An incomplete installation can still play the existing catalogue.
-	else:
-		space = 20.
+	# Only consult other approved performances, once per missing source.
+	_unavailable[track] = true
+	if track == "skyward": _lift=false
+	if track == "signallamp": _ended_film=true
+	if _track(program).is_empty(): space = 20.
 
-func _load_track(track: String, muted: bool) -> void:
+
+func _load_track(track: String) -> void:
 	if not pending.is_empty():
 		var path := ROOT + pending + ".ogg"
 		var status := ResourceLoader.load_threaded_get_status(path)
-		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return
-		var wanted := pending == track and not muted and space <= 0.
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
-			# During a third request let the quieter deck finish its quick
-			# release before reusing it. Never discard an audible stream.
-			if wanted and "" not in names:
-				return
-			var stream: AudioStream = ResourceLoader.load_threaded_get(path)
-			if wanted and stream:
-				_start(track, stream)
-			elif wanted:
-				_failed(track)
-		elif wanted:
-			_failed(track)
+			if pending == track and "" not in names: return
+			var clip: AudioStream = ResourceLoader.load_threaded_get(path)
+			if pending == track:
+				if clip: _start(track,clip)
+				else: _failed(track)
+		elif pending == track: _failed(track)
 		pending = ""
 		return
-	if muted or space > 0. or track in names:
-		return
-	if ResourceLoader.load_threaded_request(ROOT + track + ".ogg", "AudioStream") == OK:
+	if track.is_empty() or track in names: return
+	var uri := ROOT + track + ".ogg"
+	if ResourceLoader.exists(uri,"AudioStream") and ResourceLoader.load_threaded_request(uri,"AudioStream") == OK:
 		pending = track
-	else:
-		_failed(track)
+	else: _failed(track)
 
-func tick(zone: String, dt: float, quiet: bool, muted: bool) -> void:
+
+func _choose(zone: String, dt: float, muted: bool) -> void:
+	if _lift:
+		_lift_due -= dt
+		if muted or zone in Book.THREAT or zone not in ["approach","orbit","cruise","settler"] \
+				or (_lift_due <= 0. and "skyward" not in names):
+			_lift = false
+		else: zone = "lift"
 	if zone != candidate:
 		candidate = zone
 		waited = 0.
 	waited += dt
-	var danger := zone in ["alert", "rift"]
-	var settle := .2 if zone in ["craft", "line", "glasshouse", "settler", "copper", "copper_flow"] else 1.1
-	if zone != program and (program.is_empty() or danger or waited >= settle):
-		program = zone
-		space = 0.
-	space = maxf(0., space - dt)
-	var track := _track(program)
-	var playing := names.find(track)
-	if not muted and playing >= 0 and current != playing:
-		_select(playing)
-	_load_track(track, muted)
-	if muted:
-		# Keep a single suite bookmark if the slider reaches zero mid-blend.
-		for i in 2:
-			if i != current and not names[i].is_empty():
-				_release(i)
-		if current >= 0:
-			_release(current)
-		current = -1
-		return
+	if zone == program or waited < Book.delay(program,zone): return
+	var was := program
+	blend = Book.transition(was,zone)
+	program = zone
+	if zone == "overture": _ended_film = false
+	if zone in Book.EVENTS or zone in Book.THREAT or was in Book.THREAT: space = 0.
+	if zone == "mirror": space = 1.15
+	if was == "settling" and zone == "threshold": space = 2.4
+	# Keep the same pulse through a warning that breaks into combat.
+	if zone in Book.THREAT and was in Book.THREAT and current >= 0 and names[current] in PROGRAMS[zone]:
+		cursor[zone] = PROGRAMS[zone].find(names[current])
 
-	var duration := .8 if danger else blend
-	if "" not in names and track not in names:
-		# Make a deck available without cutting the louder part of a fade.
-		current = 0 if levels[0] > levels[1] else 1
-		duration = .12 if danger else .55
-	var step := dt / duration
-	# ShipSound caps dt during a slow frame. If the audio thread kept playing,
-	# spread the rest of the fade over the time actually left to the barline.
-	# Even after a missed bar, allow half a second for a full-scale move.
-	if barline > 0. and current >= 0 and names[current] == track and levels[current] < 1.:
-		var left := barline - decks[current].get_playback_position() + dt
-		if names[current] in LOOPS and left > 2. * BAR:
-			left -= 2. * CHART # The audio thread has crossed the loop seam.
-		var rate := (1. - levels[current]) / maxf(.001, left)
-		var timed := dt * minf(2., rate)
-		# Under load the control clock can also run ahead of the music.
-		# Let a local blend slow down as well as catch up to the bar.
-		step = timed if names[current] in LOOPS or names[1-current] in LOOPS else maxf(step, timed)
-	duck = move_toward(duck, .4 if quiet else 1., dt * 2.)
+
+func _move(track: String, dt: float, quiet: bool) -> void:
+	var found := names.find(track) if not track.is_empty() else -1
+	if found >= 0: current = found
+	var waiting := found < 0 and not track.is_empty()
+	var wanted := -1 if not waiting and found < 0 else current
+	# During an asynchronous read retain the live source. If both slots
+	# are busy, release only the quieter side, including rapid reversals.
+	var rate := maxf(.16, blend)
+	if waiting and "" not in names:
+		wanted = 0 if levels[0] > levels[1] else 1
+		current = wanted
+		rate = .19 if program in Book.THREAT else .61
+	elif found >= 0 and names[1-found].is_empty() and levels[found] <= .001:
+		rate = minf(rate, .52)
+	var soft := .36 if quiet else 1.
+	duck = move_toward(duck,soft,dt*(4.6 if quiet else .82))
 	for i in 2:
-		if names[i].is_empty():
-			continue
-		levels[i] = move_toward(levels[i], 1. if i == current else 0., step)
-		if i != current and levels[i] <= 0.:
+		if names[i].is_empty(): continue
+		var enter := i == wanted
+		var speed := dt / rate
+		if enter and names[1-i].is_empty():
+			speed = dt / (.32 if program == "overture" else minf(rate,1.64))
+		levels[i] = move_toward(levels[i],1. if enter else 0.,speed)
+		if not enter and levels[i] <= 0.:
 			_release(i)
 			continue
-		var gain := .56 if names[i] in ["pursuit", "urgent", "eclipse"] else .445
-		decks[i].volume_linear = gain * sin(levels[i] * PI * .5) * duck
+		# Clear the first rhythmic phrase before raising a second one. Use
+		# the same curve on reversal to avoid a sudden jump in either deck.
+		var gain: float = Book.GAIN[names[i]] * duck
+		decks[i].volume_linear = gain * smoothstep(.18,1.,levels[i])
+
+
+func tick(zone: String, dt: float, quiet: bool, muted: bool) -> void:
+	if _lost or dt <= 0.: return
+	if not PROGRAMS.has(zone): zone = "settling"
+	dt = minf(dt,.1)
+	space = maxf(0.,space-dt)
+	_choose(zone,dt,muted)
+	var track := "" if muted or space > 0. or (program=="overture" and _ended_film) else _track(program)
+	_load_track(track)
+	if muted:
+		for i in 2:
+			if not names[i].is_empty(): _release(i)
+		return
+	_move(track,dt,quiet)
+
+
+func hold(value: bool) -> void:
+	_lost = value
+	for p in decks: p.stream_paused = value
+
 
 func title() -> String:
-	return TITLE.get(names[current], "") if current >= 0 else ""
+	return TITLE.get(names[current],"") if current >= 0 else ""

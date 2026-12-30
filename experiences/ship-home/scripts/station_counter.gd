@@ -68,7 +68,7 @@ func paper(heading:String,symbol:String,location:String,extra:Array=[],reserved:
   P.print_at(self,Vector2(562,164),"%d / %d"%[1+first/capacity,ceili(float(pc.items.size())/capacity)],76,18,INK,1)
  Services.footer(self,extra)
 
-func tile(i:int,title:String,sub:String,icon:String,pastel:Color,ink:Color,tag:=""):
+func tile(i:int,title:String,sub:String,icon:String,pastel:Color,ink:Color,tag:="") -> Rect2:
  var r:=buttons[i].get_rect()
  var current:bool=first+i==pc.index
  P.row(self,r,current,false,false,22)
@@ -76,7 +76,7 @@ func tile(i:int,title:String,sub:String,icon:String,pastel:Color,ink:Color,tag:=
  var c:=Vector2(r.position.x+clampf(h*.51,34,61),r.get_center().y)
  var radius:=clampf(h*.34,19.,41.)
  draw_circle(c,radius,pastel,true,-1,true)
- S.Icons.draw(self,icon,c,radius*1.19,ink)
+ if icon!="":S.Icons.draw(self,icon,c,radius*1.19,ink)
  var x:=c.x+radius+16
  var width:=r.end.x-x-20
  if tag!="":
@@ -86,6 +86,7 @@ func tile(i:int,title:String,sub:String,icon:String,pastel:Color,ink:Color,tag:=
   P.print_at(self,Vector2(r.end.x-tw-8,c.y+6),tag,tw-12,18,ink,1)
  P.print_at(self,Vector2(x,c.y-2),title,width,25 if h>=80 else 21,INK,0,1000)
  P.print_at(self,Vector2(x,c.y+(29 if h>110 else 22)),sub,width,20 if h>=80 else 17,P.HEAD if current else P.MUTED,0,800)
+ return Rect2(c-Vector2.ONE*radius,Vector2.ONE*radius*2.)
 
 func heading(label:String,symbol:String,tone:=P.PEACH,ink:=HONEY):
  draw_circle(Vector2(803,157),23,tone,true,-1,true)

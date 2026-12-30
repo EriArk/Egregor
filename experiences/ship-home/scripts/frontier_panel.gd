@@ -156,7 +156,7 @@ func pointer(event:InputEvent)->void:
   if row==-1 and talk.ready(n):
    if talk.edge(false,n,visit.cursor).has_point(value):row=Sheet.UP
    elif talk.edge(true,n,visit.cursor).has_point(value):row=Sheet.DOWN
-  if row==-1 and finger and not _bubble().has_point(value) and not talk.TURN.has_point(value):row=talk.BACK
+  if row==-1 and finger and not _bubble().has_point(value) and not talk.prompt_margin(value,n,n>0):row=talk.BACK
  elif row==-1 and visit.hydro:row=visit.hydro.button(visit,value)
  # A projected control and its menu row invoke the same action. A press
  # on one and release on the other must still count as a cancelled drag.

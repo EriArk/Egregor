@@ -27,7 +27,9 @@ var fields:=[
  ["Render scale","Anti-aliasing","Texture filtering","Vertical sync","Shadows","Lighting"],
  ["Scenery distance","Ground cover","Particles","Effect intensity","Glow","Ambient occlusion","Reflections"]]
 const STICKS:=["Left stick","Right stick"]
-const SAMPLES:={"Music":"music/sector","Ambience":"ambience/hull","Effects":"effects/ping","Game volume":"effects/toggle"}
+const SAMPLES:={"Music":"music/particles","Ambience":"ambience/hull","Effects":"effects/ping","Game volume":"effects/toggle"}
+const SAMPLE_SECONDS:=3.5
+const MUSIC_GAIN:=.445 # Normal deck gain before the Music and Master faders.
 const HELP:={
  "Character voices":"Adjust the murmurs of travellers and residents. Text remains visible at zero volume.",
  "Dialogue speed":"While someone is speaking, confirm to reveal the whole line. Confirm again for the next line.",
@@ -67,6 +69,10 @@ var sticks:=Sticks.new()
 var speaker:=AudioStreamPlayer.new()
 var line_preview:=preload("moorings/dialogue.gd").new()
 var limit:=Timer.new()
+var _sample_key:=""
+var _music_sources:Array[Node]=[]
+var _last_music_step:=-1000
+var _focused:=true
 var ship
 var display
 var flight
@@ -112,8 +118,12 @@ func _ready() -> void:
   fields[5].erase("Reflections");fields[5].erase("Ambient occlusion")
  display.changed.connect(_apply)
  display.save_failed.connect(_failed)
+ process_priority=70 # Check the score and the room musicians after their faders.
  add_child(speaker)
- add_child(limit);limit.one_shot=true;limit.timeout.connect(speaker.stop)
+ add_child(limit);limit.one_shot=true;limit.ignore_time_scale=true
+ limit.timeout.connect(_stop_preview.bind(true))
+ speaker.finished.connect(_stop_preview)
+ visibility_changed.connect(_preview_visibility)
  auto_translate_mode=AUTO_TRANSLATE_MODE_DISABLED
  heading.position=Vector2(LEFT,46);heading.size=Vector2(260,48)
  heading.add_theme_font_size_override("font_size",29);add_child(heading)
@@ -185,7 +195,7 @@ func _language_changed() -> void:
  Paper.stationery(self,18)
  Paper.heading(heading,"tune")
  heading.text=_t("Settings" if mapping else "Graphics")
- sample.text=_t("Preview")
+ sample.text=_preview_title()
  back.text=_t("Back")
  for b in lines+arrows+flip+[back,reset,sample]:
   b.add_theme_font_override("font",Paper.face())
@@ -195,6 +205,7 @@ func _language_changed() -> void:
   _refresh()
 
 func _reset_caption() -> void:
+ sample.text=_preview_title()
  reset.text=_t("Recommended" if tab==0 else "Reset tab")
  var width:=NARROW if editing else WIDE
  reset.position.x=LEFT+width-(177 if editing else 212)
@@ -373,7 +384,7 @@ func _page(index:int) -> void:
  tab=index if index in _visible_tabs() else 0
  _stop_preview();_tabs()
  _reset_caption()
- sample.visible=tab==1
+ sample.visible=tab==1 or _can_watch()
  gauge.hide()
  selection=clampi(remembered.get(tab,0),0,fields[tab].size()-1)
  _refresh();lines[selection].grab_focus()
@@ -417,16 +428,36 @@ func _shortcut() -> void:
  while px>14 and Paper.face(850).get_string_size(hint.text,0,-1,px).x>hint.size.x:px-=1
  hint.add_theme_font_size_override("font_size",px)
 
+func _preview_visibility() -> void:
+ if not is_visible_in_tree():_stop_preview()
+
+func _notification(what:int) -> void:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+  _focused=true
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+  _focused=false
+  _stop_preview()
+ elif what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_EXIT_TREE]:
+  _stop_preview()
+
+func _preview_ready() -> bool:
+ if not _focused or not is_visible_in_tree() or editing or tab!=1 or problem!="":return false
+ if is_instance_valid(ship):
+  return ship.paused and ship.menu.page=="desktop" and ship.cabin_ready and not ship.suspended_for_focus \
+     and not ship.closing and not ship.transit_locked and not ship.sound.silent
+ if title_picker:
+  var host=title_picker.screen
+  if host.leaving or host.mode not in host.SETTINGS_MODES:return false
+ return not get_tree().paused
+
 func _process(_dt:float) -> void:
- if not is_visible_in_tree():
-  if line_preview.active() or speaker.playing:_stop_preview()
-  return
+ if not is_visible_in_tree():return
+ if line_preview.active() or _sample_key!="":
+  if not _preview_ready():_stop_preview()
+  elif _sample_key!="":_sample_tick()
  if line_preview.active():
-  if (ship and ship.suspended_for_focus) or tab!=1:_stop_preview()
-  else:
-   line_preview.reveal(_dt)
-   line_preview.voice.tick(_dt,-1 if line_preview._interval==0. else line_preview.seen)
-   help.text=line_preview.visible()
+  line_preview.step(_dt,prefs.values)
+  help.text=line_preview.visible()
  if tab!=2 or editing or fields[tab][selection] not in STICKS:return
  var pads:=Input.get_connected_joypads()
  if gauge.visible==pads.is_empty():
@@ -439,7 +470,7 @@ func _process(_dt:float) -> void:
  gauge.text=_t("Physical travel     L  %d%%       R  %d%%")%[roundi(raw.x*100),roundi(raw.y*100)]
 
 func _focus(index:int) -> void:
- if index!=selection and line_preview.active():_stop_preview()
+ if tab==1 and index!=selection:_stop_preview()
  selection=index
  if editing:guide.present(mapping,section,page*ROWS+selection,prefs.values.get("Flight mode","Assisted")=="Assisted")
  else:remembered[tab]=index
@@ -549,20 +580,89 @@ func _step(i:int,delta:int) -> void:
   elif prefs.save(next)!=OK:_failed()
   elif profile=="":pending[key]=next[key]
  _apply()
- if problem=="" and (key in SAMPLES or key in ["Character voices","Dialogue speed"]):_preview()
+ if problem=="" and (key in SAMPLES or key in ["Character voices","Dialogue speed"]):_preview(true)
 
-func _stop_preview()->void:
+func _stop_preview(expired:=false)->void:
  speaker.stop()
+ speaker.stream=null
  limit.stop()
  line_preview.dismiss()
+ if _sample_key=="Music" and is_inside_tree() and get_tree().node_added.is_connected(_watch_source):
+  get_tree().node_added.disconnect(_watch_source)
+ _music_sources.clear()
+ _sample_key=""
+ # A held arrow must not start the next excerpt at the time limit.
+ # Closing, muting or changing rows ends that run of adjustments.
+ if not expired:_last_music_step=-1000
 
-func _preview() -> void:
- if editing or tab!=1 or problem!="":return
+func _sample_allowed(bus:StringName) -> bool:
+ var index:=AudioServer.get_bus_index(bus)
+ return index>0 and not AudioServer.is_bus_mute(0) and not AudioServer.is_bus_mute(index) \
+    and prefs.values.get("Game volume",0)>0 and prefs.values.get(String(bus),0)>0
+
+func _watch_source(node:Node) -> void:
+ if node!=speaker and (node is AudioStreamPlayer or node is AudioStreamPlayer2D or node is AudioStreamPlayer3D):
+  _music_sources.append(node)
+
+func _playing_music(player) -> bool:
+ return is_instance_valid(player) and player.is_inside_tree() and player.playing and not player.stream_paused \
+    and player.bus==&"Music" and player.volume_db>=-80.
+
+func _music_live() -> bool:
+ # An outgoing deck can be the only audible one. Names and program also
+ # survive silent intervals, and a room can park a running deck at -100 dB.
+ if is_instance_valid(ship):
+  for deck in ship.sound.score.decks:
+   if _playing_music(deck):return true
+ for player in _music_sources:
+  if _playing_music(player):return true
+ return false
+
+func _sample_tick() -> void:
+ if not _sample_allowed(speaker.bus) or not speaker.playing:
+  _stop_preview()
+  return
+ if _sample_key!="Music":return
+ if _music_live():
+  _stop_preview()
+  return
+ # Allow a newly unmuted deck to enter before lifting the preview.
+ var left:=limit.time_left
+ speaker.volume_linear=MUSIC_GAIN*smoothstep(.10,.42,SAMPLE_SECONDS-left)*smoothstep(0.,.45,left)
+
+func _can_watch() -> bool:
+ return not editing and tab==0 and is_instance_valid(ship) and ship.paused and get_parent()==ship.menu \
+     and is_instance_valid(ship.menu) and ship.menu.has_method("replay_intro")
+
+func _preview_title() -> String:
+ return L.t("Replay intro","watch-controls") if _can_watch() else _t("Preview")
+
+func _preview(adjusting:=false) -> void:
+ if _can_watch():
+  _stop_preview()
+  ship.menu.replay_intro()
+  return
+ if not _preview_ready():
+  _stop_preview()
+  return
  var key:String=fields[tab][selection]
+ if key=="Music":
+  if not _sample_allowed(&"Music"):
+   _stop_preview()
+   return
+  var now:=Time.get_ticks_msec()
+  if _sample_key=="Music" or (adjusting and now-_last_music_step<500):
+   _last_music_step=now
+   if _sample_key=="Music":_sample_tick()
+   return
  _stop_preview()
  if key=="Character voices" or key=="Dialogue speed":
   if not is_instance_valid(line_preview.voice):
    line_preview.voice=line_preview.Murmur.new()
+   # This unbound voice belongs to Settings, including the paused menu.
+   if is_instance_valid(ship):
+    line_preview.voice.process_mode=Node.PROCESS_MODE_ALWAYS
+    line_preview.voice._in_replay=true
    add_child(line_preview.voice)
   line_preview.identity="settings"
   line_preview.mood="pleased"
@@ -571,11 +671,37 @@ func _preview() -> void:
   line_preview.read(prefs.values)
   return
  if key not in SAMPLES:return
- speaker.bus=Sound.VOLUMES[key]
- speaker.stream=load(Sound.ROOT+SAMPLES[key]+".ogg")
- speaker.volume_db=-12
- speaker.play()
- limit.start(3.5)
+ # A master adjustment uses a real effect, with both channel faders intact.
+ var bus:StringName=Sound.VOLUMES["Effects" if key=="Game volume" else key]
+ if not _sample_allowed(bus):return
+ _sample_key=key
+ if key=="Music":
+  if _music_live():
+   _stop_preview()
+   return
+  # Also cover the title screen, player piano and local 3D performances.
+  # Enumerate once per excerpt, then watch for players added mid-sample.
+  for kind in ["AudioStreamPlayer","AudioStreamPlayer2D","AudioStreamPlayer3D"]:
+   for node in get_tree().root.find_children("*",kind,true,false):_watch_source(node)
+  get_tree().node_added.connect(_watch_source)
+  if _music_live():
+   _stop_preview()
+   return
+ var path:String=Sound.ROOT+SAMPLES[key]+".ogg"
+ var clip:AudioStream=load(path) as AudioStream if ResourceLoader.exists(path) else null
+ if not clip:
+  _stop_preview()
+  return
+ speaker.bus=bus
+ speaker.stream=clip
+ if key=="Music":
+  _last_music_step=Time.get_ticks_msec()
+  speaker.volume_linear=0.
+  speaker.play(minf(12.,maxf(0.,clip.get_length()-SAMPLE_SECONDS)))
+ else:
+  speaker.volume_db=-12.
+  speaker.play()
+ limit.start(SAMPLE_SECONDS)
 
 func _reset_page() -> void:
  problem=""

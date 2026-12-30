@@ -1,0 +1,18 @@
+[
+  ["Reception tray","Лоток выдачи","接待处托盘","Bandeja de recepción","Bandeja da recepção","受付のトレイ"],
+  ["Left in tray · %d","Осталось · %d","剩余 · %d","Quedan · %d","Restam · %d","残り · %d"],
+  ["Key · %s","Ключ · %s","钥匙 · %s","Llave · %s","Chave · %s","鍵 · %s"],
+  ["Room key · %s","Ключ от комнаты %s","%s 室钥匙","Llave del cuarto %s","Chave do quarto %s","%s号室の鍵"],
+  ["Pass","Пропуск","通行证","Pase","Passe","通行証"],
+  ["Documents","Документы","证件","Documentos","Documentos","書類"],
+  ["Bag","Сумка","随身物品","Bolsa","Bolsa","バッグ"],
+  ["Put it on in Wardrobe. The training suit is issued separately.","Форму можно надеть в гардеробе. Учебный костюм выдадут отдельно.","在衣橱里换上制服。训练服会另行发放。","Ponte el uniforme en el armario. El traje de prácticas se entrega aparte.","Vista o uniforme no guarda-roupa. O traje de treino é entregue à parte.","制服はクローゼットで着替えられます。訓練用スーツは別に支給されます。"],
+  ["Opens your dorm room. Keep it for your next visit.","Открывает вашу комнату в общежитии. Ключ останется у вас.","用它打开宿舍房门，下次回来还能用。","Abre tu cuarto en la residencia. La llave se queda contigo.","Abre seu quarto no alojamento. A chave fica com você.","寮の自室を開ける鍵。次に戻ったときも使えます。"],
+  ["Use it to introduce yourself and enter areas as your course unlocks them.","С пропуском можно представиться и пройти в открытые по программе места.","用来证明身份，进入课程已开放的区域。","Te identifica y da acceso a las zonas habilitadas en tu curso.","Identifica você e dá acesso às áreas liberadas no curso.","身分を証明し、訓練の進み具合に応じて利用できる場所に入れます。"],
+  ["The tray is empty","Лоток пуст","托盘已空","La bandeja está vacía","A bandeja está vazia","トレイは空です"],
+  ["Find your uniform in Wardrobe and your key and pass in Documents.","Форма в гардеробе. Ключ и пропуск в разделе «Документы».","制服在衣橱里，钥匙和通行证在「证件」里。","El uniforme está en el armario. La llave y el pase están en Documentos.","O uniforme está no guarda-roupa. A chave e o passe estão em Documentos.","制服は「クローゼット」、鍵と通行証は「書類」にあります。"],
+  ["Still in the tray","Пока в лотке","还在托盘里","En la bandeja","Na bandeja","トレイにあります"],
+  ["Take","Взять","拿取","Tomar","Pegar","受け取る"],
+  ["Take all","Забрать всё","全部拿取","Tomar todo","Pegar tudo","すべて受け取る"],
+  ["Try again or come back later.","Повторите попытку или вернитесь позже.","请重试或稍后再来。","Vuelve a intentarlo ahora o más tarde.","Tente de novo ou volte mais tarde.","もう一度試すか、あとでお越しください。"]
+]

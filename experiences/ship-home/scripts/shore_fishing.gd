@@ -68,6 +68,12 @@ func cue(key:String,pulse:float) -> void:
  if not pads.is_empty():Input.start_joy_vibration(pads[0],pulse,pulse*0.55,0.16)
 
 func open_shore() -> void:
+ if not home.kit.can_select(2):
+  var day=home.day
+  var away:bool=day.ready() and day.pilot.gear.issued_field("rod")
+  var line:="Retrieve your rod from storage or have it repaired." if away else "Ask Idra at the quay for a fishing rod."
+  home.notify(preload("academy_day/intake.gd").t(line))
+  return
  if not equipment.equip("ship-field-rod",Rod):return
  camera_pitch=walker.pitch;camera_yaw=walker.yaw
  direction=home.flight.global_basis*Vector3.BACK

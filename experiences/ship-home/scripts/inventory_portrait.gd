@@ -1,10 +1,44 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends TextureRect
 ## One frame per opening. Borrow immutable avatar resources, never the live skeleton or its controller.
+const Costume=preload("arrival_look/costume.gd")
+const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
+
+func _uniform(walker,rig:Skeleton3D)->String:
+ # Home owns the wardrobe. A training pack is temporary even when its
+ # pressure mesh happens to be the same colour as the selected uniform.
+ var home:Node=walker.get_parent()
+ var fitting=home.get("fitting") if home else null
+ if is_instance_valid(fitting) and fitting.get("walker")==walker:
+  return fitting.equipped_set
+ # Isolated walkers have no wardrobe station. Use only their actual kit.
+ var suit:=rig.get_node_or_null(FlightSet.NODE)
+ return suit.get_meta("kit","") if suit and not rig.has_node("CourtPack") else ""
+
+func _copy(walker)->Node3D:
+ var group:Node=walker.visual.find_child(Costume.GROUP,true,false)
+ if not group:
+  # Keep the existing SDK and personal costume path unchanged.
+  return walker.visual.duplicate(0)
+ var live:=group.get_parent() as Skeleton3D
+ if not live or not walker.has_method("fitting_copy"):return null
+ var uniform:=_uniform(walker,live)
+ if uniform!="" and uniform not in FlightSet.IDS:return null
+ var model:Node3D=walker.fitting_copy()
+ if not is_instance_valid(model) or model==walker.visual or model.get_parent()!=null:return null
+ # Only dress a frozen double. A raw duplicate's covered list can still
+ # reference meshes on the live rig.
+ var still:=model.find_child(Costume.GROUP,true,false)
+ if not still or not still.has_meta(&"_arrival_still") or model.find_child(FlightSet.NODE,true,false) \
+   or (uniform!="" and not FlightSet.dress(model,uniform)):
+  model.free()
+  return null
+ model.process_mode=Node.PROCESS_MODE_DISABLED
+ return model
 
 func load_pilot(walker,profile:String)->bool:
  if profile.is_empty() or walker.avatar_owner!=profile or walker.visual_key.is_empty() or not is_instance_valid(walker.visual) or DisplayServer.get_name()=="headless":return false
- var actor:Node3D=walker.visual.duplicate(0)
+ var actor:=_copy(walker)
  if not actor:return false
  actor.transform=Transform3D(Basis(Vector3.UP,-.37),Vector3.ZERO)
  actor.show()

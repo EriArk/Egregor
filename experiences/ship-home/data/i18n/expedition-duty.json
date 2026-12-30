@@ -53,5 +53,14 @@
   ["Embark team and case","Взять группу и кейс","接队员和样本箱上船","Subir equipo y caja","Embarcar equipe e caixa","隊員とケースを乗せる"],
   ["Fit Cargo and free two seats.","Установите модуль Cargo и освободите два места.","安装货舱模块并空出两个座位。","Instala Cargo y libera dos plazas.","Instale Cargo e libere dois lugares.","貨物モジュールを付け、2席を空ける。"],
   ["Disembark field team","Высадить группу","让队员下船","Desembarcar al equipo","Desembarcar equipe","調査隊を降ろす"],
-  ["Camp","Лагерь","营地","Campamento","Acampamento","キャンプ"]
+  ["Camp","Лагерь","营地","Campamento","Acampamento","キャンプ"],
+  ["Expedition desk","Стойка экспедиции","考察队服务台","Puesto de expedición","Balcão da expedição","調査隊の窓口"],
+  ["Echo Orchard · Field survey","Эхо-сад · Полевые пробы","回声果园 · 野外取样","Huerto del Eco · Muestreo","Pomar do Eco · Amostras","こだまの果樹園・試料調査"],
+  ["Sample case","Контейнер для проб","样品箱","Maletín de muestras","Maleta de amostras","試料ケース"],
+  ["The lab needs readings from the sampling stations around camp.","Лаборатории нужны показания с измерительных стоек вокруг лагеря.","实验室需要营地周围采样站的读数。","El laboratorio necesita las lecturas de los puntos de muestreo del campamento.","O laboratório precisa das leituras nos pontos de coleta do acampamento.","研究所ではキャンプ周辺の採取装置の測定値を待っている。"],
+  ["Both readings are in. Seal the case at the desk.","Обе пробы записаны. Контейнер можно опечатать на стойке.","两份读数已记录，可在服务台封箱。","Ya están las dos lecturas. Sella el maletín en el puesto.","As duas leituras estão prontas. Lacre a maleta no balcão.","測定は両方とも完了。窓口で試料ケースを封印しよう。"],
+  ["Drive to the orange flag to unload the instruments.","Подвези приборы на багги к оранжевому флагу и разгрузи их там.","把仪器运到橙色旗帜处卸下。","Lleva los instrumentos hasta la bandera naranja para descargarlos.","Leve os instrumentos até a bandeira laranja para descarregá-los.","オレンジ色の旗まで運転して機材を降ろそう。"],
+  ["Collect the instruments from the buggy bay on the lower deck.","Приборы для выезда на багги хранятся в ангаре на нижней палубе.","去下层甲板的越野车库取仪器。","Recoge los instrumentos en el garaje del vehículo en la cubierta inferior.","Pegue os instrumentos na garagem do buggy, no convés inferior.","下層デッキのバギー格納庫で機材を受け取ろう。"],
+  ["The instruments are in place. The case travels back by buggy.","Приборы на месте. За контейнером вернись на багги из нижнего ангара.","仪器已就位。开越野车回来取样品箱。","Los equipos están en su sitio. Regresa en el vehículo para llevarte el maletín.","Os equipamentos estão no lugar. Volte de buggy para buscar a maleta.","機材は設置済み。ケースはバギーで持ち帰ろう。"],
+  ["Bring the buggy to the clearing","Подогнать багги к поляне","把越野车开到空地","Lleva el vehículo al claro","Traga o buggy à clareira","広場にバギーを運ぶ"]
 ]

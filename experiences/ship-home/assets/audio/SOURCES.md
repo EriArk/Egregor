@@ -1,12 +1,18 @@
 # Ship Home audio
 
-The [Paper Suns suite](music/ORIGINALS.md) and [Wayfarer effects](WAYFARER_SFX.md)
-are original recordings generated for this game. The linked notes cover their
-instruments, sound design and reproduction. For names reused in older scenes,
-the new recording list takes precedence. The table below retains the earlier
-sources because some older layered mixes still use them.
+See [Threshold music and footsteps](../../licenses/Threshold-music.md) for
+the fifteen current score recordings, artists, sources, edits and rights,
+including the replacement bird ambience and five surface banks. The same
+notice ships in the offline client's licenses folder. Our in-world
+instruments keep their own timing. A song on the quay no longer requires a
+whole travelling score to follow the same chord chart.
 
-The authors listed below released the source recordings under
+The [Wayfarer effects](WAYFARER_SFX.md) and earlier
+[Paper Suns suite](music/ORIGINALS.md) have separate production notes.
+New recording lists take precedence for reused names. Earlier layered
+mixes can still contain ingredients listed in the archive below.
+
+The authors of the external source recordings listed below released them under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 This notice identifies the source material for the Ogg files in this directory.
 The project licence covers the original game code and mix contributions.
@@ -26,13 +32,20 @@ The score player chooses the entry point, mixes transitions and resumes
 interrupted music. No network streaming or account is needed for playback.
 
 - [`particles.ogg`](music/particles.ogg) · [First Light Particles](https://opengameart.org/node/182244) by Yoiyami
-- [`airy.ogg`](music/airy.ogg) · [Airy](https://opengameart.org/content/dark-sci-fi-audio-pack) by SRG774
 - [`exploration.ogg`](music/exploration.ogg) · [Exploration Theme](https://opengameart.org/content/exploration-theme) by Cleyton Kauffman
-- [`sector.ogg`](music/sector.ogg) · [Sector](https://opengameart.org/content/dark-sci-fi-audio-pack) by SRG774
-- [`pulse.ogg`](music/pulse.ogg) · [Pulse](https://opengameart.org/content/dark-sci-fi-audio-pack) by SRG774
 - [`outworld.ogg`](music/outworld.ogg) · [Outworld](https://opengameart.org/content/outworld) by Vitalezzz
 - [`pursuit.ogg`](music/pursuit.ogg) · [Determined Pursuit](https://opengameart.org/content/determined-pursuit-epic-orchestra-loop) by Emma_MA
 - [`eclipse.ogg`](music/eclipse.ogg) · [Eclipse Legion](https://opengameart.org/content/eclipse-legion) by Vitalezzz
+
+### Earlier editions
+
+The old common-chart movements remain in the source history and production
+notes. The current presets exclude those ten recordings and the six tracks
+below from the game, including its alternate and settings selections.
+
+- [`airy.ogg`](music/airy.ogg) · [Airy](https://opengameart.org/content/dark-sci-fi-audio-pack) by SRG774
+- [`sector.ogg`](music/sector.ogg) · [Sector](https://opengameart.org/content/dark-sci-fi-audio-pack) by SRG774
+- [`pulse.ogg`](music/pulse.ogg) · [Pulse](https://opengameart.org/content/dark-sci-fi-audio-pack) by SRG774
 - [`urgent.ogg`](music/urgent.ogg) · [Urgent](https://opengameart.org/content/dark-sci-fi-audio-pack) by SRG774
 - [`snow.ogg`](music/snow.ogg) · [Through the Snow](https://opengameart.org/content/snow-theme) by Cleyton Kauffman
 - [`battle.ogg`](music/battle.ogg) · [Space Battle](https://opengameart.org/content/space-battle) by MintoDog
@@ -56,7 +69,7 @@ Atmospheres include crossfades across the loop boundary.
 | Output | Source recordings |
 | --- | --- |
 | [`arc`](effects/arc.ogg) | `forceField_002.ogg`, `glitch_002.ogg`, `magical_3.ogg` |
-| [`birds`](ambience/birds.ogg) | `Forest_Ambience.mp3` |
+| Earlier bird ambience | `Forest_Ambience.mp3` |
 | [`bite`](effects/bite.ogg) | `wave_02_cc0-11505__transitking__wavesound.flac` |
 | [`bloom`](effects/bloom.ogg) | `forceField_001.ogg`, `impactMetal_003.ogg` |
 | [`boost`](effects/boost.ogg) | `forceField_000.ogg`, `thrusterFire_000.ogg` |

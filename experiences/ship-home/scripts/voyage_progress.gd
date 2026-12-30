@@ -38,9 +38,17 @@ func reset(data:Dictionary) -> void:
  decision=data.decision;chapter=data.chapter;step=data.step;field_only=data.field_only
 
 func mark(state:String,id:="booking",n:=0,explore:=false,choice:=false) -> bool:
- if not coach.trip.story.available() or coach.trip.story.record.get("owner")!=owner:return false
+ var trip=coach.trip
+ if not trip.story.available() or trip.story.record.get("owner")!=owner:return false
  if not _valid(state,id,n,explore):return false
+ if id=="finish" and not trip.verified(explore):return false
  var previous:=snapshot()
+ var recording:Dictionary
+ if state=="complete":
+  if decision!="started" or chapter!="finish" or explore!=field_only or not trip.ready_to_file():return false
+  recording=trip.story.record
+  trip.story.record=recording.duplicate()
+  trip.story.finish()
  decision=state;chapter=id;step=n;field_only=explore
  if coach._save():
   _retry=0
@@ -48,6 +56,7 @@ func mark(state:String,id:="booking",n:=0,explore:=false,choice:=false) -> bool:
  # Retry earned progress locally. Never advertise a choice or a completed
  # report before the atomic write of both the guide and the recording.
  if choice or state=="complete":
+  if state=="complete":trip.story.record=recording
   decision=previous.decision;chapter=previous.chapter;step=previous.step;field_only=previous.field_only
  else:_retry=Time.get_ticks_msec()+5000
  return false

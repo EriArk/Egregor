@@ -6,7 +6,7 @@ const Port = preload("../../port_resident.gd")
 var citizen: Port.Citizen
 
 func setup(person: Dictionary) -> void:
-	identify(person)
+	identify(person,Port.PASSENGER_HEIGHT)
 	citizen = Port.Citizen.new()
 	add_child(citizen)
 	citizen.build(identity,person.model,person.uniform,Port.PASSENGER_HEIGHT,"",true)

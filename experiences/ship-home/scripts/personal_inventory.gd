@@ -7,6 +7,10 @@ const Icons=Book.Icons
 const Deck=Book.Deck
 const Catalogue=preload("field_catalogue.gd")
 const Parts=preload("look_parts.gd")
+const Words=preload("game_language.gd")
+const Intake=preload("intake_folio/spread.gd")
+const TrayArt=preload("intake_folio/tray_art.gd")
+const Allotment=preload("nearshore/allotment.gd")
 const CREAM=Color("fffae9")
 const MINT=Color("167e6d")
 const YELLOW=Color("fed771")
@@ -14,7 +18,7 @@ const INK=Color("254c43")
 const TOOLS=[null,preload("res://assets/field-kit/plates/field_scanner.png"),preload("res://assets/field-kit/plates/folding_rod.png"),preload("res://assets/field-kit/plates/pulse_sidearm.png"),preload("res://assets/field-kit/plates/prism.png"),preload("res://assets/field-kit/plates/tide_wand.png")]
 const NOTES=["","Scan a specimen to add it to your library.","Cast from a fishing spot near the water.","An energy sidearm for field combat.","Focus a pulse through the prism.","Channel a spell. Hold to charge, release to cast."]
 const GROUPS={"garment":"Clothing","material":"Cartridges","pigment":"Colours","blueprint":"Blueprints","ore":"Samples","botanical":"Samples","ingredient":"Ingredients"}
-const FILTERS=["All","Gear","Fishing","Materials","Clothing","Plans","Meals"]
+const FILTERS=["All","Gear","Documents","Fishing","Materials","Clothing","Plans","Meals"]
 const COLS=6
 const COUNT=18
 const POCKET:=Rect2(51,126,706,505)
@@ -119,10 +123,14 @@ func open():
   places.clear();group="All";reader=ship.profile
  pilot_id=ship.profile;index=0;confirming={};message.hide()
  Paper.return_button(leave,1219.,78.,Book.words("Back"))
+ _portrait()
+ show();refresh()
+
+func _portrait():
+ if portrait:portrait.hide();portrait.queue_free()
  portrait=preload("inventory_portrait.gd").new()
  add_child(portrait)
  if not portrait.load_pilot(ship.walker,pilot_id):portrait.free();portrait=null
- show();refresh()
 
 func close():
  remember()
@@ -139,6 +147,26 @@ func append(sku:String,label:String,kind:String,category:String,units:int,body:S
  rows.append({"id":sku,"name":label,"group":kind,"category":category,"units":units,"note":body,"slot":slot})
  if category not in groups:groups.append(category)
 
+# These three rows live on the pilot's receipts. No stock units to buy,
+# move to the ship, discard or count against the cargo allowance.
+func _issue(p,id:String,label:String,body:String,outfit:=""):
+ var category:="Clothing" if id=="uniform" else "Documents"
+ append(Allotment.CLAIM[id],label,category,category,1,body)
+ rows.back().merge({"issue":id,"owner":p.actor,"outfit":outfit,"worn":id=="uniform" and p.card.uniform!=""})
+
+func _personal(p):
+ if p.course.completed("pass_claim"):
+  var label:=Book.words("Pilot card") if p.course.graduated else Words.t("Temporary pass","pilot-card")
+  _issue(p,"pass",label,p.card.name)
+ var room:String=p.room()
+ if p.has_key(room):
+  _issue(p,"key",Words.t("Key · %s","arrival-tray")%room,Words.t("Opens your dorm room. Keep it for your next visit.","arrival-tray"))
+ if p.course.completed("uniform_claim"):
+  var outfit:String=p.uniform_set()
+  if outfit in Parts.SUITS:
+   var status:=Words.t("Uniform · Worn" if p.card.uniform!="" else "Uniform · In wardrobe","carried-pass")
+   _issue(p,"uniform",Intake.outfit_name(outfit),status,outfit)
+
 func refresh():
  queued=false
  if not visible:return
@@ -148,13 +176,18 @@ func refresh():
  remember()
  groups.assign(["All"]);rows.clear()
  if ship.get(&"day") and ship.day.ready():
-  append("pilot-loadout",Book.words("Loadout"),"Tools","Gear",1,Book.words("Choose your weapons, tools and attachments."))
+  var p=ship.day.pilot
+  # The armory folio accepts range weapons but no court scanner loan.
+  if not p.gear.in_range() or p.gear.first("scanner")=="":
+   append("pilot-loadout",Book.words("Loadout"),"Tools","Gear",1,Book.words("Choose your weapons, tools and attachments."))
+  _personal(p)
   var glass:Dictionary=ship.study.sample()
   if not glass.is_empty():append(glass.id,glass.name,glass.group,glass.category,glass.units,glass.note)
  for slot in range(1,ship.kit.ITEMS.size()):
-  if slot==ship.kit.WAND and not ship.kit.has_wand():continue
-  const Words=preload("game_language.gd")
-  append(ship.kit.IDS[slot],Words.t(ship.kit.NAMES[slot],"field-tools"),"Tools","Gear",1,Words.t(NOTES[slot],"field-tools"),slot)
+  var id:String=ship.kit.tool_id(slot)
+  if id=="":continue
+  var body:=Words.t("Training loan","carried-pass") if id.begins_with("loan-") else Words.t(NOTES[slot],"field-tools")
+  append(id,Words.t(ship.kit.NAMES[slot],"field-tools"),"Tools","Gear",1,body,slot)
  var slots=ship.flight.avionics.world.devices
  for id in slots.FACTORY:
   var sku:String=slots.FACTORY[id]
@@ -240,9 +273,10 @@ func layout_filters():
   var b:=tabs[j]
   b.visible=FILTERS[j] in groups
   if not b.visible:continue
-  Paper.tab_button(b,FILTERS[j]==group)
-  b.add_theme_font_override("font",font)
   b.text=Book.words(FILTERS[j])
+  if FILTERS[j]=="Documents":b.text=Words.t("Documents","arrival-tray")
+  if FILTERS[j]=="Clothing" and rows.any(func(row):return row.get("issue")=="uniform"):
+   b.text=Words.t("Wardrobe","wardrobe")
   visible_tabs.append(b)
  # Keep short filters compact. Share the padding after measuring the actual
  # translations so longer names can use space left by shorter ones.
@@ -264,6 +298,8 @@ func layout_filters():
  var at:=POCKET.position+Vector2(Paper.INSET,28)
  for j in count:
   var b:=visible_tabs[j]
+  Paper.tab_button(b,FILTERS[tabs.find(b)]==group,"",clampi(floori(padding*.5),0,8))
+  b.add_theme_font_override("font",font)
   b.add_theme_font_size_override("font_size",px)
   b.position=at;b.size=Vector2(widths[j]+padding,Paper.TAB_HEIGHT)
   at.x+=b.size.x+Paper.TAB_GAP
@@ -271,7 +307,7 @@ func layout_filters():
 func art(row:Dictionary,at:Rect2,parent:Control)->Control:
  if row.id=="academy/loose-glass":return ship.study.Journal.sample_art(at,parent)
  var image:Texture2D=TOOLS[row.slot]
- if row.group=="Clothing":image=Parts.icon_for(row.id)
+ if row.group=="Clothing" and not row.has("issue"):image=Parts.icon_for(row.id)
  if row.has("plate") and ship.galley.takeaway(row.plate):
   image=preload("bakehouse/bread_art.gd").plate()
  elif row.has("plate"):
@@ -280,7 +316,10 @@ func art(row:Dictionary,at:Rect2,parent:Control)->Control:
   tile.region=Rect2((row.plate%4)*512,(row.plate/4)*320,512,320)
   image=tile
  var display:Control
- if image:
+ if row.has("issue"):
+  display=Control.new()
+  display.draw.connect(func():TrayArt.draw(display,row.issue,row.outfit,display.size*.5,display.size.x*.92))
+ elif image:
   var tile:=TextureRect.new();tile.texture=image;tile.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
   tile.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;display=tile
  elif row.group=="Modules":
@@ -309,7 +348,7 @@ func rebuild():
   if not b.visible:continue
   var row:=shown[j+offset];b.accessibility_name=row.name;b.tooltip_text=row.name
   art(row,Rect2(9,9,76,76),b)
-  if row.units>1 or (row.slot>0 and row.slot==ship.kit.slot):
+  if row.units>1 or row.get("worn",false) or (row.slot>0 and row.slot==ship.kit.slot):
    var badge:=Label.new();badge.text=str(row.units) if row.units>1 else "✓"
    badge.add_theme_stylebox_override("normal",Deck.frame(MINT,MINT,7,0,13))
    badge.add_theme_color_override("font_color",CREAM);badge.add_theme_font_size_override("font_size",18)
@@ -326,7 +365,15 @@ func update_item():
  confirming={}
  for j in COUNT:
   if cells[j].visible:style(cells[j],YELLOW if index%COUNT==j else Color("efe8cf"),INK,47,index%COUNT==j)
- if preview:preview.hide();preview.queue_free()
+ if preview:preview.hide();preview.queue_free();preview=null
+ if shown.is_empty():
+  choices=[]
+  for b in actions:b.hide()
+  if portrait:portrait.hide()
+  title.position=Vector2(820,370);title.size=Vector2(386,48)
+  title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  title.text=Words.t("Empty","kit-folio");title.tooltip_text="";note.text="";note.tooltip_text=""
+  queue_redraw();return
  var row:=shown[index]
  choices=options(row)
  var n:=choices.size()
@@ -353,7 +400,8 @@ func update_item():
   title.position=Vector2(813,320);title.size=Vector2(402,46);title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   note.position=Vector2(819,370);note.size=Vector2(390,62);note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   note.add_theme_font_size_override("font_size",19)
- if row.slot>0 and n==0:note.text=Book.words("Equip while exploring on foot.")
+ if row.slot>0 and n==0 and not row.id.begins_with("loan-"):note.text=Book.words("Equip while exploring on foot.")
+ if row.get("issue")=="uniform" and n==0:note.text+="\n"+Words.t("Can't change right now.","carried-pass")
  if row.has("plate") and "eat" not in choices:
   var reason:="Eat on foot" if not can_use(row) else "Could not save" if not ship.store.writable else "Full"
   if not row.has("storage") and (not ship.galley.connected() or ship.avatar_client.busy):reason="Checking stock"
@@ -373,7 +421,11 @@ func update_item():
   var missing:=disconnected(key)
   b.disabled=missing!=""
   if b.disabled:label=("Cargo" if key=="stow" else ship.flight.avionics.world.devices.NAMES[missing])+" offline · Fit module"
-  b.text=Book.words(label);b.position=Vector2(823,floor_y+i*55);b.size=Vector2(373,48)
+  match key:
+   "show_pass":b.text=Words.t("Show pilot card" if ship.day.pilot.course.graduated else "Show pass","carried-pass")
+   "wear","remove":b.text=Words.t("Wear" if key=="wear" else "Take off","wardrobe")
+   _:b.text=Book.words(label)
+  b.position=Vector2(823,floor_y+i*55);b.size=Vector2(373,48)
   var risk:=key in ["discard","release"]
   Paper.command_button(b,i==0 and not risk,i==0,risk)
  queue_redraw()
@@ -385,7 +437,20 @@ func disconnected(action:String)->String:
 func on_board()->bool:
  return ship._on_deck(true) and not ship.crew.bridge.guest and not ship.suspended_for_focus and not ship.transit_locked and not ship.quick.visible and not ship.eva.active and not ship.fighter.active and not ship.galley.visible and not ship.rover.driving
 
+func _issue_options(row:Dictionary)->Array:
+ if not ship.day.ready():return []
+ var p=ship.day.pilot
+ if row.owner!=p.actor or not p.course.completed(row.id):return []
+ if row.issue=="pass":return ["show_pass"]
+ if row.issue!="uniform" or row.outfit!=p.uniform_set():return []
+ var f=ship.fitting
+ if f.active or f.returning or f.preview_installed or ship.avatar_client.wearing or ship.eva.active or ship.transit_locked:return []
+ if ship.walker.avatar_owner!=pilot_id or not is_instance_valid(ship.walker.visual):return []
+ if p.gear.in_range() or ship.day.suit.outfit.wearing(ship.walker):return []
+ return ["remove" if p.card.uniform!="" else "wear"]
+
 func options(row:Dictionary)->Array:
+ if row.has("issue"):return _issue_options(row)
  if row.id=="pilot-loadout":
   if not ship.day.ready():return []
   return ["rack","ship_wall"] if on_board() and ship.day.deck.personal_storage() else ["rack"]
@@ -421,6 +486,7 @@ func options(row:Dictionary)->Array:
 
 func can_use(row:Dictionary)->bool:
  if not row.has("plate") and row.slot==0:return false
+ if row.slot>0 and ship.kit.tool_id(row.slot)!=row.id:return false
  if (ship.harbour.active or ship.frontier.active) or ship.suspended_for_focus or ship.transit_locked or ship.crew.seat or ship.quick.visible or ship.eva.active or ship.fighter.active or ship.galley.visible or ship.rover.driving:return false
  if row.has("plate"):
   return ship.walker.is_on_floor() and (ship.kit.available(true) or ship._on_deck(true))
@@ -465,6 +531,23 @@ func action_press(i:int):
 func execute(row:Dictionary,key:String):
  var issue:=""
  match key:
+  "show_pass":
+   if not ship.day.desk.open("card"):feedback(Words.t("Try again or come back later.","arrival-tray"))
+   return
+  "wear","remove":
+   var p=ship.day.pilot
+   var old:String=p.card.uniform
+   var outfit:String=p.uniform_set() if key=="wear" else ""
+   # As in the wardrobe, reject an unsupported rig before saving. A
+   # rejected save must leave the original appearance and hook intact.
+   if not ship.fitting.show_set(outfit):
+    ship.fitting.show_set(old)
+    feedback(Words.t("Can't change right now.","carried-pass"));return
+   if not p.change_uniform(outfit):
+    ship.fitting.show_set(old)
+    feedback(Book.words("Could not save"));return
+   ship.fitting.equipped_set=p.card.uniform
+   message.hide();_portrait();refresh();return
   "rack":
    ship.day.desk.open("inventory");return
   "ship_wall":
@@ -508,6 +591,7 @@ func execute(row:Dictionary,key:String):
  feedback(issue if issue!="" else {"eat":"Eaten","stow":"Moved to cargo","discard":"Discarded","release":"Released","tank":"In aquarium"}[key]+"   ·   "+row.name)
 
 func turn(direction:int):
+ if shown.is_empty():return
  var count:=ceili(shown.size()/float(COUNT))
  index=mini(shown.size()-1,posmod(floori(index/float(COUNT))+direction,count)*COUNT+index%COUNT)
  rebuild()
@@ -534,6 +618,7 @@ func handle(e:InputEvent)->bool:
  elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
   if shown.size()>COUNT:turn(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
  elif e.is_action_pressed("ui_up",true) or e.is_action_pressed("ui_down",true) or e.is_action_pressed("ui_right",true) or e.is_action_pressed("ui_left",true):
+  if shown.is_empty():return true
   var old:=index
   if e.is_action_pressed("ui_down",true):index=mini(index+COLS,shown.size()-1)
   elif e.is_action_pressed("ui_up",true):index=maxi(0,index-COLS)

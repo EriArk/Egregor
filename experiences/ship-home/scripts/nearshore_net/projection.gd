@@ -149,15 +149,46 @@ static func _effects(local: Dictionary, reg: Dictionary, rows: Array, head: Dict
 
 static func merge(course: Course, career: Career, data: Dictionary, rows: Array, head: Dictionary = {}) -> Dictionary:
 	var owner: String = data.player_id
-	var before := course.snapshot()
-	var next := Course.new()
-	if not next.restore(before, owner) or career.owner != owner:
+	var lessons := course.snapshot()
+	if lessons.get("owner") != owner or career.owner != owner:
 		return {"problem": "identity_changed"}
-	var events: Array = before.events.duplicate()
+	# Validate the server history on its own. A local draft must neither
+	# fill a hole in a reply nor acquire historical status from a set union.
+	var receipts := Wire.Lessons.read(data.lessons, data.issued)
+	if receipts.is_empty():
+		return {"problem": "course_conflict"}
+	var changed: bool = data.issued and not course.graduated
+	lessons.graduated = data.issued or course.graduated
+	# The local tray can be open when a different installation reports
+	# the original, indivisible 84 delivery. Translate that independent
+	# receipt only into the unfinished local tray, keeping its witnesses.
+	# The remote head and any already delivered kit stay byte-for-byte intact.
+	if course.recorded("allot") and not course.recorded("badge") \
+			and receipts.prior.has("badge") and Course.Plan.legacy_delivery(receipts.ledger):
+		for claim: String in Course.Plan.TRAY:
+			if not course.recorded(claim):
+				lessons.events.append(claim)
+				lessons.remote.append(claim)
 	for event: String in data.lessons:
-		if event not in events:
-			events.append(event)
-	if not next.restore_summary({"owner": owner, "events": events, "graduated": data.issued or course.graduated}, owner):
+		if not course.recorded(event):
+			# Keep a whole 84 delivery whole. The head retains individual
+			# acknowledgements while a new account catches up. Adding even
+			# one to the old snapshot would turn it into a partial tray.
+			if event in Course.Plan.TRAY and course.carried("badge") and course.completed(event):
+				continue
+			# An old signed save has both gates implicitly. While catching
+			# up across a batch boundary, keep a lone confirmed gate in the
+			# journal head until both can be stored in the signed snapshot.
+			if course.completed(event) and event in Course.Plan.NEW_FACTS and not receipts.ledger.has_all(Course.Plan.NEW_FACTS):
+				continue
+			lessons.events.append(event)
+			lessons.remote.append(event)
+			changed = true
+		if receipts.prior.has(event) and not course.carried(event):
+			lessons.prior.append(event)
+			changed = true
+	var next := Course.new()
+	if not next.restore(lessons, owner):
 		return {"problem": "course_conflict"}
 	var local := career.snapshot()
 	var rules := Career.rules()
@@ -191,7 +222,7 @@ static func merge(course: Course, career: Career, data: Dictionary, rows: Array,
 	var effects := _effects(local, reg, rows, head)
 	if effects.has("problem"):
 		return effects
-	var covers: bool = effects.covers and data.stage == Wire.stage(events, next.graduated) and reg.applied == local.applied
+	var covers: bool = effects.covers and data.stage == Wire.stage(lessons.events, next.graduated) and reg.applied == local.applied
 	# A slow response cannot select a different title over a later local choice.
 	if title == "" and reg.title != "":
 		local.title = reg.title
@@ -201,7 +232,7 @@ static func merge(course: Course, career: Career, data: Dictionary, rows: Array,
 	if restored.score(Catalog.MAGIC) > 0 and not next.has_wand():
 		return {"problem": "wand_required"}
 	return {
-		"course": next.snapshot() if next.summary() != course.summary() else {},
+		"course": next.snapshot() if changed else {},
 		"career": local if old_check != local.check else {},
 		"import_keel": covers or not effects.displaced.is_empty(), "displaced": effects.displaced,
 		"replacements": effects.replacements, "seen": seen, "capped": capped

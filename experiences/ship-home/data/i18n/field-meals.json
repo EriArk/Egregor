@@ -1,0 +1,19 @@
+[
+  ["Field kitchen","Полевая кухня","野外厨房","Cocina de campaña","Cozinha de campo","野外炊事場"],
+  ["Researcher #%d","Исследователь №%d","研究员 %d","Investigador n.º %d","Pesquisador nº %d","研究員 %d"],
+  ["Two packed portions","Обед на двоих","两份便当","Comida para dos","Almoço para dois","二人分の昼食"],
+  ["Choose dishes","Выбрать блюда","选择菜品","Elegir platos","Escolher pratos","料理を選ぶ"],
+  ["Packed · %d","С собой · %d","携带份数 · %d","En la bolsa · %d","Na bolsa · %d","手持ち · %d"],
+  ["Choose for #1","Выбрать для №1","选给 1 号","Elegir para el nº 1","Escolher para o nº 1","1 番に選ぶ"],
+  ["Serve both · +%d cr","Подать обоим · +%d кр.","上两份餐 · +%d 信用点","Servir a ambos · +%d cr","Servir aos dois · +%d cr","二人に配る · +%d Cr"],
+  ["Lunch served · +%d cr","Обед подан · +%d кр.","午餐已送达 · +%d 信用点","Comida servida · +%d cr","Almoço servido · +%d cr","昼食を配った · +%d Cr"],
+  ["The lab pays %d cr for lunch for two.","Лаборатория заплатит %d кр. за обед на двоих.","实验室为两份午餐支付 %d 信用点。","El laboratorio paga %d cr por la comida de los dos.","O laboratório paga %d cr pelo almoço dos dois.","研究所が昼食二人分の代金 %d Cr を支払う。"],
+  ["One portion per person. Both will come from your packed meals.","Каждому по порции из твоих запасов.","每人一份，均从你带的便当中扣除。","Una ración de tus provisiones para cada uno.","Uma porção das suas provisões para cada um.","手持ちの食事から一人に一食ずつ配る。"],
+  ["%s · %d points required","%s · нужно %d очков","%s · 需要 %d 点","%s · se necesitan %d puntos","%s · requer %d pontos","%s · %d ポイント必要"],
+  ["Pack two cooked portions in the ship’s galley.","На камбузе приготовь и упакуй две порции.","在飞船厨房做好并打包两份餐。","Prepara dos raciones para llevar en la cocina de la nave.","Prepare duas porções para levar na cozinha da nave.","船の調理室で二食分の料理を包もう。"],
+  ["The lab has no funds left for meals.","У лаборатории пока нет денег на обед.","实验室暂时没有餐费预算。","Al laboratorio no le queda presupuesto para comidas.","O laboratório está sem verba para refeições.","研究所に食費の余裕がない。"],
+  ["The team has eaten.","Группа уже пообедала.","队员已经吃过了。","El equipo ya ha comido.","A equipe já almoçou.","二人は食事を済ませた。"],
+  ["Couldn’t save. Both portions are still yours.","Не удалось сохранить. Обе порции остались у тебя.","保存失败。两份餐都还在你手里。","No se pudo guardar. Conservas las dos raciones.","Não foi possível salvar. Você ainda tem as duas porções.","保存できなかった。二食とも手元に残っている。"],
+  ["Meet both researchers at the camp desk.","Оба исследователя должны быть у стола в лагере.","两位研究员都要在营地工作台旁。","Reúnete con ambos investigadores en la mesa del campamento.","Encontre os dois pesquisadores na mesa do acampamento.","野営地の机で研究員二人と合流しよう。"],
+  ["The order changed. Check the table again.","Заказ изменился. Проверь состав обеда.","订单已变更。请重新确认餐点。","El pedido cambió. Revisa los platos.","O pedido mudou. Confira os pratos.","注文が変わった。献立を確認しよう。"]
+]

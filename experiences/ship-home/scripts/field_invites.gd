@@ -4,6 +4,7 @@ extends Control
 const Deck=preload("res://scripts/world_paper.gd")
 const Session=preload("res://addons/avatar/world_session.gd")
 const Team=preload("link_team.gd")
+const Language=preload("game_language.gd")
 const KINDS=["party","crew","world"]
 const TITLES=["Party","Crew","World"]
 const ICONS=["user","ship","chart"]
@@ -81,6 +82,7 @@ func sync():
  _fresh()
 
 func _crew_lost(reason:String):
+ ship.crew.bridge.cancel_on_loss()
  if reason in ["crew_only","captain_away"]:directory.refresh()
 
 func _roster():
@@ -134,11 +136,18 @@ func _result(action:String,reason:String):
 
 func board():
  var bridge=ship.crew.bridge
+ latest=""
  if bridge.guest or bridge.waiting:
   bridge.return_home(desk.t("Back on your ship"))
  else:
   var reason=bridge.request_board()
-  if reason:latest=reason;redraw();return
+  if reason:
+   if visible:
+    # The standing notice follows the captain's next checkpoint.
+    if not bridge.unavailable():latest=reason
+    redraw()
+   else:ship.notify(reason)
+   return
   ship.notify(desk.t("Boarding when the captain connects…"))
  desk.in_menu=false;desk.close()
 
@@ -291,11 +300,16 @@ func redraw():
  var place_status=_world_note() if kind=="world" else ""
  var peers=directory.tickets.map(func(row):return desk.link.address_book.get(row.peer,{}).get("name",""))
  var snapshot=[section,desk.link.target,friend.get("name",""),peers,directory.roster,directory.tickets,confirm,world_ok,place_status,_policy(),active.world,active.members.duplicate(),ship.crew.net.members.duplicate(),ship.crew.roles.duplicate(),ship.crew.bridge.guest,ship.crew.bridge.waiting]
+ var bridge=ship.crew.bridge
+ var closed=kind=="crew" and bridge.unavailable()
+ snapshot.append(closed)
+ snapshot.append(ship.outside)
  var shore=ship.region_session.shore
  var stops:Array=shore.campus.options(shore,kind)
  snapshot.append(stops)
  desk.info.text=latest if latest else "Choose a friend on the left to invite them."
- if section==1 and ship.crew.group and not latest:
+ if closed and ship.crew.group and not latest:desk.info.text=desk.t(ship.crew.net.status)
+ elif section==1 and ship.crew.group and not latest:
   var hint="Centre helm" if ship.crew.captain else ("Take a seat or use Stations" if ship.crew.bridge.guest else "Board from your parked ship")
   if ship.crew.bridge.waiting:hint="Boarding when the link is ready…"
   desk.info.text=desk.t(ship.crew.net.status)+"    /    "+desk.t(hint)
@@ -326,13 +340,14 @@ func redraw():
    if OS.has_environment("EGREGORE_TITLE") and desk.link.address_book.size()>desk.link.access.LIMIT:
     note(desk.t("Only %d contacts can be synced at once.")%desk.link.access.LIMIT,Deck.GOLD)
   elif _policy()=="Public":note("Meet pilots in your region or invite a friend here.")
+ elif closed:
+  note(bridge.access_notice(),Deck.GOLD)
  elif not members:
   if kind=="crew":_crew_card()
   else:_seats([],false)
   note(["Travel together between regions. Each pilot flies their own ship.","Invite friends to unlock navigation, engineering and the fighter."][section])
- if kind=="crew" and members and not leader:
-  var b=ship.crew.bridge
-  action("Return to my ship" if b.guest else ("Cancel boarding" if b.waiting else "Board captain’s ship"),"ship",board,Deck.GOLD)
+ if kind=="crew" and members and not leader and (not closed or bridge.guest or bridge.waiting):
+  action("Return to my ship" if bridge.guest else ("Cancel boarding" if bridge.waiting else "Board captain’s ship"),"ship",board,Deck.GOLD)
  shore.campus.buttons(self,kind,stops)
  var has_offer=false
  for row in directory.tickets:
@@ -343,7 +358,8 @@ func redraw():
    action(desk.t("Withdraw")+"   ·   "+who,"clear",send.bind("cancel",row),Deck.ROSE).set_meta("field_action","cancel"+row.ticket)
   else:
    var place:String="   ·   "+ship.flight.Regions.NAMES[int(row.world.get_slice(".",1))] if kind=="world" else ""
-   var caption="Join & board" if kind=="crew" else "Join"
+   var boarding=kind=="crew" and not ship.outside
+   var caption=Language.t("Join & request boarding","crew-access") if boarding else "Join"
    if kind=="world":
     place+="   ·   "+desk.t(row.visibility.capitalize())
     if confirm=="world:"+row.ticket:caption="Confirm"
@@ -360,7 +376,7 @@ func redraw():
     var button:=Button.new()
     ticket.add_child(button);button.set_meta("field_action",op+row.ticket)
     button.text=desk.t(caption if accept else "Decline")
-    button.custom_minimum_size=Vector2(184 if accept and kind=="crew" else 135,44)
+    button.custom_minimum_size=Vector2(257 if accept and boarding else 135,44)
     button.clip_text=true;button.add_theme_font_size_override("font_size",16)
     button.accessibility_name=button.text+"  "+who+place
     Deck.button(button,"next" if accept else "clear",Deck.GOLD if accept else Deck.ROSE,5)
@@ -369,8 +385,8 @@ func redraw():
   var name=friend.name
   if kind!="world" or world_ok:action((desk.t("Confirm") if confirm==desk.link.target else desk.t("Invite %s")%name)+"   ·   "+desk.t(TITLES[section]),ICONS[section],send.bind("invite",{})).set_meta("field_action","invite"+desk.link.target)
  if members:
-  if kind=="crew":_crew_card()
-  elif not latest and not confirm and not desk.link.voice and not desk.link.radio.notice and not desk.link.detail:desk.info.text=desk.t("Party   ·   %d / 4 pilots   ·   Each pilot flies their own ship.")%members.size()
+  if kind=="crew" and not closed:_crew_card()
+  elif kind=="party" and not latest and not confirm and not desk.link.voice and not desk.link.radio.notice and not desk.link.detail:desk.info.text=desk.t("Party   ·   %d / 4 pilots   ·   Each pilot flies their own ship.")%members.size()
   _seats(members,kind=="crew")
   var caption:String=desk.t("Disband %s" if leader and members.size()==1 else "Leave %s")%desk.t(TITLES[section])
   action((desk.t("Confirm")+" · " if confirm=="leave" else "")+caption,"exit",send.bind("leave",{}),Deck.ROSE).set_meta("field_action","leave")
@@ -493,7 +509,7 @@ func send(verb:String,row:Dictionary):
   if not desk.link.address_book.has(desk.link.target):return
   msg.friend=desk.link.target
  elif row:msg.ticket=row.ticket
- accepting_crew=kind=="crew" and verb=="accept"
+ accepting_crew=kind=="crew" and verb=="accept" and not ship.outside
  latest="Sending…"
  var actual=kind=="world" and verb=="invite"
  if not directory.send(msg,session.world if actual else "egregore.0",session.visit if actual else ""):latest="Sign in to the OctoFox service."

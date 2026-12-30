@@ -4,6 +4,7 @@ extends RefCounted
 ## inventory or second journal behind these scenes.
 const Visit = preload("recess.gd")
 const Site = Visit.Site
+const Archive = preload("field_archive.gd")
 const Guide = preload("../academy_day/guide.gd")
 const MARKS := ["reception","portal","yard"]
 const ICONS := {"cafe":"tea", "dorm":"user", "archive":"chart"}
@@ -38,6 +39,7 @@ var failed := false
 var _name := ""
 var _retry := ""
 var _rest_choices := []
+var _field := {}
 
 
 func open(day, id: String) -> bool:
@@ -53,10 +55,13 @@ func open(day, id: String) -> bool:
 			scene = "letter"
 		Visit.CHART:
 			scene = "scroll"
+			_field = Archive.record(day.pilot.world)
 	return true
 
 
 func choices() -> Array:
+	if scene == "scroll" and not _field.is_empty():
+		return ["First sketch",_field.choice]
 	return _rest_choices if not _rest_choices.is_empty() else TABS.get(scene,[])
 
 
@@ -111,7 +116,10 @@ func act() -> bool:
 				scene = "keel" if index == 0 else "wing"
 		"keel": scene = "boat"
 		"wing": scene = "glider"
-		"scroll": scene = "trace"
+		"scroll":
+			if field_page():
+				return false
+			scene = "trace"
 		"trace":
 			if offset(index).is_zero_approx():
 				scene = "joined"
@@ -162,6 +170,10 @@ func _line() -> Array:
 		_: return ["The same landing place", "Both ends line up. Under the soft mat, the old paving is still there. The arch was already standing when the first roof went up.", CLOSE]
 
 
+func field_page() -> bool:
+	return scene == "scroll" and index == 1 and not _field.is_empty()
+
+
 func page() -> Dictionary:
 	var line := _line()
 	var note := ""
@@ -172,6 +184,12 @@ func page() -> Dictionary:
 	var titles := []
 	for title: String in choices():
 		titles.append(Visit.t(title))
+	if field_page():
+		return {"scene":scene, "index":index, "tabs":titles, "place":place, "icon":"scan",
+				"location":Guide.text(Guide.LANDMARKS[place]), "title":_field.title,
+				"heading":Visit.t("Olin’s notes"), "body":_field.line, "after_rest":false,
+				"verb":Visit.t("Locate the lab"), "caption":_field.note, "failed":false,
+				"garnish":false, "traffic":traffic, "survey":_field}
 	var after_rest := not _rest_choices.is_empty()
 	return {"scene":scene, "index":index, "tabs":titles, "place":place, "icon":ICONS[place],
 			"location":Guide.text(Guide.LANDMARKS[place]), "title":Visit.t(TITLES[place]),

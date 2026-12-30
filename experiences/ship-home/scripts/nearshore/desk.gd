@@ -8,6 +8,7 @@ const Presentation = preload("../pilot_card/presentation.gd")
 const Kit = preload("../kit_folio/folio.gd")
 const Commission = preload("../armory/commission.gd")
 const Duty = preload("../registry/duty.gd")
+const Tray = preload("../intake_folio/tray.gd")
 const Intake = preload("../intake_folio/folio.gd")
 const Clinic = preload("../clinic_folio/folio.gd")
 const BreakFolio = preload("../campus_break/folio.gd")
@@ -31,10 +32,15 @@ var _payment_note := ""
 var _smith_dirty := false
 var _smith_ok := false
 var _smith_notice := ""
+var _tray: Tray
+var _tray_ward := 0
+var _tray_pilot := 0
 var _intake: Intake
+var dressing := preload("dressing.gd").new()
 var _clinic: Clinic
 var _map: Atlas
 var _break_page: BreakFolio
+var _archive_visit: Recess
 var _rest: Recess
 var _session := {}
 var _portrait: Portrait
@@ -60,23 +66,97 @@ func _init_pass() -> void:
 		_pass.present_requested.connect(_show.bind(true))
 		_pass.group_requested.connect(_show.bind(false,true))
 
-func _start_form(p: Pilot, mirror: bool) -> bool:
-	if not p.course.completed("rise") or p.course.completed("register") != mirror \
+# A tray belongs to this specific visit. A re-created reception or another
+# active pilot at the very same coordinates cannot use its open sheet.
+func _at_tray(p: Pilot) -> bool:
+	if not p.active() or not p.course.completed("allot") or not h.day.ashore() \
+			or h.riding or h.walker.seated or h.transit_locked or h.suspended_for_focus \
+			or h.closing or h.comms.visible or h.day.opening.busy():
+		return false
+	var isle = h.day.grounds()
+	return isle != null and not isle.tram.riding() and _tray_ward == h.day._ward \
+			and _tray_ward == isle.get_instance_id() and _tray_pilot == p.get_instance_id() \
+			and h.day.fixtures.reaches("pass_tray",isle.origin.to_local(h.walker.global_position))
+
+
+func _start_tray(p: Pilot) -> bool:
+	_tray_ward = h.day._ward
+	_tray_pilot = p.get_instance_id()
+	if not _at_tray(p):
+		return false
+	if not is_instance_valid(_tray):
+		_tray = Tray.new()
+		_mount(_tray)
+		_tray.take_requested.connect(_receive)
+	_current = _tray
+	if not _contents(p):
+		return false
+	if h.sound.enabled:
+		h.sound.cue("relay",-11.,.93)
+	return true
+
+
+func _contents(p: Pilot, error := "") -> bool:
+	var bag: Array[String] = []
+	for item: Dictionary in p.gear.inventory():
+		if not item.on_wall:
+			bag.append(Pilot.Passport.Catalog.card(item.sku).name)
+	_revision = h.day._revision
+	return _tray.bind_items({"items":p.remaining(),"room":p.room(),"name":p.card.name,
+			"outfit":p.uniform_set(),"bag":bag},_revision,error)
+
+
+func _receive(id: String, revision: int) -> void:
+	if kind != "tray" or _current != _tray or revision != _revision:
+		return
+	if not _owned(revision):
+		back()
+		return
+	var p: Pilot = h.day.pilot
+	if not _at_tray(p):
+		back()
+		return
+	var ok := p.collect_item(id)
+	if ok:
+		if h.sound.enabled:
+			h.sound.cue("pier_waybill",-14.,1.17)
+		h.day.refresh_guide()
+	var error := "" if ok else Tray.Sheet.t("Try again or come back later.")
+	if not _contents(p,error):
+		back()
+
+
+func _start_form(p: Pilot) -> bool:
+	if not p.course.completed("settle") or not p.course.completed("register") \
 			or not h.day.ashore() or not h.arrival_identity_resolved:
 		return false
 	if not is_instance_valid(_intake):
 		_intake = Intake.new()
 		_mount(_intake)
 		_intake.confirm_requested.connect(_confirm)
+		_intake.appearance_requested.connect(_appearance)
 	_current = _intake
-	return _intake.bind_models(h.walker,_personal(),h.fitting.equipped_set,mirror)
+	return _intake.bind_models(h.walker,_personal(),h.fitting.equipped_set,true)
+
+func _appearance(version: int) -> void:
+	if kind != "mirror" or _intake != _current or not _owned(version):
+		back()
+		return
+	_intake.hide()
+	kind = "appearance"
+	if not dressing.start(self,true):
+		dressing._return_to_mirror(self)
+		return
+	_current.show()
+	fit()
+
 
 func _confirm(spoken: String, call: String, outfit: String, revision: int) -> void:
-	if kind not in ["intake","mirror"] or not _owned(revision) or not h.day.ashore():
+	if kind != "mirror" or not _owned(revision) or not h.day.ashore():
 		back()
 		return
 	var p: Pilot = h.day.pilot
-	if not p.confirm(spoken,call,outfit,kind == "mirror"):
+	if not p.confirm(spoken,call,outfit,true):
 		if not _intake.retry(revision):
 			back()
 		return
@@ -196,8 +276,9 @@ func _stock() -> Dictionary:
 	var p: Pilot = h.day.pilot
 	var page := _personal()
 	page.merge({"wand":p.course.has_wand(),"favorites":p.card.favorites.duplicate(),
-		"dorm": not p.course.graduated and p.course.completed("badge")})
+		"dorm":p.course.completed("settle")})
 	if kind == "smith":
+		page["can_try"] = h.day.tryout.can_request
 		page["trade"] = _at_counter() and not h.computer.wallet.pending() and not p.gear.in_range()
 		page["credits"] = h.computer.wallet.armory_total()
 		page["materials"] = h.store.drift.stock.duplicate()
@@ -251,7 +332,7 @@ func _start_map(page: String, focus: String) -> bool:
 		_map.inspected.connect(_saw)
 		_map.works_requested.connect(_adjust_works)
 	_current = _map
-	return _map.bind_pilot(h,page,focus,h.day.chosen)
+	return _map.bind_pilot(h,page,focus,h.day.marker())
 
 func _adjust_works(order: Dictionary) -> void:
 	if _current != _map or kind != "map" or not _owned(_revision) or not h.day.ashore():
@@ -270,7 +351,7 @@ func _pin(command: String, id: String, point: Vector3) -> void:
 		return
 	if h.day.pin(command,id,point):
 		_revision = h.day._revision
-		_map.set_marker(h.day.chosen)
+		_map.set_marker(h.day.marker())
 
 func _saw(section: String, packet: Dictionary) -> void:
 	if _current != _map or not _owned(_revision) or not h.day.ashore():
@@ -289,14 +370,19 @@ func _begin(page: String, part: String, focus: String) -> bool:
 				_break_page = BreakFolio.new()
 				_mount(_break_page)
 				_break_page.stay_requested.connect(_stay)
+				_break_page.lab_requested.connect(_lab_chart)
 			_current = _break_page
 			return _break_page.bind_models(h.day,part)
 		"map":
 			return _start_map(part,focus)
 		"clinic","capsules","council":
 			return _start_visit(p,page)
-		"intake","mirror":
-			return _start_form(p,page == "mirror")
+		"tray":
+			return _start_tray(p)
+		"mirror":
+			return _start_form(p)
+		"appearance":
+			return dressing.start(self,false)
 		"card":
 			_init_pass()
 			_current = _pass
@@ -370,7 +456,9 @@ func open(page: String, part := "", focus := "") -> bool:
 	var from_page: String = menu.page if h.paused else ""
 	if from_page not in ["","root","inventory"]:
 		return false
-	source = from_page
+	# Continue after a failed quit opens the original arrival fitting.
+	# Both Back and confirmation hand control to the opening sequence.
+	source = "" if page == "appearance" else from_page
 	if not _begin(page,part,focus):
 		dismiss()
 		return false
@@ -387,11 +475,17 @@ func fit() -> void:
 		_current.fit(h.get_viewport().get_visible_rect().size)
 
 func handle(e: InputEvent) -> void:
-	if not is_instance_valid(_current) or not h.day.ready() or h.day.pilot.actor != _owner:
+	# A read-only store temporarily makes ready() false. Keep this pilot's
+	# private preview usable, with all writes still checked by the profile.
+	if not is_instance_valid(_current) or not h.day.pilot or h.day.pilot.actor != _owner \
+			or not (h.day.ready() or (kind == "appearance" and not h.store.writable and dressing._live(self))):
 		back()
 		return
 	if not _current.handle_event(e) and e.is_action_pressed("pause_ship"):
-		back()
+		if kind == "appearance":
+			dressing.depart(self)
+		else:
+			back()
 	if kind == "smith":
 		poll_smith()
 
@@ -403,7 +497,45 @@ func surface() -> String:
 			return kind+"/"+str(_current.layout().get("page",""))
 	return kind
 
+# A chart opened from a filed survey occupies the same modal slot. It
+# shows the actual port without setting a marker, course or appointment.
+func _lab_chart(visit: Recess) -> void:
+	if kind != "recess" or _current != _break_page or visit.key != Recess.CHART:
+		return
+	if not _owned(_revision) or not visit.current():
+		back()
+		return
+	var contact := str(preload("../expedition_duty/plan.gd").LAB)
+	if not _start_map("atlas",contact) or _map.layout().get("key") != contact:
+		_current = _break_page
+		_break_page.lab_unavailable()
+		return
+	_archive_visit = visit
+	_break_page.hide()
+	kind = "map"
+	_map.show()
+	fit()
+
+
+func _return_to_archive() -> bool:
+	var visit := _archive_visit
+	_archive_visit = null
+	if kind != "map" or not _owned(_revision) or not visit.current():
+		return false
+	if not _break_page.bind_models(h.day,Recess.CHART) or not _break_page.return_to_records():
+		_break_page.clear_profile()
+		return false
+	_map.hide()
+	_current = _break_page
+	kind = "recess"
+	_break_page.show()
+	fit()
+	return true
+
+
 func back() -> void:
+	if _archive_visit and _return_to_archive():
+		return
 	var previous := source
 	dismiss()
 	if not h.paused or h.menu.page != "campus":
@@ -414,13 +546,20 @@ func back() -> void:
 		h.menu.build(previous)
 
 func dismiss() -> void:
+	_archive_visit = null
 	_counter = {}
 	_audience = {}
 	if kind == "smith":
 		h.computer.wallet.armory.cancel()
 		_smith_dirty = false
 		_smith_notice = ""
-	if is_instance_valid(_intake) and _intake == _current:
+	if is_instance_valid(_tray) and _tray == _current:
+		_tray.clear_profile()
+	_tray_ward = 0
+	_tray_pilot = 0
+	if kind == "appearance":
+		dressing.clear_page()
+	if is_instance_valid(_intake) and (_intake == _current or kind == "appearance"):
 		_intake.clear_profile()
 	if is_instance_valid(_current):
 		_current.hide()
@@ -435,8 +574,9 @@ func dismiss() -> void:
 func clear() -> void:
 	stand()
 	dismiss()
+	dressing.forget()
 	_session = {}
-	for page in [_pass,_kit,_intake,_clinic,_map,_break_page]:
+	for page in [_pass,_kit,_intake,_tray,_clinic,_map,_break_page]:
 		if is_instance_valid(page):
 			page.clear_profile()
 	_drop()

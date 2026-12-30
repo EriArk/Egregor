@@ -32,7 +32,7 @@ static func append_pages(book)->void:
  if not delivery.is_empty():
   steps.append([pay.t("Delivery complete")+"  ·  "+pay.t("%d cr")%delivery.fee,true])
  if pay.facts.has("study"):
-  steps.append([trip.text("COLLECTED" if pay.facts.study.sample else "DISCOVERY")+"  ·  "+trip.good(pay.facts.study.id),true])
+  steps.append([trip.text("COLLECTED" if pay.facts.study.sample else "DISCOVERY")+"  ·  "+pay.study_name(pay.facts.study),true])
  elif pay.research_done():steps.append([trip.text("Discoveries"),true])
  var hint:String=pay.t("Sella is by the pier on Echo Orchard. She has two apple trees and a long way to go. Ask her about them.")
  if lead:
@@ -57,6 +57,8 @@ static func voyage(book)->Dictionary:
  var steps:=[]
  var art:="cabin"
  var commands:=[]
+ var terms:=[]
+ var route:Dictionary={}
  var stage:String=trip.text(trip.TITLES[id][0])
  if book.archive:
   hint=trip.text("Voyage complete")
@@ -76,33 +78,66 @@ static func voyage(book)->Dictionary:
    elif trip.can_finish_scan():commands.append("scan")
    commands.append("hide")
   else:commands.append("resume")
-  if trip.paid!="":steps.append([trip.receipt(),true])
-  if id in ["booking","chart","approach","receipt"]:
-   art="docking" if id in ["chart","approach"] else "yard"
-   if id=="booking":steps.append([trip.text("Choose your first trip"),false])
-   if id!="receipt":steps.append([trip.text("Fly to a landing pad"),false])
-   if not book.ship.computer.freight.manifest().is_empty():steps.append([trip.text("Delivery"),false])
-   steps.append([trip.text("Island survey"),false])
+  # One job or one reading. Terms belong to the real bill of lading,
+  # never to a second checklist or a second payout.
+  var pay=trip.payday
+  var order:Dictionary=book.ship.computer.freight.manifest()
+  var proof:Dictionary=trip._filed("delivery")
+  var study:Dictionary=trip._filed("study")
+  if id=="finish" or (p.decision=="unset" and (not proof.is_empty() or not study.is_empty())):
+   var field:bool=p.field_only if id=="finish" else not study.is_empty() and (proof.is_empty() or pay.facts.get("first")=="study")
+   art="scanner" if field else "docking"
+   stage=trip.text("Voyage report")
+   if field:
+    var specimen:String=trip.sample if trip.sample!="" else trip.reading if trip.reading!="" else study.get("id","")
+    steps.append([trip.text("Report for Dr. Neri · %s")%trip.good(specimen),true])
+   else:
+    steps.append([trip.receipt() if trip.paid!="" else pay.route_label(proof),true])
+    if not proof.is_empty() and (id!="finish" or trip.lot==proof.id):
+     terms=[pay.t("Paid  ·  +%d cr")%proof.fee,pay.received_note(proof.dest,true)]
+   if book.ship.outside:hint=trip.text("Return aboard for your voyage report.")
+  elif not order.is_empty():
+   route=order
+   art="freight"
+   stage=trip.text("Delivery")
+   steps.append([pay.route_label(order),false])
+   terms=[pay.offer_status({"shipment":order})]
+   hint=pay.route_note(order) if order.stage==2 or book.ship.flight.avionics.world.devices.online() else trip.description()
+  elif p.field_only or (p.decision=="unset" and (trip._recorded_scan()!="" or not trip._stock().is_empty())):
+   art="scanner";stage=trip.text("Island survey")
+   var scan:String=trip._recorded_scan()
+   var stock:Array=trip._stock()
+   if not stock.is_empty():
+    var key:String=book.ship.store.last_scan if book.ship.store.last_scan in stock else stock[0]
+    steps.append([trip.text("COLLECTED")+"  ·  "+trip.good(key),true])
+    hint=trip.text("A recorded discovery or a sample is enough. You keep the sample.")
+   elif scan!="":
+    steps.append([trip.text("DISCOVERY")+"  ·  "+trip.good(scan),true])
+    hint=trip.reading_hint(scan)
+   else:steps.append([trip.text("Dr. Neri can use a reading from any island."),false])
   else:
-   art="scanner" if id!="hold" else "materials"
-   if trip.can_finish_scan():
-    steps.append([trip.text("DISCOVERY")+"  ·  "+trip.good(trip._recorded_scan()),true])
-   elif id in ["shore","scanner","sample"]:steps.append([stage,false])
-   if id=="hold" and not p.field_only:steps.append([trip.text("Cargo & recipes"),false])
-   if trip.sample!="":steps.append([trip.good(trip.sample),true])
-  steps.append([trip.text("Return aboard for your voyage report."),false])
-  if coach.voyage and trip.service_stop<0 and not coach.cue.is_empty() and coach.cue[4]==coach.step and trip.story.preview<=0.:
-   hint=coach.cue[2]
-   stage=coach.cue[1]
-  if trip.can_finish_scan():
-   stage=trip.text("Island survey")
-   hint=trip.text("Bring a sample aboard or finish with your recorded discovery.")
+   var quote:Dictionary=trip.proposal()
+   art="boarding"
+   if quote.is_empty():steps.append([trip.text("Choose your first trip"),false])
+   else:
+    route=quote;art="freight"
+    steps.append([pay.route_label(quote),false])
+    terms=[pay.offer_status({"shipment":quote}),trip.story.text("Confirm at the port to take the job.")]
+    if not book.ship.flight.avionics.world.devices.online():
+     terms.append(trip.story.text("Fit the compression module in the hold."))
+    hint=trip.story.text("Dr. Neri also needs field readings. One scan is enough.")
+    if p.decision=="started":
+     hint=pay.t("The dispatch desk still needs a carrier.") if pay.name_for(quote.dest)=="" else pay.forecast(quote)
  var title:String="Replay voyage" if not book.archive and not trip.first_report.is_empty() else "First voyage"
  var row:=Entries.entry(KEY,trip.text(title),art,-1,0,hint,steps)
  row.pilot=coach.pilot
  row.session=book.ship.store.pilot.get_instance_id()
  row.voyage=commands
- row.badge=trip.text("Completed") if book.archive else (stage if p.decision=="started" else trip.text("Start voyage"))
+ if not route.is_empty():
+  row.origin=Entries.place(route.source)
+  row.endpoint=Entries.place(route.dest)
+ if not terms.is_empty():row.waybill_terms=terms
+ row.badge=trip.text("Completed") if book.archive else (stage if p.decision=="started" else trip.text("Voyage report" if trip.pending_report() else "Start voyage"))
  return row
 
 static func labels(book,row:Dictionary)->Array:
@@ -110,7 +145,7 @@ static func labels(book,row:Dictionary)->Array:
  var result:=[]
  for action in row.voyage:
   match action:
-   "start":result.append(trip.text("Start voyage"))
+   "start":result.append(trip.text("Send report" if trip.pending_report() else "Start voyage"))
    "resume":result.append(trip.text("Resume voyage"))
    "continue":result.append(trip.text("Continue"))
    "survey","survey_now":result.append(trip.text(trip.SURVEY))

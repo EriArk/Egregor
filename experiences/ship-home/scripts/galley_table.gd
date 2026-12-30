@@ -123,7 +123,11 @@ func plate(index:int,point:Vector2,width:float):
  var rect:=Vector2(width,width*.625)
  if g.takeaway(index):
   g.draw_texture_rect(preload("bakehouse/bread_art.gd").plate(),Rect2(point-rect*.5,rect),false);return
- g.draw_texture_rect_region(PLATES,Rect2(point-rect*.5,rect),Rect2((index%4)*512,(index/4)*320,512,320))
+ draw_plate(g,index,point,width)
+
+static func draw_plate(canvas:Control,index:int,point:Vector2,width:float):
+ var rect:=Vector2(width,width*.625)
+ canvas.draw_texture_rect_region(PLATES,Rect2(point-rect*.5,rect),Rect2((index%4)*512,(index/4)*320,512,320))
 
 func courses():
  var options:=recipes()

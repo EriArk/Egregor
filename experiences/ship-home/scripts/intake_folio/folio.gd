@@ -12,6 +12,7 @@ const Composer = preload("composer.gd")
 const L = preload("../game_language.gd")
 
 signal close_requested()
+signal appearance_requested(revision: int)
 signal confirm_requested(name: String, callsign: String, outfit: String, revision: int)
 
 var _draft: Draft
@@ -19,6 +20,9 @@ var _portrait := Portrait.new()
 var _editor: Composer
 var _prompts
 var _mirror := false
+var _initial_call := ""
+var _initial_outfit := ""
+var _staged_outfit := ""
 var _mode := "form"
 var _choice := ""
 var _message := ""
@@ -75,7 +79,7 @@ func fit(area: Vector2) -> void:
 
 
 func input_surface() -> String:
-	return "intake/" + str(_surface) if _draft else ""
+	return "intake/" + str(_surface) if _draft and _mode != "appearance" else ""
 
 
 func _display() -> Node:
@@ -88,6 +92,9 @@ func clear_profile() -> void:
 	_portrait.clear()
 	_draft = null
 	_mirror = false
+	_initial_call = ""
+	_initial_outfit = ""
+	_staged_outfit = ""
 	_mode = "form"
 	_choice = ""
 	_message = ""
@@ -100,17 +107,36 @@ func clear_profile() -> void:
 func bind_models(walker, identity: Dictionary, outfit: String, mirror: bool = false) -> bool:
 	if _draft and not _draft.matches(identity):
 		return false
+	var returning := mirror and _mode == "appearance"
 	var next := Draft.new()
-	if not next.read(walker, identity, _display()):
-		clear_profile()
+	if not next.read(walker, identity, _display(), mirror):
+		if not returning:
+			clear_profile()
 		return false
-	clear_profile()
-	if not _portrait.load_pilot(self, walker, outfit):
+	# An appearance save can advance the revision and replace the model.
+	# Carry only edits scoped by matches() to the same actor and profile.
+	var saved_call := next.callsign
+	var selected := outfit
+	if returning:
+		if outfit != "" and outfit not in Portrait.FlightSet.IDS:
+			return false
+		if _draft.callsign != _initial_call:
+			next.callsign = _draft.callsign
+		if _staged_outfit != _initial_outfit:
+			selected = _staged_outfit
+	else:
+		clear_profile()
+	if not _portrait.load_pilot(self, walker, selected):
 		return false
 	_draft = next
 	_mirror = mirror
-	var start := "name" if _draft.alias else "callsign"
-	if _draft.ready():
+	_initial_call = saved_call
+	_initial_outfit = outfit
+	_staged_outfit = ""
+	var start := "name" if _draft.pilot.is_empty() else "callsign"
+	if _mirror:
+		start = "appearance"
+	elif _draft.ready():
 		start = _look()
 	_page("form", start)
 	return true
@@ -137,7 +163,7 @@ func _page(mode: String, choice: String, message := "") -> void:
 	_mode = mode
 	_choice = choice
 	_message = message
-	_targets = Sheet.targets(_mode, _draft.alias, _portrait.choices.size())
+	_targets = Sheet.targets(_mode, _draft.alias, _portrait.choices.size(), _mirror)
 	_update()
 
 
@@ -224,6 +250,20 @@ func _confirm() -> void:
 	confirm_requested.emit(_draft.pilot, _draft.callsign, _portrait.outfit, _draft.revision)
 
 
+# The desk swaps its single modal sheet. Bind this folio again on either
+# outcome. A real dismissal still discards everything via clear_profile.
+func _appearance() -> void:
+	if not _mirror or _mode != "form" or not _current():
+		return
+	if appearance_requested.get_connections().is_empty():
+		_page("form", "appearance", "Editor unavailable.")
+		return
+	_staged_outfit = _portrait.outfit
+	_portrait.clear()
+	_page("appearance", "")
+	appearance_requested.emit(_draft.revision)
+
+
 func _activate(target: String, pointer := false) -> void:
 	if target == "back" or target == "cancel":
 		_back()
@@ -239,6 +279,8 @@ func _activate(target: String, pointer := false) -> void:
 	elif _mode == "review":
 		if target == "action":
 			_confirm()
+	elif target == "appearance":
+		_appearance()
 	elif target in ["name", "callsign"]:
 		_begin_edit(target)
 	elif target.begins_with("look/"):
@@ -279,11 +321,15 @@ func _navigate(command: String) -> void:
 		_turn(-1 if command == "previous" else 1)
 		return
 	elif command in ["left", "right"]:
+		if _choice == "appearance":
+			return
 		_choose_look(_portrait.choices.find(_portrait.outfit) + (-1 if command == "left" else 1))
 		return
 	else:
 		var rows := ["callsign", _look(), "action"]
-		if _draft.alias:
+		if _mirror:
+			rows.push_front("appearance")
+		elif _draft.alias:
 			rows.push_front("name")
 		match command:
 			"first": _choice = rows.front()
@@ -317,7 +363,7 @@ static func _command(e: InputEvent) -> String:
 func handle_event(e: InputEvent) -> bool:
 	if not _draft or not visible or (is_inside_tree() and not is_visible_in_tree()):
 		return false
-	if not _current() or _mode == "pending":
+	if _mode == "appearance" or not _current() or _mode == "pending":
 		return true
 	if e is InputEventMouse or e is InputEventScreenTouch or e is InputEventScreenDrag:
 		return _pointer(e)
@@ -495,7 +541,7 @@ func _hints() -> Array:
 		items.append(["↔", L.t("Choose", "pilot-card"), false])
 	else:
 		items.append(["↕", L.t("Choose", "pilot-card"), false])
-		if _portrait.choices.size() > 1:
+		if _choice != "appearance" and _portrait.choices.size() > 1:
 			items.append(["↔", Sheet.t("Uniform"), false])
 		items.append([pair, Sheet.t("Turn"), false])
 	items.append([back, L.t("Back", "pilot-card"), pad])
@@ -505,7 +551,7 @@ func _hints() -> Array:
 # Geometry and interaction state only. Never return the avatar key, the
 # verified owner, boarding data or draft text through inspection hooks.
 func layout() -> Dictionary:
-	if not _draft:
+	if not _draft or _mode == "appearance":
 		return {}
 	var message := Sheet.t(_message)
 	var error := _message != ""
@@ -527,5 +573,5 @@ func layout() -> Dictionary:
 
 
 func _draw() -> void:
-	if _draft and _draft.current(_display()):
+	if _draft and _mode != "appearance" and _draft.current(_display()):
 		Sheet.paint(self, layout(), _draft.pilot, _draft.callsign, _draft.appeared, _portrait)

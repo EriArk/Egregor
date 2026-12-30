@@ -44,7 +44,7 @@ func _boarding_name(display: Node) -> String:
 	return ""
 
 
-func read(walker, identity: Dictionary, display: Node = null) -> bool:
+func read(walker, identity: Dictionary, display: Node = null, mirror := false) -> bool:
 	if not is_instance_valid(walker) or not walker is Node or not walker.has_method("fitting_copy") \
 			or walker.is_queued_for_deletion() or not is_instance_valid(walker.visual) \
 			or walker.visual.is_queued_for_deletion():
@@ -67,13 +67,15 @@ func read(walker, identity: Dictionary, display: Node = null) -> bool:
 	# Passport.form prioritises an already registered in-game name. Consult
 	# the boarding call only for a blank form, never overwrite that name.
 	pilot = identity.name if identity.name != "" else _boarding
-	alias = pilot.is_empty()
+	# At reception a supplied name is a suggestion. The mirror keeps the
+	# registered name and offers only the call sign as editable text.
+	alias = not mirror
 	callsign = identity.callsign
 	appeared = identity.appeared
 	if not appeared.is_empty() and (appeared.length() > 48 or _controls.search(appeared) \
 			or appeared.to_lower().contains(owner) or appeared == _profile):
 		return false
-	return (alias or allowed(pilot)) and (callsign.is_empty() or allowed(callsign))
+	return ((alias and pilot.is_empty()) or allowed(pilot)) and (callsign.is_empty() or allowed(callsign))
 
 
 func allowed(value: String) -> bool:

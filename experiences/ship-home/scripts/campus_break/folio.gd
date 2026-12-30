@@ -13,6 +13,7 @@ const SLOP := 13.
 
 signal close_requested()
 signal stay_requested(visit: Story.Visit)
+signal lab_requested(visit: Story.Visit)
 
 var _story: Story
 var _page := {}
@@ -98,7 +99,22 @@ func _arrange() -> void:
 	queue_redraw()
 
 
+func return_to_records() -> bool:
+	if not _story or _story.visit.key != Story.Visit.CHART or _story.choices().size() < 2:
+		return false
+	_choose(1)
+	return _story.field_page()
+
+
+func lab_unavailable() -> void:
+	_page.caption = Story.Visit.t("No chart for the biostation.")
+	_page.failed = true
+	queue_redraw()
+
+
 func input_surface() -> String:
+	if _page.has("survey"):
+		return "records/tabs" if _tabs else "records"
 	return _page.get("scene","") + ("/tabs" if _tabs else "")
 
 
@@ -173,6 +189,9 @@ func _navigate(command: String) -> void:
 			if _tabs:
 				_tabs = false
 			elif _shown:
+				if _story.field_page():
+					lab_requested.emit(_story.visit)
+					return
 				if _page.after_rest and _story.index == 1:
 					# Desk owns the visit check and teardown, possibly during emit.
 					if not _stay_sent:

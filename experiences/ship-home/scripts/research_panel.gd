@@ -40,6 +40,7 @@ func requests():
    var active:bool=pc.ship.flight.avionics.world.survey.active==item.id.trim_prefix("sounding-").to_int()
    tile(i,item.name.get_slice(" · ",0),item.name.get_slice(" · ",1),"radar",P.BLUE,OCEAN,item.measure if active else "Survey")
   elif item.has("biology"):tile(i,item.name,"Dr. Neri",item.symbol,P.SOFT,P.HEAD,"Active" if item.active else "Echo Orchard")
+  elif item.has("meal"):preload("field_meals/paper.gd").tile(self,i,item)
   elif item.has("field_plan"):
    tile(i,item.name,item.field_pair,"scan",P.LILAC,PLUM,item.get("field_pay",""))
   elif item.has("samples_needed"):
@@ -110,9 +111,6 @@ func field_case(row:Dictionary):
  divider(364)
  var body:String=row.body
  if row.has("samples_needed"):body=body.trim_prefix(pc.ship.flight.avionics.world.Trip.brief(need)+"\n")
- if row.id=="field-status" and "Still needed" in body:
-  body=body.get_slice("\n",0)
-  if "Suggested next stop" in row.body:body+="\nNext · "+row.body.get_slice("Suggested next stop · ",1)
  P.lines(self,Rect2(780,381,401,139 if message=="" else 90),body,18 if row.has("field_title") else 20)
  note()
 

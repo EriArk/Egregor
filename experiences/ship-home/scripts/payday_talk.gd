@@ -41,10 +41,24 @@ func current()->bool:
   host.close();return false
  return true
 
+# Ask the same guide the board uses, without opening it or reserving a lot.
+func offer()->Dictionary:
+ var pc=ship.computer
+ if logbook.facts.has("delivery") or pc.freight_port()!=site or not pc.freight.starting():return {}
+ if pc.use_shared_freight():
+  if pc.captain_freight.writing or ship.instruments.radio.pending!="":return {}
+  return pc.freight.shared_offer()
+ var lots:Array=[]
+ for job:Dictionary in ship.flight.avionics.world.jobs.values():
+  if job.source==site and job.phase=="open":lots.append(pc.freight.local(job))
+ return pc.freight.recommend(lots)
+
 func field_note()->String:
- if ship.survey.complete(ship.survey.HARE):return "Dr. Neri has filed the reedhare sighting. You can look it up in the bestiary."
- if logbook.facts.has("study"):return "Dr. Neri has your reading on the collection desk. Ask about the tracks in the reeds."
- return "Dr. Neri studies Echo Orchard. Ask by the aquarium at Lantern Biostation. You can help with just a scanner."
+ if logbook.facts.has("study"):
+  var row:Dictionary=logbook.facts.study
+  return t("On Dr. Neri’s desk by the aquarium — %s · %s · %s")%[logbook.study_label(row),logbook.study_name(row),row.call]
+ if ship.survey.complete(ship.survey.HARE):return t("Dr. Neri has filed the reedhare sighting. You can look it up in the bestiary.")
+ return t("Dr. Neri studies Echo Orchard. Ask by the aquarium at Lantern Biostation. You can help with just a scanner.")
 
 func show_page(id:String):
  page=id
@@ -56,24 +70,26 @@ func show_page(id:String):
  var held:Dictionary=ship.computer.freight.manifest()
  match page:
   "hello":
-   var note:="I run this counter. When we wait for a part, the whole shift waits. Want to see whose shelves are running low?"
-   if history=="later":note="Welcome back. See what the next shift needs before you take anything on."
-   elif history!="":note="Good to see you again. Check the fuel before you promise a delivery."
    if not held.is_empty():
-    note="You already have a shipment. Let’s check the seal and finish it first."
+    host.body.text=logbook.cargo_label(held)+"  ·  "+logbook.route_note(held)
     host.primary.text=t("Check shipment")
    elif logbook.referral_here(site):
     # Iva can point a researcher to the same pier without signing for cargo.
     host.other.text=t("At the pier")
-    note=field_note()
-   host.body.text=t(note)
+    host.body.text=field_note()
+   else:
+    var lot:=offer()
+    if not lot.is_empty():host.body.text=logbook.forecast(lot,true)
+    elif history=="later":host.body.text=t("Welcome back. See what the next shift needs before you take anything on.")
+    elif logbook.facts.has("delivery"):host.body.text=t("Good to see you again. Check the fuel before you promise a delivery.")
+    else:host.body.text=field_note()
   "why":
-   host.body.text=t("The dock pays for the flight. The crew can only start when all the parts are here. No cargo module? Dr. Neri also needs field readings.")
+   host.body.text=t("The dock pays on delivery. Or take a scanner to Echo Orchard for Dr. Neri.")
    host.other.text=t("Not now")
   "thanks":
    var row:Dictionary=logbook.facts.delivery
-   var opening:=t("Good to see you again, %s.") if history=="thanks" else t("Thanks, %s! I signed for your shipment.")
-   host.body.text=opening%row.call+" "+logbook.received_note(site)
+   var opening:=t("Welcome back, %s · %s received") if history=="thanks" else t("Thanks, %s · %s received")
+   host.body.text=opening%[row.call,logbook.cargo_label(row)]+"  ·  "+logbook.received_note(site)
    host.primary.text=t("At the pier");host.other.text=t("Fieldwork")
   "pier":
    var journey:Dictionary=Through.journey(ship.flight.avionics.world)
@@ -87,7 +103,7 @@ func show_page(id:String):
     host.body.text=Through.t(ship,"Sella needs a ride for two apple trees. Follow this lead to pause the guide. Resume in Journal.")
    host.other.text=t("Fieldwork")
   "field":
-   host.body.text=t(field_note())
+   host.body.text=field_note()
    host.primary.text=t("See you");host.other.text=t("At the pier")
   "later":
    host.body.text=t("No rush. I’ll be here by the stock panel. Come back when you’re ready.")

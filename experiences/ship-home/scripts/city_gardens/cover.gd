@@ -16,6 +16,9 @@ const CELL_LIMIT := 890
 const BUDGET := EDGE_LIMIT + PARK_LIMIT + TOWN_LIMIT + WILD_LIMIT
 const PORTIONS := 12
 const WILD_CELL := 32.
+const TOWN_RATE := .68
+const WILD_RATE := .0052
+const FACE_LIMIT := 14
 const UP := Vector3.UP
 var thicket := Scrub.new()
 var drifts := preload("hillside.gd").new()
@@ -23,6 +26,7 @@ var _lanes: Array
 var _rng := RandomNumberGenerator.new()
 var _cells := {}
 var _wild := {}
+var _stones := {}
 var _bank_cells: Array[Array] = []
 var _loads := PackedInt32Array()
 var _portions: Array[Array] = []
@@ -46,6 +50,7 @@ func _plan(origin: Vector3, faces: PackedVector3Array, market: bool, terrain: Ar
 		land.reserve(Rect2(p - Vector2.ONE * .43, Vector2.ONE * .86))
 	_rng.seed = habitat.tile_seed + 9017
 	banks.rng.seed = habitat.tile_seed + 821
+	counts.banks += thicket.margins(land, shore, terrain, banks)
 	_margins(land, shore, terrain)
 	_rng.seed = habitat.tile_seed + 3071
 	_park()
@@ -134,6 +139,7 @@ func _park() -> void:
 func _fallow(faces: PackedVector3Array, land: Survey, tile: int) -> void:
 	var sites := PackedInt32Array()
 	var strips := Swales.new()
+	var fringe := Survey.CENTRE.grow(4.)
 	for i in range(0, faces.size(), 3):
 		var a := faces[i]
 		var b := faces[i + 1]
@@ -144,13 +150,13 @@ func _fallow(faces: PackedVector3Array, land: Survey, tile: int) -> void:
 		if face.y <= .001:
 			continue
 		var middle := Survey.xz((a + b + c) / 3.)
-		var town := Survey.CENTRE.grow(4.).has_point(middle)
+		var town := fringe.has_point(middle)
 		if town:
 			strips.candidate(i,middle,face)
 		if face.y * face.y < .76 * face.length_squared():
 			continue
-		var expected := (.68 if town else .0052) * face.y
-		var count := mini(14, floori(expected + _rng.randf()))
+		var expected := (TOWN_RATE if town else WILD_RATE) * face.y
+		var count := mini(FACE_LIMIT, floori(expected + _rng.randf()))
 		for j in count:
 			sites.append(i)
 	# Seed around the entire coast before any limit is reached. The source
@@ -162,7 +168,8 @@ func _fallow(faces: PackedVector3Array, land: Survey, tile: int) -> void:
 		var a := faces[i]
 		var b := faces[i + 1] - a
 		var c := faces[i + 2] - a
-		var n := c.cross(b).normalized()
+		var face := c.cross(b)
+		var n := face.normalized()
 		var r := sqrt(_rng.randf())
 		var t := r * _rng.randf()
 		var at := a + b * (r - t) + c * t
@@ -174,13 +181,19 @@ func _fallow(faces: PackedVector3Array, land: Survey, tile: int) -> void:
 				var wave := .5 + .5 * sin(.42 * p.x + .18 * p.y)
 				_tuft(at, n, 1.12, _rng.randf_range(.14, .24) + wave * .06, "town")
 		elif counts.wild < WILD_LIMIT:
-			_drift(land, at, n, a, b, c, r - t, t)
+			# A triangle sampled for the lawn can reach beyond the town.
+			# Keep every grass run, but give its accents the open coast rate.
+			var chance := 1.
+			if fringe.has_point(Survey.xz((a + faces[i + 1] + faces[i + 2]) / 3.)):
+				chance = minf(1., WILD_RATE * face.y / minf(FACE_LIMIT, TOWN_RATE * face.y))
+			_drift(land, at, n, a, b, c, r - t, t, chance)
 		if counts.town >= TOWN_LIMIT / 4. and counts.wild >= WILD_LIMIT:
 			break
 	counts.town += strips.sow(faces,land,tile,_cells,TOWN_LIMIT-counts.town,CELL_LIMIT)
+	_stones.clear()
 
 func _drift(land: Survey, at: Vector3, n: Vector3, a: Vector3, b: Vector3,
-		c: Vector3, s: float, t: float) -> void:
+		c: Vector3, s: float, t: float, chance: float) -> void:
 	var p := Survey.xz(at)
 	var heath := sin(p.x * .096 + .82 * sin(p.y * .18)) + .83 * cos(.15 * p.y)
 	if heath < -.93:
@@ -198,19 +211,27 @@ func _drift(land: Survey, at: Vector3, n: Vector3, a: Vector3, b: Vector3,
 	if not land.open(p, 1.35):
 		return
 	if n.y < .94 or at.y < .05:
-		_accent(at - n * .09, n, "stone0", .75, Color("ae9f8b"))
+		_accent(at - n * .09, n, "stone0", .75, Color("ae9f8b"), chance)
 	elif heath > .87:
-		_accent(at, n, "spike", .86, Color("f4c96a"))
+		_accent(at, n, "spike", .86, Color("f4c96a"), chance)
 	elif heath > .02:
-		_accent(at, n, "shrub", 1.14, Color("76ad56"))
+		_accent(at, n, "shrub", 1.14, Color("76ad56"), chance)
 	else:
-		_accent(at, n, "rosette", 1.15, Color("78c49a"))
+		_accent(at, n, "rosette", 1.15, Color("78c49a"), chance)
 
-func _accent(at: Vector3, n: Vector3, kind: String, size: float, colour: Color) -> void:
-	if counts.banks >= BANK_LIMIT:
-		return
+func _accent(at: Vector3, n: Vector3, kind: String, size: float, colour: Color, chance := 1.) -> void:
+	# Always draw size and yaw, even when the bank fills up. Neither the
+	# quota nor the separate thinning stream may shift the next grass run.
 	var scale_m := Vector3(size, size * .88, size) * _rng.randf_range(.84, 1.07)
-	banks.add(kind, at, scale_m, colour, _rng.randf() * TAU, n)
+	var yaw := _rng.randf() * TAU
+	if counts.banks >= BANK_LIMIT or (chance < 1. and banks.rng.randf() >= chance):
+		return
+	if kind == "stone0":
+		var key := Vector2i((Survey.xz(at) / 2.8).floor())
+		if _stones.has(key):
+			return
+		_stones[key] = true
+	banks.add(kind, at, scale_m, colour, yaw, n)
 	counts.banks += 1
 
 func _distribute() -> void:

@@ -9,6 +9,30 @@ const STACK := Vector3(3.55,0,-3.458)
 const SEAT := Vector3(-3.562,0,-2.295)
 const SLATE_STONE := Color("807277")
 const FOAM_CLOTH := Color("f2ce94")
+const DESK_YAW := -.274
+const CUP := Vector3(-.634,.758,.123)
+const Sequence = preload("watch_sequence.gd")
+const DURATION := Sequence.DURATION
+var _sequence: Sequence
+
+# Gate builds the permanent post. A separate Watch can borrow that post
+# for the introduction without involving Gate's arrival clock.
+func begin(h, isle) -> bool:
+	finish()
+	var sequence := Sequence.new()
+	if not sequence.begin(h,isle,Transform3D(Basis(Vector3.UP,DESK_YAW),DESK),CUP):
+		return false
+	_sequence = sequence
+	return true
+
+func step(elapsed: float, reduced: bool) -> void:
+	if _sequence:
+		_sequence.step(elapsed,reduced)
+
+func finish() -> void:
+	if _sequence:
+		_sequence.finish()
+		_sequence = null
 
 func build(kit: K) -> MeshInstance3D:
 	k = kit
@@ -19,7 +43,7 @@ func build(kit: K) -> MeshInstance3D:
 	k.seal()
 	_receiver()
 	k.seal()
-	k.place(DESK,-.274)
+	k.place(DESK,DESK_YAW)
 	_sunshade()
 	_shift()
 	k.place()
@@ -239,7 +263,7 @@ func _shift() -> void:
 	k.use(K.CARVING)
 	k.frame = k.frame*Transform3D(Basis.IDENTITY,Vector3(0,.475,.409))
 	tern(Vector3.ZERO,.281,FOAM_CLOTH,K.ENAMEL)
-	k.place(DESK,-.274)
+	k.place(DESK,DESK_YAW)
 	# A relief roster, not live player data. Two tabs parked on hooks, the
 	# third down at desk level, under a portrait with long ears.
 	var centre := Vector3(.111,1.34,-.486)
@@ -274,7 +298,9 @@ func _shift() -> void:
 	# The kettle, half-drunk mug, ledger, packets and two rolled straps.
 	folio(Vector3(.11,.758,.103),PLUM,-.134)
 	folio(Vector3(.157,.847,.084),VERDIGRIS,.086)
-	tea(Vector3(-.634,.758,.123),FOAM_CLOTH)
+	var first := k.sheet.indices.size()
+	tea(CUP,FOAM_CLOTH)
+	k.root.set_meta(&"watch_saucer",Vector2i(first,k.sheet.indices.size()))
 	var pot := Vector3(-.831,.758,-.149)
 	k.drum(pot+Vector3.UP*.141,.114,.282,JADE,K.ENAMEL,.093,10)
 	k.drum(pot+Vector3.UP*.293,.102,.045,BRASS,K.METAL,.065,10)

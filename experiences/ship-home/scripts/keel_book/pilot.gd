@@ -3,7 +3,9 @@ extends RefCounted
 ## Bounded personal receipts. Course and Career decide entitlement. This book
 ## settles only their successful proposals in the same local save transaction.
 const R = preload("rules.gd")
-const Plan = preload("../academy_day/syllabus.gd")
+const Course = preload("../academy_day/course.gd")
+const Plan = Course.Plan
+const Lessons = preload("../nearshore_net/lesson_history.gd")
 const Passport = preload("../nearshore/passport.gd")
 const Catalog = R.Catalog
 
@@ -123,26 +125,14 @@ static func pay(w, book: Dictionary, id: String, rank: int, key: String, career 
 	R.spend(w, book, cost)
 	return true
 
-static func _stage(data: Dictionary) -> int:
-	if not data.get("issued") is bool or not data.get("lessons") is Array or data.lessons.size() > Plan.STEPS.size():
-		return -1
-	var done := {}
-	for event: Variant in data.lessons:
-		if not event is String or not Plan.STEPS.has(event) or done.has(event):
-			return -1
-		if not data.issued and Plan.group(event) == "magic":
-			return -1
-		done[event] = true
-	for event: String in done:
-		if not done.has_all(Plan.STEPS[event].needs):
-			return -1
-	if data.issued:
-		if not Plan.eligible(done):
-			return -1
+# The yard bills the recorded work, including a historical frame or trial
+# that is not currently open to the pilot. Admission has no separate price.
+static func _stage(events: Array, issued: bool) -> int:
+	if issued:
 		return R.ACTIONS.size()
 	var count := 0
 	for action: String in Plan.YARD:
-		if done.has(Plan.YARD[action]):
+		if Plan.YARD[action] in events:
 			if R.ACTIONS[count] != action:
 				return -1
 			count += 1
@@ -162,7 +152,9 @@ static func accepted(p: Dictionary, id: String, data: Dictionary, now: int) -> D
 		return {}
 	if not R.whole(data.get("version"), p.version + 1) or not data.get("registry") is Dictionary:
 		return {}
-	var stage := _stage(data)
+	if Lessons.read(data.get("lessons"), data.get("issued")).is_empty():
+		return {}
+	var stage := _stage(data.lessons, data.issued)
 	if stage < p.work.size() or data.stage != R.STAGES[stage] or (not data.lessons.is_empty() and data.version == 0):
 		return {}
 	var reg: Dictionary = data.registry
@@ -206,7 +198,19 @@ static func agrees(p: Dictionary, id: String, course: Dictionary, career: Dictio
 		return false
 	if R.uuid(course.owner) != id or R.uuid(career.owner) != id:
 		return false
-	var stage := _stage({"issued": course.get("graduated"), "lessons": course.get("events")})
+	# A local snapshot has explicit provenance. A compact, already checked
+	# Course.summary() is unordered and contains no receipt timestamps.
+	var day := Course.new()
+	if course.has("schema"):
+		if not day.restore(course, course.owner):
+			return false
+	elif not day.restore_summary(course, course.owner):
+		return false
+	# Even the old, indivisible delivery is active as soon as it is
+	# recorded. A partial modern tray cannot carry a dormant badge.
+	if day.recorded("badge") and not day.completed("badge"):
+		return false
+	var stage := _stage(course.events, course.graduated)
 	if stage != p.work.size() or not R.whole(career.get("rank"), -1, R.GENERAL.size()):
 		return false
 	if (career.rank >= 0) != course.graduated or not R.whole(career.get("applied"), 0, maxi(0, career.rank)):

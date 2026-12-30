@@ -4,11 +4,18 @@ extends RefCounted
 ## and commits this snapshot together with the actual kit, hull and pilot card.
 ## No scene, clock, file I/O, grant, network authority or input handling here.
 const Plan = preload("syllabus.gd")
+const Intake = preload("intake.gd")
 const Guide = preload("guide.gd")
 const Voices = preload("voices.gd")
-const SCHEMA = 1
+const SCHEMA = 2
 
+# Optional presentation only. Never part of proof, import or the course rules.
+var describe_field := Callable()
 var _owner: String = ""
+# The journal retains older paid or out-of-order results. Only the reachable
+# prefix may drive tools, entry, navigation and graduation.
+var _ledger: Dictionary = {}
+var _prior: Dictionary = {}
 var _done: Dictionary = {}
 var _met: Dictionary = {}
 var _examined: Dictionary = {}
@@ -22,6 +29,7 @@ var graduated: bool:
 static func rules() -> Dictionary:
 	var result: Dictionary = {
 		"required": [], "magic": [], "optional": [], "any_of": [], "requires": {},
+		"requires_any": Plan.REQUIRES_ANY.duplicate(true),
 		"yard": Plan.YARD.duplicate(), "wand": Plan.WAND,
 	}
 	for goal: String in Plan.GOALS:
@@ -52,6 +60,8 @@ func reset(owner: String) -> void:
 	if not _valid_owner(owner):
 		return
 	_owner = owner
+	_ledger = {}
+	_prior = {}
 	_done = {}
 	_met = {}
 	_examined = {}
@@ -70,6 +80,18 @@ func completed(event: String) -> bool:
 	return _done.has(event)
 
 
+func recorded(event: String) -> bool:
+	return _ledger.has(event)
+
+
+func carried(event: String) -> bool:
+	return _prior.has(event)
+
+
+func available(event: String) -> bool:
+	return not _owner.is_empty() and Plan.STEPS.has(event) and _missing(event, _done, _issued).is_empty()
+
+
 func has_wand() -> bool:
 	return _issued and completed(Plan.WAND)
 
@@ -86,11 +108,9 @@ func graduate() -> bool:
 
 
 static func _missing(event: String, done: Dictionary, issued: bool, proof: Variant = "") -> String:
-	if Plan.group(event) == "magic" and not issued:
-		return "graduate"
-	for id: String in Plan.STEPS[event].needs:
-		if not done.has(id):
-			return id
+	var needed := Plan.missing(event, done, issued)
+	if not needed.is_empty():
+		return needed
 	if event == "handoff" and proof is String and proof == "sample_received" and not done.has("collect"):
 		return "collect"
 	return ""
@@ -103,6 +123,14 @@ static func _shape(data: Variant, fields: Array) -> bool:
 	for key: Variant in data:
 		if not key is String or key not in fields:
 			return false
+	return true
+
+
+static func _provenance(proof: String, prior: Dictionary) -> bool:
+	if proof == "prior_tenancy":
+		return prior.has_all(["badge","reach"])
+	if proof == "prior_trial":
+		return prior.has_all(["start","helm","match_hull"])
 	return true
 
 
@@ -122,7 +150,7 @@ func _check(event: String, detail: Dictionary) -> String:
 		return "place"
 	if not _missing(event, _done, _issued, detail.proof).is_empty():
 		return "requires"
-	if not detail.proof is String or not Plan.accepts(event, detail.proof):
+	if not detail.proof is String or not Plan.accepts(event, detail.proof) or not _provenance(detail.proof,_prior):
 		return "proof"
 	return ""
 
@@ -148,9 +176,10 @@ func feedback(event: String, detail: Dictionary = {}) -> Dictionary:
 
 
 func record(event: String, detail: Dictionary = {}) -> bool:
-	if completed(event) or not _check(event, detail).is_empty():
+	if completed(event) or recorded(event) or not _check(event, detail).is_empty():
 		return false
-	_done[event] = true
+	_ledger[event] = true
+	_done = Plan.active(_ledger, _issued)
 	_proofs[event] = detail.proof
 	return true
 
@@ -187,10 +216,10 @@ func examined(item: String) -> bool:
 	return _examined.has(item)
 
 
-func conversation(place: String) -> Dictionary:
+func conversation(place: String, wearing := false, upgrading := false) -> Dictionary:
 	if _owner.is_empty() or place not in Plan.ON_FOOT:
 		return {}
-	return Voices.read(place, met(place), _done, _examined, _issued, ready_to_graduate(), serial())
+	return Voices.read(place, met(place), _done, _examined, _issued, ready_to_graduate(), serial(), wearing, upgrading)
 
 
 func chapter_done(chapter: String) -> bool:
@@ -220,8 +249,10 @@ func lesson(event: String) -> Dictionary:
 		return {}
 	var step: Dictionary = Plan.STEPS.get(event, {"chapter":"handover", "place":"yard", "proof":"signed"})
 	var needed: String = _next("required") if event == "graduate" else _missing(event, _done, _issued)
-	var number: String = serial() if event in ["hull", "match_hull", "graduate"] else ""
-	var result: Dictionary = Guide.page(event, step, number)
+	var number: String = serial() if event in ["clearance", "hull", "match_hull", "graduate"] else ""
+	var result: Dictionary = Guide.page("badge" if event in Plan.TRAY else event, step, number)
+	if event in Plan.TRAY:
+		result.id = event
 	var goal := Plan.goal_for(event)
 	if not goal.is_empty():
 		result.goal = goal
@@ -229,12 +260,15 @@ func lesson(event: String) -> Dictionary:
 		result.title = Guide.objective(goal)
 		result.purpose = Guide.route(Guide.PURPOSE[goal])
 		if goal == "guard" and not Plan.achieved(goal, _done, _issued):
-			result.hint = Guide.route("One block, dodge or parry is enough.")
+			result.hint = Guide.route("Block, dodge or parry")
 			result.explanation = Guide.route("Face the dummy and watch its swing.")
 		var stop := _walk_to(event)
 		if stop != step.place:
 			result.place = stop
 			result.landmark = Guide.text(Guide.LANDMARKS[stop])
+	Intake.describe(result,self,_owner)
+	if event == "scan" and not completed("scan") and completed("touchdown") and describe_field.is_valid():
+		describe_field.call(result, get_instance_id())
 	result.progress = progress()
 	result.completed = _issued if event == "graduate" else completed(event)
 	result.needed = needed
@@ -246,7 +280,7 @@ func lesson(event: String) -> Dictionary:
 static func _walk_to(event: String) -> String:
 	match event:
 		"equip": return "court"
-		"hull", "match_hull": return "deck"
+		"match_hull": return "deck"
 		"graduate": return "yard"
 		_: return Plan.STEPS[event].place
 
@@ -260,7 +294,8 @@ func _focus(goal: String, place := "") -> String:
 			continue
 		if not place.is_empty() and place != Plan.STEPS[id].place and place != _walk_to(id):
 			continue
-		if _missing(id, _done, _issued).is_empty() or (id in ["aim_hit", "strike"] and completed("rise")):
+		if (id == "badge" and completed("stabilize")) or _missing(id, _done, _issued).is_empty() \
+				or (id == "aim_hit" and available("firearm")) or (id == "strike" and available("blade")):
 			return id
 		if not row.get("either", false):
 			break
@@ -271,12 +306,10 @@ func _next(group: String, place: String = "") -> String:
 	if group == "required":
 		for goal: String in Plan.GOALS:
 			if not Plan.achieved(goal, _done, _issued):
-				var id := _focus(goal, place)
-				if not id.is_empty():
-					return id
+				return _focus(goal, place)
 		return ""
 	for id: String in Plan.STEPS:
-		if Plan.group(id) == group and not completed(id) and _missing(id, _done, _issued).is_empty():
+		if id not in Plan.TRAY and Plan.group(id) == group and not completed(id) and _missing(id, _done, _issued).is_empty():
 			return id
 	return ""
 
@@ -340,7 +373,7 @@ func summary() -> Dictionary:
 		return {}
 	var events: Array = []
 	for id: String in Plan.STEPS:
-		if completed(id):
+		if recorded(id):
 			events.append(id)
 	return {"owner": _owner, "events": events, "graduated": _issued}
 
@@ -350,6 +383,7 @@ func snapshot() -> Dictionary:
 		return {}
 	var data: Dictionary = summary()
 	data["schema"] = SCHEMA
+	data["prior"] = _prior.keys()
 	data["met"] = _met.keys()
 	data["examined"] = _examined.keys()
 	data["proofs"] = _proofs.duplicate()
@@ -365,7 +399,7 @@ func snapshot() -> Dictionary:
 
 # Validate the entire set before using it. The server may sort event IDs
 # differently. No graph edge, graduation check or wand gate is skipped.
-static func _read_events(data: Dictionary, owner: String) -> Dictionary:
+static func _read_events(data: Dictionary, owner: String, projection := false) -> Dictionary:
 	if not _valid_owner(owner) or not data.owner is String or data.owner != owner:
 		return {}
 	if not data.graduated is bool or not data.events is Array or data.events.size() > Plan.STEPS.size():
@@ -375,12 +409,21 @@ static func _read_events(data: Dictionary, owner: String) -> Dictionary:
 		if not id is String or not Plan.STEPS.has(id) or done.has(id):
 			return {}
 		done[id] = true
-	if data.graduated and not Plan.eligible(done):
-		return {}
-	for id: String in done:
-		if not _missing(id, done, data.graduated).is_empty():
+	var prior := {}
+	if projection:
+		prior = Plan.previous_set(done, data.graduated)
+	elif data.schema == 1:
+		prior = done.duplicate()
+	else:
+		if not data.prior is Array or data.prior.size() > done.size():
 			return {}
-	return {"done": done}
+		for id: Variant in data.prior:
+			if not id is String or prior.has(id) or not done.has(id):
+				return {}
+			prior[id] = true
+	if not Plan.valid_ledger(done, data.graduated, prior):
+		return {}
+	return {"done": done, "prior": prior}
 
 
 # Only the verified account adapter supplies this projection. Refuse stale
@@ -388,22 +431,27 @@ static func _read_events(data: Dictionary, owner: String) -> Dictionary:
 func restore_summary(data: Variant, owner: String) -> bool:
 	if not _shape(data, ["owner", "events", "graduated"]):
 		return false
-	var parsed: Dictionary = _read_events(data, owner)
+	var parsed: Dictionary = _read_events(data, owner, true)
 	if parsed.is_empty() or (not _owner.is_empty() and _owner != owner):
 		return false
-	if (_issued and not data.graduated) or not parsed.done.has_all(_done.keys()):
+	if (_issued and not data.graduated) or not parsed.done.has_all(_ledger.keys()):
 		return false
 	_owner = owner
-	_done = parsed.done
+	_ledger = parsed.done
+	_prior = parsed.prior
 	_issued = data.graduated
+	_done = Plan.active(_ledger, _issued)
 	return true
 
 
 func restore(data: Variant, owner: String) -> bool:
-	if not _shape(data, ["schema", "owner", "events", "graduated", "met", "examined", "proofs", "remote"]):
+	var fields := ["schema", "owner", "events", "graduated", "met", "examined", "proofs", "remote"]
+	if data is Dictionary and typeof(data.get("schema")) in [TYPE_INT, TYPE_FLOAT] and data.schema == SCHEMA:
+		fields.append("prior")
+	if not _shape(data, fields):
 		return false
 	# JSON numbers come back as floats. Reject truncation, strings and flags.
-	if typeof(data.schema) not in [TYPE_INT, TYPE_FLOAT] or data.schema != SCHEMA:
+	if typeof(data.schema) not in [TYPE_INT, TYPE_FLOAT] or (data.schema != 1 and data.schema != SCHEMA):
 		return false
 	var parsed: Dictionary = _read_events(data, owner)
 	if parsed.is_empty() or (not _owner.is_empty() and _owner != owner):
@@ -436,12 +484,15 @@ func restore(data: Variant, owner: String) -> bool:
 		if not id is String or not parsed.done.has(id):
 			return false
 		var proof: Variant = data.proofs[id]
-		if not proof is String or not Plan.accepts(id, proof) or not _missing(id, parsed.done, data.graduated, proof).is_empty():
+		if not proof is String or not Plan.accepts(id, proof) or not _provenance(proof,parsed.prior) \
+				or (id == "handoff" and proof == "sample_received" and not parsed.done.has("collect")):
 			return false
 		proofs[id] = proof
 	_owner = owner
-	_done = parsed.done
+	_ledger = parsed.done
+	_prior = parsed.prior
 	_issued = data.graduated
+	_done = Plan.active(_ledger, _issued)
 	_met = visits
 	_examined = items
 	_proofs = proofs

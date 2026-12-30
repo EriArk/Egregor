@@ -8,17 +8,19 @@ vec3 wind_sward(vec3 turf, vec3 stone, vec3 n, vec2 p, float height, vec2 warp,
  float lee=smoothstep(-.72,.71,dot(n.xz,vec2(-.72,.69))+.58*warp.y);
  vec2 axis=vec2(.872,.49);
  vec2 path=vec2(dot(axis,p),dot(vec2(-axis.y,axis.x),p));
- vec2 loam=path+warp*vec2(7.1,4.3)+vec2(bed*2.7,height*.39);
- float comb=texture(eddies,loam*vec2(.035,.119)+warp.yx*.13).r;
- float tufts=texture(eddies,loam.yx*vec2(.336,.17)+.083*grain).r;
- float assembly=.33*bed+.26*grain+.25*comb+.16*tufts;
- float old=smoothstep(.38,.73,assembly+.13*warp.x+.18*(.45-lee));
- float dried=smoothstep(.48,.73,assembly+.09*meadow-.12*lee);
- vec3 green=turf*vec3(.66,.81,.86);
- vec3 herb=turf*vec3(1.39,1.13,.87);
+ // The wind lays broad swathes across each bank. Fine growth varies
+ // the value within a swathe without turning every tuft into dry straw.
+ vec2 loam=path+warp*vec2(1.9,1.25)+vec2(bed*.7,height*.27);
+ float comb=texture(eddies,loam*vec2(.014,.038)+warp.yx*.019).r;
+ float tufts=texture(eddies,loam.yx*vec2(.153,.084)+.012*grain).r;
+ float assembly=.40*bed+.13*grain+.37*comb+.10*tufts;
+ float old=smoothstep(.29,.78,assembly+.08*warp.x+.12*(.45-lee));
+ float dried=smoothstep(.52,.84,assembly+.09*meadow-.12*lee);
+ vec3 green=turf*vec3(.60,.70,1.04);
+ vec3 herb=turf*vec3(1.01,.91,1.10);
  vec3 lawn=mix(green,herb,old);
- lawn=mix(lawn,vec3(.66,.55,.27),dried*(.09+.32*meadow));
- lawn*=.85+.19*comb+.18*tufts;
+ lawn=mix(lawn,vec3(.46,.40,.22),dried*(.06+.24*meadow));
+ lawn*=.949+.061*comb+.041*tufts;
  // Eroded stripes widen into scree higher up, breaking at the grain
  // boundaries instead of wrapping a contour all the way round a hill.
  float jointed=span*.092+.87*warp.x+.64*warp.y+.21*bed+.097*grain;

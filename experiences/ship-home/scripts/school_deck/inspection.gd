@@ -102,7 +102,7 @@ func refresh() -> void:
 			detach()
 		return
 	var stage := "issued" if p.course.graduated else ("trial" if p.course.completed("helm") else "painted")
-	var serial := p.course.serial()
+	var serial: String = p.world.keel.display(p.actor).get("serial","")
 	if not _verified(p, stage, serial):
 		detach()
 		return
@@ -165,25 +165,37 @@ func _walking() -> bool:
 
 # Both the active plate reading and the dock lift speak to Brin. They
 # share the same ownership and movement checks, before either yard debit.
-func at_gangway(p: Pilot) -> bool:
-	if _writing or not p or _owner() != p or not _ship.outside or not _at_yard() or not _floor() \
-			or _ship.paused or _ship.riding or _ship.walker.seated or _ship.walker.stationary \
-			or _ship.store.shore_berth >= 0 or not _ship.store.recall.is_empty() \
-			or _ship.lift_passage.active or _ship.eva.active or _ship.rover.driving \
-			or _ship.fighter.active or _ship.transit_locked or _ship.suspended_for_focus:
+func assigned_at_yard(p: Pilot) -> bool:
+	if _writing or not p or _owner() != p or not _ship.outside or not _at_yard() \
+			or not _ship.store.recall.is_empty() or _ship.eva.active or _ship.rover.driving \
+			or _ship.fighter.active or _ship.transit_locked:
 		return false
-	return p.course.completed("badge") and not p.course.graduated
+	if _ship.store.shore_berth >= 0 and _ship.store.shore_berth != _ship.flight.berth:
+		return false
+	return true
+
+func assigned(p: Pilot) -> bool:
+	return assigned_at_yard(p) and (p.course.graduated or (p.course.completed("clearance") and p.course.completed("hull")))
+
+func at_gangway(p: Pilot) -> bool:
+	return assigned(p) and _floor() and not _ship.paused and not _ship.riding \
+		and not _ship.walker.seated and not _ship.walker.stationary and not _ship.lift_passage.active \
+		and not _ship.suspended_for_focus
 
 static func order_matches(p: Pilot, serial: String) -> bool:
-	var stage := "framed" if p.course.completed("hull") else "reserved"
-	if p.course.completed("match_hull"):
-		stage = "trial" if p.course.completed("helm") else "painted"
+	if p.course.graduated:
+		return _verified(p,"issued",serial)
+	# A saved paid stage predating permission must not be charged twice.
+	var stage := "framed" if p.course.recorded("hull") else "reserved"
+	if p.course.recorded("match_hull"):
+		stage = "trial" if p.course.recorded("helm") else "painted"
 	return _verified(p, stage, serial)
 
 func match_plate(serial: String) -> bool:
 	var p := _owner()
-	if not at_gangway(p) or p.course.completed("match_hull") or not p.course.completed("hull") \
-			or not _verified(p, "framed", serial):
+	if not assigned(p) or p.course.recorded("match_hull") or not _ship.riding \
+			or _ship.lift_passage.gate != _ship.studio.dock_gate or not _ship.lift_passage.occupied \
+			or _ship.lift_passage.phase < 1. or not _verified(p, "framed", serial):
 		return false
 	_writing = true
 	var ok := p.witness("match_hull", "yard", "plate_matched", serial)

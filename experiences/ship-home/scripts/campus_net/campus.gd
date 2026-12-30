@@ -5,6 +5,7 @@ extends RefCounted
 const PassShow = preload("pass_show.gd")
 var _display := PassShow.new()
 const Court = preload("court.gd")
+const Appearance = preload("../crew_appearance/projection.gd")
 const Bloom = preload("../crown_bloom.gd")
 const Trail = preload("../island_trail.gd")
 const Words = preload("../school_map/words.gd")
@@ -84,7 +85,7 @@ static func _scope(shore) -> Dictionary:
 		return {}
 	return {"channel":net.get_instance_id(), "instance":net.instance, "epoch":net.generation,
 		"visit":net.visit, "trip":shore.trip, "host":net.host, "guest":h.crew.bridge.guest,
-		"world":net.world, "visibility":net.visibility,
+		"world":net.world, "visibility":net.visibility, "waiting":Appearance.before_arrival(h),
 		"pilot":pilot.get_instance_id(), "isle":isle.get_instance_id()}
 
 
@@ -92,7 +93,7 @@ static func _scope(shore) -> Dictionary:
 # confirmation naming the current party may enable these few shore frames.
 func audience(shore) -> Dictionary:
 	var now := Time.get_ticks_msec()
-	if _room.is_empty() or _scope(shore) != _room or now > _expires or shore.h.crew.bridge.guest \
+	if _room.is_empty() or _room.waiting or _scope(shore) != _room or now > _expires or shore.h.crew.bridge.guest \
 			or shore.net.members.size() != _frames.size() + 1 or _frames.is_empty():
 		return {}
 	for id: String in _frames:
@@ -107,7 +108,7 @@ func present(shore, hand: BoneAttachment3D, recipients: Dictionary, data: Dictio
 
 func capture(shore, packet: Dictionary) -> void:
 	var scope := _scope(shore)
-	if scope.is_empty():
+	if scope.is_empty() or scope.waiting:
 		return
 	var h = shore.h
 	var act := Court.WALK
@@ -222,7 +223,7 @@ func guide(trail):
 
 
 func options(shore, section: String) -> Array:
-	if _room.is_empty() or _frames.is_empty() or Time.get_ticks_msec() > _expires \
+	if _room.is_empty() or _room.waiting or _frames.is_empty() or Time.get_ticks_msec() > _expires \
 			or section != ("crew" if shore.crew else "world") \
 			or _scope(shore) != _room:
 		return []

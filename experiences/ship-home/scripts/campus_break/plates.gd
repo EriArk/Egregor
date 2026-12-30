@@ -7,6 +7,7 @@ const SAUCER := Vector2(486,155)
 const HALF := SAUCER-Vector2(32,0)
 const BROTH := 95.
 const Survey = preload("survey.gd")
+const Slides = preload("slides.gd")
 const Visit = Survey.Story.Visit
 const P = preload("../world_paper.gd")
 const SHADE := Color("643b3444")
@@ -21,7 +22,9 @@ const LIGHT := Color("fffdf0")
 static func paint(c: Control, state: Dictionary) -> void:
 	c.draw_set_transform(P.CATALOGUE.position)
 	match state.place:
-		"archive": Survey.paint(c,state)
+		"archive":
+			if state.has("survey"): Slides.paint(c,state.survey)
+			else: Survey.paint(c,state)
 		"cafe": _table(c,state)
 		"dorm": _quilt(c,state)
 	c.draw_set_transform(Vector2.ZERO)

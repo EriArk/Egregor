@@ -265,7 +265,7 @@ func port_body(row: Dictionary) -> Array[Dictionary]:
 
 func _hull_hint(report: Dictionary) -> String:
 	if not report.booked:
-		return W.t("No hull reservation on file" if course.completed("register") else "Get your pass at reception first.")
+		return W.t("No hull reservation on file" if course.completed("register") else "Registration reserves your hull.")
 	if report.stage == "issued":
 		return W.t("Your Wayfarer · %s") % course.serial()
 	if report.stage == "reserved" and not course.completed("hull"):
@@ -389,6 +389,9 @@ func _tour() -> Array:
 						body = W.t("Sun and wind feed the city. Surplus power heats the water tanks.")
 			"academy":
 				body = W.t("Enter under the turquoise sail. You can mark the door on the map if you need directions.")
+			"clinic":
+				if course.completed("stabilize"):
+					reading = W.t("Stabilization complete")
 			"magic":
 				body = W.t("The open basin is a quiet stop. Magic is optional and can wait until long after graduation.")
 			"lab":

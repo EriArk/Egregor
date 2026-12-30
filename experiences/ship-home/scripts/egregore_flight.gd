@@ -449,6 +449,9 @@ func landing_deck(site:Node3D,i:int) -> MeshInstance3D:
  elif i==1:
   deck.set_meta("collision_only",true);deck.hide()
   Village.pad(site,surface+Vector3.UP*.20,true)
+ elif i==Regions.Channel.BERTH:
+  # The original cylinder already supplied the walk mesh. Only dress its face.
+  preload("res://scripts/arrival_art/watch_replay_deck.gd").new().fit(deck)
  else:
   for j in 20:
    var a:=TAU*j/20.0;var b:=TAU*(j+0.72)/20.0

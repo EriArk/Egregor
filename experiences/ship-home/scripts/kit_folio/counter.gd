@@ -132,6 +132,12 @@ func _try_row(thing: Dictionary) -> Dictionary:
 	var sku: String = thing.sku
 	if book.mode != "smith" or not Binding.market_model(sku) or thing != sample(sku):
 		return {}
+	# The live slip belongs to Day. A catalogue or an old reading without
+	# its permission callback cannot promise a route to a practice loan.
+	var can_try: Variant = book.get("can_try")
+	if book.rental or not can_try is Callable or not can_try.is_valid() \
+			or not book.current() or not can_try.call(book.owner,sku):
+		return {}
 	for rack: Array in Drill.RACKS:
 		if sku in rack:
 			var label := t("Try in the ring") if Catalog.profile(sku).family == "melee" else t("Try at the range")

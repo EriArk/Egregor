@@ -193,6 +193,22 @@ func frame(replies:=0,guide:=false)->Rect2:
  if guide:extra+=GUIDE_HEIGHT
  return PLAQUE.grow_individual(0.,extra,0.,0.)
 
+# Reserve the finished height for the portrait, not for blank answer rows.
+# The text never moves when the last syllable opens the replies below it.
+func visible_frame(replies:=0,guide:=false)->Rect2:
+ var box:=frame(replies if last() else 0,guide and last())
+ if not full() and not reviewing:box.size.y=PLAQUE.size.y
+ return box
+
+func turn_area(replies:=0,guide:=false)->Rect2:
+ var result:=TURN
+ if not reviewing:result.position.y+=visible_frame(replies,guide).position.y-PLAQUE.position.y
+ return result
+
+# A second tap at the old key must not close the newly opened choice.
+func prompt_margin(at:Vector2,replies:int,guide:bool)->bool:
+ return TURN.merge(turn_area(replies,guide)).has_point(at)
+
 func set_start(selected:int)->int:
  return maxi(0,selected)/PER_SET*PER_SET
 
@@ -220,7 +236,9 @@ func hit(where:Vector2,replies:=0,selected:=0,guide:=false)->int:
   for i in range(set_start(selected),mini(replies,set_start(selected)+PER_SET)):
    if answer(i,replies,selected).has_point(where):return i
   return -1
- if TURN.has_point(where) or frame(replies if last() else 0,guide and last()).has_point(where):return TAP
+ # A press in the area about to unfold can only complete the line. Never
+ # reinterpret a release there as either an answer or a dismissal.
+ if turn_area(replies,guide).has_point(where) or frame(replies if last() else 0,guide and last()).has_point(where):return TAP
  return -1
 
 func move(selected:int,count:int,event:InputEvent)->int:
@@ -267,10 +285,10 @@ func symbol()->String:
  if _keys.touch:return "touch"
  return _keys.menu_key(true) if _keys.gamepad else "enter"
 
-func _turn(c:Control,glow:bool)->void:
+func _turn(c:Control,glow:bool,area:Rect2)->void:
  # One prompt, outside the speech bubble. A drawn return key has the same
  # shape in every font. The gamepad glyph is the user's physical binding.
- var at:=TURN.get_center()
+ var at:=area.get_center()
  var tone:=Paper.HEAD if not glow else Paper.SEA
  c.draw_circle(at+Vector2.DOWN*4.,32.,Color("132b2566"),true,-1,true)
  c.draw_circle(at,32.,Paper.HONEY if glow else Paper.CREAM,true,-1,true)
@@ -290,24 +308,48 @@ func _turn(c:Control,glow:bool)->void:
 
 # Calculate the breaks from the complete utterance once, not the partial
 # text. Last words stay on the same line throughout reveal in all six fonts.
+# Measure the full line, including unrevealed words, just once per page.
+# Find a balanced width within the existing plaque rather than putting a
+# couple of trailing words on a line by themselves.
+func _balance(text:TextParagraph,count:int)->void:
+ if count<=1 or count>4 or body.contains("\n"):return
+ var high:=TEXT.size.x
+ var low:=high*.42
+ for i in 7:
+  var width:=floorf((low+high)*.5)
+  text.width=width
+  if text.get_line_count()<=count:high=width
+  else:low=width
+ text.width=high
+
 func _layout()->void:
  if body==_fit:return
  _fit=body
  var f:=Paper.face(800)
+ var best:TextParagraph
+ var px_best:=26
  for px in range(26,13,-1):
   var text:=TextParagraph.new()
   text.break_flags=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
   text.width=TEXT.size.x
   text.add_string(body,f,px,locale)
-  _type=px
-  _lines.clear()
-  for i in text.get_line_count():_lines.append(text.get_line_range(i))
-  if f.get_height(px)*_lines.size()<=TEXT.size.y:break
+  var count:=text.get_line_count()
+  if f.get_height(px)*count>TEXT.size.y and px>14:continue
+  if not best or count<best.get_line_count():
+   best=text
+   px_best=px
+  # Keep the largest readable type. At most two pixels can be traded
+  # for removing an otherwise isolated third line.
+  if count<=2 or px<=24:break
+ _type=px_best
+ _lines.clear()
+ _balance(best,best.get_line_count())
+ for i in best.get_line_count():_lines.append(best.get_line_range(i))
 
 func paint(panel:Control,turn:=true,hot:=-1,replies:=0,guide:=false,detail:="",warning:=false)->void:
  if not active():return
  _layout()
- var box:=frame(replies,guide)
+ var box:=visible_frame(replies,guide)
  var top:=box.position.y
  Paper.card(panel,box,Color("fffbed"),46)
  # The name and the entire final line are centred before reveal. No drifting
@@ -352,4 +394,4 @@ func paint(panel:Control,turn:=true,hot:=-1,replies:=0,guide:=false,detail:="",w
   for i in count:
    var centre:=Vector2(640.+(i-(count-1)*.5)*19.,end-23.)
    panel.draw_circle(centre,5. if i==page%count else 3.5,Paper.HEAD if i==page%count else Color("cabc9e"),true,-1,true)
- if turn:_turn(panel,hot==TAP)
+ if turn:_turn(panel,hot==TAP,turn_area(replies,guide))

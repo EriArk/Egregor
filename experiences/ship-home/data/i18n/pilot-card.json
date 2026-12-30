@@ -10,6 +10,7 @@
   ["Temporary pass","Временный пропуск","临时通行证","Pase temporal","Passe temporário","仮通行証"],
   ["Independent pilot","Свободный пилот","独立飞行员","Piloto independiente","Piloto independente","独立パイロット"],
   ["Registration pending","Оформление","登记中","Registro en curso","Registro em andamento","登録手続き中"],
+  ["Pass pending","Оформление пропуска","通行证待激活","Pase pendiente","Passe pendente","通行証の発行待ち"],
   ["Call sign","Позывной","呼号","Indicativo","Indicativo","コールサイン"],
   ["Registration","Номер регистрации","登记编号","N.º de registro","Nº de registro","登録番号"],
   ["Arrival","Дата появления","抵达日期","Fecha de llegada","Data de chegada","到着日"],
@@ -19,7 +20,9 @@
   ["General · %s","К процедуре · %s","待强化 · %s","Mejoras pendientes · %s","Melhorias pendentes · %s","未適用の全身強化 · %s"],
   ["No general procedure due","Общих процедур пока нет","暂无待用的全身强化","Sin mejoras generales pendientes","Sem melhorias gerais pendentes","未適用の全身強化なし"],
   ["Completed · %d / %d","Пройдено · %d / %d","已完成 · %d / %d","Completado · %d / %d","Concluído · %d / %d","修了 · %d / %d"],
-  ["Collect your pass at reception.","Забери пропуск в приёмной.","请到接待处领取通行证。","Recoge tu pase en recepción.","Pegue seu passe na recepção.","受付で通行証を受け取ろう。"],
+  ["Asha needs a stable reading before Orri can issue a pass.","Орри выдаст пропуск после осмотра у Аши.","阿莎确认读数稳定后，奥莉才能签发通行证。","Orri podrá expedir el pase cuando Asha confirme que estás estable.","Orri poderá emitir o passe após a avaliação de Asha.","アシャが安定を確認したら、オリが通行証を発行します。"],
+  ["Orri can prepare your pass at reception.","Орри в приёмной оформит тебе пропуск.","去接待处找奥莉办理通行证。","Orri te hará el pase en recepción.","Orri prepara seu passe na recepção.","受付のオリが通行証を用意します。"],
+  ["Room key activated","Ключ от комнаты активирован","房间钥匙已激活","Llave del cuarto activada","Chave do quarto ativada","部屋の鍵が有効になった"],
   ["No title selected","Звание не выбрано","未选择称号","Sin título seleccionado","Nenhum título selecionado","称号は未選択"],
   ["Professional title","Звание","职业称号","Título profesional","Título profissional","職業称号"],
   ["Choose a title","Выбрать звание","选择称号","Elegir título","Escolher título","称号を選ぶ"],
@@ -98,5 +101,6 @@
   ["To the gangway","К трапу","前往舷梯","Ir a la pasarela","Ir à passarela","タラップへ"],
   ["To reception","В приёмную","前往接待处","Ir a recepción","Ir à recepção","受付へ"],
   ["Mixed trial","Смешанное испытание","综合考核","Prueba mixta","Prova mista","総合試験"],
-  ["Fields with unused results","Профессии с зачётными делами","有未用成果的职业","Profesiones con resultados sin usar","Áreas com resultados disponíveis","未提出の実績がある職種"]
+  ["Fields with unused results","Профессии с зачётными делами","有未用成果的职业","Profesiones con resultados sin usar","Áreas com resultados disponíveis","未提出の実績がある職種"],
+  ["Pick up your pass from the tray on Orri’s counter.","Пропуск в лотке на стойке Орри.","请从奥莉柜台上的托盘领取通行证。","Recoge tu pase de la bandeja del mostrador de Orri.","Pegue o passe na bandeja do balcão de Orri.","オリのカウンターのトレイから通行証を受け取ろう。"]
 ]

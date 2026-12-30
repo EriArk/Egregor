@@ -99,7 +99,7 @@ func open_gear(key:=JOY_BUTTON_DPAD_DOWN,press:=Vector2i(-1,-1)) -> void:
  owner_press=press if press.y>=0 else Vector2i(0,key)
  keyboard_choice=false
  swap_time=0;mark_time=-1;ship.walker.pad_crouch_time=-1
- choices.assign(ship.kit.NAMES if ship.outside else ["Hands","Wand"])
+ choices.assign(ship.kit.quick_names() if ship.outside else ["Hands","Wand"])
  if key!=JOY_BUTTON_Y:
   if not ship.outside:choices.assign(["Decorate","Wand","Hands"])
   choices.append("Rations");choices.append("View")

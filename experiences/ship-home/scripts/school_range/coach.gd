@@ -3,6 +3,7 @@ extends RefCounted
 ## Use the one training ribbon and the existing field reticle. Captions are
 ## derived from bindings at display time, never stored in a profile.
 const Drill = preload("drill.gd")
+const Lessons = Drill.Lessons
 const Work = preload("service_cues.gd")
 const Tryout = preload("tryout.gd")
 const Catalog = preload("../armory/catalog.gd")
@@ -146,6 +147,8 @@ func readout(h, item: Dictionary, state: Dictionary, controls) -> void:
 	elif state.phase == "charge":
 		progress = state.charge
 		text += "   %d%%" % roundi(progress*100.)
+	elif _message == "reserve" and Lessons.phase(h.day.pilot.course) == "shot" and item.source == "loan":
+		text = Lessons.t("Exchange the empty carbine")
 	elif not _message.is_empty():
 		text = t(TEXT[_message])
 	elif state.riposte > 0.:
@@ -155,7 +158,10 @@ func readout(h, item: Dictionary, state: Dictionary, controls) -> void:
 	elif p.capacity > 0 and item.ammo == 0:
 		text = controls.glyph(h.prompts,"reload")+"   "+t(TEXT.empty)
 		if item.reserve == 0 and item.ammo_source != "cell":
-			text = t(TEXT.reserve if item.source == "loan" else TEXT.no_reserve)
+			if item.source == "loan" and Lessons.phase(h.day.pilot.course) == "shot":
+				text = Lessons.t("Exchange the empty carbine")
+			else:
+				text = t(TEXT.reserve if item.source == "loan" else TEXT.no_reserve)
 	elif field.slot == 3 and item.sku == "pulse" and field.hunt.caption and not field.hunt.action and not field.current_warning:
 		text = field.hunt.caption
 	elif _show_coat(h,item,state,p.family):
@@ -244,31 +250,32 @@ static func _arrow(h, goal: Vector3) -> String:
 
 # A fresh choice or attack after the local result asks for practice.
 # Finishing a burst or accepting the dummy's reply is not a new request.
-static func _passed(course, at: String) -> bool:
-	if course.graduated:
-		return true
-	if at == "range":
-		return course.completed("aim_hit")
-	return course.completed("strike") and (course.completed("block") \
-			or course.completed("evade") or course.completed("parry"))
-
-
 func request_round(course, at: String) -> void:
-	_extra_round = _passed(course,at)
+	_extra_round = Lessons.free_practice(course,at)
 
 
 func _lesson(h, at: String, p: Vector3, drill: Drill, state: Dictionary) -> Array:
 	var kit = h.day.pilot.gear
 	var course = h.day.pilot.course
+	var step := Lessons.phase(course)
+	if step == "locked":
+		# Yield the whole ribbon to Day's current objective and directions.
+		return []
+	if not Lessons.admits(course,at):
+		return ["",_arrow(h,Lessons.guidance(course).stand)+t("Visit the firing range")]
+	var voluntary := Lessons.free_practice(course,at)
 	if not drill.owns(kit):
+		if not Drill.station_at(at,p) or not h.walker.is_on_floor():
+			if voluntary:
+				return []
+			if at == "range":
+				return _line(h)
+			return ["",_arrow(h,Drill.Layout.POINTS.guard)+t("Stand on the gold line")]
 		var sample := Tryout.suggested(h.day,at)
 		if not sample.is_empty():
 			return ["swap",t("Try %s") % Catalog.card(sample.sku).name]
 		var model: String = Drill.RACKS[0][Drill.first_slot(at)]
-		if _passed(course,at):
-			var ready := Drill.on_mat(p) if at == "ring" else Drill.Contact.at_line(p)
-			if not ready:
-				return []
+		if voluntary:
 			return ["swap",L.t("Free practice","pointer-options")+" · "+Catalog.card(model).name]
 		return ["swap",t("Borrow a steel blade") if model in Drill.STEEL else t("Borrow a carbine")]
 
@@ -279,24 +286,17 @@ func _lesson(h, at: String, p: Vector3, drill: Drill, state: Dictionary) -> Arra
 		return ["",t("Release to attack")]
 	if course.graduated:
 		return _practice(h,at,p,drill,item,state)
-	if _passed(course,at):
+	if voluntary:
 		if _extra_round:
 			return _practice(h,at,p,drill,item,state)
-		if course.chapter_done("arms"):
-			return []
-		if at == "ring":
-			return ["",_arrow(h,Drill.Layout.POINTS.range)+t("Visit the firing range")]
-		return ["",_arrow(h,Drill.Layout.POINTS.ring)+t("Visit the ring")]
-	# Keep Aim and the dummy available on touch with a qualifying model.
-	# A fitting for another weapon (e.g. a bow) offers its own action.
-	if item.sku not in (Drill.GUN if at == "range" else Drill.STEEL):
-		var slip = h.day.get("tryout")
-		if slip and h.day.chosen == at and slip.return_due(h.day.pilot.actor,at) \
-				and slip.display(h.day.pilot.actor,"") == item.sku:
-			return _practice(h,at,p,drill,item,state)
+		if step == "yard":
+			return ["",_arrow(h,Lessons.guidance(course).stand)+Lessons.t("Find Brin by the shipyard crane")]
+		if step in ["blade","guard"]:
+			return ["",_arrow(h,Drill.Layout.POINTS.guard)+t("Visit the ring")]
+		return []
 	if at == "range":
 		return _shoot(h,p,item)
-	return _ring(h,p,drill,item,state)
+	return _ring(h,p,item,state)
 
 
 static func _swap(kit, blade: bool) -> Array:
@@ -315,24 +315,25 @@ static func _empty(item: Dictionary) -> Array:
 	return ["reload",t("Reload the firearm")]
 
 
+static func _line(h) -> Array:
+	return ["",_arrow(h,Lessons.guidance(h.day.pilot.course).stand)+t("Stand at the firing line")]
+
+
 func _shoot(h, p: Vector3, item: Dictionary) -> Array:
 	if item.sku not in Drill.GUN:
 		return _swap(h.day.pilot.gear,false)
-	if not Drill.Contact.at_line(p):
-		var goal: Vector3 = Drill.Layout.POINTS.line_near
-		for lane: String in Drill.Layout.LANES:
-			var line: Vector3 = Drill.Layout.POINTS["line_"+lane]
-			if line.distance_squared_to(p) < goal.distance_squared_to(p):
-				goal = line
-		return ["",_arrow(h,goal)+t("Stand at the firing line")]
+	if not Drill.Contact.at_line(p) or not h.walker.is_on_floor():
+		return _line(h)
 	if item.ammo == 0:
+		if item.reserve == 0:
+			return ["swap",Lessons.t("Exchange the empty carbine")]
 		return _empty(item)
 	if not h.walker.field_aiming:
 		return ["aim",t("Hold · Aim at a plate")]
 	return ["fire",t("Fire while aiming")]
 
 
-func _ring(h, p: Vector3, drill: Drill, item: Dictionary, state: Dictionary) -> Array:
+func _ring(h, p: Vector3, item: Dictionary, state: Dictionary) -> Array:
 	var course = h.day.pilot.course
 	var kit = h.day.pilot.gear
 	var steel: bool = item.sku in Drill.STEEL
@@ -344,20 +345,18 @@ func _ring(h, p: Vector3, drill: Drill, item: Dictionary, state: Dictionary) -> 
 		return ["",_arrow(h,Drill.Layout.POINTS.guard)+t("Stand on the gold line")]
 	if not course.completed("strike"):
 		return ["fire",t("Cut the cloth target")] if steel else ["strike",t("Tap · Strike the dummy")]
-	# On a return visit there is no moving arm until the player acts.
-	# A brief guard starts the wind-up. Holding through contact can block.
-	if not drill.awaiting_blow():
-		if steel or item.sku in ["shield","bracers"]:
-			return ["aim",t("Tap to spar · Hold to block")]
-		return ["dodge",t("Dodge to start sparring")]
-	return _defence(item,state,not course.completed("aim_hit"))
+	if state.move.get("mode") == "block" or item.sku == "shield":
+		return ["aim",t("Hold · Block the swing")]
+	if steel or item.sku == "bracers":
+		return ["dodge",Lessons.t("Dodge the swing, block or parry")]
+	return ["dodge",t("Dodge as the arm sweeps")]
 
 
-static func _defence(item: Dictionary, state: Dictionary, parry: bool) -> Array:
+static func _defence(item: Dictionary, state: Dictionary) -> Array:
 	if state.move.get("mode") == "block" or item.sku == "shield":
 		return ["aim",t("Hold · Block the swing")]
 	# A quick strike will return to its gun before the cuff reaches us.
-	if parry and not state.quick and (item.sku in Drill.STEEL or item.sku == "bracers"):
+	if not state.quick and (item.sku in Drill.STEEL or item.sku == "bracers"):
 		return ["reload",t("Parry just before contact")]
 	return ["dodge",t("Dodge as the arm sweeps")]
 
@@ -388,7 +387,7 @@ func _practice(h, at: String, p: Vector3, drill: Drill, item: Dictionary, state:
 		if not Drill.on_mat(p):
 			return []
 		if drill.awaiting_blow() and Drill.at_guard(p):
-			return _defence(item,state,true)
+			return _defence(item,state)
 		if ranged:
 			return ["strike",t("Tap · Strike the dummy")]
 	elif not Drill.Contact.at_line(p):

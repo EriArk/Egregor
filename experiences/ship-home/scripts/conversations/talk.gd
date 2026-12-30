@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 ## One interaction owned by Home. Only the active modal route sends input here.
-## No _input, polling, RPCs or persistent state. Exchange and quest callbacks
-## run after releasing the camera, pointer, walker and current page.
+## No _input, polling, RPCs or persistent state. The optional name submit
+## runs while the owner is live. All done callbacks run after release.
 const Page=preload("page.gd")
+const NameReply=preload("name_reply.gd")
 const Neighbours=preload("neighbours.gd")
 const Paper=Page.Paper
 const BASE:=Vector2(1280,720)
@@ -18,6 +19,7 @@ var cursor:=0
 var hot:=-1
 var _visits:={}
 var _options:Dictionary={}
+var _name_reply:NameReply
 var _profile:=""
 var _bound:=false
 var _old_walk:=false
@@ -33,6 +35,7 @@ var _portrait:Camera3D
 var _prior_counter:Camera3D
 var _toward:=Vector3.ZERO
 var _was_outside:=false
+var _drawn_symbol:=""
 var _realm:=0
 
 func _ready()->void:
@@ -119,7 +122,7 @@ func _port_reply(answer:String,room,local:bool)->void:
 # Re-present a changed quest branch to the same speaker without tearing down
 # its camera, releasing movement or firing the previous answer callback.
 func update_reply(identity:String,title:String,lines:Array,replies:Array,note:String)->void:
- if not visible or page.identity!=identity:return
+ if not visible or page.identity!=identity or _name_reply:return
  if page.pages==lines and page.note==note and choices==replies and page.name_tag==title:return
  choices=replies.duplicate(true);_options.note=note;cursor=0;stamp+=1;_cancel()
  if not page.begin(self,ship,identity,title,lines,_options):interrupt();return
@@ -136,13 +139,18 @@ func begin(identity:String,name_tag:String,pages:Array,who:Node3D=null,options:D
  if not is_instance_valid(ship.walker) or ship.walker.seated or ship.comms.visible:return false
  if who!=null and (not is_instance_valid(who) or not who.is_visible_in_tree() or who.is_queued_for_deletion()):return false
  if ship.frontier.active and not ship.frontier.menu.is_empty():return false
- var replies:Array=options.get("choices",[])
+ var name_spec:Variant=options.get("name_reply")
+ if name_spec is Dictionary:
+  if not name_spec.get("suggestion") is String or not name_spec.get("submit") is Callable:return false
+  if not name_spec.submit.is_valid() or not name_spec.get("memory") is String or name_spec.memory.strip_edges().is_empty():return false
+ var replies:Array=[] if name_spec is Dictionary else options.get("choices",[])
  if replies.size()>4:return false
  for reply in replies:
   if not reply is Dictionary or not reply.get("id","") or not reply.get("title",""):return false
  if not page.begin(self,ship,identity,name_tag,pages,options):return false
  actor=who;_bound=who!=null
  _profile=ship.profile
+ if name_spec is Dictionary:_name_reply=NameReply.new(name_spec,_profile)
  _realm=_place();_was_outside=ship.outside
  _options=options.duplicate();choices=replies.duplicate(true)
  _visits[identity]=visits(identity)+1
@@ -180,6 +188,8 @@ func _frame()->void:
  # the captain's actual deck layers after that hook, including in flight.
  shot.cull_mask=_previous.cull_mask
  _toward=Vector3.UP*w.AVATAR_EYE_HEIGHT
+ if _name_reply or choices.size()>2:
+  shot.reserve(page.frame(NameReply.ROWS.size() if _name_reply else choices.size(),_name_reply!=null).position.y)
  shot.bind(w,actor,float(_options.get("height",1.02)),page.species)
  if not shot.follow(w,_toward,0.):
   shot.release();shot.queue_free()
@@ -216,11 +226,17 @@ func _available()->bool:
 func interrupt()->void:
  if visible:_finish("")
 
+func _drop_name()->void:
+ if _name_reply:
+  _name_reply.dismiss()
+  _name_reply=null
+
 func _finish(answer:String)->void:
  if not visible or _released:return
  _released=true
  var done:Callable=_options.get("done",Callable())
  var w=ship.walker
+ _drop_name()
  set_process(false);hide()
  _cancel();stamp+=1
  page.dismiss()
@@ -236,16 +252,26 @@ func _finish(answer:String)->void:
  if done.is_valid():done.call(answer)
 
 func _notification(what:int)->void:
+ if what==NOTIFICATION_VISIBILITY_CHANGED and _name_reply and not is_visible_in_tree():
+  if not visible:_drop_name()
+  else:_name_reply.cancel_edit(self)
+  _cancel()
  if not visible:return
  if what in [NOTIFICATION_RESIZED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_PAUSED]:
   _cancel()
+  if _name_reply and _name_reply.editor:
+   if what==NOTIFICATION_RESIZED:_name_reply.editor.fit(self)
+   else:_name_reply.cancel_edit(self)
   if what!=NOTIFICATION_RESIZED:page.silence()
 
 func _exit_tree()->void:
+ _drop_name()
  page.dismiss()
 
 func _process(dt:float)->void:
  if not visible:return
+ if _name_reply and (not is_visible_in_tree() or ship.paused or ship.suspended_for_focus):
+  _name_reply.cancel_edit(self);page.silence();return
  if ship.paused or ship.suspended_for_focus:page.silence();return
  if not _available():interrupt();return
  if is_instance_valid(_portrait):
@@ -254,18 +280,22 @@ func _process(dt:float)->void:
   if not _portrait.call(&"follow",ship.walker,_toward,dt):_release_view()
  var before:=page.seen
  page.step(dt,ship.preferences.values)
- if before!=page.seen:queue_redraw()
+ if before!=page.seen or (not ready_to_choose() and _drawn_symbol!=page.symbol()):queue_redraw()
 
 func _scale_factor()->float:return minf(size.x/BASE.x,size.y/BASE.y)
 func _origin()->Vector2:return (size-BASE*_scale_factor())*.5
 
 func ready_to_choose()->bool:
- return page.ready(choices.size())
+ return page.ready(NameReply.ROWS.size() if _name_reply else choices.size())
 
 func area(id:int)->Rect2:
+ if _name_reply:return _name_reply.area(id)
  return page.answer(id,choices.size())
 
 func hit(where:Vector2)->int:
+ if _name_reply:
+  if ready_to_choose():return _name_reply.hit(where)
+  return page.hit(where,NameReply.ROWS.size(),0,true)
  return page.hit(where,choices.size(),cursor)
 
 func _cancel()->void:
@@ -273,7 +303,13 @@ func _cancel()->void:
  if is_inside_tree():queue_redraw()
 
 func _activate(index:int)->void:
+ if _name_reply and _name_reply.pending:return
  if not _available():interrupt();return
+ if _name_reply and ready_to_choose():
+  var reply:=_name_reply
+  _cancel()
+  if reply.activate(self,index) and _name_reply==reply:_finish("registered")
+  return
  if index==Page.BACK:interrupt();return
  _cancel()
  if page.consume(ship.preferences.values):
@@ -296,31 +332,48 @@ func _pointer(e:InputEvent)->void:
  var target:=hit(at)
  # A deliberate tap clear of the bubble dismisses the conversation.
  # Never treat the spaces between answers or a cancelled drag as Back.
- if touch and target==NONE and not page.frame(choices.size() if page.last() else 0).has_point(at) and not Page.TURN.has_point(at):
-  target=Page.BACK
+ if touch and target==NONE:
+  var expanded:=_name_reply!=null and page.last()
+  var count:=NameReply.ROWS.size() if expanded else (choices.size() if page.last() else 0)
+  if not page.frame(count,expanded).has_point(at) and not page.prompt_margin(at,count,expanded):target=Page.BACK
  if e is InputEventMouseMotion or e is InputEventScreenDrag:
   if _finger!=NONE and (target!=_press or at.distance_squared_to(_start)>676.):_cancel();return
   if not touch and target!=hot:
    hot=target;queue_redraw()
   return
  if not touch and e.button_index!=MOUSE_BUTTON_LEFT:
-  if e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:interrupt()
+  if e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
+   if _name_reply:
+    if not e.canceled and not e.double_click:_activate(Page.BACK)
+   else:interrupt()
   return
  if e.pressed:
   if _finger!=NONE or target==NONE or e.canceled:return
-  if target>=0 and (e.double_tap if touch else e.double_click):return
+  var repeated:bool=e.double_tap if touch else e.double_click
+  if _name_reply:
+   if _name_reply.ignore_tap(at,target,repeated):return
+  elif target>=0 and repeated:return
   _start=at;_finger=id;_device=e.device;_press=target;hot=target
   queue_redraw()
  elif _finger==id:
   var use:bool=target==_press and not e.canceled and at.distance_squared_to(_start)<=676.
   _cancel()
-  if use:_activate(target)
+  if use:
+   var before:=stamp
+   var reply:=_name_reply
+   _activate(target)
+   if reply and reply==_name_reply and stamp!=before:reply.protect(at)
 
 func handle(e:InputEvent)->void:
  if not visible or ship.paused or ship.suspended_for_focus:return
+ if _name_reply:
+  if _name_reply.pending or not is_visible_in_tree():return
+  if not _available():interrupt();return
  if not (e is InputEventJoypadMotion):queue_redraw()
  if e is InputEventScreenTouch or e is InputEventScreenDrag or e is InputEventMouse:
   _pointer(e);return
+ if _name_reply and ready_to_choose():
+  _name_reply.handle(self,e);return
  if not e.is_pressed() or e.is_echo() or e is InputEventJoypadMotion:return
  if e.is_action_pressed("ui_cancel") or e.is_action_pressed("cancel_ship") or e.is_action_pressed("pause_ship"):
   interrupt();return
@@ -341,6 +394,12 @@ func _draw()->void:
  if not visible or _scale_factor()<=0.:return
  draw_set_transform(_origin(),0.,Vector2.ONE*_scale_factor())
  var ready:=ready_to_choose()
+ _drawn_symbol="" if ready else page.symbol()
+ if _name_reply and page.last():
+  var detail:=_name_reply.hint() if ready and not _name_reply.editor else ""
+  page.paint(self,not ready,hot,NameReply.ROWS.size(),true,detail,_name_reply.error!="")
+  if ready:_name_reply.paint(self,cursor,hot,_press)
+  return
  page.paint(self,not ready,hot,choices.size() if page.last() else 0)
  if not ready:return
  for i in choices.size():

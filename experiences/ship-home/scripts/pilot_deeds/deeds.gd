@@ -10,6 +10,7 @@ const Work = preload("work.gd")
 const Sortie = preload("sortie.gd")
 const Rift = preload("rift.gd")
 const Lifeline = preload("../lifeline/proof.gd")
+const CampMeal = preload("camp_meal.gd")
 const RANGE_WORK := ["blade", "firearm", "aim_hit", "reload", "close", "strike",
 		"block", "evade", "parry", "switch_back"]
 const MAX_PROBES := 16
@@ -47,12 +48,19 @@ static func watch(home, scope: String, subject: Variant = null):
 # profession, score, actor, result, success flag or replay id.
 func also(scope: String, subject: Variant = null) -> void:
 	if _used or not _pilot or _stamp.is_empty() or not _day.graduated:
+		if scope == "camp_meal":
+			_invalid = true
 		return
-	if _probes.size() >= MAX_PROBES or (subject != null and not (subject is int or subject is String)):
+	if _probes.size() >= MAX_PROBES:
 		_invalid = true
 		return
 	var reader
-	if scope in Islands.SCOPES:
+	if scope == "camp_meal":
+		reader = CampMeal
+	elif subject != null and not (subject is int or subject is String):
+		_invalid = true
+		return
+	elif scope in Islands.SCOPES:
 		reader = Islands
 	elif scope in Contracts.SCOPES:
 		reader = Contracts
@@ -68,7 +76,7 @@ func also(scope: String, subject: Variant = null) -> void:
 	var before: Dictionary = reader.sample(_home, scope, subject)
 	if not before.is_empty():
 		_probes.append([reader, scope, subject, before])
-	elif reader == Lifeline:
+	elif reader == Lifeline or reader == CampMeal:
 		_invalid = true
 
 
@@ -90,8 +98,8 @@ func save() -> bool:
 	var facts := Receipts.new()
 	var arrival := false
 	for probe: Array in _probes:
-		if probe[0] == Lifeline:
-			if not Lifeline.collect(_home, probe[1], probe[2], probe[3], facts):
+		if probe[0] == Lifeline or probe[0] == CampMeal:
+			if not probe[0].collect(_home, probe[1], probe[2], probe[3], facts):
 				return false
 			continue
 		probe[0].collect(_home, probe[1], probe[2], probe[3], facts)

@@ -5,7 +5,7 @@ extends RefCounted
 const Site = preload("site.gd")
 const Landing = preload("../arrival_art/landing.gd")
 const Rooms = preload("../nearshore_arch/rooms.gd")
-const Walls = preload("../nearshore_arch/walls.gd")
+const IntakeTray = preload("../nearshore_arch/intake_tray.gd")
 const Language = preload("../game_language.gd")
 const Foundry = preload("../city_works/works.gd")
 const Energy = preload("../city_power/park.gd")
@@ -13,12 +13,12 @@ const Loft = preload("../slipway_art/loft.gd")
 const Pods = preload("../campus_arch/pods.gd")
 const Studios = preload("../campus_arch/syllabus.gd")
 const Tryout = preload("../school_range/tryout.gd")
-# Centre of the slot in Walls._pass_tray(), on the outside of the main sill.
-const PASS_SLOT := Vector3(2.926,.794+.193,Walls.DEPTH+.369+.309)
+const PASS_SLOT := IntakeTray.SLOT
 const CONTACTS := {"old_mat":Site.LANDING+Landing.SHORE_BIRD,
 	"load_meter":Energy.PANEL_FACE, "press":Foundry.REPORT_FACE,
 	"collar":Loft.JOINT, "fastener":Foundry.JOINT_FACE}
 var objects := {}
+var _reception := Site.frame("reception")
 
 func add(id: String, at: Vector3, radius: float, title: String, lift := 1.12) -> void:
 	objects[id] = {"at":at, "distance":radius * radius, "title":title, "lift":lift}
@@ -31,9 +31,10 @@ func bind(isle) -> void:
 	for id: String in Studios.PROGRAMS:
 		add(id,Pods.STOPS[id],1.24,Studios.NAMES[id])
 	add("old_mat",CONTACTS.old_mat+Vector3.BACK*.53,1.26,"Inspect the old boards")
-	# Stand on the street. Keep the entire reach in front of the slot.
-	var street := Vector3(PASS_SLOT.x,0,PASS_SLOT.z+1.16)
-	add("pass_tray",Site.frame("reception") * street,1.15,"Check the pass tray")
+	# Use the mounted room when available. Model-only scenes use the town plan.
+	var room := IntakeTray.reception(isle)
+	_reception = room.transform if room else Site.frame("reception")
+	add("pass_tray",_reception*IntakeTray.STAND,IntakeTray.REACH,"Open tray")
 	add("load_meter",Energy.PANEL,1.33,"Read the load meter")
 	add("press",Foundry.REPORT,1.24,"Assembly line")
 	add("collar",Loft.JOINT*Vector3(1,0,1)+Vector3.BACK*1.31,1.23,"Study the old joint")
@@ -47,28 +48,52 @@ func bind(isle) -> void:
 	add("offers",Site.frame("council") * Vector3(.92,0,-1.86),1.19,"Harbour jobs",1.76)
 	add("timetable",preload("../slipway_art/pressure_dock.gd").CLOCK,1.14,"Ferry timetable",1.537)
 
+func nearest_tray(feet: Vector3) -> bool:
+	if not objects.has("pass_tray"):
+		return false
+	var at: Vector3 = objects.pass_tray.at
+	return absf(at.y-feet.y) < .30 and at.distance_squared_to(feet) < 1.48 * 1.48
+
+
 func reaches(id: String, feet: Vector3) -> bool:
 	if not objects.has(id):
 		return false
 	var point: Vector3 = objects[id].at
+	# The entire tray circle is on the visitor's side of the counter.
+	if id == "pass_tray" and absf(point.y-feet.y) >= .30:
+		return false
 	return absf(point.y-feet.y) < .76 and point.distance_squared_to(feet) < objects[id].distance
+
+# The light hoop is 1.6 m across. The two uprights are on the Z axis.
+# The actor's centre has to be inside the hoop with space for shoulders.
+func in_reader(feet: Vector3) -> bool:
+	if not objects.has("reader"):
+		return false
+	var delta: Vector3 = feet - objects.reader.at
+	return absf(delta.y) < .26 and absf(delta.z) < .44 and Vector2(delta.x,delta.z).length_squared() < .64 * .64
+
+
+func available(id: String, feet: Vector3, course) -> bool:
+	if id == "old_mat" and not course.completed("rise"):
+		return false
+	if id == "pass_tray" and not course.completed("allot"):
+		return false
+	if id == "reader" and not course.completed("stabilize") and (not course.completed("register") \
+			or not course.examined("scanner_brief") or not in_reader(feet)):
+		return false
+	if id == "mirror" and not course.completed("settle"):
+		return false
+	if id == "chamber" and not course.completed("stabilize"):
+		return false
+	if id == "board" and not course.graduated:
+		return false
+	return reaches(id,feet)
+
 
 func nearest(feet: Vector3, course, best: float) -> String:
 	var found := ""
 	for id: String in objects:
-		if id == "old_mat" and not course.completed("rise"):
-			continue
-		if id == "pass_tray" and not (course.completed("register") and course.completed("stabilize")):
-			continue
-		if id == "reader" and not course.completed("register"):
-			continue
-		if id == "mirror" and not course.completed("badge"):
-			continue
-		if id == "chamber" and not course.completed("stabilize"):
-			continue
-		if id == "board" and not course.graduated:
-			continue
-		if not reaches(id,feet):
+		if not available(id,feet,course):
 			continue
 		var point: Vector3 = objects[id].at
 		var d := point.distance_squared_to(feet)
@@ -83,7 +108,7 @@ func focus(id: String) -> Vector3:
 	if CONTACTS.has(id):
 		return CONTACTS[id]
 	if id == "pass_tray":
-		return Site.frame("reception") * PASS_SLOT
+		return _reception * PASS_SLOT
 	var target: Vector3 = objects[id].at + Vector3.UP * objects[id].lift
 	if id == "timetable":
 		target.x += .51
@@ -95,4 +120,6 @@ func text(source: String) -> String:
 	return Language.t(source,"nearshore-rooms")
 
 func caption(id: String) -> String:
+	if id == "pass_tray":
+		return Language.t(objects[id].title,"arrival-counter")
 	return text(objects[id].title)

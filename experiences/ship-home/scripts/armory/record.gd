@@ -4,7 +4,7 @@ extends RefCounted
 ## No read error, foreign owner or incomplete record is interpreted as a new kit.
 const Catalog = preload("catalog.gd")
 const Bench = preload("bench.gd")
-const VERSION := 1
+const VERSION := 2
 const MAX_ITEMS := 96
 const MAX_PARTS := 64
 const MAX_ORDER := 2147483646
@@ -24,11 +24,20 @@ static func valid_owner(owner: String) -> bool:
 	return owner.strip_edges() == owner
 
 
+# Keep the wand and field equipment deliverable even with a full rack.
+static func reserved(items: Dictionary) -> int:
+	var count := 0 if items.has("ship-field-wand") else 1
+	for sku: String in Catalog.STARTERS:
+		if not items.has("ship-field-" + sku):
+			count += 1
+	return count
+
+
 static func pack(owner: String, order: int, items: Dictionary, parts: Dictionary,
 		plans: Array, wall: Array, personal: Dictionary) -> Dictionary:
 	var data := {
 		"v":VERSION, "owner":owner, "order":order, "items":[], "parts":[],
-		"plans":plans.duplicate(), "wall":wall.duplicate(),
+		"plans":plans.duplicate(), "wall":wall.duplicate(), "reserved":reserved(items),
 		"slots":personal.slots.duplicate(), "pair":personal.pair.duplicate()
 	}
 	for entry: Dictionary in items.values():
@@ -99,9 +108,10 @@ static func _valid_item(entry: Dictionary, order: int, used: Dictionary, plans: 
 
 
 static func unpack(data: Variant, owner: String) -> Dictionary:
-	if not valid_owner(owner) or not data is Dictionary or data.size() != 9: return {}
+	if not valid_owner(owner) or not data is Dictionary: return {}
 	if not data.get("owner") is String or data.owner != owner: return {}
-	if not _count(data.get("v"), VERSION) or int(data.v) != VERSION: return {}
+	if not _count(data.get("v"), VERSION) or int(data.v) not in [1,VERSION]: return {}
+	if data.size() != (9 if int(data.v) == 1 else 10): return {}
 	if not _count(data.get("order"), MAX_ORDER): return {}
 	for key: String in ["items", "parts", "plans", "slots", "pair", "wall"]:
 		if not data.get(key) is Array: return {}
@@ -120,9 +130,12 @@ static func unpack(data: Variant, owner: String) -> Dictionary:
 		var entry := _row(row, FIELDS, 8)
 		if entry.is_empty() or items.has(entry.id) or not _valid_item(entry, order, used, plans): return {}
 		items[entry.id] = entry
-	for sku: String in Catalog.STARTERS:
-		if not items.has("ship-field-" + sku): return {}
-	if items.size() == MAX_ITEMS and not items.has("ship-field-wand"): return {}
+	if int(data.v) == 1:
+		for sku: String in Catalog.STARTERS:
+			if not items.has("ship-field-" + sku): return {}
+	elif not _count(data.get("reserved"), 1 + Catalog.STARTERS.size()) or int(data.reserved) != reserved(items):
+		return {}
+	if items.size() + reserved(items) > MAX_ITEMS: return {}
 	var parts: Dictionary = {}
 	var by_target: Dictionary = {}
 	for row in data.parts:

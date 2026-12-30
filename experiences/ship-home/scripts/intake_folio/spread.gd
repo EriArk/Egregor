@@ -18,7 +18,7 @@ const TURN := Vector2(54, 64)
 
 
 static func t(text: String) -> String:
-	return L.t(text, "intake-folio")
+	return L.t(text, "mirror-look" if text == "Editor unavailable." else "intake-folio")
 
 
 static func outfit_name(id: String) -> String:
@@ -34,8 +34,8 @@ static func look_area(i: int, count: int) -> Rect2:
 	return Rect2(tab.position, Vector2(tab.size.x, row.size.y))
 
 
-static func targets(mode: String, alias: bool, count: int) -> Dictionary:
-	if mode == "pending":
+static func targets(mode: String, alias: bool, count: int, mirror := false) -> Dictionary:
+	if mode in ["pending", "appearance"]:
 		return {}
 	var boxes := {"back": P.BACK_HIT, "action": P.ACTION}
 	if mode != "form":
@@ -44,7 +44,9 @@ static func targets(mode: String, alias: bool, count: int) -> Dictionary:
 			for i in Composer.DONE:
 				boxes[Composer.key_id(i)] = Composer.area(i)
 		return boxes
-	if alias:
+	if mirror:
+		boxes.appearance = P.list_area(0)
+	elif alias:
 		boxes.name = P.list_area(0)
 	boxes.callsign = P.list_area(1)
 	for i in count:
@@ -66,7 +68,7 @@ static func action(mirror: bool, mode: String) -> String:
 static func title(mirror: bool, mode: String) -> String:
 	match mode:
 		"form": return t("Pilot details") if mirror else t("Registration")
-		"name": return t("Local name")
+		"name": return L.t("Name", "companion")
 		"callsign": return L.t("Call sign", "pilot-card")
 	return t("Check your details")
 
@@ -97,7 +99,7 @@ static func _field(c: Control, state: Dictionary, i: int, key: String, label: St
 	var hot: bool = editable and state.hot == key
 	var focused: bool = editable and state.focus == key
 	if editable:
-		var skin := P.row_skin(focused, focused)
+		var skin := P.row_skin(focused or state.pressed == key, focused)
 		if hot and not focused:
 			skin.bg_color = P.FERN
 		c.draw_style_box(skin, r)
@@ -181,13 +183,17 @@ static func paint(c: Control, state: Dictionary, pilot: String, callsign: String
 	P.page_heading(c, P.CATALOGUE, "radio" if state.editing else "ticket",
 		title(state.mirror, state.mode), not state.mirror)
 	if not state.editing:
-		_field(c, state, 0, "name", t("Local name") if state.alias else L.t("Name", "companion"), pilot)
+		if state.targets.has("appearance"):
+			_field(c, state, 0, "appearance", L.t("Face, hair and colours", "mirror-look"),
+				L.t("Appearance", "arrival-look"))
+		else:
+			_field(c, state, 0, "name", L.t("Name", "companion"), pilot)
 		_field(c, state, 1, "callsign", L.t("Call sign", "pilot-card"), callsign)
 		if state.mode == "form":
 			_looks(c, state, portrait)
 			var note: String = state.message
 			if note == "":
-				note = t("Your call sign and outfit stay in Egregore.") if state.mirror \
+				note = L.t("Save your call sign and outfit separately from your appearance.", "mirror-look") if state.mirror \
 					else t("Check your name and try on a uniform for free.")
 			Seal.gate(c, P.DESCRIPTION.position + Vector2(28, 44), 23, Seal.BRASS)
 			Type.words(c, P.DESCRIPTION.grow_individual(-70, 0, 0, 0), note, 22,

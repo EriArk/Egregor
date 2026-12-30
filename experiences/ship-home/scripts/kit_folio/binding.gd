@@ -17,6 +17,7 @@ var dorm := false
 var credits := 0
 var materials := {}
 var trade := false
+var can_try: Callable
 var gear_duty := {}
 var favorites := []
 var signature := ""
@@ -53,6 +54,8 @@ func read(gear: Loadout, context: Dictionary, desk: String) -> bool:
 	owner = context.owner
 	revision = context.revision
 	mode = desk
+	var trial_limit: Variant = context.get("can_try",Callable())
+	can_try = trial_limit if mode == "smith" and trial_limit is Callable else Callable()
 	dorm = mode == "locker" or (mode != "wall" and context.get("dorm",false) == true)
 	gear_duty.clear()
 	var snapshot := gear.snapshot()

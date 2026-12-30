@@ -31,13 +31,13 @@ func build(kit: K) -> void:
 			_window(side,gap,i)
 		if i < 2:
 			_lock(gap,i == 0)
-			if i==0 and k.kind=="reception":
-				_pass_tray()
 		else:
 			_locker(gap,i == 2)
 		k.use(K.FRAME)
 		k.box(Vector3(0,4.116,.036),Vector3(7.82,.308,.41),JADE,K.ENAMEL)
 		k.box(Vector3(0,3.978,-.143),Vector3(7.894,.119,.123),WALNUT)
+	if k.kind == "reception":
+		preload("intake_tray.gd").new().build(k)
 	k.place()
 	_ceiling()
 	k.seal()
@@ -350,22 +350,6 @@ func _lock(gap: float, main: bool) -> void:
 		k.box(Vector3(0,HEAD+.013,z),Vector3(2.*half-.447,.026,.031),NICKEL,K.METAL)
 	k.use(K.FRAME)
 	_visor(gap,main)
-
-func _pass_tray() -> void:
-	# Keep Orri's pass return in the free bay opposite the sill garden.
-	var at := Vector3(2.926,.794,.369)
-	k.use(K.FRAME)
-	plate(at,Vector3(.914,.756,.502),.148,k.paint)
-	k.solid(at,Vector3(.912,.789,.49))
-	k.use(K.CARVING)
-	plate(at+Vector3(0,.193,.262),Vector3(.718,.146,.087),.069,BRONZE,K.METAL)
-	k.box(at+Vector3(0,.193,.309),Vector3(.571,.056,.023),GASKET,K.ENAMEL)
-	var fold := at+Vector3(0,-.092,.26)
-	k.box(fold,Vector3(.484,.269,.025),LINEN,K.CLOTH)
-	for side: float in K.SIDES:
-		k.beam(fold+Vector3(side*.236,.12,.018),fold+Vector3(0,-.027,.018),
-				.031,.019,BRONZE,K.METAL)
-	k.use(K.FRAME)
 
 func _inlet() -> void:
 	var seat := STREET_SOCKET-Z*DEPTH

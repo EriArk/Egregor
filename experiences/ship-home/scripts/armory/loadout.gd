@@ -25,7 +25,7 @@ var _session := 0
 var _profile_revision := 0
 
 
-func reset(owner: String) -> void:
+func reset(owner: String, complete := true) -> void:
 	if not Save.valid_owner(owner): return
 	_profile_revision += 1
 	_clear_session()
@@ -37,9 +37,34 @@ func reset(owner: String) -> void:
 	_personal = {}
 	_owner = owner
 	_personal = {"slots":START.duplicate(), "pair":[FREE, ""]}
-	for sku: String in Catalog.STARTERS:
-		var id := "ship-field-" + sku
-		_items[id] = _new_item(id, sku, "starter")
+	_personal.slots.fill("")
+	if complete:
+		for sku: String in Catalog.STARTERS:
+			grant_field(sku)
+
+
+func begin_arrival(owner: String) -> void:
+	# A pupil starts in street clothes. The lab, pier and ship handover
+	# supply these tools separately; the range uses its own loan stock.
+	reset(owner,false)
+
+
+func grant_field(sku: String) -> bool:
+	if sku not in Catalog.STARTERS or _owner.is_empty() or in_range():
+		return false
+	var id := "ship-field-" + sku
+	if _items.has(id):
+		return false
+	_items[id] = _new_item(id,sku,"starter")
+	var preferred := START.find(id)
+	if preferred >= 0 and _personal.slots[preferred] == "":
+		_personal.slots[preferred] = id
+	_changed()
+	return true
+
+
+func issued_field(sku: String) -> bool:
+	return sku in Catalog.STARTERS and _items.has("ship-field-" + sku)
 
 
 func snapshot() -> Dictionary:
@@ -427,7 +452,7 @@ func quote(kind: String, sku: String, id := "", options: Dictionary = {}) -> Dic
 		if _parts.size() >= Save.MAX_PARTS: return {}
 	elif kind in ["buy", "craft", "order"]:
 		# Leave the course's one reserved place available regardless of purchases.
-		if _items.size() >= Save.MAX_ITEMS - (0 if has_wand() else 1): return {}
+		if _items.size() + Save.reserved(_items) >= Save.MAX_ITEMS: return {}
 	result.merge({
 		"kind":kind, "sku":sku, "id":id, "options":options.duplicate(),
 		"order":_order + 1, "maker":"smith"

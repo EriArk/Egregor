@@ -13,7 +13,7 @@ const VERB := Rect2(P.ACTION.position+Vector2(19,3),P.ACTION.size-Vector2(38,6))
 const REST_ICONS := ["user","clock"]
 const TAB_ICONS := {
 	"tray":["tea","clock"], "bread":["tea","work"], "letter":["course","ship","clock"],
-	"trace":["ticket","globe","work"],
+	"trace":["ticket","globe","work"], "scroll":["chart","scan"],
 }
 
 

@@ -4,6 +4,7 @@ const Traits = preload("res://scripts/pilot_traits/effects.gd")
 const Activity=preload("res://scripts/activity_controls.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Shore=preload("shore_text.gd")
+const Outfit=preload("school_suit/outfit.gd")
 ## Island field kit. One SDK hand slot serves free exploration and pier fishing.
 const Dig=preload("cluster_fields.gd")
 const Scanner=preload("res://addons/avatar/items/field_scanner.tres")
@@ -73,6 +74,7 @@ func tint_wand() -> void:
  if wand and wand.has_method("tint"):wand.tint(Spell.Fields.COLORS[affinity()])
 
 func tune(change:int) -> void:
+ if slot!=WAND or not _equipped():return
  home.sound.cue("toggle",-12.,1. if change else 1.24)
  if charging and change==0:mix_offset=posmod(mix_offset+1,Spell.ELEMENTS.size())
  elif change==0:element=posmod(element+1,Spell.ELEMENTS.size())
@@ -97,7 +99,7 @@ func cancel_cast() -> void:
  queue_redraw()
 
 func release_cast() -> void:
- if not has_wand():cancel_cast();return
+ if slot!=WAND or not _equipped():cancel_cast();return
  if home.study.release_cast():cancel_cast();return
  var charge:=roundi(windup*100/Spell.MAX_HOLD)
  var kind:=affinity()
@@ -148,19 +150,74 @@ func stow() -> void:
 func has_wand() -> bool:
  return is_instance_valid(home) and home.get(&"study")!=null and home.study.wand_available()
 
+# The SDK uses one model ID per kind. Resolve the carried instance again
+# on use: storing an item or ending a loan can precede the next physics tick.
+func tool_id(index:int) -> String:
+ if index<=0 or index>=ITEMS.size() or not is_instance_valid(home):return ""
+ if index==WAND:return IDS[index] if has_wand() else ""
+ var day=home.get(&"day")
+ var p=day.pilot if day else null
+ if not p:
+  # Standalone shores without a campaign still use the original field kit.
+  return IDS[index] if home.store.pilot==null and home.store.writable else ""
+ if not day.ready() or p!=home.store.pilot or p.profile!=home.profile:return ""
+ if home.walker.avatar_owner not in ["",p.profile]:return ""
+ var gear=p.gear
+ if gear.in_range():
+  # Only the court scanner is presented by the SDK. The range owns its
+  # weapons, ammunition and hand transitions, even for Pulse and Prism.
+  if index!=1:return ""
+  var loan:Dictionary=gear.current()
+  if loan.get("sku")=="scanner" and loan.source=="loan" and loan.condition>0:return loan.id
+  return ""
+ var sku:String=IDS[index].trim_prefix("ship-field-")
+ var id:String=gear.first(sku)
+ if id=="":return ""
+ if index in [1,2]:
+  return id if gear.item(id).condition>0 else Outfit.personal(gear,IDS[index])
+ # A purchased weapon in hand can share a model with a different
+ # instance on the belt. Leave the fighter's chosen copy in place.
+ if gear.hand()!=id and gear.hand()!="hands":
+  var current:Dictionary=gear.current()
+  if current.get("sku")==sku:return current.id
+ return id
+
+func can_select(index:int) -> bool:
+ return index==0 or tool_id(index)!=""
+
+func quick_names() -> Array[String]:
+ var names:Array[String]=[]
+ for i in NAMES.size():
+  if can_select(i):names.append(NAMES[i])
+ return names
+
+func _matches_slot() -> bool:
+ var w=home.walker
+ return bound_visual==w.visual and w.equipment.definition==ITEMS[slot] and w.equipment.instance_id==IDS[slot]
+
+func _equipped() -> bool:
+ return slot>0 and can_select(slot) and _matches_slot()
+
 func swap() -> void:
  if not available():
   if has_wand():select_slot(0 if slot==WAND else WAND)
- elif slot==3:select_slot(4)
- elif slot==4:select_slot(WAND if has_wand() else last_device)
- elif slot==WAND:select_slot(last_device)
- else:select_slot(3)
+  return
+ var order:=[3,4,WAND,last_device,3-last_device]
+ var start:=order.find(slot)+1 if slot in [3,4,WAND] else 0
+ for step in order.size():
+  var target:int=order[(start+step)%order.size()]
+  if target!=slot and can_select(target):
+   select_slot(target);return
+ select_slot(0)
 
 func cycle(direction:int) -> void:
- select_slot(posmod(slot+direction,ITEMS.size() if has_wand() else WAND))
+ for step in range(1,ITEMS.size()):
+  var target:=posmod(slot+step*signi(direction),ITEMS.size())
+  if can_select(target):
+   select_slot(target);return
 
 func select_slot(index:int) -> void:
- if index<0 or index>=ITEMS.size() or (index==WAND and not has_wand()):return
+ if not can_select(index):return
  var field:=available()
  if not field and not (index in [0,WAND] and home._on_deck()):return
  cancel_use()
@@ -219,7 +276,7 @@ func input_event(event:InputEvent) -> bool:
   if not trigger_latched:trigger_latched=true;home.echoes.melee(false)
   return true
  if event.is_action_pressed("field_use") and slot!=0:
-  if not trigger_latched:
+  if not trigger_latched and _equipped():
    trigger_latched=true;home.walker.equipment.use_item()
   return true
  return false
@@ -228,8 +285,8 @@ func context_action() -> void:
  if slot==3 and home._station()=="":reload_pulse()
  else:home._use_nearby()
 
-func _used(_id:String,action:StringName) -> void:
- if not available():return
+func _used(id:String,action:StringName) -> void:
+ if not available() or not _equipped() or id!=IDS[slot] or action!=ITEMS[slot].action:return
  match action:
   &"channel":
    var problem:String=home.echoes.moves.blocked(&"channel")
@@ -247,13 +304,13 @@ func _used(_id:String,action:StringName) -> void:
 
 func reload_pulse() -> void:
  if home.weapons.managed():return
- if slot!=3 or pulses==CELL_CAPACITY or recharge>0:return
+ if slot!=3 or not _equipped() or pulses==CELL_CAPACITY or recharge>0:return
  recharge=.80
  if home.walker.motion:home.walker.motion.action("Pistol_Reload")
 
 func fire_pulse(charged:=false) -> void:
  if home.weapons.managed():return
- if slot!=3 or not available() or cooldown>0 or recharge>0:return
+ if slot!=3 or not available() or not _equipped() or cooldown>0 or recharge>0:return
  var cost:=3 if charged else 1
  if pulses<cost:
   reload_pulse();return
@@ -300,7 +357,7 @@ func exhausted(key:String)->bool:
  return home.mine.depleted(home.mine.mining_day) if key in Catalogue.Mine.ORES else home.garden.harvested()
 
 func guide_to(key:String):
- if not local_sample(key) or exhausted(key):return
+ if not can_select(1) or not local_sample(key) or exhausted(key):return
  if slot!=1:select_slot(1)
  if slot==1:guided_sample=key
 
@@ -334,7 +391,10 @@ func scan_target() -> String:
    elif animal and animal.has_meta("adult") and animal.behavior in ["Sleeping","Sheltering","Drinking"]:
     observation=("Adult" if animal.get_meta("adult") else "Young")+" · "+animal.behavior
    elif animal and animal.has_meta("adult"):
-    observation="Young · protected" if not animal.get_meta("adult") else ("Adult · Aim Pulse" if home.wildlife.ranges and home.wildlife.ranges.herd.find(animal)==1 else "Herd guardian")
+    if not animal.get_meta("adult"):observation="Young · protected"
+    elif home.wildlife.ranges and home.wildlife.ranges.herd.find(animal)==1:
+     if can_select(3):observation="Adult · Aim Pulse"
+    else:observation="Herd guardian"
    if animal and animal.genes.has("strain"):observation=animal.genes.strain+" · "+observation
    animal_focus=at if animal or not observation.is_empty() else null
  var hare=home.hare
@@ -357,6 +417,9 @@ func known(key:String) -> bool:
  return home.store.field_scans.has(key) or home.store.observations.has(key)
 
 func record(key:String,region:int=-1) -> void:
+ # Flight instruments supply their sector. A campaign reading on foot
+ # must still have the scanner when the hold completes.
+ if region<0 and home.get(&"day") and (home.day.pilot or home.store.pilot) and (slot!=1 or not _equipped()):return
  var stock:ShipLayoutStore=home.store
  var track=home.hare.tracks.get(key)
  var identity:="reedhare-prints" if track!=null else key
@@ -493,7 +556,7 @@ func show_bearing(point:Vector3,notice:String,land=null)->void:
  if current_warning:
   var tide=land.model.migration
   var seconds:=ceili((9-tide.phase())*4.-float(land.model.since))
-  if d>17.:
+  if d>17. or (slot==1 and not can_select(3)):
    current_text="Trapped   ·   %d m   ·   %d s"%[roundi(d),seconds]
   else:
    current_action="field_swap" if slot==1 else "tool_primary"
@@ -534,7 +597,7 @@ func draw_current()->void:
  draw_string(font,at,current_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16,ink)
 
 func tick(delta:float) -> void:
- if slot==WAND and not has_wand():stow()
+ if not can_select(slot):stow()
  if recharge>0:
   recharge=maxf(0,recharge-delta)
   if recharge==0:pulses=CELL_CAPACITY
@@ -544,7 +607,9 @@ func tick(delta:float) -> void:
  badge.visible=visible and not home.foot.wheel and not home.foot.ability_held
  if not field:
   readout.hide();reticle=false;trigger_latched=false;cancel_use();return
- if not is_instance_valid(bound_visual) or bound_visual!=home.walker.visual or ITEMS[slot]!=home.walker.equipment.definition:select_slot(slot)
+ if not is_instance_valid(bound_visual) or not _matches_slot():
+  select_slot(slot)
+  if slot>0 and not _matches_slot():stow()
  if home.foot.wheel:
   readout.hide();reticle=false;queue_redraw();return
  readout.show()

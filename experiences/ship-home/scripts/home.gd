@@ -446,6 +446,7 @@ func _load_profile(id:String) -> void:
   return
  var changed:=_new_pilot(id)
  if changed:
+  if not id.is_empty():arrival_identity_resolved=false
   # Expire the previous pilot's transient HUD before any fresh warnings
   # (including a failed save on departure) are raised.
   message="";message_time=0.
@@ -615,7 +616,7 @@ func transit_session() -> Node:
 func set_transit_controls(locked:bool) -> void:
  transit_locked=locked
  if locked:speech.interrupt();_close_quick();_end_leisure()
- walker.walking=not locked and not paused
+ walker.walking=not locked and not paused and not day.opening.busy()
  if not locked:_capture_gameplay.call_deferred()
 
 func transit_boarding_ready() -> bool:
@@ -625,10 +626,13 @@ func transit_avatar_ready() -> bool:
  return arrival_identity_resolved
 
 func _appearance(descriptor:Dictionary) -> void:
- arrival_identity_resolved=true
  var id=str(descriptor.get("profile",""))
  if id.is_empty():_identity_lost("No active profile");return
- if not _new_pilot(id) and fitting.live_descriptor.get("sha256","")!="" and fitting.live_descriptor.get("sha256")==descriptor.get("sha256") and not walker.avatar_owner.is_empty():
+ if avatar_client.active and avatar_client.profile_id!=id:return
+ # A failed import also leaves a descriptor. Only a successfully installed
+ # body can turn a notification with the same digest into a no-op.
+ if arrival_identity_resolved and not _new_pilot(id) and walker.avatar_owner==id and is_instance_valid(walker.skeleton) \
+   and fitting.live_descriptor.get("sha256","")!="" and fitting.live_descriptor.get("sha256")==descriptor.get("sha256"):
   fitting.live_descriptor=descriptor
   return
  if eva.phase==eva.Phase.WORK:eva.finish()
@@ -644,7 +648,7 @@ func _appearance(descriptor:Dictionary) -> void:
  fitting.live_descriptor=descriptor
  if fitting.active and id==profile and not fitting.returning:
   fitting.clear_garment();fitting.preview_installed=false;fitting.current=-1
-  walker.install_avatar(descriptor);return
+  arrival_identity_resolved=walker.install_avatar(descriptor);return
  if dye.visible:dye.close(false)
  fitting.finish()
  var ready_model:Node3D
@@ -761,6 +765,7 @@ func _ui() -> void:
  training.item_rect_changed.connect(_place_status)
 
 func _on_deck(preview:=false) -> bool:
+ if outside or (day.in_school() and not day.can_board()):return false
  return not (frontier.active or harbour.active) and cabin_ready and walker.walking and not ((paused and not preview) or outside or editing or riding or walker.stationary or walker.seated or fitting.active or computer.visible or fabricator.visible or survey.visible or mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY)
 
 func visit_berth() -> int:
@@ -796,7 +801,7 @@ func restore_shore() -> void:
   walker.velocity=Vector3.ZERO;walker.require_neutral=true;walker.reset_physics_interpolation()
 
 func can_recall() -> bool:
- return not crew.bridge.guest and outside and flight.mode==flight.Mode.BERTH and visit_berth()>=0 and visit_berth()!=flight.berth
+ return not crew.bridge.guest and not day.in_school() and outside and flight.mode==flight.Mode.BERTH and visit_berth()>=0 and visit_berth()!=flight.berth
 
 func recall_duration() -> int:
  return clampi(14+ceili(flight.BERTHS[flight.berth].distance_to(flight.BERTHS[visit_berth()])/flight.Regions.CRUISE_SPEED),15,600)
@@ -814,7 +819,18 @@ func call_ship() -> String:
  return "Ship dispatched to the landing pad."
 
 func tick_recall() -> void:
- if store.recall.is_empty() or not can_recall():return
+ if store.recall.is_empty():return
+ if day.in_school():
+  # An interrupted pre-release recall cannot move the yard's hull.
+  # Leave the traveller, fare and real passenger return untouched.
+  if day.ready() and flight.avionics.world.now>=recall_retry_at:
+   var recalled:Dictionary=store.recall
+   store.recall={}
+   if not store.save(rows):
+    store.recall=recalled;recall_retry_at=flight.avionics.world.now+5;notify(store.error)
+   else:notify(day.pilot.course.current().hint)
+  return
+ if not can_recall():return
  var w=flight.avionics.world
  var destination:=visit_berth()
  var t:=clampf((w.now+w.fraction-store.recall.start)/float(store.recall.due-store.recall.start),0,1)
@@ -1177,6 +1193,19 @@ func _open_colours() -> void:
   dye.open();Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _pause(value:bool) -> void:
+ if not value and paused and menu.page=="root" and save_problem.visible and day.opening.Recovery.missing(self):
+  save_problem.hide();discard_exit.hide()
+  menu.build(day.opening.Recovery.ROUTE)
+  return
+ if not value and paused and day.opening.fitting():
+  if day.desk.kind=="appearance":
+   day.desk.dressing.depart(day.desk)
+   return
+  if menu.page=="root" and save_problem.visible:
+   # Continue must return to the choice before the walker can move.
+   if day.desk.open("appearance"):
+    save_problem.hide();discard_exit.hide()
+   return
  if value:
   day.desk.stand()
   speech.interrupt()
@@ -1720,6 +1749,8 @@ func _process(delta:float) -> void:
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
   if station=="rift_watch":caption=echoes.watch.caption()
   if station.begins_with("ferry_"):caption=FerryText.t(caption)
+  if station=="field_desk":caption=FerryText.L.t("Expedition desk","expedition-duty")
+  elif station=="field_office":caption=FerryText.L.t(caption,"services-paper")
   if station.begins_with(study.PREFIX):caption=study.caption(station)
   elif station.begins_with(day.PREFIX):caption=day.caption(station)
   elif station==companion.Port:caption=companion.caption()
@@ -1758,7 +1789,7 @@ func _process(delta:float) -> void:
   elif station=="island_depot" and passage_site()==flight.Regions.BAZAAR_CONTACT and computer.bazaar_installed():caption="Bazaar & local services"
   elif station=="island_depot" and visit_berth()!=flight.berth:caption="Local services · Recall ship"
   elif station=="island_depot" and flight.avionics.world.districts.has(passage_site()):
-   caption=flight.avionics.world.districts[passage_site()].title+" · Services"
+   caption=FerryText.L.t(flight.avionics.world.districts[passage_site()].title,"frontier-signs")+" · "+FerryText.t("Services")
   elif station=="quay_freight" and visit_berth()!=flight.berth:caption="Trade directory"
   if station=="rest" and outside:caption=DeckText.t("Sit down")
   if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down · Recover in 40 s"
@@ -1783,6 +1814,7 @@ func _process(delta:float) -> void:
    elif eva.in_space():
     var reason:=eva.blocker()
     caption="Choose EVA suit" if reason=="" else reason
+   elif not day.board_caption().is_empty():caption=day.board_caption()
    elif lift_passage.call_needed(studio.dock_gate,walker.position):caption=DeckText.t("Call dock lift")
    else:caption=DeckText.t("Board ship") if outside else DeckText.t("Exit to %s")%flight.NAMES[visit_berth()]
   elif flight.avionics.plant.health.has(station):
@@ -1800,7 +1832,7 @@ func _process(delta:float) -> void:
     caption=training.trip.story.text("Emergency recording  ·  Hold to fit module")
   if day.in_tram():prompts.show_focus(station,caption,"field_interact")
   elif station==specialist.KEY and specialist.camera:prompts.show_focus(station,caption,"field_interact" if prompts.gamepad else "interact")
-  elif station=="hare_observe" and kit.slot==1:prompts.clear_world()
+  elif (station=="hare_observe" and kit.slot==1) or (station=="field_desk" and field_camp.serving()):prompts.clear_world()
   else:prompts.show_world(station,caption,walker.camera,target+Vector3.UP*0.44,walker.position+Vector3.UP*1.48,"field_interact" if prompts.gamepad or outside else "interact")
  elif not tool_prompt:prompts.clear_world()
  dot.visible=editing and not paused
@@ -3011,7 +3043,7 @@ func _interact(quick_helm:=false) -> void:
    _ride(studio.lift,Art.LOWER_Y if lift_destination_is_below() else 0.0)
   "dock_lift":
    if eva.in_space():eva.open()
-   elif flight.mode==flight.Mode.BERTH and (not outside or day.board_at_lift()):_ride(studio.exit_lift,Art.LOWER_Y if outside else flight.GROUND_Y)
+   elif flight.mode==flight.Mode.BERTH and not (outside and day.call_master()):_ride(studio.exit_lift,Art.LOWER_Y if outside else flight.GROUND_Y)
 
 
 func fish_stock() -> Array:
@@ -3216,12 +3248,19 @@ func _finish_exit(code:=0) -> void:
  var shutdown=preload("res://scripts/ship_shutdown.gd").new()
  get_tree().root.add_child(shutdown);shutdown.begin(self,code)
 
+func _save_for_exit() -> bool:
+ # A changed draft already commits the complete Home through the pilot.
+ if day.desk.dressing.pending():return day.desk.dressing.flush(day.desk)
+ return store.save(rows)
+
 func _quit(update:=false) -> void:
  if closing:return
  speech.interrupt()
- if store.save(rows):
+ if _save_for_exit():
   _finish_exit(menu.daily.RESTART if update and menu.daily.build>0 else 0)
   return
+ # Start replaces the campus page even if the game was already paused.
+ if not day.desk.kind.is_empty():day.desk.dismiss()
  _pause(true)
  save_problem.text=store.error if not store.error.is_empty() else "Could not save your ship."
  save_problem.show()

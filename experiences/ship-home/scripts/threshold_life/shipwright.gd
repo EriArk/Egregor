@@ -6,6 +6,9 @@ const Slip = preload("../slipway_art/works.gd")
 const SHIFT := preload("../keel_book/yard.gd").SHIFT
 const Site = Slip.Site
 const Loft = Slip.Loft
+# The crane and press are also bends in public paths. Keep the entire
+# fourteen-second stop on the tool side, clear of both walking segments.
+const WORK_SIDE := {"gantry": Vector3(-.94,0,.38), "ways": Vector3(.92,0,.18)}
 var departures: Dictionary[String, float] = {}
 var _stage := ""
 var _started := 0
@@ -14,6 +17,10 @@ var _receipt_until := 0
 var _next := ""
 var _offset := 0.
 var _tick := -1
+
+static func work_post(id: String) -> Vector3:
+	return Site.at(id) + WORK_SIDE[id]
+
 
 # The press can run independently of a personal booking, even with no
 # traced ingredients. A finished lot in latest cannot start the press.
@@ -68,7 +75,7 @@ func assign(record: Dictionary, tick: int) -> void:
 func sample(clock: float, reduced := false) -> void:
 	super.sample(clock+_offset,reduced)
 	if action == "walk":
-		if _receipt_until > 0 and _next.is_empty() and steps[segment].points[0] == Site.CORNERS.gantry:
+		if _receipt_until > 0 and _next.is_empty() and steps[segment].points[0] == work_post("gantry"):
 			_receipt_until = 0
 		return
 	if not _next.is_empty() and departures.has(_next):
@@ -76,7 +83,7 @@ func sample(clock: float, reduced := false) -> void:
 			_offset = departures[_next] - minf(left,3.) - clock
 			_next = ""
 			super.sample(clock+_offset,reduced)
-		elif p == Site.CORNERS[_next]:
+		elif p == work_post(_next):
 			_next = ""
 			# Make a late signal visible even on the last frame of a stop.
 			if left < 3.:
@@ -102,9 +109,9 @@ func sample(clock: float, reduced := false) -> void:
 		elif _stage in ["trial","issued"]:
 			action = "report"
 			target = Slip.Tally.FRAME
-	elif p == Site.CORNERS.ways and _due > 0:
+	elif p == work_post("ways") and _due > 0:
 		target = Loft.PRESS
-	elif p == Site.CORNERS.gantry:
+	elif p == work_post("gantry"):
 		if _receipt_until > 0:
 			action = "check"
 			target = Loft.LIFT

@@ -4,6 +4,7 @@ extends RefCounted
 ## boundary as the flight recorder, port stock and fleet. The authenticated
 ## host decides who may originate a step. A visitor never becomes a pilot.
 const Passport = preload("passport.gd")
+const Allotment = preload("allotment.gd")
 const Course = preload("../academy_day/course.gd")
 const Career = preload("../registry/career.gd")
 const Loadout = preload("../armory/loadout.gd")
@@ -66,7 +67,7 @@ func open(key: String, id: String, data: Variant = null) -> bool:
 	if data == null:
 		course.reset(id)
 		career.reset(id)
-		gear.reset(id)
+		gear.begin_arrival(id)
 		card.appeared = Time.get_date_string_from_system(true)
 	else:
 		if not (Fund.Rules.exact(data,FIELDS) or Fund.Rules.exact(data,FIELDS + ["route"])) \
@@ -84,7 +85,22 @@ func open(key: String, id: String, data: Variant = null) -> bool:
 		return false
 	actor = id
 	profile = key
+	course.describe_field = _describe_field
 	return true
+
+# The course already feeds the HUD, card, journal and spoken directions.
+# Read the actual kit on demand. A stale page must not borrow a new pilot's kit.
+func _describe_field(page: Dictionary, serial: int) -> void:
+	if course.get_instance_id() != serial:
+		return
+	var fenlo = preload("../school_lab/fenlo.gd")
+	var state: String = fenlo.scanner(gear)
+	if state != "ready":
+		page.hint = fenlo.directions(self,state)
+		if state == "locker":
+			page.place = "dorm"
+			page.landmark = Course.Guide.text(Course.Guide.LANDMARKS.dorm)
+
 
 func bind(w, fresh: bool, transport = null) -> bool:
 	if actor.is_empty() or _registered or not w:
@@ -110,10 +126,11 @@ func active() -> bool:
 func _read_route(saved: Variant) -> Dictionary:
 	if not saved is Dictionary or saved.get("island") != Channel.HOME:
 		return {}
-	if Fund.Rules.exact(saved,["island","stop"]) and saved.stop is String \
+	var guided := Fund.Rules.exact(saved,["island","stop","follow"]) and is_same(saved.get("follow"),true)
+	if (guided or Fund.Rules.exact(saved,["island","stop"])) and saved.stop is String \
 			and saved.stop != "lamp" and saved.stop.length() <= 64 and saved.stop.is_valid_identifier():
 		# Day checks the actual stop against the rebuilt island before use.
-		return {"stop":saved.stop}
+		return {"stop":saved.stop,"follow":true} if guided and not course.graduated else {"stop":saved.stop}
 	if Fund.Rules.exact(saved,["island","cleared"]) and saved.cleared is String \
 			and (saved.cleared == "graduate" or Plan.STEPS.has(saved.cleared)) and not course.graduated:
 		return {"cleared":saved.cleared}
@@ -129,6 +146,31 @@ func select_stop(stop: String) -> void:
 	if active():
 		route = _selection(stop,course)
 
+# Following a lesson may temporarily cover a chart pin. The pin itself
+# remains a personal choice, never manufactured by a suggestion.
+func following() -> bool:
+	return not course.graduated and (route.is_empty() or route.get("follow",false))
+
+func destination() -> String:
+	return "" if following() else route.get("stop","")
+
+func follow_lesson(enabled: bool) -> bool:
+	if not active() or course.graduated or not course.completed("rise") or not commit.is_valid():
+		return false
+	if enabled == following():
+		return true
+	var old := route
+	if route.has("stop"):
+		route = {"stop":old.stop}
+		if enabled:
+			route.follow = true
+	else:
+		route = {} if enabled else _selection("",course)
+	if not snapshot().is_empty() and commit.call():
+		return true
+	route = old
+	return false
+
 func _route_finished(day: Course) -> bool:
 	if day == course or route.is_empty():
 		return false
@@ -136,7 +178,7 @@ func _route_finished(day: Course) -> bool:
 		return true
 	# Clearing an automatic line is a preference until an explicit new
 	# destination. Recomputing a goal on load must not put it back.
-	if route.has("cleared"):
+	if route.has("cleared") or route.has("follow"):
 		return false
 	# A course import can finish work without a local witness. Only a new
 	# completion retires the destination. A return visit remains possible.
@@ -171,16 +213,141 @@ func _copy_career(data: Dictionary) -> Career:
 	return result if result.restore(data,actor) else null
 
 func _supply(day: Course) -> Loadout:
-	if not day.has_wand():
-		return gear if not gear.has_wand() else null
-	if gear.has_wand():
+	if not day.has_wand() and gear.has_wand():
+		return null
+	var missing: Array[String] = []
+	for sku: String in Loadout.Catalog.STARTERS:
+		if not gear.issued_field(sku) and (day.graduated or (sku == "scanner" and day.completed("scan"))):
+			missing.append(sku)
+	var wand := day.has_wand() and not gear.has_wand()
+	if not wand and missing.is_empty():
 		return gear
 	var equipment := Loadout.new()
-	if not equipment.restore(gear.snapshot(),actor) or not equipment.grant_wand(day.graduated):
+	if not equipment.restore(gear.snapshot(),actor):
+		return null
+	for sku: String in missing:
+		if not equipment.grant_field(sku):
+			return null
+	if wand and not equipment.grant_wand(day.graduated):
 		return null
 	return equipment
 
+
+func issue_field(sku: String, place: String) -> bool:
+	if not active() or gear.in_range() or gear.issued_field(sku):
+		return false
+	if not ((sku == "scanner" and place == "lab" and course.completed("touchdown")) \
+			or (sku == "rod" and place == "quay" and course.completed("rise"))):
+		return false
+	var kit := Loadout.new()
+	if not kit.restore(gear.snapshot(),actor) or not kit.grant_field(sku):
+		return false
+	return _publish(course,career,kit,place)
+
+
+func room() -> String:
+	return Allotment.room(actor) if course.completed("allot") else ""
+
+
+func has_key(mark: String) -> bool:
+	return active() and not mark.is_empty() and room() == mark and course.completed("key_claim")
+
+
+func remaining() -> Array[String]:
+	return Allotment.left(course)
+
+
+func prepare_tray() -> bool:
+	if not active() or not course.completed("stabilize") or card.name.is_empty():
+		return false
+	if course.completed("allot"):
+		return true
+	var next := _copy_day()
+	if not next or not next.record("allot",{"actor":actor,"place":"reception","proof":"tray_prepared"}):
+		return false
+	return _publish(next,career,gear,"reception")
+
+
+func collect_item(id: String) -> bool:
+	if not active() or not course.completed("allot") or course.completed("badge"):
+		return false
+	var next := _copy_day()
+	if not next or not Allotment.receive(next,actor,id):
+		return false
+	return _publish(next,career,gear,"reception")
+
+
+func settle(mark: String) -> bool:
+	if not has_key(mark) or not course.completed("badge"):
+		return false
+	return _witness("settle","dorm","room_entered","")
+
+
+# A rescue changes only the disembarkation point. It is not a meeting,
+# a witnessed lesson, a commission, or an entry in the yard ledger.
+func safe_footing(place: String) -> bool:
+	return active() and not course.graduated and place in ["yard","reception","portal"] \
+		and _publish(course,career,gear,place)
+
+
+# Port records in 84 attached the room to the pass, without recording a
+# separate door crossing. An exercised classroom right attests to that
+# legacy arrangement; a pass, plaque or early ascent alone does not.
+func recover_previous() -> bool:
+	if not active() or course.graduated or not course.carried("badge") or not course.carried("reach") \
+			or not has_key(room()) or card.name.is_empty() or card.callsign.is_empty():
+		return false
+	var order: Dictionary = world.keel.display(actor)
+	if order.get("origin") != Channel.HOME or order.get("owner") != "yard" or not order.get("booked") \
+			or order.get("serial") != course.serial():
+		return false
+	var next := _copy_day()
+	if not next:
+		return false
+	var moved := false
+	if not next.recorded("settle"):
+		moved = next.record("settle",{"actor":actor,"place":"dorm","proof":"prior_tenancy"})
+	# Only preserve an actual, paid, already started trial. An old
+	# inspection can at most save a second charge at the same installation.
+	if next.available("clearance") and not next.recorded("clearance") and next.carried("start") \
+			and next.carried("helm") and order.get("stage") == "trial":
+		moved = next.record("clearance",{"actor":actor,"place":"yard","proof":"prior_trial","serial":order.serial}) or moved
+	return moved and _publish(next,career,gear,anchor)
+
+
+# Asha signs the reading, Orri prepares the tray, the player takes it.
+func complete_intake() -> bool:
+	if not active() or not course.completed("register") or card.name.is_empty() or card.callsign.is_empty():
+		return false
+	return _witness("stabilize","clinic","stable_reading","")
+
+
+# Release and frame are one yard transaction. An old frame may already
+# be paid, in which case only the master's release is new.
+func release_trial(serial: String) -> bool:
+	if not active() or course.graduated or not course.available("clearance") \
+			or course.recorded("clearance") or course.serial() != serial:
+		return false
+	var order: Dictionary = world.keel.display(actor)
+	if order.get("owner") != "yard" or not order.get("booked") or order.get("serial") != serial \
+			or order.get("origin") != Channel.HOME:
+		return false
+	var next := _copy_day()
+	var receipt := {}
+	if not next or not next.record("clearance", {"actor":actor, "place":"yard", "proof":"master_release", "serial":serial}):
+		return false
+	if not next.recorded("hull"):
+		if order.get("stage") != "reserved" or not next.record("hull", {"actor":actor, "place":"yard", "proof":"frame_number", "serial":serial}):
+			return false
+		receipt = {"work":"frame"}
+	return next.completed("hull") and _publish(next,career,gear,"yard",receipt)
+
 func witness(event: String, place: String, proof: String, plate := "") -> bool:
+	if event in Plan.TRAY or event in ["clearance","hull","badge","settle"]:
+		return false
+	return _witness(event,place,proof,plate)
+
+func _witness(event: String, place: String, proof: String, plate: String) -> bool:
 	if not active() or course.completed(event):
 		return false
 	var detail := {"actor": actor, "place": place, "proof": proof}
@@ -202,14 +369,48 @@ func witness(event: String, place: String, proof: String, plate := "") -> bool:
 	# The first chart commands save inside lesson(). Stage their effect in
 	# that same write, using the step *after* a successful removal.
 	var previous := route
+	var checkpoint := place
 	if event in ["pin","clear","repin"]:
+		# A chart receipt names the nearest landmark, even across a wall.
+		# Aiming at a door never moves the point where a pilot wakes up.
+		checkpoint = anchor
 		route = _selection("" if event == "clear" else "academy",day)
-	elif route.get("stop") == place:
+	elif route.get("stop") == place and not route.has("follow"):
 		route = {}
-	var ok: bool = preload("../pilot_deeds/deeds.gd").lesson(self,day,registry,_supply(day),place,funds,event)
+	var ok: bool = preload("../pilot_deeds/deeds.gd").lesson(self,day,registry,_supply(day),checkpoint,funds,event)
 	if not ok:
 		route = previous
 	return ok
+
+func needs_look() -> bool:
+	# A pre-editor arrival or signed captain already has an established body.
+	return card.look.is_empty() and not course.completed("fall") and not course.completed("register")
+
+
+func save_look(value: Dictionary, finish: bool, mirror := false) -> bool:
+	if not active() or (not mirror and not needs_look()) \
+			or (mirror and (not finish or not course.completed("settle") or not has_key(room()))):
+		return false
+	var clean := Passport.Look.clean(value)
+	if clean.is_empty():
+		return false
+	if not finish and clean == card.draft:
+		return true
+	var older := card
+	var dto := card.snapshot()
+	dto.erase("draft")
+	dto["look" if finish else "draft"] = clean
+	var next := Passport.new()
+	if not next.restore(dto):
+		return false
+	card = next
+	# Appearance has no course event, rank, work order, account or inventory
+	# side effect. Use the same durable owner and failure path as the rest.
+	var ok := _publish(course,career,gear,"dorm" if mirror else anchor)
+	if not ok:
+		card = older
+	return ok
+
 
 func confirm(spoken: String, call: String, uniform: String, mirror: bool) -> bool:
 	if not active() or spoken.is_empty() or call.is_empty() or spoken.to_lower() == actor \
@@ -218,34 +419,48 @@ func confirm(spoken: String, call: String, uniform: String, mirror: bool) -> boo
 		return false
 	var old := card
 	var next := Passport.new()
-	if not next.restore(card.snapshot().merged({"name":spoken,"callsign":call,"uniform":uniform},true)):
+	if mirror and not course.completed("settle"):
 		return false
+	if not next.restore(card.snapshot().merged({"name":spoken,"callsign":call,
+			"uniform":uniform if mirror else card.uniform},true)):
+		return false
+	if not uniform.is_empty():
+		if uniform not in Passport.Outfit.IDS: return false
+		next.hook = uniform
 	card = next
 	var ok := _publish(course,career,gear,"dorm" if mirror else "reception") if mirror \
 		else witness("register","reception","appearance_confirmed")
 	if not ok: card = old
 	return ok
 
+func uniform_set() -> String:
+	if card.hook != "": return card.hook
+	return card.uniform if card.uniform != "" else "eva-dawn"
+
+
 func change_uniform(uniform: String) -> bool:
-	if not active() or not course.completed("register") \
+	if not active() or not course.completed("uniform_claim") \
 			or not uniform.is_empty() and uniform not in Passport.Outfit.IDS:
 		return false
 	var old := card.uniform
+	var old_hook := card.hook
 	if old == uniform:
 		return true
 	card.uniform = uniform
+	if not uniform.is_empty(): card.hook = uniform
 	if _publish(course,career,gear,anchor):
 		return true
 	card.uniform = old
+	card.hook = old_hook
 	return false
 
-func visit(place: String, item := "") -> bool:
+func visit(place: String, item := "", keep_anchor := false) -> bool:
 	if not active():
 		return false
 	var day := _copy_day()
 	if not day or not (day.meet(place,actor) if item.is_empty() else day.inspect(item,place,actor)):
 		return false
-	return _publish(day,career,gear,place)
+	return _publish(day,career,gear,anchor if keep_anchor else place)
 
 func handover(plate: String) -> bool:
 	if not active() or not course.ready_to_graduate() or plate != course.serial() \
@@ -255,7 +470,7 @@ func handover(plate: String) -> bool:
 	var registry := _copy_career(career.snapshot())
 	if not day or not day.graduate() or not registry or not registry.graduate():
 		return false
-	return _publish(day,registry,gear,"deck",{"work":"issue"})
+	return _publish(day,registry,_supply(day),"deck",{"work":"issue"})
 
 # A quote is bound to the exact ledger and exact action the player saw.
 # Receipts are staged for the API before the same save, sent only after it.
@@ -291,6 +506,14 @@ func sync() -> bool:
 	if not p.course.is_empty():
 		day = Course.new()
 		if not day.restore(p.course,actor) or course.graduated and not day.graduated:
+			link.cancel(p.token)
+			return false
+	# Two devices can each have picked up a different subset. The
+	# combined, individually witnessed deliveries close exactly one kit.
+	if day.completed("allot") and not day.completed("badge") and Allotment.left(day).is_empty():
+		if day == course:
+			day = _copy_day()
+		if not day or not day.record("badge",{"actor":actor,"place":"reception","proof":"kit_issued"}):
 			link.cancel(p.token)
 			return false
 	var book := career if p.career.is_empty() else _copy_career(p.career)
@@ -335,6 +558,7 @@ func _publish(day: Course, registry: Career, kit: Loadout, place: String,
 		if _route_finished(day):
 			route = {}
 		course = day
+		course.describe_field = _describe_field
 		career = registry
 		gear = kit
 		anchor = place

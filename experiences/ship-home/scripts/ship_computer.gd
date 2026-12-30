@@ -365,6 +365,7 @@ func open_service(key:String) -> void:
 
 func open(start_page:=-1,start_index:=-1) -> void:
  if access.local_only() and (visible or start_page not in [1,SIGNALS]):return
+ field_trip.meals.reset()
  papers.reset()
  wallet.cancel_shift()
  freight.clear_result()
@@ -502,6 +503,7 @@ func deck_manifest(world) -> void:
  expedition_row("Kite  /  Mini-fighter",status,reason if reason!="" else "Scout within 12 km, scan wildlife and send contacts to the helm. Automatic recovery on low charge.","scout","fighter-bay","Visit fighter cradle",not ship.outside)
 
 func close() -> void:
+ field_trip.meals.reset()
  supply_desk.reset()
  service_parents.clear();desk.office_focus.clear();works_back=-1;yard.focus_slot=-1
  papers.reset()
@@ -525,6 +527,7 @@ func leave_page() -> void:
  if page==ATLAS_OFFICE:atlas_office.back();return
  if desk.themed and not confirmation.is_empty():confirmation.clear();draw_selection();return
  if page==LOCAL and supply_desk.back(self):return
+ if page==PASSAGE and field_only and field_trip.meals.back(self):return
  wallet.cancel_shift()
  if page==SIGNALS and receiver.scanning() and receiver.tuner.back():return
  if page==SIGNALS and receiver.reviewing():select(items.size()-1);return
@@ -565,6 +568,7 @@ func leave_page() -> void:
 
 func select_page(value:int) -> void:
  if access.local_only():return
+ field_trip.meals.reset()
  supply_desk.reset()
  papers.reset()
  wallet.cancel_shift()
@@ -733,6 +737,7 @@ func refresh() -> void:
     nameplate.text="Field expeditions";latest_label.text="Echo Orchard   ·   Field camp" if ship.visit_berth()==1 else "Lantern Biostation   ·   Field collection"
     atlas_count.text=wallet.caption();ticket_second=a.world.now
     add_expedition(a.world)
+    field_trip.meals.append(self,a.world)
     if items.is_empty():
      expedition_row("No active expedition","Echo Orchard","Take Reed from Pier 03 to Lantern Biostation. Visit the field office there to join a team or fly a charter.","field-idle")
    else:
@@ -1414,7 +1419,7 @@ func add_expedition(w) -> void:
   FieldDuty.offers(self,w)
   return
  if FieldDuty.status(self,w):return
- var measure:String=w.Trip.brief(e.need)
+ var measure:String=FieldDuty.Copy.samples(e.need)
  var detail:="";var op:="";var cta:="";var enabled:=true;var leg:=-1
  match e.phase:
   "ready","packed":
@@ -1435,16 +1440,16 @@ func add_expedition(w) -> void:
   "field":
    var missing:=int(e.need)&~int(e.samples)
    if missing:
-    detail="At the camp near Pier 03, hold the scanner trigger at a marked sampler.\nStill needed · "+w.Trip.brief(missing)
+    detail=FieldDuty.Copy.t("The lab needs readings from the sampling stations around camp.")
     if ship.field_camp.visible:
      var local:Vector3=ship.field_camp.to_local(ship.walker.global_position)
      for step:Array in ship.field_camp.survey_plan(local,int(e.need),int(e.samples)):
       if step[0]=="scan":
-       detail+="\nSuggested next stop · "+w.Trip.LABELS[step[1]]
+       detail+="\n"+FieldDuty.Copy.Lang.t("Next · %s","passage")%FieldDuty.Copy.site(step[1])
        break
    else:
-    detail="Both readings recorded. Seal the sample case at the camp desk."
-    op="pack";cta="Seal field case";enabled=ship.field_camp.at_desk(ship)
+    detail=FieldDuty.Copy.t("Both readings are in. Seal the case at the desk.")
+    op="pack";cta=FieldDuty.Copy.t("Seal the case");enabled=ship.field_camp.at_desk(ship)
   "lab":
    detail="The team has delivered the sealed case. File the readings to collect the grant."
    op="file";cta="File case · +%d cr"%w.Trip.reward(e);enabled=at_lab
@@ -1454,14 +1459,14 @@ func add_expedition(w) -> void:
    measure="Landing site · "+str(e.rover.pad).capitalize();op="pad";cta="Choose meadow" if e.rover.pad=="coast" else "Choose coast"
   elif e.phase=="field":
    match e.rover.cargo:
-    "hangar":detail="Visit the lower buggy bay aboard your ship and deploy the instruments."
-    "instruments":detail="Drive to the orange survey flag and unload the instruments."
-    "camped":detail="Instruments are set up inland. Deploy the buggy from the lower bay before collecting the sample case."
+    "hangar":detail=FieldDuty.Copy.t("Collect the instruments from the buggy bay on the lower deck.")
+    "instruments":detail=FieldDuty.Copy.t("Drive to the orange flag to unload the instruments.")
+    "camped":detail=FieldDuty.Copy.t("The instruments are in place. The case travels back by buggy.")
     "sampling":
-     detail=detail.replace("camp near Pier 03","inland field camp")
-     if op=="pack" and ship.rover.distance(ship.rover.clearing())>7:enabled=false;cta="Bring buggy to the clearing"
+     if op=="pack" and ship.rover.distance(ship.rover.clearing())>7:enabled=false;cta=FieldDuty.Copy.t("Bring the buggy to the clearing")
   elif e.phase=="packed":detail="Drive the sealed case back to the ship loading bay and board the team.";op="";cta=""
- expedition_row("Echo Orchard · Field expedition",measure,detail,"field-status",op,cta,enabled,leg)
+ expedition_row(FieldDuty.Copy.t("Echo Orchard · Field survey"),measure,detail,"field-status",op,cta,enabled,leg)
+ if e.phase=="field":items.back().field_title=FieldDuty.Copy.t("Sample case")
  FieldDuty.decorate(self,e)
 
 func add_public_passage(world) -> void:
@@ -1747,7 +1752,9 @@ func fill_selection() -> void:
   action.show();action.disabled=false;action.text="Open freight board";return
  if row.has("field_op"):
   action.visible=row.field_op!="";action.disabled=not row.available;action.text=row.cta
-  if row.field_op=="field-duty":
+  if row.has("meal"):
+   action.visible=row.available
+  elif row.field_op=="field-duty":
    action.text=row.field_button
    if action.disabled:notice.text=row.cta
   elif row.has("samples_needed"):
@@ -2307,7 +2314,8 @@ func input_surface() -> String:
  if page==WORKS:return layer+"/works/"+str(interchange.stage)
  if page==COMPANY:return layer+"/section/"+str(business.group)+"/"+business.return_hull
  if page==REPLY:return layer+"/"+letter_key
- if page==PASSAGE:return layer+"/"+str(field_only)+"/"+waybill.review
+ if page==PASSAGE:
+  return layer+"/camp/"+str(field_trip.meals.epoch) if field_only else layer+"/passage/"+waybill.review
  if page==TROPHIES:return layer+"/"+str(ship.trophies.pages.size())+"/"+str(ship.trophies.pending)
  return layer+"/"+str(not confirmation.is_empty())
 
@@ -2324,6 +2332,8 @@ func activate() -> void:
  if cargo_required(items[index]):draw_selection();return
  if terminal>=0 and terminal!=local_port():close();return
  if items[index].has("office_action"):supply_desk.act(self,items[index]);return
+ if page==PASSAGE and field_only and items[index].has("meal"):
+  field_trip.meals.activate(self,items[index]);return
  if page==TROPHIES:
   ship.trophies.exhibit("" if items[index].id=="empty" else items[index].id);return
  if page==ATLAS_OFFICE:atlas_office.activate();return

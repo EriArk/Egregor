@@ -51,7 +51,7 @@ func aboard(path: Walk, run: Line.Run, side: float) -> void:
 
 
 func move(path: Walk, run: Line.Run, row: Dictionary, edge: Vector3, side: float,
-		age: float, boarding: bool) -> void:
+		age: float, boarding: bool, pavement_delay := 0., short_step := false) -> void:
 	var start := STREET if boarding else CABIN
 	var finish := start+STROKE
 	var rising := smoothstep(start,finish,age)
@@ -67,7 +67,7 @@ func move(path: Walk, run: Line.Run, row: Dictionary, edge: Vector3, side: float
 		deck = run.frame
 	up = deck.basis.y
 	var along := deck.basis.z*side
-	var r := ON_DISC
+	var r := 0. if short_step else ON_DISC
 	path.action = "lift"
 	if age < start:
 		path.action = "walk"
@@ -77,15 +77,18 @@ func move(path: Walk, run: Line.Run, row: Dictionary, edge: Vector3, side: float
 	elif age > finish:
 		path.action = "walk"
 		var end := AISLE if boarding else EDGE
-		path.travel = _distance(age-finish,LENGTH-finish,end-ON_DISC)
+		path.travel = _distance(age-finish,LENGTH-finish,end-r)
 		r += path.travel
 	var level := lerpf(FOOT,.021 if height > .5 else 0.,smoothstep(.82,1.34,r))
 	path.p = deck.origin + up*level + along*r
 	path.target = path.p + (-along).rotated(up,PI*rising)
 	_deck = deck.translated_local(Vector3.UP*FOOT)
-	_guard = smoothstep(start-.34,start+.04,age)*(1.-smoothstep(finish-.05,finish+.25,age))
-	_opening = smoothstep(start-.51,start-.06,age)*(1.-smoothstep(finish+.01,finish+.29,age))
-	_active = run.car
+	# The hatch, rails and disc complete their own cycle even when the
+	# passenger has to wait for the last step on the street.
+	var cycle := age+pavement_delay
+	_guard = smoothstep(start-.34,start+.04,cycle)*(1.-smoothstep(finish-.05,finish+.25,cycle))
+	_opening = smoothstep(start-.51,start-.06,cycle)*(1.-smoothstep(finish+.01,finish+.29,cycle))
+	_active = run.car if cycle < LENGTH else -1
 
 
 # A local instance of the existing mesh. Never borrow Passage, its player
