@@ -122,8 +122,27 @@ func _reachable(h, car) -> bool:
 	return h.outside and Dock.reachable(h,car)
 
 
+func stop_ticket(day, car) -> Dictionary:
+	var h = day.h
+	if not h.outside or not day.in_school() or h.flight.berth == Channel.BERTH \
+			or not day.deck.trial_berth(day.pilot):
+		return {}
+	var fit = day.deck.fit
+	var binding := Dock.installation(h,car,h.store.model,fit.root,h.passage_site())
+	if binding.is_empty():
+		return {}
+	return {"trial_stop": day.pilot.get_instance_id(), "pilot": day.pilot.actor, "serial": fit.number.text,
+		"plate": fit.number.get_instance_id(), "installation": binding}
+
+
 func denial(day, car) -> String:
 	var h = day.h
+	if day.in_school() and h.flight.berth != Channel.BERTH:
+		if not h.paused and not h.suspended_for_focus and not h.riding and not h.lift_passage.active \
+				and not h.walker.stationary and not h.walker.seated and not stop_ticket(day,car).is_empty() \
+				and _reachable(h,car):
+			return ""
+		return day.Trial.Guide.t("Use the lift at your Wayfarer’s berth.")
 	if h.crew.bridge.guest or not day.ready() or not day.ashore() or not day.parked() \
 			or car != h.studio.dock_gate or not _reachable(h,car):
 		return Guide.route(WRONG)
@@ -135,13 +154,20 @@ func denial(day, car) -> String:
 	return ""
 
 
-func ticket() -> Dictionary:
+func ticket(day = null, car = null) -> Dictionary:
+	if day and day.in_school() and day.h.flight.berth != Channel.BERTH:
+		return stop_ticket(day,car)
 	return {"installation": _installation, "serial": _stamp, "pilot": _pilot}
 
 
 # Recheck after a call, including an occupied ascent. An empty car or a
 # cancelled ride never spends paint or records a boarding.
 func arrive(day, car, departure: Dictionary, aboard: bool) -> bool:
+	if departure.has("trial_stop"):
+		if departure == stop_ticket(day,car):
+			return true
+		day.h.notify(day.Trial.Guide.t("Use the lift at your Wayfarer’s berth."))
+		return false
 	if not day.ready() or not day.ashore() or departure != ticket() or not bound(day,car,_stamp) \
 			or not day.deck.assigned(day.pilot):
 		return day._order_error(WRONG)

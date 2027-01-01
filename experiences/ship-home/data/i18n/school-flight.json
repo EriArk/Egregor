@@ -53,5 +53,10 @@
  ["Autopilot → %s","Автопилот → %s","自动驾驶 → %s","Piloto automático → %s","Piloto automático → %s","自動操縦 → %s"],
  ["Fly to %s.","Лети к %s.","飞往%s。","Vuela a %s.","Voe para %s.","%sに向かおう。"],
  ["Use thrusters to reach pad 33.","Подойди к площадке 33 на обычной тяге.","用推进器飞到33号停机坪。","Usa los propulsores hasta la pista 33.","Use os propulsores até a plataforma 33.","スラスターでパッド33へ近づこう。"],
- ["Save failed. Open Start to retry.","Сбой записи. Открой START для повтора.","保存失败。打开开始菜单重试。","Error al guardar. Abre Inicio para reintentar.","Falha ao salvar. Abra Iniciar para tentar de novo.","保存失敗。スタートを開いて再試行しよう。"]
+ ["Save failed. Open Start to retry.","Сбой записи. Открой START для повтора.","保存失败。打开开始菜单重试。","Error al guardar. Abre Inicio para reintentar.","Falha ao salvar. Abra Iniciar para tentar de novo.","保存失敗。スタートを開いて再試行しよう。"],
+ ["Tank full. The shipyard covered the fuel.","Бак полный. Заправку оплатила верфь.","油箱已加满，费用由船厂承担。","Depósito lleno. El astillero pagó el combustible.","Tanque cheio. O estaleiro pagou o combustível.","燃料は満タンです。代金は造船所が負担しました。"],
+ ["Take the lift back aboard.","На корабль можно вернуться на лифте.","乘升降梯回船。","Vuelve a bordo en el ascensor.","Volte à nave pelo elevador.","リフトで船に戻れます。"],
+ ["The shipyard covers fuel at stations.","На станциях заправку оплачивает верфь.","试飞期间，空间站的燃料费由船厂承担。","El astillero paga el combustible en las estaciones.","O estaleiro cobre o abastecimento nas estações.","ステーションでの給油代は造船所が負担します。"],
+ ["Use the lift at your Wayfarer’s berth.","Воспользуйся лифтом у своего Wayfarer.","请使用你驾驶的 Wayfarer 泊位上的升降梯。","Usa el ascensor del atraque de tu Wayfarer.","Use o elevador na doca da sua Wayfarer.","自分のWayfarerの停泊場所にあるリフトを使ってください。"],
+ ["Return to the shipyard on pad 33.","Возвращайся на верфь, к площадке 33.","返回船厂的 33 号停机坪。","Vuelve a la plataforma 33 del astillero.","Volte à plataforma 33 do estaleiro.","造船所の33番パッドへ戻ろう。"]
 ]

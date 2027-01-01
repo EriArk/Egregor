@@ -82,14 +82,17 @@ static func option(h) -> String:
 		return ""
 	if not h.outside:
 		return CABIN if not h.day.in_school() or h.day.can_board() else ""
-	if airborne(h):
+	if airborne(h) or not h.day.boarding.stop_ticket(h.day,h.studio.dock_gate).is_empty():
 		return AIR
 	if h.flight.mode != h.flight.Mode.BERTH or h.visit_berth() < 0:
 		return ""
 	return PORT if h.day.ashore() or h.visit_berth() != h.flight.berth else WALK
 
 static func _stamp(h, id: String) -> Array:
-	return [id,h.profile,h.store.pilot,h.store.model,h.flight.berth,h.visit_berth(),h.flight.mode,h.outside]
+	var stop := {}
+	if id == AIR and h.flight.mode == h.flight.Mode.BERTH:
+		stop = h.day.boarding.stop_ticket(h.day,h.studio.dock_gate)
+	return [id,h.profile,h.store.pilot,h.store.model,h.flight.berth,h.visit_berth(),h.flight.mode,h.outside,stop]
 
 static func confirm(menu) -> void:
 	var h = menu.ship
@@ -102,7 +105,9 @@ static func confirm(menu) -> void:
 	var context := _stamp(h,id)
 	menu.button(t(id),_select.bind(menu,context),menu.COLORS[1])
 	match id:
-		AIR: menu.footer(t("The ship will stay on its current course. You’ll keep your cargo and progress."))
+		AIR:
+			menu.footer(t("You’ll stay on this ship. Your equipment and cargo will stay where you left them.") if h.flight.mode == h.flight.Mode.BERTH \
+				else t("The ship will stay on its current course. You’ll keep your cargo and progress."))
 		CABIN: menu.footer(t("You’ll stay on this ship. Your equipment and cargo will stay where you left them."))
 		_: menu.footer(t("You’ll return to a safe spot nearby. You’ll keep your things and your progress."))
 
@@ -160,6 +165,9 @@ static func indoors(h, air: bool) -> void:
 		h.studio.set_exit_height(h.Art.LOWER_Y)
 		h._outside(false)
 		_place(h,h.studio.exit_lift.global_position+Vector3.UP*.06)
+		if h.flight.mode == h.flight.Mode.BERTH and not h.store.save(h.rows):
+			h.notify(h.store.error)
+			return
 	else:
 		var at := CENTRE
 		for spot: Vector3 in [CENTRE,Vector3(0,.08,-2.56),Vector3(.44,.08,-.55),Vector3(-.44,.08,-.55)]:

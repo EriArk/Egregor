@@ -2546,6 +2546,8 @@ func _physics_process(delta:float) -> void:
   if mode_before==flight.Mode.LANDING and flight.mode==flight.Mode.BERTH:
    store.systems=flight.avionics.snapshot()
    var receipt:=receive_arrivals()
+   var fuel_note:=day.refuel_trial()
+   if not fuel_note.is_empty():receipt+=("\n" if not receipt.is_empty() else "")+fuel_note
    arrival_menu=flight.berth if not walker.seated or walker.helm_transfer.active else -1
    _show_dock()
    if not receipt.is_empty():

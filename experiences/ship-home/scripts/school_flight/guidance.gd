@@ -89,7 +89,7 @@ static func _shortage(f, plan: Dictionary) -> Dictionary:
 	if station < 0:
 		return _step("fuel", "stand", t("Use the splitter below deck."))
 	if f.mode == f.Mode.BERTH and f.Regions.BERTH_CONTACT[f.berth] == station:
-		return _step("fuel", "", t("Refuel in Services before launch."), t("Short on fuel money? Try a shift on the docks."))
+		return _step("fuel", "", t("The shipyard covers fuel at stations."), t("Save failed. Open Start to retry."))
 	var note := t("Even on empty, thrusters can get you to a local station. Boost runs on engine charge.")
 	if f.mode == f.Mode.BERTH:
 		return _step("fuel", "land", t("Launch for %s.") % a.CATALOG[station].name, note)
@@ -108,7 +108,12 @@ static func _plot(f, id: int, direct: bool, note := "") -> Dictionary:
 	# Offer the school shortcut at the default gate, or to re-accept this
 	# exact course after a reload. A custom marker, another trip and active
 	# contact actions retain their normal controls.
-	var initial: bool = a.route < 0 and a.target == a.Regions.GATE_CONTACT[a.sector]
+	# Lantern presets Echo Orchard after a stop. Offer a deliberate course
+	# home here too. Never plot it without the pilot's own helm action.
+	var returning: bool = id == Route.HOME and a.sector == Route.LANTERN
+	var initial: bool = a.route < 0 and (a.target == a.Regions.GATE_CONTACT[a.sector] \
+		or (returning and f.berth >= 0 and f.berth < a.Regions.BERTH_CONTACT.size() \
+			and f.autopilot.service_port(f,a.Regions.BERTH_CONTACT[f.berth]) and a.target == a.dock_target(f.berth)))
 	if direct and (initial or Route.on_course(f, id)) and f.autopilot.mark_sector < 0 \
 			and not a.itinerary.active() and a.incoming <= 0 and f.guidance.contact_intent(f).is_empty() \
 			and not f.landing.offer(f):
@@ -239,6 +244,8 @@ static func card(ship, day, failed: String, picked: int, direct := false) -> Dic
 			and not a.mass_locked() and a.blocker("cruise").is_empty():
 		var key: String = ship.instruments.shortcut("cruise").trim_suffix(" ·")
 		row.hint = t("To pad 33 · cruise optional (%s)") % key
+	if row.id == "heading" and plan.contact == Route.HOME and a.sector == Route.LANTERN:
+		row.explanation = t("Return to the shipyard on pad 33.")
 	row["plan"] = plan
 	row["key"] = _key(ship, row.action)
 	row["progress"] = day.progress()

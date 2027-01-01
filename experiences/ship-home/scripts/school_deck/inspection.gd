@@ -150,6 +150,25 @@ func personal_storage() -> bool:
 	return _bound() and _pilot.course.graduated and _aboard() and _ship._on_deck(true) \
 		and _verified(_pilot, "issued", fit.number.text)
 
+# Away from Threshold the installed plate and local clamps replace the
+# yard's ramp sign. A transfer, a visit or a different ship is not a stop.
+func trial_berth(p: Pilot) -> bool:
+	if not p or p.course.graduated or not p.course.completed("helm") \
+			or not p.course.completed("match_hull") or not p.course.completed("clearance") \
+			or not _bound() or _pilot != p or not _verified(p,"trial",fit.number.text):
+		return false
+	var h = _ship
+	var f = h.flight
+	if f.mode != f.Mode.BERTH or f.berth < 0 or f.berth >= f.Regions.BERTH_CONTACT.size() \
+			or h.store.berth != f.berth or h.visit_berth() != f.berth \
+			or h.store.shore_berth not in [-1,f.berth] or not h.store.recall.is_empty() \
+			or h.transit_locked or h.eva.active or h.rover.driving or h.fighter.active \
+			or h.bay.active or f.expedition.away() or f.expedition.pending >= 0:
+		return false
+	var port: int = f.Regions.BERTH_CONTACT[f.berth]
+	return h.passage_site() == port and f.avionics.sector == f.Regions.CONTACTS[port].sector \
+		and f.location.distance_to(f.landing_point(f.berth)) < .02 and f.velocity.is_zero_approx()
+
 func _at_yard() -> bool:
 	return Route.at_yard(_ship.flight) and _ship.visit_berth() == Route.BERTH \
 		and _ship.passage_site() == Route.HOME

@@ -136,7 +136,9 @@ func begin(h,car:Assembly,target:float)->void:
    departure={};Dock.reject(h);return
  elif car.outer and h.outside:
   if car!=h.studio.dock_gate or not h.day.board_at_lift():return
-  if h.day.yard_lift():departure=h.day.boarding.ticket()
+  if h.day.yard_lift():
+   departure=h.day.boarding.ticket(h.day,car)
+   if departure.is_empty():return
  gate=car;start=car.platform.position.y
  occupied=not call_needed(gate,w.position)
  stop=target if occupied else (car.upper if absf(w.position.y-car.upper)<.35 else car.lower)

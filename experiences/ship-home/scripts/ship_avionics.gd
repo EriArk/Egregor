@@ -300,6 +300,9 @@ func snapshot() -> Dictionary:
  if itinerary.active() or not itinerary.saved.is_empty():state.itinerary=itinerary.snapshot()
  return state
 
+func dock_target(site:int) -> int:
+ return 1-site if site<2 else (7 if site==2 else Regions.GATE_CONTACT[sector])
+
 func docked(site:int) -> void:
  manual_course.emit()
  _discard_arrival()
@@ -307,7 +310,7 @@ func docked(site:int) -> void:
  reset_allocation()
  reply="";reply_time=0
  sector=CATALOG[Regions.BERTH_CONTACT[site]].sector
- target=1-site if site<2 else (7 if site==2 else Regions.GATE_CONTACT[sector])
+ target=dock_target(site)
  permit=-1;route=-1;arrival_target=-1;lock_id=-1;deployed=false;cruise=false;boost=0;charge=0;transit=0
  clear_ordnance()
  update_traffic(0)

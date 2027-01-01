@@ -36,6 +36,7 @@ var boarding := preload("gangway.gd").new()
 var trial := Trial.new()
 var tryout := preload("../school_range/tryout.gd").new()
 var _restore_watch := false
+var _service_berth := -1
 var admission := preload("admission.gd").new()
 var _report_tried := false
 var _ring_wait := 0.
@@ -125,6 +126,7 @@ func detach() -> void:
 	_towards = ""
 	tryout.reset()
 	_restore_watch = false
+	_service_berth = -1
 	trial.leave()
 	deck.detach()
 	boarding.detach()
@@ -659,6 +661,31 @@ func launch_interlock() -> String:
 		return ""
 	return pilot.course.current().hint
 
+# A service station refills the yard's test ship in kind. The pilot
+# cannot cash this out, claim a receipt or keep using it after handover.
+func refuel_trial() -> String:
+	var f = h.flight
+	var a = f.avionics
+	if not in_school() or f.mode != f.Mode.BERTH or a.fuel >= a.TANK \
+			or pilot.course.completed("dock") or not deck.trial_berth(pilot) \
+			or not (parked() or f.autopilot.service_port(f,h.passage_site())):
+		return ""
+	var before: float = a.fuel
+	var systems: Dictionary = h.store.systems
+	a.fuel = a.TANK
+	if not _save():
+		a.fuel = before
+		h.store.systems = systems
+		return ""
+	return Trial.Guide.t("Tank full. The shipyard covered the fuel.")
+
+
+func _check_tank() -> void:
+	var message := refuel_trial()
+	if not message.is_empty():
+		h.notify(message)
+
+
 func take_watch() -> void:
 	if not ready() or not in_school() or not h.walker.seated:
 		return
@@ -666,6 +693,7 @@ func take_watch() -> void:
 	deck.refresh()
 	var serial := deck.helm_ready()
 	if not serial.is_empty():
+		_check_tank()
 		trial.enter(h,serial)
 
 func can_examine(isle: Grounds) -> bool:
@@ -716,6 +744,13 @@ func tick(dt: float) -> void:
 		_restore_watch = false
 		if h.walker.seated:
 			take_watch()
+	# A late dispatch response can restore a dock after the profile opens.
+	# Recheck once per stop. A failed save can be retried at the helm.
+	if h.flight.mode != h.flight.Mode.BERTH or not in_school() or h.flight.remote_helm:
+		_service_berth = -1
+	elif _service_berth != h.flight.berth and ready() and h.store.berth == h.flight.berth:
+		_service_berth = h.flight.berth
+		_check_tank()
 	suit.tick(dt)
 	var here := ashore() and isle != null
 	if not here and _guiding:
@@ -822,6 +857,10 @@ func hint(ribbon) -> bool:
 		# A quiet key means the pilot is still looking for the lift or
 		# seat. Keep the deck's direction until that action is in reach.
 		ribbon._hint(aboard.key,aboard.hint,aboard.explanation,true,aboard.landmark)
+		return true
+	if in_school() and not parked() and deck.trial_berth(pilot):
+		var lift := Trial.Guide.t("Take the lift back aboard.")
+		ribbon._hint("",lift,Trial.Guide.t("The shipyard covers fuel at stations."),true,lift)
 		return true
 	if suit.hint(ribbon):
 		return true
