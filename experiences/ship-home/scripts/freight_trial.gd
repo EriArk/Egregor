@@ -53,6 +53,18 @@ static func permits(access_level: int, action: String, port: int, target: int) -
 	return false
 
 
+# A pre-helm trainee cannot have departed this yard. Keep the valid local
+# apron through a late account report. As for a witnessed landing the
+# actual dispatcher revision must still be reconciled, never forged.
+static func on_apron(h, pilot, access_level: int) -> bool:
+	if access_level not in [WAIT,RECOVER] or not pilot is Deck.Pilot or pilot.course.graduated \
+			or pilot.course.completed("helm") or not h.outside or not Route.at_yard(h.flight):
+		return false
+	return h.store.berth == Route.BERTH and h.store.shore_berth in [-1,Route.BERTH] \
+		and h.store.recall.is_empty() and not h.crew.bridge.guest and h.store.pilot == pilot \
+		and h.store.model == h.flight.Fleet.HOME and h.flight.hull_type == h.store.model \
+		and pilot.world == h.flight.avionics.world and pilot.active()
+
 # A completed course on its own cannot place a ship. Only preserve a lock
 # witnessed by this profile while the matching hull is still on its pad.
 static func landed(h, pilot, access_level: int) -> bool:
@@ -61,6 +73,6 @@ static func landed(h, pilot, access_level: int) -> bool:
 			or Identity.local(h).is_empty():
 		return false
 	var f = h.flight
-	return h.store.berth == Route.BERTH and h.store.shore_berth < 0 and h.store.recall.is_empty() \
+	return h.store.berth == Route.BERTH and h.store.shore_berth in [-1,Route.BERTH] and h.store.recall.is_empty() \
 		and h.store.model == f.Fleet.HOME and f.hull_type == h.store.model and Route.at_yard(f) \
 		and Deck.order_matches(pilot, pilot.course.serial())

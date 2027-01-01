@@ -38,6 +38,12 @@ func _ready() -> void:
 func available() -> bool:
  return ship._on_deck() or ship.kit.available()
 
+# The outside lift can be above a berth. It still belongs to the walker,
+# not to the surface scanner or the pilot's flight controls.
+func _airborne() -> bool:
+ return ship.get("footing")!=null and ship.outside and not ship.paused and not ship.riding \
+  and ship.walker.can_explore() and ship.Footing.airborne(ship) and ship.Footing._walking(ship)
+
 # The lesson checks the live owner and carried focus, even away from school.
 # Field powers additionally require the same location as EchoEncounter.
 func _wand_available() -> bool:
@@ -223,7 +229,14 @@ func route(e:InputEvent) -> bool:
  # Still accept the physical crouch shoulder, including its release.
  if ship.walker.parkour.mode!="":
   return e is InputEventJoypadButton and movement(ship.walker,e.button_index,e.pressed)
- if not available():return false
+ var in_air:=not available()
+ if in_air:
+  if not _airborne():return false
+  if not e is InputEventJoypadButton:
+   if not ability_held and (e.is_action_pressed("field_interact") or e.is_action_pressed("interact")) and ship.Footing.airlock(ship):
+    ship._use_nearby()
+    return true
+   return false
  if not wheel and not ability_held and e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode==KEY_F2 or e.keycode==KEY_F2):
   if not e.get_modifiers_mask() and (not ship.desktop_input or KEY_F2 not in ship.desktop_input.slots[0]):
    toggle_view();return true
@@ -272,6 +285,10 @@ func route(e:InputEvent) -> bool:
    elif key==JOY_BUTTON_A:w.pad_jet=false
   return key!=JOY_BUTTON_START
  if movement(w,key,e.pressed):return true
+ if in_air:
+  if key!=Cue.USE_BUTTON:return false
+  if e.pressed and ship.Footing.airlock(ship):ship._use_nearby()
+  return true
  match key:
   Cue.JUMP_BUTTON:pass # Jump is sampled by the physics step.
   JOY_BUTTON_B,JOY_BUTTON_RIGHT_STICK:
@@ -300,7 +317,7 @@ func _physics_process(dt:float) -> void:
  if jump_guard:
   jump_guard=false
   if not wheel and not ability_held:ship.walker.pad_overlay=false
- if not available():
+ if not available() and not _airborne():
   if wheel or ability_held or swap_time>=0 or mark_time>=0:reset()
   return
  if ability>=2 and not wheel and not can_cast():

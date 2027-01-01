@@ -355,7 +355,7 @@ func _apply_position(position:Dictionary,flight_data:Variant,pilot) -> void:
  # A late manifest can still show a service stop or an airborne frame.
  # Keep the server's actual berth and revision for the remaining CAS steps.
  # SharedFlight also restores on first acquiring the helm, even without restore.
- if not displaced and not transit.following and Trial.landed(ship,pilot,_access):
+ if not displaced and not transit.following and (Trial.landed(ship,pilot,_access) or Trial.on_apron(ship,pilot,_access)):
   site=Trial.Route.HOME
   restore=false
   if has_flight:flight_data=flight_data.merged({"frame":null},true)
@@ -373,14 +373,16 @@ func _restore_position(position:Dictionary) -> void:
   if position.target!=null and flight.autopilot.mark_sector<0:flight.avionics.navigate_to(int(position.target))
   return
  # A transport passenger's shore location is independent of the ship.
- if ship.outside and ship.store.shore_berth<0:ship.store.shore_berth=ship.visit_berth()
+ if docked and ship.outside and ship.store.shore_berth<0:ship.store.shore_berth=ship.visit_berth()
  flight.reset(index)
  ship.store.berth=index
  if not docked:
   flight.mode=flight.Mode.FLYING;flight.location+=Vector3.UP*6;flight.lab.staff_visible(false);flight.sync_view()
   if position.target!=null and flight.autopilot.mark_sector<0:flight.avionics.navigate_to(int(position.target))
  site=int(position.port) if docked else -1
- if ship.outside and ship.visit_berth()>=0:ship.restore_shore()
+ if ship.outside and docked and ship.visit_berth()>=0:ship.restore_shore()
+ elif ship.outside and not docked and ship.get("footing"):
+  ship.footing.resume_flight=true
 
 func course() -> int:
  var flight=ship.flight

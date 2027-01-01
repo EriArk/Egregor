@@ -2,11 +2,12 @@
 extends Control
 const Deck=preload("world_paper.gd")
 const Recovery=preload("nearshore/body_wait.gd")
+const Footing=preload("ship_help/footing.gd")
 const POINTER_SETTINGS:=["Menu pointer","Pointer speed","Pointer deadzone"]
 const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
-const SYMBOLS={"Start":"pause","Inventory":"bag","Journal":"assigned","Encyclopedia":"search","Online":"radio","Training":"assigned","Pilot card":"ticket","First day":"course","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
+const SYMBOLS={Footing.LABEL:"refresh","Start":"pause","Inventory":"bag","Journal":"assigned","Encyclopedia":"search","Online":"radio","Training":"assigned","Pilot card":"ticket","First day":"course","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
  "Try again":"refresh","Save and update":"refresh","Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Graphics":"terminal","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear","Companion":"friends"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
@@ -166,6 +167,8 @@ func build(section:String,studio:="") -> void:
  card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
  card.offset_left=32
  match page:
+  Footing.PAGE:
+   Footing.confirm(self)
   Recovery.ROUTE:
    board.color=Color("0c211ed1")
    Recovery.build(self)
@@ -189,6 +192,7 @@ func build(section:String,studio:="") -> void:
    button("Journal",open_journal,COLORS[2])
    button("Start",func():items[0].grab_focus(),COLORS[0])
    if ship.fold_space:button("Emergency return",emergency_return,COLORS[2])
+   elif ship.get("footing") and Footing.option(ship)!="":button(Footing.LABEL,_unstick,COLORS[2])
    if OS.has_environment("EGREGORE_TITLE"):
     button("Save and quit",ship._quit,COLORS[0])
     if daily.build>0 and not ship.save_problem.visible:update_button()
@@ -515,6 +519,10 @@ func update_guide() -> void:
  guide.alternate=modifier_preview or modifier_held
  context_button.text="‹   "+guide.CONTEXTS[guide.context]+"   ›"
  guide.queue_redraw()
+
+func _unstick() -> void:
+ return_index=items.find_custom(func(item):return book.title_of(item)==Footing.LABEL)
+ build(Footing.PAGE)
 
 func back() -> void:
  if page==Recovery.ROUTE:

@@ -69,6 +69,8 @@ var lantern_visit:LanternVisit
 var outside:=false
 var ride_platform:AnimatableBody3D
 var lift_passage:=preload("lift_passage.gd").new()
+const Footing=preload("ship_help/footing.gd")
+var footing:=Footing.new()
 var lift_start=0.0
 var lift_end=0.0
 var ride_time=0.0
@@ -452,6 +454,8 @@ func _new_pilot(id:String) -> bool:
  return (store.pilot.actor if store.pilot else "")!=next
 
 func _load_profile(id:String) -> void:
+ footing.request=[]
+ footing.resume_flight=false
  var account:=Store.Pilot.identity(avatar_client,id)
  if staged_start and not id.is_empty() and account.is_empty():
   _identity_lost("The local pilot does not match the signed-in player.")
@@ -539,7 +543,9 @@ func _load_profile(id:String) -> void:
  apply_hull()
  _sync_service_deck()
  flight.reset(store.berth)
- Voyage.restore(flight,store.systems,store.shore_berth>=0 or not store.recall.is_empty())
+ var split:=Footing.split_save(self)
+ Voyage.restore(flight,store.systems,(store.shore_berth>=0 and not split) or not store.recall.is_empty())
+ if split and flight.mode==flight.Mode.FLYING:store.shore_berth=-1
  if not id.is_empty():call_deferred("_restore_shared_pallet",id)
  restore_passage()
  if is_instance_valid(avatar_client):
@@ -810,7 +816,9 @@ func arrive_by_transport(berth:int) -> bool:
  return true
 
 func restore_shore() -> void:
+ if flight.mode!=flight.Mode.BERTH:return
  var berth:=visit_berth()
+ if berth<0 or berth>=flight.BERTHS.size():return
  var contact:int=flight.Regions.BERTH_CONTACT[berth]
  if contact in ferry.Line.PORTS:step_onto_pier(ferry.Line.pier_for(contact))
  else:
@@ -1838,9 +1846,10 @@ func _process(delta:float) -> void:
   elif station=="fish":caption=fishing.Shore.t(self,caption)
   elif station=="dock_lift":
    if crew.bridge.guest:caption="Return to own ship"
+   elif outside and Footing.airlock(self):caption=Footing.t(Footing.BOARD)
    elif eva.in_space():
     var reason:=eva.blocker()
-    caption="Choose EVA suit" if reason=="" else reason
+    caption=Footing.t("Choose EVA suit") if reason=="" else reason
    elif not day.board_caption().is_empty():caption=day.board_caption()
    elif lift_passage.call_needed(studio.dock_gate,walker.position):caption=DeckText.t("Call dock lift")
    else:caption=DeckText.t("Board ship") if outside else DeckText.t("Exit to %s")%flight.NAMES[visit_berth()]
@@ -2188,7 +2197,7 @@ func _station() -> String:
   if pier>=0:return "ferry_pier"
  if lift_passage.available(studio.dock_gate,walker.position):
   if crew.bridge.guest and not crew.bridge.docked:return ""
-  if (not outside and eva.in_space()) or (visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH):return "dock_lift"
+  if (not outside and eva.in_space()) or (visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH) or Footing.airlock(self):return "dock_lift"
  if machine:
   if machine in flight.machines and machine.frame.to_local(walker.global_position).distance_to(Fold.APERTURE)<2.17:return "fold_in"
   return machine.nearby(walker.global_position)
@@ -2384,6 +2393,7 @@ func _physics_process(delta:float) -> void:
   _module_input(delta)
   _panel_contact()
  if paused:return
+ if footing.step(self):return
  day.tick(delta)
  if paused:return
  if clan_course>0:tick_clan_course(delta)
@@ -2566,8 +2576,11 @@ func _physics_process(delta:float) -> void:
   if hollow and hollow.below_shore(hollow.frame.to_local(walker.global_position)):return
   if visit_berth()!=flight.berth:
    _rescue_character();return
-  walker.position=studio.exit_lift.position+Vector3.UP*0.06;walker.stop_maneuvers()
-  notify("Back at the boarding lift.");walker.damage(35)
+  if Footing.airborne(self):
+   Footing.indoors(self,true);return
+  if flight.mode==flight.Mode.BERTH:
+   Footing.shore(self)
+   notify(Footing.t(Footing.WALK));walker.damage(35)
  if lantern_visit:
   lantern_visit.advance(self,delta);return
  var arrived:=lift_passage.advance(self,delta)
@@ -2657,10 +2670,13 @@ func _rescue_character() -> void:
   if visit_berth()<0:ferry.carry_aboard()
   else:restore_shore()
   walker.vitals.refill();walker.react("recover");return
- walker.position=studio.exit_lift.position+Vector3.UP*0.06 if outside else Vector3(0,0.08,-0.55)
+ if Footing.airborne(self):Footing.indoors(self,true)
+ elif outside:
+  if flight.mode==flight.Mode.BERTH:Footing.shore(self)
+ else:walker.position=Vector3(0,0.08,-0.55)
  walker.vitals.refill();walker.reset_physics_interpolation()
  walker.react("recover")
- notify("Suit recovery · back at the boarding lift" if outside else "Suit recovery · back aboard")
+ notify(Footing.t(Footing.WALK) if outside else "Suit recovery · back aboard")
 
 func _ride(platform:AnimatableBody3D,stop:float) -> void:
  study.suspend();weapons.suspend()
@@ -3097,7 +3113,8 @@ func _interact(quick_helm:=false) -> void:
    _ride(studio.lift,Art.LOWER_Y if lift_destination_is_below() else 0.0)
   "dock_lift":
    if outside and not search_scene.hand_over(self,"lift"):return
-   if eva.in_space():eva.open()
+   if outside and Footing.airlock(self):Footing.indoors(self,true)
+   elif not outside and eva.in_space():eva.open()
    elif flight.mode==flight.Mode.BERTH and not (outside and day.call_master()):_ride(studio.exit_lift,Art.LOWER_Y if outside else flight.GROUND_Y)
 
 
