@@ -124,8 +124,12 @@ static func _shares(q: Dictionary, mode: String, own: bool) -> Dictionary:
 		return {"in_kind": 0, "captain": 0, "ticket": 0, "reserve": 0,
 				"charge": 0, "own_fuel": own}
 	var p: Dictionary = q.parts
-	var services: int = p.mobilisation + p.loading
-	var pilot: int = p.time + p.shortage + p.complexity + p.risk
+	# The co-op loads the launch. For a new tow the pilot brings the
+	# carrier, takes the launch at a station and delivers it to camp.
+	# A used pass changes who buys fuel, never the agreed pilot fee.
+	var commissioned: bool = q.version == Fares.COMMISSION
+	var services: int = p.loading if commissioned else p.mobilisation + p.loading
+	var pilot: int = q.net if commissioned else p.time + p.shortage + p.complexity + p.risk
 	var fare: int = 0 if own else q.prepaid
 	return {"in_kind": services, "captain": pilot, "ticket": fare,
 			"reserve": pilot + fare, "charge": 0, "own_fuel": own}
@@ -227,8 +231,8 @@ static func _station(ship) -> bool:
 
 # Compare the entire display again, including its owner, number and mode.
 # Fares.agree checks the gross budget, pilot headroom for the entire fee
-# and port headroom for a charter. The cooperative owns the launch and labour.
-# Reuse the same quote and v1 slip reader with the actual two cash limits.
+# and port headroom for a charter. The launch belongs to the cooperative.
+# The real reserve includes only the agreed carrier and operator shares.
 func _confirm(ship, id: Variant, mode: String, shown: Dictionary) -> Dictionary:
 	if not _pilot(ship) or not _site(ship.store.frontier, id) or not _desk(ship, int(id), "island"):
 		return {}

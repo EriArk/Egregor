@@ -201,7 +201,7 @@ static func symbol(action: String) -> String:
 		return "pin"
 	if action.begins_with("meal_"):
 		return "tea"
-	if action.begins_with("shift_"):
+	if action == "loader_call" or action.begins_with("shift_"):
 		return "work"
 	return "next"
 

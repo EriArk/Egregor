@@ -65,18 +65,13 @@ static func _materials(body: Array[Dictionary], build: Dictionary, online: bool)
 		body.append(Card.entry(name, P.INK, 18, "", used))
 
 
-static func _crew(body: Array[Dictionary], build: Dictionary, online: bool) -> int:
-	var pay := 0
+static func _crew(body: Array[Dictionary], build: Dictionary) -> void:
 	body.append(Card.entry(W.t("Crew log"), P.HEAD, 20, "work"))
 	for i: int in build.line.size():
 		var step: Dictionary = build.line[i]
 		var name := W.L.t(step.worker, "academy-day-talk")
 		var label := W.book(Record.WORK[Rules.ACTIONS[i]])
-		var stamp := W.t("Shift %d · No. %d") % [step.tick,step.turn] if online else Record.world_time(step.tick)
-		pay += step.wage
-		var task := "%s   %s · %s" % [stamp, label, name]
-		body.append(Card.entry(task, P.INK, 18, "", W.credits(step.wage)))
-	return pay
+		body.append(Card.entry(label, P.INK, 18, "", name))
 
 
 static func fill(row: Dictionary, report: Dictionary, online: bool, source: String) -> void:
@@ -103,12 +98,7 @@ static func fill(row: Dictionary, report: Dictionary, online: bool, source: Stri
 	if trace.refit:
 		row.detail_note = W.t("The yard will replace the training kit. You can keep flying."
 			if trace.kit == 0 else "The yard has replaced the training kit. Your hull is unchanged.")
-	if trace.kit > 0:
-		lines.append(W.t("Kit %d") % trace.kit)
 	_materials(body, trace, online)
-	var wages := _crew(body, trace, online)
-	if part != "refit":
-		lines.append(W.t("Kit value · %s") % W.credits(trace.cost))
-	lines.append(W.t("Crew pay · %s") % W.credits(wages))
+	_crew(body, trace)
 	lines.append(W.t("Paid by the community"))
 	row.summary = "\n".join(lines)

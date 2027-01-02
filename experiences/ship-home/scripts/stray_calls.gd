@@ -18,20 +18,19 @@ var packets:Dictionary={}
 var download:Filters
 
 static func density(plan:Dictionary)->int:
- # Existing contract price includes travel, field steps and rescue seats.
- return 2 if plan.fee>=57 else 1 if plan.fee>=51 else 0
+ # Receiver timing also identifies an interrupted transfer in a save.
+ return Signals.Radio.density(plan)
 
 static func envelope(packet:Dictionary)->Dictionary:
  return {"key":packet.plan.id,"kind":"request","tone":packet.plan.family,
   "cycle":packet.cycle,"density":density(packet.plan)}
 
 static func broadcast(region:int,cycle:int,fleet:Dictionary) -> Dictionary:
- var ports:=R.PORT_CONTACT.filter(func(id):return Orders.station(id) and R.CONTACTS[id].sector==region)
- if ports.is_empty():return {}
+ var channel:=Signals.origin(region,cycle)
+ if channel.is_empty():return {}
  var seed_key:="signal/v1/%d/%d"%[region,cycle]
- var family:String=CALLS.keys()[(cycle+Orders.pick("band/"+str(region),CALLS.size()))%CALLS.size()]
- var port:int=ports[Orders.pick(seed_key+"/port",ports.size())]
- var plan:=Signals.plan(port,Signals.slot(cycle),family)
+ var family:String=channel.family
+ var plan:=Orders.plan(channel.port,Signals.slot(cycle),family)
  if plan.is_empty():return {}
  var source:int=plan.target
  if family=="power":
@@ -41,7 +40,7 @@ static func broadcast(region:int,cycle:int,fleet:Dictionary) -> Dictionary:
 
 static func available(w,packet:Dictionary) -> bool:
  if packet.is_empty() or w.now>=packet.until or w.now<packet.cycle*PERIOD:return false
- return w.orbital.job.get("id")!=packet.plan.id and not w.orbital.paid(packet.plan)
+ return w.orbital.job.get("id")!=packet.plan.id and not w.orbital.paid(packet.plan) and not w.orbital.covered(packet.plan)
 
 # A carrier can be heard from the incident, its sender or a hailed relay.
 # Only a manual lock adds it to the existing save. Never book a job here.
@@ -153,12 +152,19 @@ func inbox(w) -> Array:
   if not packets.has(key):packets[key]=broadcast(int(key.get_slice("/",0)),heard[key],w.FLEET)
   var packet:Dictionary=packets[key]
   if packet.is_empty() or packet.plan.id==w.orbital.job.get("id") or w.orbital.paid(packet.plan):continue
+  if w.orbital.covered(packet.plan):continue
+  # Keep the original signal. A specialist gets a separate card so an
+  # open view never changes price when rank or funding changes.
+  var offer:=Orders.signal_quote(w,packet.plan)
+  if not is_same(offer,packet.plan):
+   packet=packet.duplicate()
+   packet.plan=offer
   result.append(packet)
  result.sort_custom(func(a,b):return a.cycle>b.cycle if a.cycle!=b.cycle else a.region<b.region)
  return result
 
-func accept(w,id:String) -> bool:
- if not w.orbital.accept_signal(w,id):return false
+func accept(w,id:String,shown:Dictionary={}) -> bool:
+ if not w.orbital.accept_signal(w,id,shown):return false
  var job:Dictionary=w.orbital.job
  var region:int=R.CONTACTS[job.port].sector
  var cycle:=Signals.cycle(job.slot)

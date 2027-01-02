@@ -3,6 +3,8 @@ extends "outfit_diagram.gd"
 ## Compare both vessels at pad scale, using stills of the in-game hulls.
 ## Opening the comparison never needs another 3D world or a network request.
 const Fleet=preload("fleet.gd")
+const Pricing=preload("yard_pricing/labels.gd")
+const Words=preload("yard_finance/words.gd")
 const PLATES={"saucer":preload("res://assets/ship/saucer.webp"),"bison":preload("res://assets/ship/bison.webp")}
 var current:String
 var selectors:Array[Button]=[]
@@ -39,23 +41,52 @@ static func list(pc) -> void:
  var s=pc.ship.store
  for key in Fleet.MODELS:
   var model:Dictionary=Fleet.MODELS[key]
-  var state:String="On contract" if pc.ship.flight.avionics.world.company.reserved()==key else "Current ship" if s.model==key else "Parked" if s.parked.has(key) else "%d cr"%model.price
-  pc.add_entry(model.title+"   ·   "+state,model.role,"",key)
+  var state:String="On contract" if pc.ship.flight.avionics.world.company.reserved()==key else "Current ship" if s.model==key else "Parked" if s.parked.has(key) else Pricing.money(model.price)
+  if state=="Current ship":state=Words.t(state)
+  elif state in ["On contract","Parked"]:state=Pricing.L.t(state,"workrooms")
+  pc.add_entry(model.title+"   ·   "+state,Pricing.L.t(model.role,"workrooms"),"",key)
   pc.items.back().status=state
+  pc.items.back().yard_port=pc.latest_label.text
   pc.items.back().symbol="cargo" if key==Fleet.INDUSTRIAL else "ship"
 
+# Boarding is always free. A purchase review binds the exact unit, site,
+# configuration and split of spendable funds. A balance change cancels it.
 static func quote(pc,id:String) -> Dictionary:
  var store=pc.ship.store
- return {"vessel":id,"from":store.model,"at":pc.freight_port(),"price":0 if Fleet.owned(store,id) else Fleet.MODELS[id].price}
+ var order:={"vessel":id,"from":store.model,"at":pc.freight_port(),"price":0}
+ if Fleet.owned(store,id):return order
+ if id not in Fleet.SELLABLE:return {}
+ var q:=Fleet.Rates.quote(id)
+ var cash:int=pc.ship.flight.avionics.world.captain_credits
+ var funds:=Fleet.Rates.compare(q.price,cash,pc.wallet.total())
+ if funds.is_empty():return {}
+ order.merge({"price":q.price,"yard_quote":q,"funds":funds,"profile":pc.ship.profile,
+  "account":pc.captain_freight.account_id if funds.account_due>0 else ""},true)
+ return order
 
-static func blocked(pc,id:String) -> String:
- if pc.wallet.pending():return pc.wallet.PENDING
- if Fleet.owned(pc.ship.store,id):return Fleet.switch_block(pc,id)
- var reason:=Fleet.purchase_block(pc,id)
- if reason!="":return reason
- var missing:int=Fleet.MODELS[id].price-pc.wallet.total()
- if missing>0:return "Need %d more credits."%missing
- return ""
+static func access_block(pc,id:String) -> String:
+ if pc.wallet.pending():return Pricing.t(pc.wallet.PENDING)
+ if Fleet.owned(pc.ship.store,id):return Fleet.boarding_block(pc,id,true)
+ return Pricing.t(Fleet.purchase_block(pc,id))
+
+static func blocked(pc,id:String,order:Dictionary={}) -> String:
+ var reason:=access_block(pc,id)
+ if reason!="" or Fleet.owned(pc.ship.store,id):return reason
+ if order.is_empty():order=quote(pc,id)
+ if order.is_empty():return Pricing.L.t("Review the new quote.","ship-receipts")
+ var missing:int=order.funds.missing
+ return Pricing.t("Need %s more.")%Pricing.money(missing) if missing>0 else ""
+
+func show_balance():
+ # The adjacent wallet badge already handles account status and pending payments.
+ var cash:int=pc.ship.flight.avionics.world.captain_credits
+ var port:String=pc.items[pc.index].yard_port
+ if finance_desk(pc):port=pc.TradePanel.address(port)
+ pc.latest_label.text=port+" · "+Pricing.t("Cash %s")%Pricing.money(cash)
+
+static func finance_desk(pc) -> bool:
+ var panel=pc.get("instrument")
+ return panel is Object and panel.has_method("finance_action")
 
 func present():
  var id:String=pc.items[pc.index].id
@@ -66,31 +97,45 @@ func present():
  var owned:=Fleet.owned(s,id)
  var next:Dictionary=Fleet.MODELS[id]
  var order:=quote(pc,id)
- var reason:=blocked(pc,id)
- if pc.confirmation!=order or reason!="":pc.confirmation.clear()
+ var reason:=access_block(pc,id)
+ var unavailable:bool=reason!="" or order.is_empty() or (not owned and not order.funds.can_pay)
+ if not (pc.confirmation.has("finance") and finance_desk(pc)):
+  if pc.confirmation!=order or unavailable:pc.confirmation.clear()
  var review:bool=not pc.confirmation.is_empty()
  pc.figures.hide();pc.description.hide()
- pc.title.text=next.title+"   ·   "+next.role
- pc.action.visible=id!=current;pc.action.disabled=reason!=""
- if owned:pc.action.text=("Confirm change" if review else "Board "+next.title)
- else:pc.action.text=("Confirm · %d cr" if review else "Buy · %d cr")%next.price
+ pc.title.text=next.title+"   ·   "+Pricing.L.t(next.role,"workrooms")
+ pc.action.visible=id!=current;pc.action.disabled=unavailable
+ if owned:pc.action.text=(Words.t("Confirm change") if review else Words.t("Board %s")%next.title)
+ else:pc.action.text=Pricing.t("Confirm purchase · %s" if review else "Buy and park · %s")%Pricing.money(next.price)
  pc.notice.text=reason
  if id==current:
   module_rows.clear()
-  for key in Parts.KITS:module_rows.append(pc.module_row(key))
-  pc.action.show();pc.action.disabled=false;pc.action.text="Open outfitting"
-  pc.notice.text="Choose a module to check its price, parts and installation options."
- elif reason=="":
-  if owned:pc.notice.text="Cargo and furnishings stay on each ship. Your wallet and journal follow you."
-  else:pc.notice.text="Purchase only · Your current ship stays active." if not review else "Park the new ship here for %d cr? You can board it later."%next.price
+  for key in Parts.KITS:
+   var item:Dictionary=pc.module_row(key)
+   item.name=Pricing.L.t(Parts.FITTINGS[key].name,"devices")
+   item.body=Pricing.L.t(Parts.FITTINGS[key].effect,"devices")
+   module_rows.append(item)
+  pc.action.show();pc.action.disabled=false;pc.action.text=Words.t("Open outfitting")
+  pc.notice.text=Words.t("Choose a module to see what it does.")
+ elif owned:
+  if reason=="":pc.notice.text=Words.t("Cargo and furniture stay on each ship.")
+ elif reason=="" and order.has("yard_quote"):
+  pc.notice.text=Words.benefit(next) if order.funds.can_pay else Pricing.t("Need %s more.")%Pricing.money(order.funds.missing)
+ show_balance()
  queue_redraw()
 
 static func activate(pc,id:String) -> void:
+ if finance_desk(pc) and pc.instrument.finance_action(id):return
  if id==pc.ship.store.model:
   pc.yard.choose_slot(maxi(pc.yard.focus_slot,0));return
- var why:=blocked(pc,id)
- if why!="":pc.refresh();pc.notice.text=why;return
  var order:=quote(pc,id)
+ var why:=blocked(pc,id,order)
+ if why!="":pc.refresh();pc.notice.text=why;return
+ # Step out through the ordinary chair animation before showing a fresh
+ # boarding review. No purchase, refit or loan needs the captain to stand.
+ if order.price==0 and pc.ship is Node3D and pc.ship.walker.seated:
+  pc.ship.hull_fit.step_off(pc,order)
+  return
  if pc.confirmation!=order:pc.confirmation=order;pc.draw_selection();return
  pc.confirmation.clear()
  var result:String=Fleet.change(pc,id) if order.price==0 else pc.wallet.pay(id,order.at)
@@ -116,8 +161,8 @@ func _draw():
   box(Rect2(42,464,1194,122),WELL,S.LINE,17)
   var k:String=module_rows[focus_slot].id if focus_slot>=0 else ""
   S.Icons.draw(self,Parts.FITTINGS[k].icon if k!="" else "modules",Vector2(109,524),64,S.AQUA)
-  text(Vector2(174,515),Parts.FITTINGS[k].name if k!="" else "Hull outfitting",1000,26,S.INK)
-  text(Vector2(174,553),Parts.FITTINGS[k].effect if k!="" else "Open a slot on your ship to see its blueprint and required components.",1000,21,S.MUTED)
+  text(Vector2(174,515),module_rows[focus_slot].name if k!="" else Words.t("Open outfitting"),1000,26,S.INK)
+  text(Vector2(174,553),module_rows[focus_slot].body if k!="" else Words.t("Choose a module to see what it does."),1000,21,S.MUTED)
   return
  for i in 2:
   var key:String=[current,selected][i]

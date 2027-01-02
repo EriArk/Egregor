@@ -74,6 +74,7 @@ func _ready() -> void:
  for id in GOALS:LESSONS[id]=GOALS[id]+[1]
  ship.flight.avionics.course_set.connect(_course)
  if ship.flight.landing.radio:ship.flight.landing.radio.lesson=self
+ ship.instruments.coach=self
  get_viewport().size_changed.connect(_position)
  # Some screens open between coach ticks. Hide immediately, including
  # on the handoff from a speaker to a service. Never show from a close signal.
@@ -366,7 +367,15 @@ func _draw() -> void:
  elif not _objective.is_empty():Card.objective(self,_objective)
  else:Card.ribbon(self,badge,tone,_keycap,_line,pad,step,_steps)
 
+func pilot_advice() -> bool:
+ return not _field.is_empty() or ship.day.in_school() or lesson in FLIGHT
+
 func _process(dt:float) -> void:
+ _coach_tick(dt)
+ if visible and ship.walker.seated and ship.instruments.visible and ship.instruments.glass_first():
+  hide()
+
+func _coach_tick(dt:float) -> void:
  # Keep the lesson and its timers running under a safety instruction.
  # Both use one surface. Neither gets to handle a second input event.
  _lessons(dt)

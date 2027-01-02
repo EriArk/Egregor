@@ -394,22 +394,23 @@ func refresh(hints_only:=false) -> void:
  elif place!="":action="Add to aquarium"
  var full:bool=place in ["bag","inventory"] and ship.tank_full()
  var can_move:bool=not uncertain and not full and (not owned or (client.fish_ready and not waiting)) and (place!="sending" or (ship.can_export() and not waiting))
+ var can_release:bool=place=="bag" and not owned and not uncertain
  show_button("use","" if confirming else action,can_move)
- show_button("confirm","Release fish" if confirming else "",can_move)
- show_button("release","Release…" if place=="bag" and not confirming else "")
+ show_button("confirm","Release fish" if confirming else "",can_release)
+ show_button("release","Release…" if can_release and not confirming else "")
  show_button("retry",ship.prompts.glyph("interact" if item.is_empty() else "pick_item")+"  "+_text("Retry inventory") if failed and not confirming else "")
  message.text=client.fish_move_note if not client.fish_move_note.is_empty() else fishing.outcome
  if failed:
   message.text="Sign in to your OctoFox account to see inventory fish." if client.fish_error=="Sign In Required" else "Couldn’t verify profile inventory."
  elif waiting:message.text="Checking inventory…"
- elif full:message.text="Tank full. Move a fish back to the livewell or inventory."
+ elif full and message.text.is_empty():message.text="Tank full. Move a fish back to the livewell or inventory."
  elif place=="sending" and not ship.can_export():message.text="Your catch is safe aboard. It’ll sync when you reconnect."
  elif item.is_empty() and not ship.can_query_fish():message.text="Connect your profile to see inventory fish."
  if item.is_empty() and (failed or waiting):
   title.text=_text("Profile inventory");origin.text=""
  message.text=_text(UI.t(message.text,"shore"))
  origin.visible=not origin.text.is_empty()
- message.visible=not message.text.is_empty() and (not confirming or not can_move)
+ message.visible=not message.text.is_empty() and (not confirming or not can_release)
  collection_view(stock,item)
 
 func control(event:InputEvent) -> void:

@@ -110,7 +110,9 @@ func divider(y:float):
  draw_dashed_line(Vector2(780,y),Vector2(1181,y),P.RULE,2.,6.)
 
 func note(fallback:="",ink:=P.MUTED):
- var words:String=message if message!="" else fallback
+ draw_note(message if message!="" else fallback,ink)
+
+func draw_note(words:String,ink:=P.MUTED):
  if words.is_empty():return
  var r:=Rect2(780,474,401,54 if pc.action.visible else 110)
  P.lines(self,r,words,18,RUST if pc.action.visible and pc.action.disabled else ink)

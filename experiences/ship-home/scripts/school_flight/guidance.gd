@@ -3,6 +3,7 @@ extends RefCounted
 ## Plain data for the shared lesson card. The cockpit keeps its own instruments,
 ## input bindings, landing errors and authority over the active course.
 const Route = preload("route.gd")
+const Ports = preload("../school_map/words.gd")
 const Lesson = preload("../academy_day/guide.gd")
 const Orders = preload("../helm_orders.gd")
 const L = preload("../game_language.gd")
@@ -90,21 +91,22 @@ static func _shortage(f, plan: Dictionary) -> Dictionary:
 		return _step("fuel", "stand", t("Use the splitter below deck."))
 	if f.mode == f.Mode.BERTH and f.Regions.BERTH_CONTACT[f.berth] == station:
 		return _step("fuel", "", t("The shipyard covers fuel at stations."), t("Save failed. Open Start to retry."))
+	var name := Ports.port_name(station)
 	var note := t("Even on empty, thrusters can get you to a local station. Boost runs on engine charge.")
 	if f.mode == f.Mode.BERTH:
-		return _step("fuel", "land", t("Launch for %s.") % a.CATALOG[station].name, note)
+		return _step("fuel", "land", t("Launch for %s.") % name, note)
 	if f.autopilot.destination == station:
-		return _step("fuel", "", t("Approaching %s.") % a.CATALOG[station].name, note)
+		return _step("fuel", "", t("Approaching %s.") % name, note)
 	if f.guiding_to_pad() and a.target == station and a.permit != station:
-		return _step("fuel", "land", t("Request a pad at %s.") % a.CATALOG[station].name, note)
+		return _step("fuel", "land", t("Request a pad at %s.") % name, note)
 	if f.landing.offer(f) and a.target == station:
-		return _step("fuel", "land", t("Dock at %s.") % a.CATALOG[station].name, note)
-	return _step("fuel", "chart", t("Fly on autopilot to %s.") % a.CATALOG[station].name, note)
+		return _step("fuel", "land", t("Dock at %s.") % name, note)
+	return _step("fuel", "chart", t("Fly on autopilot to %s.") % name, note)
 
 
 static func _plot(f, id: int, direct: bool, note := "") -> Dictionary:
 	var a = f.avionics
-	var name: String = a.CATALOG[id].name
+	var name := Ports.port_name(id)
 	# Offer the school shortcut at the default gate, or to re-accept this
 	# exact course after a reload. A custom marker, another trip and active
 	# contact actions retain their normal controls.
@@ -153,7 +155,7 @@ static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dic
 		id = Route.selected(f)
 	var local_leg: bool = id == Route.HOME and a.sector == Route.SECTOR
 	var selected := Route.on_course(f, id)
-	var name: String = a.CATALOG[id].name
+	var name := Ports.port_name(id)
 	if f.mode == f.Mode.LANDING:
 		if f.landing.site == Route.BERTH:
 			return _final(f)
@@ -161,9 +163,9 @@ static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dic
 	if f.mode == f.Mode.DEPARTING:
 		return _step("undock", "", t("Wait until the ship clears the pad."))
 	if a.transit > 0.0:
-		return _step("transit", "", t("Crossing to %s.") % a.SECTORS[a.route])
+		return _step("transit", "", t("Crossing to %s.") % Ports.name_of(a.SECTORS[a.route]))
 	if a.charge > 0.0:
-		return _step("transit", "", t("Charging for %s.") % a.SECTORS[a.route],
+		return _step("transit", "", t("Charging for %s.") % Ports.name_of(a.SECTORS[a.route]),
 			t("Use Jump again to cancel before fuel is spent."))
 	if f.mode == f.Mode.BERTH:
 		return _launch(f, day, plan)
@@ -204,7 +206,7 @@ static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dic
 	if not local_leg:
 		var issue: String = a.blocker("jump")
 		if issue.is_empty():
-			return _step("transit", "jump", t("Jump to %s.") % a.SECTORS[a.route])
+			return _step("transit", "jump", t("Jump to %s.") % Ports.name_of(a.SECTORS[a.route]))
 		if issue == "Align with the course diamond":
 			var aid: bool = plan.enough and f.guidance.simple and f.guidance.action(f) == "Autopilot"
 			return _step("heading", "steer", Orders.feedback(issue), t("Autopilot can line up the nose.") if aid else "")
@@ -224,6 +226,32 @@ static func _next(f, day, plan: Dictionary, picked: int, direct := false) -> Dic
 	return _step("approach", "thrust", t("Follow the pad marker."))
 
 
+# Presentation only. The course, booklet and controls keep the original card.
+static func ribbon(ship, row: Dictionary) -> String:
+	var f = ship.flight
+	var a = f.avionics
+	if row.action.is_empty():
+		if row.id == "undock" and f.mode == f.Mode.DEPARTING:
+			return ""
+		if row.id == "transit" and (a.transit > 0.0 or a.charge > 0.0):
+			return ""
+		if f.autopilot.active() and row.id in ["approach", "transit"] and f.mode == f.Mode.FLYING:
+			return ""
+	if row.id == "approach" and row.action == "cruise":
+		if a.cruise:
+			return ""
+		var km := "%.1f" % (row.plan.span / 1000.0)
+		if L.current() in ["ru", "es", "pt_BR"]:
+			km = km.replace(".", ",")
+		var line := L.t("%s km to yard · Engage cruise", "quiet-flight") % km
+		return row.key + " " + line if ship.prompts.touch and not ship.prompts.gamepad else line
+	if row.id == "approach" and row.action == "thrust" and a.cruise and f.throttle <= 0.0 and row.plan.enough:
+		return L.t("Apply thrust", "quiet-flight")
+	if row.id == "approach" and row.action == "brake":
+		return row.hint.get_slice("\n", 0)
+	return row.hint
+
+
 static func card(ship, day, failed: String, picked: int, direct := false) -> Dictionary:
 	var f = ship.flight
 	var a = f.avionics
@@ -238,12 +266,7 @@ static func card(ship, day, failed: String, picked: int, direct := false) -> Dic
 		row = _step(failed, "retry", t("Save failed. Open Start to retry."))
 	else:
 		row = _next(f, day, plan, picked, direct and a.raid.block().is_empty())
-	# The primary control remains normal thrust even on the long home leg.
-	if row.id == "approach" and row.action == "thrust" and plan.span > a.HAIL_RANGE \
-			and plan.enough and not a.cruise and not day.completed("cruise") \
-			and not a.mass_locked() and a.blocker("cruise").is_empty():
-		var key: String = ship.instruments.shortcut("cruise").trim_suffix(" ·")
-		row.hint = t("To pad 33 · cruise optional (%s)") % key
+	preload("cruise_choice.gd").refine(ship, day, row, plan, _key)
 	if row.id == "heading" and plan.contact == Route.HOME and a.sector == Route.LANTERN:
 		row.explanation = t("Return to the shipyard on pad 33.")
 	row["plan"] = plan

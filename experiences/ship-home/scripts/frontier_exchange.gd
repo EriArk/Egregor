@@ -66,6 +66,7 @@ static func open_counter(v)->void:
  book.freight.rows(v,rows,"exchange")
  v.Shops.station(v,rows)
  v.trade_rows(book,rows)
+ v.loader_call(rows)
  rows.append(["exit_sign",book.t("Show the way to the lift")])
  rows.append(["close",book.t("Back")])
  v.open_menu(rows,"exchange")

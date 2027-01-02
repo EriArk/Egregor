@@ -282,21 +282,12 @@ static func _last_work(last: Dictionary) -> String:
 		return W.t("No yard entries yet")
 	var entry := ""
 	match last.kind:
-		"production": entry = W.t("Made %d parts · Wages %s") % [last.units, W.credits(last.credits)]
-		"repair": entry = W.t("Hull repair · %s") % W.credits(last.credits)
-		"replacement": entry = W.t("Replacement kit · %s") % W.credits(last.credits)
-		"export": entry = W.t("Export · Fund received %s") % W.credits(last.credits)
+		"production": entry = W.t("Made %d parts") % last.units
+		"repair": entry = W.t("Hull repaired")
+		"replacement": entry = W.t("Kit replaced")
+		"export": entry = W.t("Shipment dispatched")
 		"import": entry = W.t("Delivery · %d units") % last.units
 	return W.t("Latest · %s") % entry
-
-
-static func _fund_line(fund: Dictionary) -> String:
-	var totals := W.t("Income %s · Spent %s") % [W.credits(fund.income), W.credits(fund.spent)]
-	# The balance already carries the currency. Keep both lifetime totals
-	# exact even if their labels would push the second line out of the strip.
-	if Card.Paper.face(950).get_string_size(totals, 0, -1, 16).x > Card.Paper.INSPECTOR.size.x - 24:
-		return "+%d  −%d" % [fund.income, fund.spent]
-	return totals
 
 
 # Refresh just the yard readings. A dispatch update must not move the
@@ -324,19 +315,16 @@ func update_yard(rows: Array, force := false) -> bool:
 			row.measure = W.landmark(row.key)
 			continue
 		if row.key == "yard":
-			var fund: Dictionary = report.fund
-			row.status = source + " · " + W.t("Fund %s") % W.credits(fund.cash)
-			row.status += "\n" + _fund_line(fund)
+			row.status = source
 			row.measure = _hull_hint(report)
 			continue
 		if online:
-			row.status = source + " · " + W.t("Spare kits · %d") % report.reserve
+			row.status = source
 			if report.booked:
-				row.status += "\n" + W.t("Wear %d · Repairs %d") % [report.wear, report.repairs]
 				row.summary += "\n" + W.t(HullCard.STOCK[report.part])
 			row.measure = _last_work(report.last)
 		else:
-			row.status = source + "\n" + W.t("Shifts completed · %d") % int(report.batches)
+			row.status = source
 			if not report.production.is_empty():
 				row.measure = W.t("Casting components" if report.production.cast else "Production in progress")
 			else:
@@ -374,13 +362,11 @@ func _tour() -> Array:
 				focus = str(Board.interchange())
 				body = W.t("Follow the lane from Nearshore to Lantern Reach. Alder calls at the biostation on the other side.")
 			"yard":
-				body = W.t("Suppliers share export income with the community. The fund pays for training and the first hull. You owe nothing.")
+				body = W.t("The yard builds your first Wayfarer. The community covers it, along with your training.")
 			"utility":
 				var shore = home.get_ref().day.grounds()
 				if shore and shore.get("grid") and not shore.grid.state.is_empty():
 					var bus: Dictionary = shore.grid.state
-					status = W.t("Grid %d kW · Bank %d%%") % [roundi(bus.load_kw),roundi(bus.storage*100.)]
-					reading = W.t("Solar %d · Wind %d kW") % [roundi(bus.pv_kw),roundi(bus.wind_kw)]
 					if bus.reserve:
 						body = W.t("The reserve unit is running. Water treatment and city lifts keep working.")
 					elif bus.draw_kw > 0.:

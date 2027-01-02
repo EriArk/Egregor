@@ -73,11 +73,7 @@ static func at_yard(book: Career, pc, row: Dictionary) -> Dictionary:
 		return {}
 	var rates := {}
 	if bid.units > 0:
-		var site := str(bid.site)
-		var incoming: Dictionary = w.jobs.get(site, {})
-		var coverage: int = w.ports[site].stock[2]
-		if incoming.get("good", -1) == 2:
-			coverage += int(incoming.units)
+		var coverage := Parts.sample_coverage(w, bid.site)
 		var base := 0
 		for offset: int in bid.units:
 			base += w.goods_unit_price(2, coverage + offset)

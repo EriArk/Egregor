@@ -65,7 +65,7 @@ func orders(w, site: int) -> Array[Dictionary]:
 	var lots: Array[Dictionary] = []
 	if not between_orders() or not office(w, site): return lots
 	# Quoting is read-only even if the next offer is for another island.
-	if not active(site) and w.available_credits(site) < FLOAT: return lots
+	if not active(site) and w.new_work_budget(site) < FLOAT: return lots
 	var preview := Artel.new()
 	preview.book = book if active(site) else _opening(site)
 	for dest: int in w.PORTS:
@@ -75,8 +75,33 @@ func orders(w, site: int) -> Array[Dictionary]:
 	return lots
 
 
+# A lead, not a reservation. Only direct the captain to a real funded
+# shift where the local operator can actually take the crates.
+func nearby(w, site: int) -> Dictionary:
+	var lead := {}
+	var best := INF
+	for port: int in w.districts:
+		if port == site or R.CONTACTS[port].sector != R.CONTACTS[site].sector: continue
+		var distance: float = w.distance_between(site, port)
+		if distance >= best or (active(port) and book.cash < SHIFT): continue
+		for lot in orders(w, port):
+			if not w.authority.covers(required(lot)) or schedule(w, port, lot, true).reason != "": continue
+			lead = {"dest":port, "reward":packing_fee(lot)}
+			best = distance
+			break
+	return lead
+
+
+static func packing_fee(order: Dictionary) -> int:
+	return SHIFT + int(order.get("income", {}).get("pack", 0))
+
+
 static func delivery_fee(w, site: int, order: Dictionary) -> int:
-	return w.freight_quote(order.units, w.distance_between(site, order.dest))
+	return w.freight_quote(order.units, w.distance_between(site, order.dest)) + int(order.get("income", {}).get("own", 0))
+
+
+static func required(job: Dictionary) -> int:
+	return job.income.pack + Income.reserve(job.income, false)
 
 
 static func empty_locker(w) -> bool:
@@ -107,7 +132,9 @@ func terms_for(w, op: String, site: int, dest: int) -> Dictionary:
 				match_lot = item
 				break
 		if match_lot.is_empty() or (active(site) and book.cash < SHIFT): return {}
+		if not w.authority.covers(required(match_lot)): return {}
 		head.lot = match_lot
+		head.packing = packing_fee(match_lot)
 		if op == CARRY:
 			if not w.devices.online() or not empty_locker(w): return {}
 			head.delivery = delivery_fee(w, site, match_lot)
@@ -157,6 +184,8 @@ func _visit(w, site: int) -> void:
 
 
 func _pack_at_counter(w, site: int, job: Dictionary) -> bool:
+	# Settle the wage and protect a possible delivery before moving the float.
+	if w.workshop != self or not w.authority.spend(required(job)): return false
 	_visit(w, site)
 	if not _pack(w, site, job, false): return false
 	var o: Dictionary = book.order
@@ -164,7 +193,7 @@ func _pack_at_counter(w, site: int, job: Dictionary) -> bool:
 	o.expenses.packing = SHIFT
 	book.shifts += 1
 	book.cash -= SHIFT
-	w.captain_credits += SHIFT
+	w.captain_credits += packing_fee(o)
 	if not book.clients.has(str(site)):
 		book.clients[str(site)] = {"met":w.now, "first":-1, "last":-1, "dest":-1, "units":0,
 			"shifts":0, "runs":0, "sold":0, "signed":0}
@@ -188,7 +217,9 @@ func apply(w, site: int, approval: Dictionary) -> bool:
 
 func settle(w, delegated: bool) -> void:
 	var home: int = book.home
-	var pay := 0 if delegated else delivery_fee(w, home, book.order)
+	# Only the domestic freight is taken from the resident operator.
+	# The protected balance is released by Artel.settle at this same handover.
+	var pay: int = 0 if delegated else w.freight_quote(book.order.units, w.distance_between(home, book.order.dest))
 	super.settle(w, delegated)
 	var r: Dictionary = book.receipt
 	if pay:

@@ -1,0 +1,6 @@
+[
+ ["Short %s for fuel","На топливо ещё %s","返程油费还差 %s","Faltan %s para volver","Faltam %s para voltar","帰りの燃料代があと%s"],
+ ["%s to go","До цели ещё %s","还差 %s","Faltan %s","Faltam %s","あと%s"],
+ ["Total %s · Fuel covered","Всего %s · Топлива хватит","共 %s · 燃料充足","Total %s · Hay combustible","Total %s · Combustível suficiente","所持金%s · 燃料は十分です"],
+ ["Total %s · After fuel %s","Всего %s · После заправки %s","共 %s · 加油后剩 %s","Total %s · Tras repostar %s","Total %s · Após abastecer %s","所持金%s · 給油後%s"]
+]

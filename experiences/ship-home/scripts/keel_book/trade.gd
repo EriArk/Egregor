@@ -124,7 +124,7 @@ static func handling(w, book: Dictionary, job: Dictionary, paid: int) -> bool:
 	if not w.ships.has(str(job.owner)):
 		return false
 	var ship: Dictionary = w.ships[str(job.owner)]
-	if ship.site != R.HOME or paid != w.handling_due(ship.credits + paid, R.HOME, job.units):
+	if ship.site != R.HOME or paid != w.berth_share(ship.credits + paid, job):
 		return false
 	return _credit(w, book, "handling", job.source, job.born, 0, paid)
 

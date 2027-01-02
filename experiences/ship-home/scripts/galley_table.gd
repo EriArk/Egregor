@@ -246,7 +246,7 @@ func steps():
  var note:String=g.workshop.notice if end else ""
  if g.served:
   note=UI.t("Field ration packed" if g.local else "Added to inventory")
-  if g.field_fee:note+="   ·   +"+UI.t("%d cr","passage")%g.field_fee
+  if g.field_fee:note=g.Kitchen.Words.receipt(g.field_terms)
  elif end and g.practice:note="Practice complete"
  if note!="":g.text(Vector2(627,146+41*g.recipe.steps.size()),note,303,16,SUN)
 

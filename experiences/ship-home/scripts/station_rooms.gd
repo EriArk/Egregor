@@ -525,7 +525,7 @@ func sync_teams(world,force:=false) -> void:
  var waiting:Dictionary=world.Service.Terms.waiting(world,site)
  if waiting.is_empty():
   waiting=world.Service.candidate(world,site)
-  if not world.Service.rides_public(world,waiting):waiting=world.Service.offer(world,site)
+  if not world.Service.rides_public(world,waiting):waiting=world.Service.preview(world,site)
   elif not waiting.is_empty():waiting.public_pier=true
  if concourse:concourse.show_departure(world,waiting)
  set_team("waiting",waiting if concourse or waiting.get("shift",false) or waiting.has("due") else {})

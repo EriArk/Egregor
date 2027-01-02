@@ -11,6 +11,8 @@ const COPPER:="c87b48"
 const MINT:="99e4dc"
 var kit:=Kit.new()
 var display:Label3D
+var heading:Label3D
+var locale:=""
 var bar:=Node3D.new()
 var hot:=Node3D.new()
 var billet:=Node3D.new()
@@ -55,7 +57,8 @@ func build(art:ShipInterior,accent:Color) -> void:
  box(Vector3(-.8,1.73,0),Vector3(1.05,.19,.69),DARK)
  box(Vector3(1.,1.14,-.15),Vector3(1.62,.86,.58),tone)
  box(Vector3(1.,1.14,.16),Vector3(1.52,.74,.072),DARK)
- art.label(self,"SALVAGE   /   FOUNDRY",Vector3(1.,1.33,.205),0.,27,Color(CREAM))
+ art.label(self,"",Vector3(1.,1.33,.205),0.,27,Color(CREAM))
+ heading=get_child(-1)
  art.label(self,"",Vector3(1.,1.077,.206),0.,23,Color(MINT))
  display=get_child(-1)
  for i in 10:
@@ -85,7 +88,12 @@ func build(art:ShipInterior,accent:Color) -> void:
  hot.hide();billet.hide();set_process(false)
 
 func sync(port:Dictionary,now:int) -> void:
- display.text=F.status(port,now).to_upper()
+ var status:=F.status(port,now).to_upper()
+ if locale!=F.Lang.current():
+  locale=F.Lang.current()
+  F.Lang.fit_sign(heading,F.Lang.t("SALVAGE   /   FOUNDRY","foundry"),1.42,.14,Color(CREAM))
+  display.text=""
+ if display.text!=status:F.Lang.fit_sign(display,status,1.42,.12,Color(MINT))
  var melting:bool=port.get("melt",{}).get("due",0)>now
  hot.visible=melting
  bar.visible=port.has("melt")

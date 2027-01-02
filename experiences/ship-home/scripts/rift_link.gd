@@ -23,6 +23,34 @@ func _at_floor(p:Vector3)->Vector3:
 func reachable(a:Vector3,b:Vector3)->bool:
  return r.spell_path(a,b)
 
+func weapon_allowed(key:String,feet:Vector3)->bool:
+ return r.started and aims.has(key) and pilots.has(key) and feet.is_finite() and feet.length()<=r.RADIUS \
+  and r.to_global(feet).distance_to(r.dock_point())>=9.
+
+func weapon_body(id:int):
+ return entities[id].actor
+
+func weapon_radius(id:int)->float:
+ return Authority.Path.Field.radius(entities[id].actor)
+
+func weapon_hit(key:String,id:int,foe,effect:Dictionary)->void:
+ var before:float=foe.pools.health+foe.pools.shield
+ r.damage(foe,effect,key==r.link().me)
+ if foe.pools.health+foe.pools.shield>=before:return
+ record_hit(key,foe.pools.health<=0)
+ if foe.pools.health<=0:entities.erase(id)
+
+func weapon_sync(_id:int,foe)->void:
+ if foe.warning_left<=0:foe.warning.hide()
+
+func _gust_floor(p:Vector3)->Vector3:
+ if p.length()>r.RADIUS or r.to_global(p).distance_to(r.dock_point())<9.:return Vector3.INF
+ return r.floor_at(p)
+
+func forget_visitor(key:String)->void:
+ super.forget_visitor(key)
+ results.erase(key)
+
 func _hit(id:int,move:StringName,damage:float,freeze:=3.2)->void:
  var foe=entities[id].actor
  r.damage(foe,{"move":move,"power":damage,"freeze":freeze},source==r.link().me)
@@ -69,8 +97,7 @@ func players():
   if _open_ready(id,int(a.p[2]),now,eligible,aims.has(id) and relative.length()<3.7):
    r.begin_wave()
  for id in actions.keys():
-  if not s.actors.has(id):
-   actions.erase(id);wand_ready.erase(id);spells.erase(id);results.erase(id)
+  if not s.actors.has(id):spells.erase(id)
  for id in invitations.keys():
   if not s.actors.has(id):
    invitations.erase(id);pending_opens.erase(id)
@@ -93,6 +120,7 @@ func drive(dt:float):
   for key in pilots:
    source=key
    commands(key,pilots[key],s.actors[key].i)
+  arms.step(self)
   entities.clear()
   fields.step()
   for id in spells.keys():
@@ -106,11 +134,18 @@ func drive(dt:float):
 func frame()->Dictionary:
  serial=r.next_echo
  var rows=[]
+ var exact:=[]
  for foe in r.foes:
-  rows.append([foe.id,int(foe.elder),roundi(foe.pools.health*100),roundi(foe.pools.shield*100),
+  rows.append([foe.id,int(foe.elder),maxi(1,roundi(foe.pools.health*100)),roundi(foe.pools.shield*100),
    roundi(foe.state.frozen*100),roundi(foe.state.marked*100),roundi(foe.delay*100),
    roundi(foe.warning_left*100),foe.blast,roundi(foe.phase*100)]+pack(foe.visual.position)+pack(foe.warning.position))
- return {"s":snapshot(),"v":[r.wave,roundi(r.intermission*100),roundi(r.rest*100)],"e":rows,"j":invitations,"u":results}
+  if not arms.racks.is_empty():
+   exact.append([maxi(1,roundi(foe.pools.health*10000)),roundi(foe.pools.shield*10000)] \
+    +(pack(foe.gust_end) if foe.gust_end.is_finite() else []))
+ var packet:={"s":snapshot(false),"v":[r.wave,roundi(r.intermission*100),roundi(r.rest*100)],"e":rows,
+  "j":invitations.duplicate(),"u":results.duplicate(true)}
+ if exact:packet.x=exact
+ return Packet.compact(packet,3300) if arms.racks.size()>1 else packet
 
 static func valid_foes(rows,stage:int,limit:int)->bool:
  if not rows is Array or rows.size()>([0,2,3][stage]):return false
@@ -125,10 +160,11 @@ static func valid_foes(rows,stage:int,limit:int)->bool:
  return true
 
 func follow(data:Dictionary)->bool:
+ data=Packet.expand(data)
  var v=data.get("v")
  var state=data.get("s")
  if not integers(v,3) or v[0]<0 or v[0]>2 or v[1]<0 or v[1]>136 or v[2]<0 or v[2]>1400:return false
- if not state is Dictionary or not integers(state.get("n"),5) or state.get("e")!=[] or state.get("o")!=[] or state.n[1]!=0 or state.n[2]!=0:return false
+ if not state is Dictionary or state.has("packed") or not integers(state.get("n"),5) or state.get("e")!=[] or state.get("o")!=[] or state.n[1]!=0 or state.n[2]!=0:return false
  if not valid_foes(data.get("e"),int(v[0]),int(state.n[0])):return false
  if not data.get("j") is Dictionary or data.j.size()>4:return false
  for id in data.j:
@@ -137,12 +173,21 @@ func follow(data:Dictionary)->bool:
  for id in data.u:
   var total=data.u[id]
   if not id is String or id.length()>40 or not integers(total,2) or total[1]<0 or total[1]>total[0] or total[1]>state.n[0]:return false
+ var exact:Variant=data.get("x",[])
+ if not exact is Array or (data.has("x") and (exact.size()!=data.e.size() or not state.has("arms"))):return false
+ for i in exact.size():
+  var entry:Variant=exact[i]
+  var row:Array=data.e[i]
+  if not (integers(entry,2) or integers(entry,5)) or entry[0]<=0 or entry[0]>(1050000 if row[1] else 480000):return false
+  if entry[1]<0 or entry[1]>(320000 if row[1] else 0) or absf(entry[0]-100*row[2])>100 or absf(entry[1]-100*row[3])>51:return false
+  if entry.size()==5 and (row[1] or unpack(entry.slice(2)).distance_to(unpack(row.slice(10,13)))>5.):return false
  if not restore(state):return false
  results=data.u
  var confirmed=results.get(r.link().me,[0,0])
  if v[0]!=r.wave and r.get("deeds"):r.deeds.follow(r,v,confirmed)
  if confirmed[0]>prior_hits:r.hit_flash=.17
- if confirmed[1]>prior_kills:r.pilot.vitals.restore(&"mana",4*mini(3,int(confirmed[1])-prior_kills))
+ # The first frame of a rejoin is a baseline, never fresh kill credit.
+ if confirmed[1]>prior_kills and (prior_hits>0 or sequence>0):r.pilot.vitals.restore(&"mana",4*mini(3,int(confirmed[1])-prior_kills))
  prior_hits=int(confirmed[0]);prior_kills=int(confirmed[1])
  pending_opens.clear()
  invitations=data.j;acknowledge(r.link().me)
@@ -155,7 +200,8 @@ func follow(data:Dictionary)->bool:
  var old={}
  for foe in r.foes:old[foe.id]=foe
  ghosts.clear()
- for a in data.e:
+ for i in data.e.size():
+  var a:Array=data.e[i]
   var id=int(a[0])
   var foe=old.get(id)
   var p=unpack(a.slice(10,13))
@@ -169,6 +215,10 @@ func follow(data:Dictionary)->bool:
    r.fx.burst(foe.visual.global_position,r.FX.GOLD,5)
   ghosts[id]=p
   foe.pools.health=a[2]*.01;foe.pools.shield=a[3]*.01
+  foe.gust_end=Vector3.INF
+  if exact:
+   foe.pools.health=exact[i][0]*.0001;foe.pools.shield=exact[i][1]*.0001
+   if exact[i].size()==5:foe.gust_end=unpack(exact[i].slice(2))
   foe.state.frozen=a[4]*.01;foe.state.marked=a[5]*.01
   foe.delay=a[6]*.01;foe.phase=a[9]*.01
   foe.warning.position=unpack(a.slice(13))
@@ -184,6 +234,7 @@ func follow(data:Dictionary)->bool:
  return true
 
 func show_frame(dt:float):
+ confirmation.show(self,r,r.link().me)
  if r.link().lead!=r.link().me:
   for foe in r.foes:
    foe.hurt=maxf(0.,foe.hurt-dt)

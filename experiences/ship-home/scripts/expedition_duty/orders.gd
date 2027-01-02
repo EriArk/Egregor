@@ -39,7 +39,7 @@ static func stamp(h) -> Array:
 
 static func quote(h, kind: String, choice: int) -> Dictionary:
 	var w = h.flight.avionics.world
-	var e := Plan.offer(w, kind, choice)
+	var e: Dictionary = w.Trip.duty_offer(w, kind, choice)
 	if e.is_empty():
 		return {}
 	return {"op": "take", "kind": kind, "choice": choice, "proposal": e, "team": Plan.team_id(e),
@@ -84,8 +84,9 @@ static func _take_problem(h, w, shown: Dictionary) -> String:
 	var rig = h.walker.get("skeleton")
 	if is_instance_valid(rig) and rig.find_bone(h.kit.Scanner.socket) < 0:
 		return Copy.t("This avatar cannot hold the scanner.")
-	if w.available_credits(Plan.LAB) < current.grant:
-		return Copy.t("Waiting for lab funds")
+	var funding: String = w.Trip.funding_problem(w, current.kind)
+	if funding != "":
+		return funding
 	if not can_park(w):
 		return Copy.t("Check your ticket at Pier 03.")
 	return ""
@@ -125,6 +126,8 @@ static func can_report(h, w) -> bool:
 
 
 static func same_report(w, old: Dictionary, done: Dictionary) -> bool:
+	if old.get("field_fee") != done.get("field_fee"):
+		return false
 	if not old.has("duty") and not done.has("duty"):
 		return true
 	return old.get("phase") == "lab" and done.get("phase") == "done" \

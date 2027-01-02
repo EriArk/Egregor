@@ -72,7 +72,8 @@ func record(stream:String,serial:int,track:String,role:String,proof:String,origi
  metric.count+=1;metric.units+=units;metric.paid+=paid
  totals[track]=metric
  if track in ["freight","passengers"]:
-  for contact in [origin,site]:calls[str(contact)]=true
+  for contact in [origin,site]:
+   if contact in R.PORT_CONTACT:calls[str(contact)]=true
  recent.append({"case":proof,"id":stream+"/"+str(serial),"track":track,"role":role,
   "actor":"owner","origin":origin,"site":site,"units":units,"paid":paid,"at":at,"outcome":outcome})
  if recent.size()>HISTORY:recent.pop_front()
@@ -92,9 +93,11 @@ func delivery(row:Dictionary) -> bool:
 
 func orbit(job:Dictionary,at:int) -> void:
  var units:int=job.seats if job.seats else job.steps.size()
- var role:String={"assay":"prospector","power":"engineer","recorder":"investigator","rescue":"rescuer"}[job.family]
+ var role:String={"mining":"prospector","assay":"prospector","power":"engineer","recorder":"investigator","rescue":"rescuer"}[job.family]
  var stream:=("signal" if job.slot<0 else "orbit")+"/%d/%s"%[job.port,job.family]
- record(stream,Orbit.serial(job),job.family,role,job.id,job.target,job.port,
+ # Ore is a delivery to a port, not an assay. A belt is not a port call.
+ var track:String="freight" if job.family=="mining" else job.family
+ record(stream,Orbit.serial(job),track,role,job.id,job.target,job.port,
   units,job.fee,at,job.get("outcome",job.title))
 
 func expedition(e:Dictionary,at:int) -> void:
@@ -121,7 +124,7 @@ func restore(w,v:Dictionary) -> void:
   if w.expedition.get("phase")=="done":expedition(w.expedition,-1)
   for row:Dictionary in w.deliveries:delivery(row)
   for row:Dictionary in w.orbital.receipts.values():
-   var job:=Orbit.plan(row.port,row.slot,row.family)
+   var job:=Orbit.recover(row,w.now)
    if not job.is_empty() and job.fee==row.paid:orbit(job,row.at)
   importing=false
   recent.sort_custom(func(a,b):return a.at<b.at)
@@ -158,7 +161,9 @@ static func valid_stream(key:String) -> bool:
  if parts.size()<2 or str(int(parts[1]))!=parts[1]:return false
  if parts[0]=="aid":return parts.size()==2 and number(int(parts[1]),0,R.CONTACTS.size()-1) and R.CONTACTS[int(parts[1])].kind=="ship"
  if int(parts[1]) not in R.PORT_CONTACT:return false
- if parts[0] in ["orbit","signal"]:return parts.size()==3 and parts[2] in Orbit.TYPES
+ if parts[0] in ["orbit","signal"]:
+  if parts.size()!=3 or parts[2] not in Orbit.TYPES:return false
+  return parts[2]!="mining" or (parts[0]=="orbit" and Orbit.office(int(parts[1]),"mining"))
  return parts.size()==2 and parts[0] in ["lot","line"]
 
 static func valid(data:Variant,now:int) -> bool:

@@ -45,12 +45,20 @@ func track(distance:float) -> void:
   var list:Array=batches[key]
   var mesh:PrimitiveMesh
   if key[2]:
-   mesh=CylinderMesh.new();mesh.top_radius=.5;mesh.bottom_radius=.5;mesh.height=1.;mesh.radial_segments=12
+   mesh=CylinderMesh.new();mesh.top_radius=.5;mesh.bottom_radius=.5;mesh.height=1.;mesh.rings=0
+   mesh.radial_segments=12 if plan.rocks.is_empty() else 6
   else:mesh=BoxMesh.new()
-  if key[1]:instances(mesh,list,art.material(key[0],true))
+  if key[1] or not plan.rocks.is_empty():instances(mesh,list,art.material(key[0],key[1]))
   else:
+   # Keep the courier's shared colours intact. Lift the ribs out of the
+   # dark pressure hull and pick out the entrance in worn ivory enamel.
+   var paint:Color=key[0]
+   if paint==IRON:paint=Color("475567")
+   elif paint==RIB:paint=Color("859ba5")
+   elif paint==EDGE:paint=Color("e3d2b3")
    var plating:=ShaderMaterial.new();plating.shader=preload("res://shaders/drift_plating.gdshader")
-   plating.set_shader_parameter("grain",Eddies.texture());plating.set_shader_parameter("paint",key[0])
+   plating.set_shader_parameter("derelict",true);plating.set_shader_parameter("drum",key[2])
+   plating.set_shader_parameter("grain",Eddies.texture());plating.set_shader_parameter("paint",paint)
    instances(mesh,list,plating)
  batches.clear()
 
@@ -73,17 +81,46 @@ func wall(at:Vector3,dims:Vector3,ink:Color) -> void:
  var shape:=CollisionShape3D.new();var box:=BoxShape3D.new();box.size=dims
  shape.shape=box;shape.position=at;solid.add_child(shape)
 
+# A broken slab, a wedge and a split boulder, each with two host rocks.
+# Both LODs cut the same planes. The original radius still bounds the mesh.
 func stone(index:int) -> ArrayMesh:
- var src:=SphereMesh.new();src.radial_segments=14 if solid else 7;src.rings=9 if solid else 4
- var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);st.set_smooth_group(-1)
- var palette:=Color("7187ab") if index%2==0 else Color("a67563")
- for vertex in src.get_faces():
-  var v:Vector3=vertex.normalized()
-  var fracture:=sin(9.*v.z+index)*sin(7.*v.x+index)*cos(6.*v.y)
-  var r:=.82+.13*fracture+.075*sin(5.*v.x+index)*cos(3.*v.z+index)
-  st.set_color(palette.lerp(IRON,.25+.25*fracture).lightened(maxf(0.,v.y+.25)*.16))
-  st.add_vertex(v*Vector3(1,.66+.046*index,.88)*r)
- st.generate_normals()
+ var src:=SphereMesh.new();src.radial_segments=12 if solid else 7;src.rings=8 if solid else 4
+ var data:=src.get_mesh_arrays()
+ var points:PackedVector3Array=data[Mesh.ARRAY_VERTEX]
+ var indices:PackedInt32Array=data[Mesh.ARRAY_INDEX]
+ var form:=index >> 1
+ var axes:Vector3=[Vector3(1,.61,.91),Vector3(.81,.94,.93),Vector3(1,.79,.92)][form]
+ var pigment:Color=[Color("91baca"),Color("af7858"),Color("749db8"),Color("a2907c"),Color("a4c9cf"),Color("925f4e")][index]
+ for i in points.size():
+  var v:=points[i].normalized()
+  var chip:=.953+.042*sin(5.*v.x+index)*cos(4.*v.z-3.*v.y)
+  var cut:=maxf(v.dot(Vector3(-1.1,.81,-.26)),v.dot(Vector3(.76,-.75,-.86)))
+  var p:=v*axes
+  if form==0:
+   p.y+=.19*v.x-.07*v.z
+   cut=maxf(cut,absf(v.y+.26*v.z)*1.32)
+  elif form==1:
+   p.x+=.21*v.y
+   cut=maxf(cut,v.dot(Vector3(.73,1.26,.21)))
+  else:
+   var cleft:=1.-smoothstep(.0,.46,absf(v.x+.23*v.z))
+   p.y*=1.-.36*cleft*smoothstep(-.2,.64,v.y)
+   cut=maxf(cut,v.dot(Vector3(-.56,-1.24,.08)))
+  points[i]=(p*(chip/maxf(1.,cut))).limit_length(1.)
+ # Retain the large facets, but ease each face into the surrounding stone.
+ var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var squared:=axes*axes
+ for i in range(0,indices.size(),3):
+  var a:=points[indices[i]]
+  var normal:=(points[indices[i+1]]-a).cross(points[indices[i+2]]-a)
+  if normal.is_zero_approx():continue
+  normal=normal.normalized()
+  if normal.dot(a)<0.:normal=-normal
+  st.set_color(pigment)
+  for j in 3:
+   var p:=points[indices[i+j]]
+   st.set_normal(normal.lerp((p/squared).normalized(),.48).normalized())
+   st.add_vertex(p)
  return st.commit()
 
 func belt() -> void:
@@ -100,15 +137,18 @@ func belt() -> void:
   for i in 5:
    var drift:=Vector3(rng.randf_range(-1.,1.),rng.randf_range(-1.,1.),rng.randf_range(-1.,1.)).normalized()
    var scale_m:=rng.randf_range(.08,.35)
+   # Omit sub-pixel grit, keeping all original random draws and ore sites.
+   if scale_m<.18:continue
    groups[(index+i)%6].append(Transform3D(rotation.scaled(Vector3.ONE*scale_m),rock.at+drift*(rock.radius+scale_m*5.)))
   var shape:=CollisionShape3D.new();var sphere:=SphereShape3D.new();sphere.radius=rock.radius
   shape.shape=sphere;shape.position=rock.at;solid.add_child(shape)
   if not rock in plan.nodes:continue
   var tint:Color=G.YardParts.COLORS[rock.sku]
+  # A cluster on the broad cleavage face, tinted by the real seam.
   for i in 6:
-   var turn:=rotation*Basis(Vector3.UP,i*.13)
-   var dim:=Vector3(.067,.26+.09*sin(i*1.7),.051)*float(rock.radius)
-   part(rock.at+turn.z*rock.radius*.73,dim,tint,true,(turn*Basis(Vector3.RIGHT,1.4)).get_euler(),true)
+   var turn:=rotation*Basis(Vector3.UP,i*.103)*Basis(Vector3.RIGHT,.061*sin(i*2.4))
+   var dim:=Vector3(.115,.235+.066*cos(i*2.1),.098)*float(rock.radius)
+   part(rock.at+turn.z*rock.radius*.822,dim,tint,false,(turn*Basis(Vector3.RIGHT,1.34+.24*sin(i))).get_euler(),true)
  for i in groups.size():
   if not groups[i].is_empty():instances(stone(i),groups[i],mat)
 
@@ -123,30 +163,32 @@ func fractured_bow() -> void:
   var radial:=Vector3(cos(angle),sin(angle),0)
   var collar:=Vector3(0,0,-28.5)+radial*3.55
   var rot:=Vector3(0,0,angle)
-  part(collar,Vector3(1.34,1.87,1.83),RIB,false,rot)
+  part(collar,Vector3(1.34,1.87,1.83),EDGE if j%3 else RIB,false,rot)
   part(collar+Vector3.BACK*.96,Vector3(.64,1.64,.18),IRON,false,rot)
-  part(collar+Vector3.BACK*1.08,Vector3(.09,1.36,.09),MINT if j%3 else AMBER,true,rot)
-  part(collar+Vector3.BACK*1.1+radial*.45,Vector3(.18,.68,.21),EDGE,false,rot)
+  if j%3==0:
+   part(collar+Vector3.BACK*1.12,Vector3(.19,1.28,.15),AMBER if j==9 else MINT,true,rot)
+  part(collar+Vector3.BACK*1.06+radial*.46,Vector3(.24,.92,.24),plan.tint,false,rot)
  for side in [-1,1]:
   var dent:=rng.randf_range(.18,.58)
   for i in 6:
    var len_m:=rng.randf_range(2.,8.)
    var p:=Vector3(side*(10.+i*.8),mid+2.+i*.82,-30.4)
-   part(p,Vector3(.32,.38,len_m),EDGE,false,Vector3(dent,side*.26,-side*.6))
-   part(p+Vector3(0,-.4,0),Vector3(.22,.24,len_m*.8),IRON,false,Vector3(-dent,0,0))
+   part(p,Vector3(.82,.58,len_m),EDGE if i%3==0 else RIB,false,Vector3(dent,side*.26,-side*.6))
+   part(p+Vector3(0,-.4,0),Vector3(.33,.28,len_m*.8),IRON,false,Vector3(-dent,0,0))
   for i in 3:
    var p:=Vector3(side*(6.6+i*2.57),high+2.1-i*.88,-29.)
-   part(p,Vector3(3.6,1.2,6.),IRON,false,Vector3(.31,.13*side,-.34*side))
-   part(p+Vector3(0,.54,1.3),Vector3(3.32,.24,4.3),plan.tint,false,Vector3(.31,.13*side,-.34*side))
+   var roll:=Vector3(.31,.13*side,-.34*side)
+   part(p,Vector3(3.6,1.2,6.),RIB,false,roll)
+   part(p+Basis.from_euler(roll)*Vector3(0,.67,.64),Vector3(3.32,.24,4.3),plan.tint if i else EDGE,false,roll)
   for j in plan.decks:
    var p:=Vector3(side*4.62,6.*j,-28.66)
    part(p,Vector3(1.1,5.91,1.44),RIB)
    for x in 3:
     part(p+Vector3((x-1)*.34,0,.68),Vector3(.28,6.,.28),EDGE if x!=1 else IRON,false,Vector3.ZERO,true)
    part(p+Vector3(0,1.4,.72),Vector3(1.5,.48,.43),plan.tint)
-  for j in 20:
-   var p:=Vector3(side*rng.randf_range(10.,21.),rng.randf_range(-5.,high+5.),rng.randf_range(-38.,-20.))
-   part(p,Vector3(.13,rng.randf_range(.18,.69),rng.randf_range(.33,1.6)),RIB if j%4 else EDGE,false,Vector3(rng.randf()*TAU,rng.randf()*TAU,rng.randf()*TAU))
+  for j in 7:
+   var p:=Vector3(side*rng.randf_range(11.,21.),rng.randf_range(-4.,high+4.),rng.randf_range(-37.,-26.))
+   part(p,Vector3(.24,rng.randf_range(.4,.94),rng.randf_range(.7,1.85)),RIB if j%3 else EDGE,false,Vector3(rng.randf()*TAU,rng.randf()*TAU,rng.randf()*TAU))
  part(Vector3(0,high+2.94,-49.),Vector3(3.7,1.65,44.),IRON)
  for j in 7:
   part(Vector3(0,high+3.86,-30.-j*5.),Vector3(7.8,.37,1.4),RIB)
@@ -189,8 +231,9 @@ func wreck() -> void:
     for i in 4:part(pos+Vector3(2.26*side,-2.84,3.6-i*.51),Vector3(.38,.06,.13),accent)
   if cell.x==0:
    for side in [-1,1]:
-    for i in 3:
-     part(pos+Vector3((2.41+i*.35)*side,2.57,0),Vector3(.23,.29,9.98),RIB if i!=1 else plan.tint,false,Vector3(PI/2,0,0),true)
+    if room!="Shaft":
+     for i in 3:
+      part(pos+Vector3((2.64+i*.33)*side,2.57,0),Vector3(.23,9.92,.29),RIB if i!=1 else plan.tint,false,Vector3(PI/2,0,0),true)
     for j in [-3,3]:
      var rib:=pos+Vector3(4.57*side,0,j)
      part(rib,Vector3(.41,5.38,.44),EDGE)
@@ -236,8 +279,11 @@ func bulkhead(at:Vector3,d:Vector3i,open:bool,outer:bool) -> void:
   wall(at,along*10.+Vector3.UP*6+depth,IRON)
   if outer:
    part(at+normal*.19,along*8.6+Vector3.UP*4.76+depth,RIB)
-   part(at+normal*.32+Vector3.UP*1.2,along*7.8+Vector3.UP*.23+depth,plan.tint)
-   for i in 4:part(at+normal*.33+along*(i*1.64-2.46),along*1.2+Vector3.UP*.36+depth,AMBER,true)
+   part(at+normal*.32+Vector3.UP*1.24,along*8.52+Vector3.UP*.91+depth,plan.tint)
+   # Dead observation ports sit in a dark rebate. Only the real hatch is lit.
+   part(at+normal*.32-Vector3.UP*.46,along*6.8+Vector3.UP*.93+depth,IRON)
+   for i in [-1,1]:
+    part(at+normal*.45+along*(i*2.14)-Vector3.UP*.46,along*.34+Vector3.UP*1.26+depth,RIB)
   return
  for side in [-1,1]:
   wall(at+along*3.72*side,along*2.56+Vector3.UP*6+depth,EDGE)
@@ -302,21 +348,30 @@ func propulsion(aft:int) -> void:
    if split and i in [1,2,7,8]:continue
    var rot:=Vector3((.09*i if split else .13),0,angle-PI/2)
    part(rim+radial*3.05+Vector3.BACK*.31,Vector3(1.26,.7,2.9 if not split else 4.6),RIB,false,rot)
-   part(rim+radial*2.22+Vector3.BACK*.59,Vector3(.84,.19,.12),IRON if split or i%3==2 else AMBER,not split,Vector3(0,0,angle-PI/2))
+   part(rim+radial*2.22+Vector3.BACK*.59,Vector3(.84,.23,.14),IRON if split or i%3==2 else plan.tint,false,Vector3(0,0,angle-PI/2))
   # Swept radiator fins accent the broad aft section.
-  for i in (2 if split else 5):
-   var fin:=c+Vector3(1.58*side,4.+i*.28,i*1.46-span*.5+1.6)
-   part(fin,Vector3(.38,6.8,1.22),RIB,false,Vector3(-.55,0,-side*.32))
-   part(fin+Vector3(.94*side,2.73,-1.63),Vector3(.41,.42,1.26),plan.tint,false,Vector3(-.55,0,-side*.32))
+  for i in (2 if split else 4):
+   var reach:float=3.7+i*.52 if split else 8.6-i*1.07
+   var rake:=Vector3(-.54,0,-side*.21)
+   var root:=c+Vector3(1.52*side,2.62,i*2.55-span*.5+2.1)
+   var up:=Basis.from_euler(rake).y
+   part(root+up*(reach*.5),Vector3(.66,reach,2.04),RIB,false,rake)
+   part(root+up*(reach-.18),Vector3(.71,.63,2.12),EDGE if i==0 else plan.tint,false,rake)
  # Broken arched armour above the exposed central utility spine.
  var max_z:=G.ENTRY.z-4.
  for j in range(0,-aft):
   var p:=Vector3(0,height+3.44,max_z-j*10.)
-  var angle:=.24*float(j%3)
   for side in [-1.,1.]:
    if j==0 and side==broken:continue
-   part(p+Vector3(6.2*side,1.24,0),Vector3(10.7,.76,7.4),RIB,false,Vector3(0,0,-side*angle*.56))
-   part(p+Vector3(10.6*side,1.64-angle*2.6,0),Vector3(1.55,.22,7.49),plan.tint,false,Vector3(0,0,-side*angle*.56))
+   # One peeled plate breaks the roof line, showing the pipes beneath.
+   var peeled:bool=side==broken and j==1
+   var bank:=Vector3(0,0,side*(.48 if peeled else -.08-.064*(j%3)))
+   var centre:=p+Vector3(6.24*side,2.62 if peeled else 1.27,0)
+   var span:=6.32 if peeled else 8.1
+   part(centre,Vector3(10.55,.88,span),EDGE if j==0 or peeled else RIB,false,bank)
+   var stripe:=centre+Basis.from_euler(bank)*Vector3(side*3.71,.48,0)
+   part(stripe,Vector3(1.64,.21,span-.26),plan.tint,false,bank)
    part(p+Vector3(13.47*side,-.73,0),Vector3(6.5,.84,7.44),IRON,false,Vector3(0,0,-side*.62))
+   # Cylinder height is local Y before rotation onto the longitudinal axis.
    for n in 3:
-    part(p+Vector3((2.71+n*.64)*side,1.81+angle*1.34,0),Vector3(.48,.48,9.99),EDGE if n==1 else IRON,false,axial,true)
+    part(p+Vector3((2.71+n*.64)*side,.57,0),Vector3(.48,9.95,.48),EDGE if n==1 else IRON,false,axial,true)

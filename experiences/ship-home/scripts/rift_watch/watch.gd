@@ -4,6 +4,8 @@ extends RefCounted
 ## clock, foes, spells, loss of suit and payment. Never simulate another room.
 const Identity = preload("../pilot_deeds/identity.gd")
 const Orders = preload("orders.gd")
+const Commission = preload("../combat_pay/commission.gd")
+const Rates = Commission.Rates
 const Route = preload("route.gd")
 const Desk = preload("desk.gd")
 const FX = preload("../echo_fx.gd")
@@ -22,6 +24,8 @@ var _owner := []
 var _progress := 0.
 var _signing := false
 var _desk := Desk.new()
+var _commission := Commission.new()
+var _before := {}
 
 
 func active() -> bool:
@@ -48,6 +52,8 @@ func mount(r) -> void:
 
 
 func reset() -> void:
+	_commission.release()
+	_before = {}
 	for scout in scouts:
 		scout.dismiss()
 	scouts.clear()
@@ -102,6 +108,11 @@ func use(r) -> void:
 		_desk.open(r)
 
 
+static func funded(r, choice: String) -> bool:
+	var next := Orders.next(r.ship.store.pilot)
+	return next > 0 and Commission.available(r.ship.flight.avionics.world, "combat/rift/%d" % next, Rates.quote(choice))
+
+
 func start(r, choice: String) -> bool:
 	if active() or not near(r) or r.started or not r.foes.is_empty():
 		return false
@@ -116,11 +127,14 @@ func start(r, choice: String) -> bool:
 	# Do not carry an attack or a trace into a new assignment.
 	r.clear_wave()
 	r.cancel_plunge()
+	if not _commission.reserve(r.ship.flight.avionics.world, "combat/rift/%d" % next, Rates.quote(choice)):
+		r.ship.notify(Rates.t("Council funds unavailable. Try again later."))
+		return false
 	_owner = stamp
 	_site = r.site
 	serial = next
 	job = choice
-	var pair := choice in ["party_guarded", "expedition_protected", "hazard_dispersed", "flow_balanced"]
+	var pair := choice in Rates.PAIRS
 	var count := 2 if pair else 1
 	for i in count:
 		scouts.append(Route.Scout.new(r, i, Route.spot(path, 0., i, count)))
@@ -179,6 +193,48 @@ func confirming(r) -> bool:
 	return _signing and _home(r)
 
 
+func _unhurt() -> bool:
+	for scout in scouts:
+		if scout.suit.health < scout.suit.max_health:
+			return false
+	return not scouts.is_empty()
+
+
+func reward_due() -> int:
+	return _commission.amount(_unhurt())
+
+
+# EchoEncounter owns the suit and save. Debit only inside its confirmed
+# report, with the exact same evidence that advances the client cursor.
+func settle(r) -> int:
+	if not _before.is_empty() or not confirming(r) or not r.deeds.objective(job, r.deeds.progress()):
+		return 0
+	var proof: Dictionary = r.deeds.sample(r.ship, "rift", null)
+	if proof.get("serial", 0) != serial:
+		return 0
+	var world = r.ship.flight.avionics.world
+	_before = {"cash": world.captain_credits, "book": world.authority.book.duplicate(), "world": world.get_instance_id()}
+	var paid := _commission.transfer(world, _unhurt())
+	if paid <= 0:
+		_before = {}
+	return paid
+
+
+func valid_payment(r, delta: int) -> bool:
+	var world = r.ship.flight.avionics.world
+	return not _before.is_empty() and confirming(r) and _before.world == world.get_instance_id() \
+			and delta > 0 and delta == reward_due() and world.captain_credits == _before.cash + delta
+
+
+func undo(r) -> void:
+	var world = r.ship.flight.avionics.world
+	if not _signing or _before.is_empty() or _before.world != world.get_instance_id():
+		return
+	world.captain_credits = _before.cash
+	world.authority.restore(_before.book)
+	_before = {}
+
+
 func report(r) -> bool:
 	if _signing or not _home(r):
 		return false
@@ -188,6 +244,8 @@ func report(r) -> bool:
 		return false
 	_signing = true
 	var saved: bool = r.reward()
+	if not saved:
+		undo(r)
 	_signing = false
 	if not saved:
 		return false
@@ -198,19 +256,8 @@ func report(r) -> bool:
 	return true
 
 
-func summary(paid: int, changes: Array) -> String:
-	var parts := PackedStringArray([Orders.t("Watch complete · Suit restored")])
-	if paid > 0:
-		parts.append(Orders.t("+%d cr") % paid)
-	else:
-		parts.append(Orders.t("Insufficient local funds"))
-	var totals := {"ground": 0, "magic": 0}
-	for row in changes:
-		totals[row.id] += row.points
-	for id in totals:
-		if totals[id] > 0:
-			parts.append("%s +%d" % [Orders.Career.career_name(id), totals[id]])
-	return " · ".join(parts)
+func summary(paid: int, _changes: Array) -> String:
+	return Orders.t("Watch complete · Suit restored") + " · " + Orders.t("+%d cr") % paid
 
 
 # One attacker per scout. An extra wisp hunts the pilot. Alternate the

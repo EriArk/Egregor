@@ -175,6 +175,7 @@ func prompt(action:String) -> String:
  match action:
   "":return ""
   "retry":return button(JOY_BUTTON_RIGHT_STICK) if joy else "Backspace"
+  "thrust":return p.trigger(true) if joy else (mapping.caption(1,12) if mapping else "]")
   "select":
    var arrows:="↑ ↓" if model.panel=="contacts" else "← →"
    return arrows+"   "+(p.menu_key(true) if joy else "Enter")
@@ -218,6 +219,7 @@ func _refresh_lesson()->void:
   card.panel=model.panel
  var state:=[model.drill,model.step,model.panel,model.complete,model.failed,model.report,model.report_time>0.,
   model.transition>0.,held>.35,delay>0.,credited,joy,menu.ship.prompts.family,model.cue()]
+ if model.drill=="dock_sim":state.append([Card.L.current(),prompt("thrust"),prompt("cruise")])
  if state==_last:return
  _last=state;card.queue_redraw()
 
@@ -240,6 +242,8 @@ func instruction()->Array:
   if model.step==2:
    var steer:String="LS" if joy else (mapping.caption(1,7) if mapping else "X")
    detail=Card.t("Slide right with %s to line up with the next ring.")%steer
+ elif model.drill=="dock_sim" and model.cruise and cue[0]=="fly":
+  return [prompt("thrust"),action,Course.Cruise.t("%s exits cruise. Brake for the station at 850 m.")%prompt("cruise")]
  elif cue[0]=="jump":action=Card.t("Jump to %s")%model.destination()
  elif model.drill=="route_sim" and model.transition>0. and model.report_time<=0.:
   action=Card.t("Jumping to %s")%model.destination()

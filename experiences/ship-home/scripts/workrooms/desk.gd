@@ -20,6 +20,10 @@ static func t(words: String) -> String:
 	return L.t(words, "workrooms")
 
 
+static func income(line: String) -> String:
+	return Shop.Income.t(line)
+
+
 static func price(amount: int) -> String:
 	return L.t("%d cr", "services-paper") % amount
 
@@ -62,17 +66,26 @@ static func entry(pc, key: String, name: String, sub: String, words: String, ico
 	pc.items.back().merge({"symbol":icon, "cta":cmd, "why":why, "data":data, "outside_work":true})
 
 
-static func quote_text(ticket: Dictionary) -> String:
+static func task(ticket: Dictionary) -> String:
 	if ticket.is_empty(): return t("The order has changed. Check the waybill again.")
-	var site: int = ticket.home if ticket.home >= 0 and ticket.op not in MODES else ticket.site
 	match ticket.op:
-		Shop.CARRY: return t("The workshop pays you %d cr now. Deliver to %s for another %d cr. You cover your own fuel.") % [Shop.SHIFT, port(ticket.dest), ticket.delivery]
-		Shop.CREW: return t("You earn %d cr for packing. The workshop pays %s to fly to %s. Wages and fuel cost %d cr in all.") % [Shop.SHIFT, worker(site, "pilot"), port(ticket.dest), ticket.bid.cost]
-		Shop.BACK: return t("The pilot will bring the order back. The workshop has already spent %d cr. Recalling the ship won’t get that money back.") % ticket.lot.spent
-		Shop.LAND: return t("Sign over the shipment here and collect your %d cr.") % ticket.delivery
-		Shop.LOAD: return t("You’ve already been paid for packing. The delivery to %s is still worth %d cr.") % [port(ticket.dest), ticket.delivery]
-		Shop.SEND: return t("The workshop pays %d cr for another flight, including fuel.") % ticket.bid.cost
+		Shop.CARRY: return L.t("Pack the crates and deliver them to %s. Part of your pay comes now, the rest on delivery.", "port-tasks") % port(ticket.dest)
+		Shop.CREW: return L.t("Pack the crates. The pier pilot will fly them to %s.", "port-tasks") % port(ticket.dest)
+		Shop.BACK: return income("The pilot will return the crates. You keep your packing pay.")
+		Shop.LAND: return t("Hand over the cargo")
+		Shop.LOAD: return t("Load up for %s. You’ll be flying this order yourself.") % port(ticket.dest)
+		Shop.SEND: return income("The pier pilot will deliver to %s.") % port(ticket.dest)
 		_: return t("The crates stay here. You can pick them up later or leave the flight to the workshop pilot.")
+
+
+static func reward_for(ticket: Dictionary) -> int:
+	return int(ticket.get("packing", 0)) + int(ticket.get("delivery", 0))
+
+
+# The confirmation reads row.body alone. The book has its own pay field.
+static func quote_text(ticket: Dictionary) -> String:
+	var reward := reward_for(ticket)
+	return task(ticket) + ("\n" + price(reward) if reward > 0 else "")
 
 
 static func command(pc, w, op: String, lot: Dictionary, title: String, subtitle: String, icon: String, button: String) -> void:
@@ -81,14 +94,20 @@ static func command(pc, w, op: String, lot: Dictionary, title: String, subtitle:
 	var q: Dictionary = shop.terms_for(w,op,site,lot.dest)
 	var why := _blocked(pc,w,op)
 	var point: int = site if op in MODES else shop.book.home
+	if op in MODES and why.is_empty() and shop.active(site) and shop.book.cash < Shop.SHIFT:
+		why = income("The pier has no paid shifts right now.")
+	if op in MODES and why.is_empty() and not w.authority.covers(Shop.required(lot)):
+		why = income("The region can’t fund this order yet.")
 	if q.is_empty() and why.is_empty():
 		why = t("The order has changed. Check the waybill again.")
 		if op in [Shop.CREW,Shop.SEND]:
 			var bid: Dictionary = shop.schedule(w,point,lot,op==Shop.CREW)
 			if bid.reason=="margin": why=t("The job won’t cover the cost of a pilot. You can fly it yourself.")
 			elif bid.reason.begins_with("Wait for fuel"): why=t("The workshop’s ship needs more fuel at the local pump.")
-			elif not bid.reason.is_empty(): why=t("The owner’s limit is %d cr per order.") % Shop.FLOAT
-	var value := {"op":op, "dest":lot.dest, "source":point, "offer":q,
+			elif not bid.reason.is_empty(): why=income("The workshop can’t send its pilot. You can fly instead.")
+	var reward := reward_for(q)
+	if reward > 0: subtitle += " · " + price(reward)
+	var value := {"reward":reward, "op":op, "dest":lot.dest, "source":point, "offer":q,
 		"lot":lot.duplicate(true), "cash":w.captain_credits, "session":pc.ship.store.pilot.get_instance_id()}
 	var key := op+"/"+str(lot.dest)
 	entry(pc,key,title,subtitle,quote_text(q) if why=="" else why,icon,button,value,why)
@@ -132,7 +151,8 @@ static func _receipt(pc, b: Dictionary, firm := false) -> void:
 	var r: Dictionary = b.receipt
 	var heading := t("Client’s receipt") if firm else t("Signed delivery")
 	var route := port(b.home) + " → " + port(r.dest)
-	entry(pc,OWNER if firm else RECEIPT,heading,route,"","list","",{"receipt":r.duplicate(true),"source":b.home})
+	var reward := Shop.Income.result(b, not firm)
+	entry(pc,OWNER if firm else RECEIPT,heading,route,price(reward),"list","",{"receipt":r.duplicate(true),"source":b.home,"reward":reward})
 
 
 static func comparison(pc, company := false) -> void:
@@ -153,14 +173,25 @@ static func populate(pc) -> void:
 	_receipt(pc,b)
 	if shop.between_orders() and beside(pc.ship,site) and shop.office(w,site):
 		var offers: Array = shop.orders(w,site)
+		var first: int = pc.items.size()
 		if offers.is_empty():
-			entry(pc,SHELF,worker(site,"hand"),t("Packing bench"),t("The bins are full at the other end. I don’t pay people to move the same box twice. Come by when there’s an order."),"work")
+			entry(pc,SHELF,worker(site,"hand"),t("Packing bench"),income("The pier has no paid shifts right now."),"work")
 		for o: Dictionary in offers:
 			var label := t("Orders for %s") % port(o.dest)
 			var product: String = L.t(w.districts[site].product,"dock")
 			var note: String = "%s ×%d" % [product,o.units]
 			command(pc,w,Shop.CARRY,o,label,note,"cargo",t("Pack and load"))
 			command(pc,w,Shop.CREW,o,label,note,"ship",t("Pack and dispatch"))
+		var open := false
+		for i in range(first, pc.items.size()):
+			if pc.items[i].data.has("op") and pc.items[i].why.is_empty():
+				open = true
+				break
+		if not open:
+			var lead: Dictionary = shop.nearby(w,site)
+			if not lead.is_empty():
+				entry(pc,NAV,port(lead.dest),income("Packing work at %s · %d cr") % [port(lead.dest),lead.reward],
+					income("You can pack at the next pier. Check the order when you arrive."),"course",t("Plot a course"),lead)
 	_receipt(pc,w.company.book,true)
 
 

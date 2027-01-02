@@ -22,6 +22,7 @@ static func t(words:String)->String:
 # Format only the caption. The order always retains its original units and
 # currency. Already localised ticket, workshop and account labels pass through.
 static func label(words:String)->String:
+ if words=="Accept":return L.t(words,"payday")
  if words in ["View flight","View agreement","Review loading","View delivery","Review dispatch","View pilot"]:
   return L.t(words,"workrooms")
  if words.ends_with(" cr"):
@@ -93,6 +94,10 @@ func current_terms()->Dictionary:
   "world":world.get_instance_id(),"hull":ship.store.model,"location":pc.local_port(),"order":pc.confirmation}
  for key in ["price","data","loaf","bid","op","fare","stages","leg","site","dest","service","step","key","choice","lot","fee","attempt","station_pickup","operation","freight_op","works","item"]:
   if row.has(key):data[key]=row[key]
+ if pc.page==2 and not data.order.is_empty() and pc.instrument==pc.public_yard:
+  if data.order.has("fit"):data.fitting=pc.public_yard.fitting_terms(row.id)
+  elif data.order.get("module")==row.id:data.fitting={"kit":true}
+  elif data.order.get("yard",{}).get("module")==row.id:data.fitting={"parts":true}
  if pc.page==pc.MAINTENANCE:
   data.workshop=pc.wallet.terms(row)
   if data.workshop.is_empty():return {}
@@ -132,9 +137,13 @@ func begin():
   detail.readings=pc.exchange.assessment_lines(detail.measurements)
   manifest.begin(self,row,detail)
  proceed=false;outdated=false;press=-1;epoch+=1
+ if terms.has("fitting"):
+  outdated=terms.fitting.is_empty()
+  pc.public_yard.review_buttons(true)
  show();queue_redraw()
 
 func reset():
+ if terms.has("fitting"):pc.public_yard.review_buttons(false)
  hide()
  manifest.reset()
  terms.clear();press=-1;proceed=false;outdated=false
@@ -154,6 +163,7 @@ func check_terms():
  if not visible or outdated:return
  if terms==current_terms():return
  outdated=true;proceed=false;press=-1
+ if terms.has("fitting"):pc.public_yard.queue_redraw()
  queue_redraw()
 
 func finish(yes:bool):
@@ -233,7 +243,7 @@ func _draw():
  var summary:String=pc.notice.text if pc.notice.text!="" else pc.description.text
  if terms.has("workshop"):
   var row:Dictionary=pc.items[pc.index]
-  summary=row.body+"\n"+pc.wallet.text("After payment · %d cr")%(terms.workshop.credits-terms.price)
+  summary=row.body
  elif terms.has("bid"):
   summary=t("%d units")%terms.bid.units+"   ·   +"+t("%d cr")%terms.bid.cr
  elif summary.is_empty():summary=pc.figures.text

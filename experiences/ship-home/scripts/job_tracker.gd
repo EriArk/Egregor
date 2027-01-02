@@ -29,11 +29,14 @@ func _ready():
  heavy.base_font=ThemeDB.fallback_font;heavy.variation_embolden=.6
  hide()
 
+func quiet_deck() -> bool:
+ return not ship.outside and not ship.walker.seated and (ship.flight.autopilot.active() or is_instance_valid(ship.leisure))
+
 func _process(delta:float):
  if not ship.cabin_ready or not ship.store.tracked_job:
   hide();key="";current={};return
  if ((ship.get(&"speech") and ship.speech.visible) or ship.foot.wheel or ship.contact_ring.visible or ship.suspended_for_focus or ship.transit_locked or ship.editing or ship.riding
-  or ship.dock.visible
+  or ship.dock.visible or quiet_deck()
   or ship.eva.active or (ship.harbour.active or ship.frontier.active) or ship.crew.seat
   or ship.comms.visible or ship.quick.visible or ship.instruments.page!="" or ship.echoes.on_crown()
   or ship.computer.visible or ship.galley.visible or ship.fabricator.visible or ship.fitting.active

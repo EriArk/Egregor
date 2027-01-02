@@ -2,6 +2,7 @@
 extends RefCounted
 ## Chapter two observes the freight and discovery receipts. Nothing here can
 ## book a shipment, move stock, launch a ship or credit either wallet.
+const Proceeds=preload("haul/proceeds.gd")
 const L=preload("game_language.gd")
 const STAFF={0:"Mina",2:"Runa",4:"Tess",6:"Iva",7:"Leo",8:"Vera"}
 const CHAPTER:="First pay"
@@ -17,6 +18,10 @@ var check_home:=false
 
 func t(source:String)->String:
  if coach==null or not ship.desktop_input:return source
+ return freight_text(source)
+
+# Port labels follow the selected language even without desktop bindings.
+func freight_text(source:String)->String:
  if source in ["Back","Local services","Close","%d cr","%d credits","Confirm","Services"]:return L.t(source,"ferries")
  var translated:=L.t(source,"payday")
  if translated==source:translated=L.t(source,"mission")
@@ -49,6 +54,7 @@ func reset(saved):
    if not row.dest in ship.flight.Regions.PORT_CONTACT or not row.source in ship.flight.Regions.PORT_CONTACT:continue
    if not row.get("units") is int or row.units<1 or not row.get("cargo") is String:continue
    if not row.get("shared") is bool or not row.get("fee") is int or row.fee<0:continue
+   if row.has("credited") and (not row.credited is int or row.credited<0 or row.credited>row.fee):continue
   else:
    if not row.get("sample") is bool:continue
    if not has_reading(row.id) and not (row.sample and recorded_sample(row.id)):continue
@@ -81,8 +87,11 @@ func received(pilot:String,lot:Dictionary):
  if lot.get("stage")!=2 or lot.get("units",0)<1:return
  var w=ship.flight.avionics.world
  if not lot.shared and not w.deliveries.any(func(r):return r.family=="freight" and r.id==lot.id and r.dest==lot.dest):return
- note("delivery",{"source":lot.source,"dest":lot.dest,"id":lot.id,"cargo":lot.cargo,"units":lot.units,
-  "fee":lot.fee,"shared":lot.shared,"call":coach.trip.story.callsign()})
+ var record:={"source":lot.source,"dest":lot.dest,"id":lot.id,"cargo":lot.cargo,"units":lot.units,
+  "fee":lot.fee,"shared":lot.shared,"call":coach.trip.story.callsign()}
+ var credited:=Proceeds.received(w,lot)
+ if credited!=lot.fee:record.credited=credited
+ note("delivery",record)
 
 func has_reading(key:String)->bool:
  # Live reedhares have their own permanent log. Tracks alone are not a sighting.
@@ -178,10 +187,13 @@ func name_for(site:int)->String:
  return t(STAFF.get(berth,"Mara" if berth%2 else "Sena"))
 
 func cargo_label(row:Dictionary)->String:
- return "%s × %d"%[t(row.cargo),row.units]
+ return "%s × %d"%[freight_text(row.cargo),row.units]
+
+func freight_port_name(site:int)->String:
+ return preload("quay_jobs/availability.gd").port_name(site,ship.flight.Regions.CONTACTS[site].name,true)
 
 func route_label(row:Dictionary)->String:
- return cargo_label(row)+" → "+ship.flight.Regions.CONTACTS[row.dest].name
+ return cargo_label(row)+" → "+freight_port_name(row.dest)
 
 func study_name(row:Dictionary)->String:
  var entry:Array=ship.kit.Catalogue.entry(row.id)
@@ -219,7 +231,7 @@ func nearby(room,foot:Vector3)->bool:
 
 func forecast(lot:Dictionary,spoken:=false)->String:
  var clerk:=name_for(lot.dest)
- var port:String=ship.flight.Regions.CONTACTS[lot.dest].name
+ var port:String=freight_port_name(lot.dest)
  if clerk=="":return t("This shipment’s bound for %s.")%port+"\n"+cargo_label(lot) if spoken else port
  # Freight.local only names a service when this good is one of its inputs.
  # A request may replenish reserves. It does not prove a stalled shift.
@@ -284,7 +296,7 @@ func brief()->String:
  if facts.has("delivery"):
   var entry:Dictionary=facts.delivery
   var person:=name_for(entry.dest)
-  var port:String=ship.flight.Regions.CONTACTS[entry.dest].name
+  var port:String=freight_port_name(entry.dest)
   var receipt:=t("Delivery complete")+"  ·  "+port
   if person!="":receipt=t("Delivered to %s. Signed for by %s.")%[port,person]
   receipt+="\n"+cargo_label(entry)+" · "+entry.call
@@ -306,8 +318,9 @@ func first_order(lot:Dictionary)->bool:
 
 func route_note(lot:Dictionary)->String:
  if ship.computer.freight.destination(lot)==ship.computer.freight_port():
-  return t("Unload here to receive payment.") if lot.stage==2 else t("Your cargo’s reserved. Load it here before you fly.")
- return t("Freight for %s. You’ll be paid when you unload.")%ship.flight.Regions.CONTACTS[lot.dest].name if lot.stage==2 else t("Your cargo’s waiting at %s. Load it there.")%ship.flight.Regions.CONTACTS[lot.source].name
+  return freight_text("Unload here to receive payment." if lot.stage==2 else "Your cargo’s reserved. Load it here before you fly.")
+ if lot.stage==2:return freight_text("Freight for %s. You’ll be paid when you unload.")%freight_port_name(lot.dest)
+ return freight_text("Your cargo’s waiting at %s. Load it there.")%freight_port_name(lot.source)
 
 func board_note(row:Dictionary,fallback:String)->String:
  var lot:Dictionary=row.shipment
@@ -319,6 +332,7 @@ func board_note(row:Dictionary,fallback:String)->String:
   if ship.computer.needs_local_ship(row):
    action=L.t("Call your ship to accept","station") if ship.desktop_input else "Call your ship to accept"
   elif row.get("mark_only",false):action=ship.computer.description.text
+  elif lot.shared and ship.computer.Quay.collection(lot,ship.computer.freight_port()):return fallback
   return quote+"\n"+action if quote!="" else action
  if lot.stage==3:
   if not shipment_here(lot.dest):return fallback
@@ -331,8 +345,11 @@ func board_note(row:Dictionary,fallback:String)->String:
 
 func offer_status(row:Dictionary)->String:
  var lot:Dictionary=row.shipment
- if lot.stage==3:return t("Paid  ·  +%d cr")%lot.fee
- return t("Delivery pays %d credits")%lot.fee
+ var value:=Proceeds.quote(ship.computer,lot,row.get("haul_estimate",{}))
+ if lot.stage==3:return t("Paid  ·  +%d cr")%value
+ if value!=lot.fee and (lot.stage!=2 or ship.computer.freight_port()!=lot.dest):
+  return Proceeds.Sheet.label("After loan payment ≈%s")%Proceeds.Sheet.cash(value)
+ return t("Delivery pays %d credits")%value
 
 # Translate only the display value. All job names, keys and actions are kept
 # unchanged in the board and freight model.
@@ -350,10 +367,10 @@ func stock_label(value:String)->String:
 func action(row:Dictionary):
  var pc=ship.computer
  # The narrow counter button has a fixed icon and clips longer labels.
- pc.close_button.text=t("Leave") if ship.desktop_input and L.current()=="ru" and pc.close_button.text=="Close" else t(pc.close_button.text)
- pc.services_button.text=t("Local services")
+ pc.close_button.text=freight_text("Leave" if L.current()=="ru" and pc.close_button.text=="Close" else pc.close_button.text)
+ pc.services_button.text=freight_text("Local services")
  if not row.has("shipment"):return
  var lot:Dictionary=row.shipment
  if pc.action.text=="Unload freight   ·   +%d cr"%lot.fee:
-  pc.action.text=t("Unload freight   ·   +%d cr")%lot.fee
- else:pc.action.text=t(pc.action.text)
+  pc.action.text=freight_text("Unload freight   ·   +%d cr")%Proceeds.quote(pc,lot)
+ else:pc.action.text=freight_text(pc.action.text)

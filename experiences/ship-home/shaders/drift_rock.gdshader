@@ -1,30 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
-render_mode ambient_light_disabled, specular_disabled;
-uniform sampler2D grain:repeat_enable,filter_linear_mipmap;
-varying vec3 local;
-void vertex(){
- local=VERTEX;
+render_mode specular_disabled;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+varying vec3 stone;
+
+void vertex() {
+ stone = VERTEX;
 }
-void fragment(){
- vec2 plane=vec2(local.x+local.y*.41,local.z+local.y*.73);
- float band=texture(grain,plane*.68).r;
- float grit=texture(grain,plane*3.6).r;
- float ridges=texture(grain,plane*vec2(4.,10.)+band*.35).r;
- float frost=smoothstep(.45,.69,band*.62+grit*.38);
- float layer=sin(local.y*42.+local.z*9.+band*16.+grit*4.);
- float split=1.-smoothstep(.008,.052,abs(band*.73+.27*grit-.52));
- float cold=step(COLOR.r,COLOR.b);
- vec3 body=mix(vec3(.13,.046,.028),vec3(.048,.096,.154),cold);
- vec3 seam=mix(vec3(1.,.42,.096),vec3(.145,.93,1.),cold);
- vec3 n=normalize(NORMAL);
- float rim=pow(1.-abs(dot(n,VIEW)),3.);
- vec3 base=body*max(.12,.19+frost+.3*grit+.6*ridges+.16*layer);
- ALBEDO=base;
- EMISSION=base*vec3(.13,.17,.23)+seam*split*(.08+smoothstep(.37,.75,ridges)*.69)
-         +vec3(.12,.31,.50)*rim*(.3+grit);
+
+void fragment() {
+ // One tilted bed through the whole fragment. Keep both grain projections
+ // on the rock, including the back and the two poles of the original mesh.
+ float bed = dot(stone, vec3(.24, 1., -.31));
+ vec2 plane = vec2(stone.x + .47*stone.z, bed);
+ float cloud = texture(grain, plane*.22).r - .5;
+ float shale = texture(grain, vec2(stone.z - .32*stone.x, bed)*vec2(.38, .92)).r - .5;
+ float ice = step(COLOR.r, COLOR.b);
+ float h = bed + cloud*.33 + shale*.072;
+ float pixel = fwidth(bed);
+ float cap = smoothstep(.05-pixel, .32+pixel, h);
+ float ledge = 1. - smoothstep(.015, .085+pixel, abs(h+.17));
+ ledge *= 1. - smoothstep(.04, .21, pixel);
+ vec3 mineral = mix(vec3(.97,.74,.49), vec3(.82,.94,.97), ice);
+ vec3 base = COLOR.rgb * (.91 + .39*cloud + .24*shale);
+ base = mix(base, mineral, .39*cap + .27*ledge);
+ base *= 1. - .21*smoothstep(.22,.56,-h);
+ ALBEDO = OUTPUT_IS_SRGB ? base : base*base;
 }
-void light(){
- float shade=max(.0,dot(NORMAL,LIGHT));
- DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*(LIGHT_IS_DIRECTIONAL ? 1.29 : .32)*shade;
+
+void light() {
+ // The environment already supplies the cold side. Let the real field
+ // light turn across the fractured faces, without self-lit veins.
+ float facing = dot(NORMAL,LIGHT);
+ float diffuse = LIGHT_IS_DIRECTIONAL ? .055 + .41*max(0., .16 + .84*facing) : max(0.,facing)/PI;
+ DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * diffuse;
 }

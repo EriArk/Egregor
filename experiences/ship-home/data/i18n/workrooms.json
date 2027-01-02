@@ -314,5 +314,15 @@
  ["%s is flying empty to collect the crates at %s.","%s летит порожняком за ящиками. Погрузка — %s.","%s正空船飞往%s取货。","%s va sin carga a recoger las cajas en %s.","%s vai de porão vazio buscar as caixas em %s.","%sが空荷で%sへ集荷に向かっている。"],
  ["%s has the crates aboard for %s.","%s везёт ящики. Пункт доставки — %s.","%s正把货送往%s。","%s lleva las cajas a %s.","%s está levando as caixas para %s.","%sが%sへ荷を運んでいる。"],
  ["%s is taking the crates back to %s.","%s везёт ящики обратно. Выгрузка — %s.","%s正把货运回%s。","%s lleva las cajas de vuelta a %s.","%s está levando as caixas de volta para %s.","%sが荷を%sへ持ち帰るところだ。"],
- ["%s is heading back to the yard at %s.","%s возвращается на верфь · %s","%s正在返回%s的造船厂。","%s vuelve al astillero de %s.","%s está voltando ao estaleiro de %s.","%sが%sの造船所に戻るところだ。"]
+ ["%s is heading back to the yard at %s.","%s возвращается на верфь · %s","%s正在返回%s的造船厂。","%s vuelve al astillero de %s.","%s está voltando ao estaleiro de %s.","%sが%sの造船所に戻るところだ。"],
+ ["Per delivery","За доставку","每次送达","Por entrega","Por entrega","一便ごと"],
+ ["Have %s make three deliveries.","Отправь %s в три рейса.","派%s运送三趟。","Envía a %s a hacer tres entregas.","Envie %s para fazer três entregas.","%sに3便の輸送を任せます。"],
+ ["To the till","В кассу артели","转入工坊","A la caja","Para o caixa","工房に入金"],
+ ["Till per trip","В кассу за рейс","每趟入账","Caja por viaje","Caixa por voo","一便の入金"],
+ ["This order is on hold.","Заказ пока на паузе.","这笔订单已暂停。","El pedido está en pausa.","O pedido está em pausa.","この依頼は保留中です。"],
+ ["Preparing the next shipment","Готовим следующую партию","正在准备下一批货物","Preparando el próximo envío","Preparando a próxima carga","次の出荷を準備中"],
+ ["Pack the crates here and deliver them to %s.","Упакуй груз здесь и отвези в порт «%s».","在这里装箱，送到%s。","Embala la carga aquí y llévala a %s.","Embale a carga aqui e leve para %s.","ここで梱包し、%sへ届けよう。"],
+ ["%s will pack the crates for %d cr. You make the delivery.","%s упакует груз за %d кр. Доставка за тобой.","%s负责装箱，工钱%d信用点。你负责送货。","%s embala la carga por %d cr. Tú la entregas.","%s embala por %d cr. Você faz a entrega.","%sが%dクレジットで荷造りし、あなたが届けます。"],
+ ["%s will make %d trips. The workshop pays up to %d cr per trip.","%s выполнит %d рейса. Артель заплатит до %d кр. за каждый.","%s将运送%d趟。工坊每趟最多支付%d信用点。","%s hará %d viajes. El taller pagará hasta %d cr por viaje.","%s fará %d viagens. A oficina paga até %d cr por viagem.","%sが%d往復します。工房の負担は一便あたり最大%dクレジットです。"],
+ ["Send %s with the cargo. The workshop pays %d cr.","В рейс отправится %s. Артель заплатит %d кр.","由%s送货，工坊支付%d信用点。","La carga irá con %s. El taller pagará %d cr.","%s levará a carga. A oficina paga %d cr.","%sに配送を任せます。工房の負担は%dクレジットです。"]
 ]

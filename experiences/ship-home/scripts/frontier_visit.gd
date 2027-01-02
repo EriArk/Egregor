@@ -14,6 +14,7 @@ const Exchange=preload("frontier_exchange.gd")
 const Lines=preload("frontier_lines.gd")
 const Shore=preload("frontier_field.gd")
 const Log=preload("frontier_log.gd")
+const Loader=preload("port_pay/dock_repair.gd")
 const HUD=preload("frontier_panel.gd")
 const ORIGIN:=Vector3(0.,2400.,0.)
 const ARRIVAL:=5.6
@@ -213,6 +214,7 @@ func disembark()->void:
  ship.sound.cue("mast",-9.)
 
 func release_shore()->void:
+ if panel and panel.working():panel.radio.clear()
  conversation.drop()
  ward.drop()
  harbour.release(self)
@@ -356,6 +358,9 @@ func step(dt:float)->void:
  guild.fade(dt)
  elapsed+=dt;decay=maxf(0.,decay-dt);lift_time=maxf(0.,lift_time-dt)
  ship.flight.avionics.world.advance(dt,ship.flight.avionics.sector)
+ if panel and panel.working():
+  panel.radio.watch()
+  return
  if ride:
   ride.step(dt)
   if ride.elapsed>=ride.duration:Lines.arrive(self)
@@ -571,6 +576,13 @@ func trade_rows(book,rows:Array)->void:
  if wait>0:rows.append(["wait",t("Next shipment in %d s")%wait])
  else:rows.append(["trade",Log.exchange(entry)])
 
+# The radio is available on foot even where there is no trade counter.
+# Posting it last keeps seats and story choices independent of menu limits.
+func loader_call(rows:Array)->void:
+ var order:=Loader.offer(ship.computer,true)
+ if not order.is_empty():
+  rows.insert(mini(1,rows.size()),["loader_call",order.name+"   ·   "+Log.t("%d cr")%order.pay,order])
+
 func desk_menu(where:="desk")->void:
  var book=ship.store.frontier
  var state:int=book.state(id)
@@ -594,7 +606,12 @@ func desk_menu(where:="desk")->void:
   if shore.town:rows.append(["guide_workshop",Shops.t("Find the workshop")])
  elif state>=4:
   if state<7:notify(t("Align both relays"))
- elif state<3:notify(t("Check both survey stakes"));return
+ elif state<3:
+  notify(t("Check both survey stakes"))
+  loader_call(rows)
+  if not rows.is_empty():
+   rows.append(["close",t("Back")]);open_menu(rows,where)
+  return
  elif book.order==id:
   if book.towing:rows.append(["land",t("Welcome the settlers")])
   else:
@@ -617,6 +634,7 @@ func desk_menu(where:="desk")->void:
  SettlementDesk.attach(self,rows,where)
  harbour.terminal_rows(self,rows,where)
  ward.rows(self,rows,where)
+ loader_call(rows)
  rows.append(["close",t("Back")])
  open_menu(rows,where)
 
@@ -632,6 +650,7 @@ func open_menu(rows:Array,location:="",speak:=true)->void:
  panel.queue_redraw()
 
 func close_menu()->void:
+ if panel and panel.working():panel.radio.clear()
  ward.dismiss()
  if contact==tidal.SPOT:tidal.leave()
  if harbour.inside():harbour.shut(self)
@@ -653,6 +672,9 @@ func choose(index:int)->void:
  var action:String=item[0]
  if action=="close" and ward.back(self):return
  if action=="close":close_menu();return
+ if action=="loader_call":
+  if contact!="" and nearby()!=contact:close_menu();return
+  panel.call_loader(item[2]);return
  if action.begins_with("ward_"):ward.choose(self,item);return
  if action in ["garden_request","garden_withdraw","garden_directions"]:platform.Desk.choose(self,item);return
  if action.begins_with("sky_"):harbour.Desk.choose(self,harbour,item);return
@@ -718,9 +740,16 @@ func choose(index:int)->void:
   notify(refusal);ship.sound.cue("warn",-12.);return
  if item.size()>2 and item[2] is Dictionary and item[2].has("settlement_hint") and not item[2].funded:
   notify(item[2].settlement_hint);ship.sound.cue("warn",-12.);return
+ if action=="consign" and (not item[2].funded or Log.Freight.needs_fuel(self,item[2])):
+  notify(ship.store.frontier.freight.counter_hint(self,item[2]))
+  ship.sound.cue("warn",-12.)
+  return
  if action in ["escort","charter"] and item.size()>2 and not item[2].funded:
   notify(LaunchDesk.reason(item[2]));ship.sound.cue("warn",-12.);return
- if (action in Log.Settlement.ACTIONS or action in ["escort","charter","trade","cancel","consign","decline","return_case"]) and not confirm:
+ # Ordinary freight has already been described on the counter. A speech
+ # reply with no inspector must still show the specific order first.
+ var unseen:bool=action=="consign" and conversation.active()
+ if (action in Log.Settlement.ACTIONS or action in ["escort","charter","trade","cancel","decline","return_case"] or unseen) and not confirm:
   # Put the non-spending choice first. A repeated input must do nothing.
   if action=="consign" and item[2].get("funded",false):
    item=["consign",Log.Freight.rate_text("Accept freight · +%d cr")%item[2].fee,item[2]]
@@ -803,6 +832,7 @@ func input(event:InputEvent)->void:
  if event is InputEventScreenTouch or event is InputEventScreenDrag:
   if event.index<0 or event.device==InputEvent.DEVICE_ID_EMULATION:return
   if not event.position.is_finite():abort_contacts();return
+ if panel and panel.working():panel.radio.radio_input(event);return
  if waterfront.operating:waterfront.drive.handle(panel,event);return
  if commission.bench:commission.input(self,event);return
  if recording.watching:recording.steer(self,event);return
@@ -865,6 +895,7 @@ func quick()->void:
  guild.routes(self,choices,false)
  tidal.options(self,choices)
  supper.routes(self,choices)
+ loader_call(choices)
  choices.append(["close",t("Back")])
  open_menu(choices)
  return

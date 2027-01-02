@@ -2,6 +2,7 @@
 extends RefCounted
 ## Adapter for the existing lounge, review paper and single-save transaction.
 const Terms = preload("terms.gd")
+const Income = Terms.Income
 const Deeds = preload("../pilot_deeds/deeds.gd")
 const Language = preload("../game_language.gd")
 
@@ -21,16 +22,16 @@ static func label(op: String) -> String:
 
 static func hint(op: String) -> String:
 	match op:
-		"sign": return t("Sign now and the clock starts. We’ll wait here.")
+		"sign": return Income.t("The clock starts when you sign. Board here later.")
 		"pickup": return t("We’re all here. The whole group travels at the agreed fare.")
 		"cancelled": return t("Dispatch will take the group back. Trust stays the same.")
 		"abandoned": return t("Cancel now and lose up to 3 trust on this line. You can still fly the group out.")
-	return t("Trust · On time +1 · Late −1. Timely runs help your rate recover.")
+	return Income.t("Late arrivals lower trust. Your pay stays the same.")
 
 
 static func _add(pc, w, run: Dictionary, op: String) -> void:
 	var route: String = w.R.CONTACTS[run.origin].name + " → " + w.R.CONTACTS[run.dest].name
-	var price := t("Fare %d cr · Base %d cr") % [run.fare, run.base_fare]
+	var price := Income.t("Group fare · %d cr") % run.fare
 	var detail := hint(op)
 	if op == "sign":
 		detail += " " + t("Once the shift ends or the trip is overdue, cancelling costs up to 3 trust.")
@@ -44,10 +45,52 @@ static func _add(pc, w, run: Dictionary, op: String) -> void:
 	pc.items.back().merge({"trip": run.duplicate(), "line_action": op, "data": data})
 
 
+# Only a timetable change has a known time. Another buyer is not promised.
+static func departures(w, port: int) -> Dictionary:
+	var next := ceili((w.Service.SHIFT - w.now % w.Service.SHIFT) / 60.0)
+	var change := Income.t("Schedule update in %d min.") % next
+	var none := {"measure": Income.t("No group waiting"), "body": change}
+	if w.commuters.get("origin") == port:
+		var dest: String = w.R.CONTACTS[int(w.commuters.dest)].name
+		return {"measure": Income.t("Group in transit"), "body": Income.t("Willow has left for %s.") % dest}
+	var plan: Dictionary = w.Service.departure(port, w.now)
+	if plan.is_empty() or w.departures.get(str(port), -1) >= plan.slot:
+		return none
+	var team: Dictionary = w.Service.candidate(w, port)
+	var name: String = w.R.CONTACTS[plan.dest].name
+	if w.Service.rides_public(w, team):
+		return {"measure": Income.t("Willow takes the group"),
+				"body": Income.t("Pier 02 · %s. The group has seats on Willow.") % name}
+	if not team.is_empty():
+		if w.Service.fare(team) == 0 or Terms.quote(w, team).is_empty():
+			return none
+		return {"measure": Income.t("Waiting for payment"), "body": Income.t("%s can’t pay for this trip yet.") % name}
+	if w.port_service(plan.dest).is_empty():
+		return none
+	var why := "%s needs more work before it calls a crew."
+	if w.duty.has(str(int(plan.dest))):
+		why = "%s has enough staff on duty."
+	elif w.Service.shift_en_route(w, plan.dest) or w.Service.Reading.competing(w, port, plan.dest):
+		why = "The crew for %s is already booked."
+	return {"measure": Income.t("No shift requested"), "body": Income.t(why) % name}
+
+
+static func wait_button(pc, row: Dictionary) -> void:
+	row.shift_offer = pc.wallet.port_shift_available()
+	pc.action.text = Income.t("Paid port shift" if row.shift_offer else "Check departures")
+
+
+static func wait_action(pc, row: Dictionary) -> void:
+	if row.get("shift_offer", false) and pc.wallet.port_shift_available() and pc.wallet.open_port_shift():
+		return
+	pc.refresh()
+
+
 static func rows(pc, w, port: int, run: Dictionary) -> void:
 	if port < 0 or pc.visiting() or pc.local_port() != port:
 		return
 	if not run.is_empty():
+		w.Service.Reading.watch(pc, w, run)
 		if Terms.can_sign(w, run) and Terms.at_counter(pc.ship, port):
 			_add(pc, w, run, "sign")
 		return
@@ -146,6 +189,10 @@ static func commit(pc, row: Dictionary) -> bool:
 	w.departures = departures
 	if op in ["board", "pickup"]:
 		w.guest_parties.erase(run.id)
+	# The restored offer is a fresh dictionary. Keep the same reader after
+	# a failed save, including a decision spanning the timetable boundary.
+	if op in ["board", "sign"]:
+		w.Service.Reading.watch(pc, w, run)
 	return false
 
 

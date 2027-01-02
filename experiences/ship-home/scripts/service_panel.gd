@@ -95,7 +95,7 @@ func _draw():
   if state>0:box(Rect2(rect.position+Vector2(15,47),Vector2(maxf(3.,.92*state),6)),tint,tint,3)
   text(rect.position+Vector2(112,56),"%d%%"%floori(state),58,18,tint,HORIZONTAL_ALIGNMENT_RIGHT)
  box(Rect2(713,192,523,328),FACE,S.LINE,18)
- text(Vector2(748,222),Labels.t("Service estimate").to_upper(),254,17,S.INK)
+ text(Vector2(748,222),Labels.t("Ship service").to_upper(),254,17,S.INK)
  text(Vector2(998,222),Labels.t("Current    →    After"),194,17,S.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
  for i in values.size():
   var v:Array=values[i]

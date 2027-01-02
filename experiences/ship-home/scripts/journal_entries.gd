@@ -2,11 +2,15 @@
 extends RefCounted
 ## Read the same orders, passengers and receipts as the station desks.
 ## Each step carries its own proof. Players can repair modules in any order.
+const Proceeds=preload("haul/proceeds.gd")
+const ChartNames=preload("school_map/words.gd")
 const Notes=preload("captain_notes/words.gd")
+const SurveyDesk=preload("survey_pay/desk.gd")
 const Tales=preload("signal_tales/words.gd")
 const R=preload("egregore_regions.gd")
 const FieldDuty=preload("expedition_duty/text.gd")
 const Orders=preload("drift_orders.gd")
+const OreWords=Orders.Pay.OreWords
 const Through=preload("orchard_passage.gd")
 const Search=preload("search_party/case.gd")
 const Dinner=preload("supper/journal.gd")
@@ -18,7 +22,10 @@ const Replay=preload("story_replay.gd")
 const Council=preload("transit_office.gd")
 
 static func place(site:int)->String:
- return R.CONTACTS[site].name if site>=0 else ""
+ return ChartNames.port_name(site) if site>=0 else ""
+
+static func region_name(index:int)->String:
+ return ChartNames.name_of(R.NAMES[index])
 
 static func entry(key:String,title:String,art:String,goal:int,pay:int,tip:String,steps:Array,can_drop:="",locked:="")->Dictionary:
  return {"key":key,"title":title,"art":art,"goal":goal,"pay":pay,"tip":tip,"steps":steps,"drop":can_drop,"locked":locked}
@@ -29,6 +36,12 @@ static func orbital(h,book)->Dictionary:
  var done:bool=book.ready()
  var a=h.flight.avionics
  var near:bool=a.sector==R.CONTACTS[job.target].sector and a.range_to(job.target)<8.
+ if job.family=="mining":
+  var page:=OreWords.journal(job,book.collected(),near,h.eva.active)
+  if not done and not a.world.devices.online():page.tip=OreWords.module_hint()
+  var lot:=entry(job.id,page.title,"materials",book.destination(),job.fee,page.tip,page.steps,"orbital" if book.done==0 else "",page.locked)
+  lot.plan=job
+  return lot
  var steps:=[[Tales.t("Reach %s")%work,near or book.done!=0]]
  var tip:=Tales.t("Fly to %s")%work if job.has("message") else Notes.purpose(job.family,work)
  var signal_job:bool=job.has("message")
@@ -58,7 +71,7 @@ static func later(h)->Array:
   row.steps[0][1]=false
   row.tip=Tales.t(job.message)
   row.drop=""
-  row.locked=R.NAMES[packet.region]+"   ·   "+Tales.Language.t("EVA suit + repair tool" if job.family=="power" else "EVA suit","station")
+  row.locked=region_name(packet.region)+"   ·   "+Tales.Language.t("EVA suit + repair tool" if job.family=="power" else "EVA suit","station")
   if job.seats:row.locked+="   ·   "+Tales.t("Free seats required · %d")%job.seats
   list.append(row)
  if h.crew.bridge.guest or h.flight.remote_helm:return list
@@ -83,9 +96,14 @@ static func later(h)->Array:
   var site:=int(id)
   var brief:Array=w.survey.BRIEFS[site]
   var ready:bool=w.survey.surveyed(w.survey.deferred[id])>=w.survey.REQUIRED
-  var chart:=entry("chart/"+id,Notes.mission(brief[1]),"atoll",site,w.CHART_FEE,Notes.mission(brief[2]),
+  var chart:=entry("chart/"+id,Notes.mission(brief[1]),"atoll",site,w.survey.fee(site),Notes.mission(brief[2]),
    [[Notes.t("Fly parallel passes with sensors on"),ready],[Notes.t("File the chart at %s")%place(brief[0]),false]])
-  chart.resume="chart";list.append(chart)
+  chart.resume="chart"
+  if w.survey.reserved(site)>0:
+   chart.drop="survey_release"
+   chart.locked=SurveyDesk.Terms.t("Your reward is set aside.")
+  elif not w.survey.funded(site):chart.locked=SurveyDesk.Terms.t("Check back later. Your chart is safe.")
+  list.append(chart)
  return list
 
 static func resume(h,key:String)->String:
@@ -94,6 +112,10 @@ static func resume(h,key:String)->String:
  for pending in later(h):
   if pending.key==key:row=pending;break
  if not row.has("resume"):return "This job is no longer on hold."
+ if row.resume=="chart":
+  var problem:=SurveyDesk.later(h,row.goal,"resume")
+  if problem=="":refresh_desk(h)
+  return problem
  var w=h.flight.avionics.world
  var old:Dictionary=w.snapshot()
  match row.resume:
@@ -101,8 +123,6 @@ static func resume(h,key:String)->String:
   "letter":w.record.post[row.letter].erase("withdrawn")
   "lark":w.rescue_story="answered"
   "cat":w.cat_story="found"
-  "chart":
-   if not w.survey.take(row.goal,w.survey.BRIEFS[row.goal][0]):return "Finish the current chart first."
   "biology":
    var error:String=h.survey.set_accepted(key,true)
    if error=="":refresh_desk(h)
@@ -117,13 +137,15 @@ static func freight(h,lot:Dictionary)->Dictionary:
  var onboard:bool=lot.stage==2
  var goal:int=h.computer.freight.destination(lot)
  var action:=Notes.unloading(lot) if onboard else Notes.t("Your pallet is waiting at %s.")
- var steps:=[[Notes.t("Reserve the shipment"),true],[Notes.t("Load at %s")%place(lot.source),onboard],[Notes.t("Unload at %s")%place(lot.dest),false]]
+ var steps:=[[Notes.t("Load at %s")%place(lot.source),onboard],[Notes.t("Unload at %s")%place(lot.dest),false]]
  var lock:=Notes.t("Once loaded, the cargo must go to the receiving port.") if onboard else Notes.t("Release this booking through the carrier network.") if lot.shared else ""
  var key:="carrier/%s/%d"%[lot.id,lot.attempt] if lot.shared else "cargo/"+str(lot.id)
- var item:=entry(key,"%d × %s"%[lot.units,Notes.cargo(lot.cargo)],"yard",goal,lot.fee,
+ var reward:=Proceeds.quote(h.computer,lot)
+ var item:=entry(key,"%d × %s"%[lot.units,Notes.cargo(lot.cargo)],"yard",goal,reward,
   action%place(goal),steps,"cargo" if lock=="" else "",lock)
  if not onboard and h.training.trip._missing_board():
   item.locked=Notes.reservation(lot.shared)
+ if reward!=lot.fee and (not onboard or h.computer.freight_port()!=lot.dest):item.approximate=true
  item.lot=lot.id;item.origin=place(lot.source);item.endpoint=place(lot.dest)
  return item
 
@@ -182,7 +204,7 @@ static func active(h,with_field:=true,compact:=false)->Array:
   var site:int=survey.active
   var brief:Array=survey.BRIEFS[site]
   var ready:bool=survey.ready()
-  list.append(entry("chart/"+str(site),Notes.mission(brief[1]),"atoll",brief[0] if ready else site,w.CHART_FEE,
+  list.append(entry("chart/"+str(site),Notes.mission(brief[1]),"atoll",brief[0] if ready else site,survey.fee(site),
    Notes.t("The chart is ready. File it at %s.")%place(brief[0]) if ready else Notes.t("Fly 28–85 m above %s with the sensors on.")%place(site),
    [[Notes.t("Accept the survey"),true],[Notes.t("Fly parallel passes with sensors on"),ready],
     [Notes.t("File the chart at %s")%place(brief[0]),false]],"survey"))
@@ -253,7 +275,7 @@ static func active(h,with_field:=true,compact:=false)->Array:
  for row in list:
   if not w.replays.has(row.key):continue
   if h.crew.bridge.guest:continue
-  row.replay=true;row.pay=Replay.fee(row.key)
+  row.replay=true;row.pay=Replay.fee(row.key,w)
   row.drop="" if Replay.locked(row.key,w.replays[row.key]) else "replay"
  if h.crew.bridge.guest and not w.replays.is_empty():return list.filter(func(r):return not w.replays.has(r.key))
  return list
@@ -275,14 +297,16 @@ static func history(h,compact:=false)->Array:
  var w=h.flight.avionics.world
  var pages:=[]
  for r in w.orbital.receipts.values():
-  var job:=Orders.plan(r.port,r.slot,r.family)
-  var page:=entry(job.id,job.title if job.has("outcome") else Notes.L.t(job.title,"payday"),{"power":"welding","rescue":"boarding","recorder":"receiver","assay":"materials"}[r.family],-1,r.paid,
+  var job:=Orders.recover(r,w.now)
+  if job.is_empty():continue
+  var label:=OreWords.title(job) if r.family=="mining" else (str(job.title) if job.has("outcome") else Notes.L.t(job.title,"payday"))
+  var page:=entry(job.id,label,{"power":"welding","rescue":"boarding","recorder":"receiver","assay":"materials","mining":"materials"}[r.family],-1,Orders.deposit(r),
    Tales.t(job.outcome) if job.has("outcome") else preload("drift_board.gd").result(job),
    [[place(job.target),true],[Tales.t("Handed over at %s")%place(r.port),true]])
   page.plan=job;page.at=r.at;pages.append(page)
  for r in w.deliveries:
   var passengers:bool=r.family=="passengers"
-  var page:=entry(r.id,Notes.t("Passenger run" if passengers else "Freight delivery"),"cabin" if passengers else "yard",-1,r.get("paid",0),Notes.delivery(r),
+  var page:=entry(r.id,Notes.t("Passenger run" if passengers else "Freight delivery"),"cabin" if passengers else "yard",-1,Proceeds.paid(r),Notes.delivery(r),
    [[place(r.source),true],[place(r.dest),true]])
   page.origin=place(r.source);page.endpoint=place(r.dest)
   page.at=r.at;pages.append(page)
@@ -291,7 +315,7 @@ static func history(h,compact:=false)->Array:
  pages.append_array(h.store.frontier.assignments(h,true,-1,compact))
  for id in w.survey.reports:
   var info:Array=w.survey.BRIEFS[int(id)]
-  pages.append(entry("chart/"+id,Notes.mission(info[1]),"atoll",-1,0,Notes.mission(info[3]),[[Notes.t("Chart filed at %s")%place(info[0]),true]]))
+  pages.append(entry("chart/"+id,Notes.mission(info[1]),"atoll",-1,w.survey.paid(int(id)),Notes.mission(info[3]),[[Notes.t("Chart filed at %s")%place(info[0]),true]]))
  if w.expedition.get("phase")=="done":
   pages.append(entry("case",Notes.party(w.Trip.TITLE),"orchard",-1,w.Trip.reward(w.expedition),
    Notes.t("Added to the lab collection · %s")%(FieldDuty.pair(w.expedition) if w.expedition.has("duty") else FieldDuty.samples(w.expedition.need)),[[Notes.t("The lab received the sealed case"),true]]))
@@ -348,9 +372,16 @@ static func pin(h,key:String)->String:
 
 static func release(h,key:String,kind:String)->String:
  # Re-read the contract, including who owns the pallet, at confirmation time.
+ if h.crew.bridge.guest or h.flight.remote_helm or h.eva.active or h.fighter.active:return "Return to your ship before leaving this job."
+ if kind=="survey_release":
+  for held in later(h):
+   if held.key==key and held.get("drop")==kind and held.get("resume")=="chart":
+    var problem:=SurveyDesk.later(h,held.goal,"cancel")
+    if problem=="":refresh_desk(h)
+    return problem
+  return SurveyDesk.Terms.t("Check the chart again.")
  var row:=find(h,key)
  if row.is_empty() or kind=="" or row.drop!=kind:return "The assignment has changed. Check its current stage."
- if h.crew.bridge.guest or h.flight.remote_helm or h.eva.active or h.fighter.active:return "Return to your ship before leaving this job."
  var w=h.flight.avionics.world
  var prior_systems:Dictionary=h.store.systems
  if kind=="biology":
@@ -368,7 +399,7 @@ static func release(h,key:String,kind:String)->String:
   "letter":ok=Post.withdraw(w.record,row.letter)
   "orbital":ok=w.orbital.release(w,key)
   "cargo":ok=w.release_freight(w.cargo_contract(),row.lot)
-  "survey":ok=w.survey.cancel(w.survey.active)
+  "survey":ok=SurveyDesk.owner(h) and w.survey.postpone(w.survey.active)
  if not ok:return "This assignment can no longer be cancelled."
  if previous==key:h.store.tracked_job=""
  if not h.store.save(h.rows):

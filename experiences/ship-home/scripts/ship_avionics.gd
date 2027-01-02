@@ -132,6 +132,7 @@ func cooldown(dt:float):
 
 var shield:=100.0
 var hull:=100.0
+var tow:=preload("recovery_tow/recovery.gd").new()
 var airlock_busy:=false
 var debris:Dictionary={}
 var engine:=100.0
@@ -289,7 +290,9 @@ func load_systems(saved:Dictionary) -> void:
  group=clampi(int(saved.get("fireGroup",Group.PULSE)),Group.PULSE,Group.MISSILES)
  gimballed=bool(saved.get("gimballed",true));missiles=clampi(int(saved.get("missiles",RACK_SIZE)),0,RACK_SIZE)
  plant.restore(saved.plant if saved.get("plant") is Dictionary else {})
- hull=maxf(1.,plant.percent(saved,"hull"))
+ # Zero is an interrupted tow, never a reason to issue a new hull.
+ hull=plant.percent(saved,"hull")
+ tow.restore(self,saved)
  shield=minf(plant.percent(saved,"shield"),shield_capacity()) if enabled[1] else 0.
  engine=plant.percent(saved,"drive_charge");weapon=plant.percent(saved,"tool_charge")
  heat=plant.percent(saved,"heat",0.);shield_delay=plant.percent(saved,"delay",0.)
@@ -297,6 +300,7 @@ func load_systems(saved:Dictionary) -> void:
 
 func snapshot() -> Dictionary:
  var state:={"device_slots":world.devices.fitted.duplicate(),"drive_charge":engine,"tool_charge":weapon,"heat":heat,"delay":shield_delay,"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fittings":fittings.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
+ tow.capture(state)
  if itinerary.active() or not itinerary.saved.is_empty():state.itinerary=itinerary.snapshot()
  return state
 
@@ -397,7 +401,7 @@ static func corridor_axis(sector:int,route:int)->Vector3:
 
 func supply() -> float:return plant.supply(reactor_draw(),REACTOR_MW)
 func cruise_burn(thrust:float) -> float:
- return (0.025+0.065*absf(thrust))*(0.8 if "economiser" in installed else 1.0)
+ return Director.Haul.CruiseLaw.burn(thrust,"economiser" in installed)
 
 func sustained_drive() -> float:
  var power:=minf(1.,REACTOR_MW*plant.sustained(plant.BUS)/maxi(1,reactor_draw()))
@@ -411,7 +415,7 @@ func drive_output() -> float:
 func shield_capacity() -> float:return 100.*plant.factor(plant.SHIELD)
 
 func absorb_hit(amount:float,direction:Vector3) -> void:
- if amount<=0.:return
+ if amount<=0. or hull<=0.:return
  var absorbed:=minf(shield,amount) if enabled[1] else 0.
  shield=maxf(0.,shield-absorbed)
  if absorbed>0:
@@ -553,7 +557,7 @@ func contact_present(id:int) -> bool:
 func replay_action(key:String,phase:String,deed=null)->bool:
  var before:=world.snapshot()
  if phase in ["delivered","returned","declined","left"]:
-  world.Replay.close(world,key,phase in ["delivered","returned"])
+  if not world.Replay.close(world,key,phase in ["delivered","returned"]):return false
  else:world.replays[key].phase=phase
  if (deed.save() if deed else (not save_campaign.is_valid() or save_campaign.call())):return true
  world.restore(before);say("Could not save the replay");return false
@@ -565,6 +569,7 @@ func story_action(action:String,deed=null) -> bool:
  var new_state:=Rescue.transition(old,action)
  if old==new_state:return false
  var replay:=world.replays.has(world.Replay.LARK)
+ var promised:int=world.Replay.fee(world.Replay.LARK,world) if replay else 0
  if replay:
   if not replay_action(world.Replay.LARK,new_state,deed):return false
  else:
@@ -577,7 +582,7 @@ func story_action(action:String,deed=null) -> bool:
  if not contact_present(Rescue.POD) and target==Rescue.POD:select(Rescue.INFIRMARY)
  if action=="board":say(Tales.t("Both aboard · Next stop, Lantern Biostation"))
  elif action=="decline":say(Tales.t("Passage declined · Log filed"))
- elif action=="land":say(Tales.t("Lark crew at the clinic · +%d credits")%world.Replay.fee(world.Replay.LARK) if replay else Tales.t("Lark crew at the clinic · Log filed"))
+ elif action=="land":say(Tales.t("Lark crew at the clinic · +%d credits")%promised if replay else Tales.t("Lark crew at the clinic · Log filed"))
  return true
 
 func cat_action(action:String) -> void:
@@ -586,6 +591,7 @@ func cat_action(action:String) -> void:
  var next:=Cat.transition(old,action)
  if old==next:return
  var replay:=world.replays.has(world.Replay.CAT)
+ var promised:int=world.Replay.fee(world.Replay.CAT,world) if replay else 0
  if replay:
   if not replay_action(world.Replay.CAT,next):return
  else:
@@ -597,7 +603,7 @@ func cat_action(action:String) -> void:
   "aboard":
    select(Regions.GATE_CONTACT[sector]);plot(Regions.GATE_CONTACT[CATALOG[Cat.CALLER].sector]);say(Tales.t("Cat aboard · Course set for Prism Shoal"))
   "called":say(Tales.t("Courier · That meow! That’s my cat! Pull alongside."))
-  "returned":select(Regions.GATE_CONTACT[sector]);say(Tales.t("The cat is home · +%d credits")%world.Replay.fee(world.Replay.CAT) if replay else Tales.t("A flash of black through the airlock. She’s home."))
+  "returned":select(Regions.GATE_CONTACT[sector]);say(Tales.t("The cat is home · +%d credits")%promised if replay else Tales.t("A flash of black through the airlock. She’s home."))
   "left":select(Regions.GATE_CONTACT[sector]);say(Tales.t("Case coordinates logged"))
 
 func start_assistance() -> void:
@@ -690,7 +696,7 @@ func resolve_hostile(amount:float,local:bool) -> void:
   if disabled_time<=0 and hostile_id>=0:debris[sector]=position_of(hostile_id)
   var paid:=0
   if local and (raid.active(self) or hostile_id==Regions.JACKAL):
-   paid=world.pay_local(Regions.GATE_CONTACT[sector],world.PATROL_FEE)
+   paid=raid.defence_fee(self)
   designation=0.;disabled_time=30;lock_id=-1;seeker=0;retaliation=0
   say(CATALOG[hostile_id].name+" disabled"+("   ·   +%d cr"%paid if paid else ""))
   if f is Node and f.get("deeds"):f.deeds.intercept(f,local,amount,defence_before)
@@ -736,9 +742,9 @@ func bypass() -> void:
  load_bus(18.)
  say(plant.bridge_fault())
 
-func intercept() -> void:
+func intercept(operator := "") -> void:
  if not permitted("defend"):return
- if f is Node and f.get("deeds"):f.deeds.watch.defend(f,false)
+ if f is Node and f.get("deeds"):f.deeds.watch.defend(f,false,operator)
  flare_at=incoming_point();flare_time=0.65;incoming=0;defence_cooldown=6
  say("Inbound neutralised")
 
@@ -882,7 +888,7 @@ func equipment_blocker(action:String) -> String:
    if not enabled[5]:return "Power emitter bank"
    if defence_cooldown>0:return "Defence recharging"
   "service":
-   if f.mode!=f.Mode.BERTH or CATALOG[Regions.BERTH_CONTACT[f.berth]].kind!="station":return "Dock at a station"
+   if f.mode!=f.Mode.BERTH or not Regions.services_hulls(Regions.BERTH_CONTACT[f.berth]):return "Dock at a station"
  return ""
 
 func blocker(action:String) -> String:
@@ -990,6 +996,10 @@ func engine_rate() -> float:
 
 const SHIFT_CHARGE_SECONDS:=3.
 func recharge(dt:float) -> float:
+ # At berth with the helm empty Home ticks only the onboard circuits.
+ if hull<=0. or tow.requested>=0:
+  tow.resolve(self);return 0.
+ tow.announce(self)
  boost=maxf(boost-dt,0)
  cooldown(dt)
  var powered:=dt*power_rate()
@@ -1011,8 +1021,12 @@ func advance_power(dt:float) -> float:
  return powered
 
 func advance(dt:float) -> void:
+ if hull<=0. or tow.requested>=0:
+  tow.resolve(self);return
  balance_power()
  raid.advance(self,dt)
+ if hull<=0.:
+  tow.resolve(self);return
  update_traffic(dt)
  reply_time=maxf(reply_time-dt,0)
  if pulse_time>0:
@@ -1025,9 +1039,11 @@ func advance(dt:float) -> void:
   if hit>0:absorb_hit(hit,(position_of(WARDEN)-f.location).normalized())
  advance_ordnance(dt)
  if hull<=0:
-  f.reset(f.berth);restore_plant();say("Recovery tow · last berth");return
+  tow.resolve(self);return
  if cruise:
+  var before:=fuel
   fuel=maxf(0,fuel-dt*cruise_burn(f.throttle))
+  world.burn_log(before,fuel)
   if fuel<1:cruise=false;say("Cruise reserve reached")
  if transit>0:
   _advance_shift(dt)
@@ -1036,6 +1052,7 @@ func advance(dt:float) -> void:
   charge+=powered*plant.factor(plant.SHIFT)
   if charge>=SHIFT_CHARGE_SECONDS:
    charge=0;transit=SHIFT_TIME;shift_elapsed=0.;holding_shift=false
+   world.burn_log(fuel,fuel-JUMP_COST)
    fuel-=JUMP_COST;clear_ordnance()
    _prepare_arrival()
    say("Shifting · "+SECTORS[route])

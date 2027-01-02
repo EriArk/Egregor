@@ -21,6 +21,9 @@ var _book: Entries
 var _portrait: Texture2D
 var _prompts
 var _sheet := Sheet.new()
+# A private overlay owned by the issuing visit, never part of Entries
+# (which can project selected fields to nearby pilots).
+var _receipt := {}
 var _tab := 0
 var _page := "card"
 var _rows := []
@@ -77,6 +80,7 @@ func clear_profile() -> void:
 	_cancel_pointer()
 	_present_mode = ""
 	_book = null
+	_receipt = {}
 	_portrait = null
 	_tab = 0
 	_page = "card"
@@ -475,7 +479,13 @@ func layout() -> Dictionary:
 		"targets": _targets.duplicate(), "hints": _hints(), "revision": _book.revision}
 
 
+func show_receipt(value: Dictionary) -> void:
+	if _receipt != value:
+		_receipt = value
+		queue_redraw()
+
+
 func _draw() -> void:
 	if _book == null:
 		return
-	_sheet.paint(self, _book, _portrait, layout(), _rows, _pending)
+	_sheet.paint(self, _book, _portrait, layout(), _rows, _pending, _receipt if _page == "card" else {})

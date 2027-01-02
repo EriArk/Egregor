@@ -9,14 +9,13 @@ const Elements = preload("res://addons/avatar/items/spell_elements.gd")
 const CORE := .34
 const ELDER := .54
 const FLOWER := .61
-var _journal := {}
-var _swing := -1
+const Link = preload("../crown_combat/client.gd")
+var relay := Link.new()
 var _rest := {}
 
 
 func clear() -> void:
-	_journal.clear()
-	_swing = -1
+	relay.clear()
 	_rest.clear()
 
 
@@ -72,10 +71,15 @@ static func entry(a: Vector3, b: Vector3, centre: Vector3, radius: float) -> flo
 	var c := from_centre.length_squared()-radius*radius
 	if c <= 0.:
 		return 0.
-	var v := from_centre.dot(path)
-	if v >= 0. or v*v < norm*c:
-		return INF
-	var fraction := (-v-sqrt(maxf(0.,v*v-norm*c)))/norm
+	# Project first. On a long rifle ray the original quadratic lost
+	# millimetres when subtracting two almost equal squared distances.
+	var length := sqrt(norm)
+	var axis := path / length
+	var along := -from_centre.dot(axis)
+	if along <= 0.: return INF
+	var chord := radius*radius-(from_centre+axis*along).length_squared()
+	if chord < 0.: return INF
+	var fraction := maxf(0.,along-sqrt(chord))/length
 	return fraction if fraction <= 1. else INF
 
 
@@ -96,8 +100,8 @@ static func first(foes: Array, start: Vector3, end: Vector3) -> Dictionary:
 	return found
 
 
-static func target(foe, p: Vector3, distance: float, angle := 0., height := 0.) -> Dictionary:
-	return {"kind":"hostile","allowed":true,"clear":true,"id":key(foe),"position":p,
+static func target(foe, p: Vector3, distance: float, angle := 0., height := 0., identity := "") -> Dictionary:
+	return {"kind":"hostile","allowed":true,"clear":true,"id":key(foe) if identity.is_empty() else identity,"position":p,
 		"distance":distance,"angle":angle,"height":height,"shield":foe.pools.shield,
 		"armor":foe.pools.armor,"material":"shell" if foe.bud else "glass",
 		"weak":foe.bud or foe.warning_left > 0. or foe.state.frozen > 0.,
@@ -106,39 +110,39 @@ static func target(foe, p: Vector3, distance: float, angle := 0., height := 0.) 
 
 # The tip and edge move during the active fraction. A slash can cut several
 # exposed echoes, but a separate finite wall test is required for each one.
+static func edge(e: Dictionary, move: Dictionary, centre: Vector3, size: float, clear: Callable) -> Vector3:
+	if centre.length() > move.reach + size: return Vector3.INF
+	var count := maxi(1,ceili((e.end-e.start)*maxf(20.,move.arc*.5)))
+	for i in count+1:
+		var t := lerpf(e.start,e.end,float(i)/count)
+		var tip := Catalog.curve(move,t)
+		var start: Vector3 = tip.normalized()*move.near
+		var fraction := entry(start,tip,centre,size)
+		if is_finite(fraction):
+			var offset := start.lerp(tip,fraction)
+			if clear.call(offset): return offset
+	return Vector3.INF
+
+
 static func sweep(h, e: Dictionary, frame: Transform3D, move: Dictionary) -> Array:
 	var hits := []
 	if move.get("mode") != "sweep" or move.effect != e.effect or move.sku != e.sku:
 		return hits
-	var count := maxi(1,ceili((e.end-e.start)*maxf(20.,move.arc*.5)))
+	var clear := func(v: Vector3): return h.kit.obstruction(frame.origin,frame*v).is_empty()
 	for foe in h.echoes.foes:
-		if not alive(foe):
-			continue
+		if not alive(foe): continue
 		var centre: Vector3 = frame.affine_inverse()*foe.visual.global_position
-		var size := radius(foe)
-		if centre.length() > move.reach+size:
-			continue
-		for i in count+1:
-			var t := lerpf(e.start,e.end,float(i)/count)
-			var tip := Catalog.curve(move,t)
-			var start: Vector3 = tip.normalized()*move.near
-			var fraction := entry(start,tip,centre,size)
-			if not is_finite(fraction):
-				continue
-			var offset := start.lerp(tip,fraction)
-			var p := frame*offset
-			if not h.kit.obstruction(frame.origin,p).is_empty():
-				continue
-			var angle := rad_to_deg(atan2(offset.x,-offset.z))
-			var body := target(foe,p,offset.length(),angle,offset.y)
-			hits.append({"foe":foe,"hit":body})
-			break
+		var offset := edge(e, move, centre, radius(foe), clear)
+		if not offset.is_finite(): continue
+		var p := frame*offset
+		var angle := rad_to_deg(atan2(offset.x,-offset.z))
+		var body := target(foe,p,offset.length(),angle,offset.y)
+		hits.append({"foe":foe,"hit":body})
 	return hits
 
 
 static func shared_move(e: Dictionary) -> StringName:
-	# Crown and shared rifts only accept these directional attack classes.
-	# No remote power, bonus, non-damaging beacon or ability is fabricated.
+	# Animation and deed category only. Never a weapon profile or a range.
 	if e.kind == "sweep":
 		if e.effect == "fall": return &"fall"
 		if e.effect == "breaker": return &"breaker"
@@ -148,40 +152,40 @@ static func shared_move(e: Dictionary) -> StringName:
 	return &"pulse"
 
 
-func _intend(h, e: Dictionary, foe) -> bool:
-	var r = h.echoes
-	var room = h.region_session.garden if r.on_crown() else r.link().rift
+# Both the local rift and the simulation owner use the target's current
+# mark. A contact permit belongs to one attack, the mark to the whole room.
+static func resolve(contacts, e: Dictionary, foe, hit: Dictionary) -> Dictionary:
+	if foe.state.marked > 0.:
+		contacts._marks[hit.id] = contacts._time + foe.state.marked
+	else:
+		contacts.consume_mark(hit.id,"arc")
+	return contacts.contact(e.token,hit)
+
+
+static func effect(e: Dictionary, foe, result: Dictionary) -> Dictionary:
+	# Catalog already resolved material, falloff and defences. Reconstruct
+	# the input to CharacterCombat.receive, not a second damage roll.
+	var power: float = result.shield_loss+result.health_loss*(1.+foe.pools.armor*.01)
 	var move := shared_move(e)
-	var index: int = room.MOVES.find(move)
-	if index < 0 or foe.visual.global_position.distance_to(h.walker.global_position+Vector3.UP*.8) \
-			> room.RANGE[index]+.65:
-		return false
-	if _swing != e.swing:
-		_journal = {"move":move}
-		_swing = e.swing
-	# One intent for a sweep, one target for a round (including a pellet
-	# fan). The owner verifies elapsed time, line of sight and target IDs.
-	if e.kind != "sweep":
-		if _journal.get("round",0) == e.round:
-			return false
-		_journal = {"move":move,"round":e.round}
-	r.apply(foe,_journal)
-	return _journal.has("intent") and foe.id in _journal.intent.slice(2)
+	if result.discharged:
+		foe.state.marked = 0.
+	elif result.coating == "arc" and foe.state.marked > 0.:
+		move = &"arc"
+		result.discharged = true
+	return {"move":move,"power":power,"step":result.step,
+			"armory":result.effect,"sku":result.sku,"weapon_move":shared_move(e)}
 
 
-func _response(h, foe, r: Dictionary, at: Vector3) -> void:
-	if foe.pools.health <= 0. or foe.bud:
-		return
+static func response(foe, r: Dictionary, now: float, id, rest: Dictionary, gust: Callable,
+		interrupted := Callable()) -> bool:
+	if foe.pools.health <= 0. or foe.bud: return false
 	# The melee contact carries only a paid base element. Reuse the
 	# material reaction, never the spell's separate damage or rewards.
 	if r.coating == "fire":
 		foe.state.frozen = 0.
 	elif r.coating == "growth":
 		foe.delay = maxf(foe.delay,Elements.EFFECTS[Elements.Kind.GROWTH].slow)
-	var id := key(foe)
-	var now: float = h.echoes.clock
-	if _rest.get(id,0.) > now:
-		return
+	if rest.get(id,0.) > now: return false
 	var hold := 0.
 	if r.stagger >= 36.:
 		hold = clampf(r.stagger*.005,.15,.46)
@@ -193,78 +197,66 @@ func _response(h, foe, r: Dictionary, at: Vector3) -> void:
 	if r.coating == "wind":
 		push = maxf(push,Elements.EFFECTS[Elements.Kind.WIND].push)
 	var lift: float = minf(1.8,r.lift)
-	if not foe.elder and (not is_zero_approx(push) or lift > 0.):
-		var up: Vector3 = h.walker.up_direction
-		var away: Vector3 = (at-h.walker.global_position).slide(up).normalized()
-		var start: Vector3 = foe.visual.global_position
-		var end := start+away*push+up*lift
-		var stop: Dictionary = h.kit.obstruction(start,end)
-		if not stop.is_empty():
-			end = start.move_toward(stop.position,maxf(0.,start.distance_to(stop.position)-radius(foe)))
-		var offset: Vector3 = h.echoes.to_local(end)
-		if offset.length() <= h.echoes.RADIUS and end.distance_to(h.echoes.dock_point()) >= 9. \
-				and h.echoes.floor_at(offset).is_finite():
-			foe.gust_end = offset
-			hold = maxf(hold,.24 if lift > 0. else .12)
-	if hold <= 0.:
-		return
-	if r.power > 0. and foe.warning_left > 0. and h.echoes.get("watch") and h.echoes.watch.active():
-		h.echoes.deeds.stagger(h.echoes, foe)
+	if not foe.elder and (not is_zero_approx(push) or lift > 0.) and gust.call(push,lift):
+		hold = maxf(hold,.24 if lift > 0. else .12)
+	if hold <= 0.: return false
+	# The watch must witness a real interruption while the warning is live.
+	if r.power > 0. and foe.warning_left > 0. and interrupted.is_valid():
+		interrupted.call()
 	foe.state.frozen = maxf(foe.state.frozen,hold)
-	foe.warning.hide()
 	foe.warning_left = 0.
 	foe.delay = maxf(foe.delay,.52)
-	_rest[id] = now+hold+.74
+	rest[id] = now+hold+.74
+	return true
+
+
+static func _gust(push: float, lift: float, h, foe, at: Vector3) -> bool:
+	var up: Vector3 = h.walker.up_direction
+	var away: Vector3 = (at-h.walker.global_position).slide(up).normalized()
+	var start: Vector3 = foe.visual.global_position
+	var end := start+away*push+up*lift
+	var stop: Dictionary = h.kit.obstruction(start,end)
+	if not stop.is_empty():
+		end = start.move_toward(stop.position,maxf(0.,start.distance_to(stop.position)-radius(foe)))
+	var offset: Vector3 = h.echoes.to_local(end)
+	if offset.length() <= h.echoes.RADIUS and end.distance_to(h.echoes.dock_point()) >= 9. \
+			and h.echoes.floor_at(offset).is_finite():
+		foe.gust_end = offset
+		return true
+	return false
+
+
+func _response(h, foe, r: Dictionary, at: Vector3) -> void:
+	if foe.pools.health <= 0. or foe.bud: return
+	var record := Callable()
+	if h.echoes.get("watch") and h.echoes.watch.active():
+		record = Callable(h.echoes.deeds,"stagger").bind(h.echoes,foe)
+	if response(foe,r,h.echoes.clock,key(foe),_rest,_gust.bind(h,foe,at),record):
+		foe.warning.hide()
 
 
 func impact(h, action, e: Dictionary, foe, hit: Dictionary) -> Dictionary:
 	var encounter = h.echoes
-	if foe not in encounter.foes or not alive(foe) or foe.state.evade > 0. \
-			or not encounter.clear_path(foe) or where(h) not in ["rift","crown"]:
-		return {}
-	# Arc may already have consumed the same four-second mark through the SDK.
-	if foe.state.marked <= 0.:
-		action.consume_mark(hit.id,"arc")
-	var result: Dictionary = action.contact(e.token,hit)
-	if not result.ok:
-		return result
-	if result.power <= 0.:
-		if not encounter.shared() and not encounter.on_crown():
-			if result.mark:
-				foe.state.marked = result.status_time
-			if not is_zero_approx(result.push) or result.lift > 0.:
-				_response(h,foe,result,hit.position)
-		# A tracer may leave a local visible signal. Never turn it into a
-		# damage command on a shared clearing, or a personal damage credit.
-		return result
 	if encounter.shared() or encounter.on_crown():
-		if not _intend(h,e,foe):
-			return {"ok":false,"reason":"authority"}
-		# A submitted intent is not evidence of damage. The existing world
-		# journal projects the verified effect to the owner and the crew.
+		# Visual prediction only. The journal was opened at the hand,
+		# even for a miss. Do not mutate a mark or claim a hit locally.
 		return {"ok":false,"reason":"pending"}
-	# CharacterVitals.take_damage subtracts the shield and divides the rest
-	# by the base armour factor. Reconstruct that input from the *resolved*
-	# losses. Do not run Combat.begin or pay for a second action here.
-	var power: float = result.shield_loss+result.health_loss*(1.+foe.pools.armor*.01)
-	var move := shared_move(e)
-	if result.discharged:
-		foe.state.marked = 0.
-	elif result.coating == "arc" and foe.state.marked > 0.:
-		# Let CharacterCombat consume and amplify this mark exactly once.
-		action.consume_mark(hit.id,"arc")
-		move = &"arc"
-		result.discharged = true
+	if foe not in encounter.foes or not alive(foe) or foe.state.evade > 0. \
+			or not encounter.clear_path(foe) or where(h) != "rift" or not action._sync():
+		return {}
+	var result := resolve(action._contacts,e,foe,hit)
+	if not result.ok: return result
+	if result.power <= 0.:
+		if result.mark: foe.state.marked = result.status_time
+		if not is_zero_approx(result.push) or result.lift > 0.:
+			_response(h,foe,result,hit.position)
+		return result
 	var hp: float = foe.pools.health
 	var shield: float = foe.pools.shield
-	# Deeds observes the same attack class as a shared clearing, only
-	# after actual pool loss. Keep the detailed armory effect for feedback.
-	encounter.apply(foe,{"move":move,"power":power,"step":result.step,
-			"armory":result.effect,"sku":result.sku,"weapon_move":shared_move(e)})
+	encounter.apply(foe,effect(e,foe,result))
 	result.health_loss = hp-foe.pools.health
 	result.shield_loss = shield-foe.pools.shield
-	if result.health_loss+result.shield_loss <= 0.:
-		return {}
+	if result.health_loss+result.shield_loss <= 0.: return {}
 	_response(h,foe,result,hit.position)
 	return result
 

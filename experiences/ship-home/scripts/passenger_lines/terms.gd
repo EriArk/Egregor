@@ -5,7 +5,8 @@ extends RefCounted
 const Duty = preload("../registry/duty.gd")
 const Identity = preload("../pilot_deeds/identity.gd")
 const Order = preload("order.gd")
-const RATE := [100, 80, 70, 60]
+const Income = preload("income.gd")
+const RATE = Income.RATE
 
 
 static func price(base: int, tier: int) -> int:
@@ -13,7 +14,7 @@ static func price(base: int, tier: int) -> int:
 
 
 # Transient. Neither a character identifier nor a quote enters the save.
-# Unbound legacy worlds and pupils retain the original immediate fare.
+# Pupils can still board immediately, without a delayed charter.
 static func quote(w, run: Dictionary) -> Dictionary:
 	var book = Duty.current(w)
 	if run.is_empty() or (w.get("captain_duty") != null and not book):
@@ -26,6 +27,8 @@ static func quote(w, run: Dictionary) -> Dictionary:
 	offer.graduate = graduate
 	offer.tier = clampi(-trust, 0, RATE.size() - 1)
 	offer.base_fare = w.Service.fare(run)
+	if offer.base_fare <= 0:
+		return {}
 	offer.fare = price(offer.base_fare, offer.tier)
 	return offer
 
@@ -39,16 +42,28 @@ static func whole(value: Variant, low: int, high: int) -> bool:
 static func valid(ticket: Dictionary, run: Dictionary, now: int, base: int, period: int, recipe: Dictionary) -> bool:
 	if ticket.has("after") and not whole(ticket.after, 0, now + 1):
 		return false
-	if not ticket.has("tier"):
+	var charter := ticket.has(Income.SIGNED)
+	if not charter and not ticket.has("tier"):
 		return whole(ticket.get("fare"), base, base)
-	var fields := 7 if ticket.has("origin") else 6
+	var fields := 6 if ticket.has("origin") else 5
+	if ticket.has("tier"):
+		fields += 1
+	elif not ticket.has("origin"):
+		return false
+	if charter:
+		fields += 1
+		if base <= 0 or not ticket.has("after") or not whole(ticket[Income.SIGNED], run.slot * period, now) \
+				or not whole(ticket.get("due"), 0, 2147483647) or ticket.due != ticket[Income.SIGNED] + run.duration:
+			return false
 	if ticket.has("after"):
 		fields += 1
-	if ticket.size() != fields or not whole(ticket.tier, 0, RATE.size() - 1) or not ticket.get("shift") is bool \
+	if ticket.size() != fields or not whole(ticket.get("tier", 0), 0, RATE.size() - 1) or not ticket.get("shift") is bool \
 			or ticket.shift != (not recipe.is_empty()) or ticket.get("dest") != run.dest \
 			or ticket.get("slot") != run.slot or ticket.get("origin", run.origin) != run.origin:
 		return false
-	var pay := price(base, int(ticket.tier))
+	var pay := price(base, int(ticket.get("tier", 0)))
+	if charter:
+		return whole(ticket.get("fare"), pay, pay)
 	var start: int = run.slot * period
 	return whole(ticket.get("fare"), pay, pay) and whole(ticket.get("due"),
 			start + run.duration, mini(2147483647, mini(start + period - 1, now) + run.duration))
@@ -56,13 +71,12 @@ static func valid(ticket: Dictionary, run: Dictionary, now: int, base: int, peri
 
 static func normalize(w) -> void:
 	for hold: Dictionary in w.fare_offers.values():
-		if hold.has("slot"):
-			for key in ["slot", "due", "tier", "after"]:
-				if hold.has(key):
-					hold[key] = int(hold[key])
+		for key in ["window", "slot", "due", "tier", "after", Income.SIGNED]:
+			if hold.has(key):
+				hold[key] = int(hold[key])
 	for party: Dictionary in w.guest_parties.values():
 		var ticket: Dictionary = party.get("ticket", {})
-		for key in ["origin", "dest", "slot", "due", "tier", "fare", "after"]:
+		for key in ["origin", "dest", "slot", "due", "tier", "fare", "after", Income.SIGNED]:
 			if ticket.has(key):
 				ticket[key] = int(ticket[key])
 	for row: Dictionary in w.deliveries:
@@ -99,7 +113,7 @@ static func waiting(w, origin: int) -> Dictionary:
 		return {}
 	if hold.shift:
 		run.title = w.port_service(run.dest).title + " crew"
-	run.base_fare = w.Service.fare(run)
+	run.base_fare = w.Service.fare(run) if hold.has(Income.SIGNED) else Income.legacy(run)
 	run.merge(hold)
 	return run
 
@@ -130,12 +144,13 @@ static func accept(w, site: int, advert: String, shown: Dictionary, advance: boo
 	elif shown != current:
 		return false
 	var escrow: Dictionary = w.fare_offers.get(key, {})
-	if escrow != {"dest": run.dest, "fare": current.base_fare}:
+	if escrow != {"dest": run.dest, "fare": current.base_fare, "window": run.slot}:
 		return false
 	if not advance and not w.embark_party(run.id, run.title, run.seats):
 		return false
 	var ticket := {"dest": run.dest, "slot": run.slot, "due": w.now + run.duration,
-			"shift": run.get("shift", false), "fare": current.fare, "after": Order.stamp(w, site, run.slot)}
+			"shift": run.get("shift", false), "fare": current.fare, "after": Order.stamp(w, site, run.slot),
+			Income.SIGNED: w.now}
 	if current.graduate:
 		ticket.tier = current.tier
 	w.ports[str(int(run.dest))].credits += current.base_fare - current.fare
@@ -163,7 +178,9 @@ static func pickup(w, site: int, shown: Dictionary) -> bool:
 
 
 static func outcome(w, run: Dictionary) -> String:
-	if w.now <= run.due and w.now < (run.slot + 1) * w.Service.SHIFT:
+	var period: int = w.Service.SHIFT
+	var slot := floori(float(run[Income.SIGNED]) / period) if run.has(Income.SIGNED) else int(run.slot)
+	if w.now <= run.due and w.now < (slot + 1) * period:
 		return "cancelled"
 	return "abandoned"
 

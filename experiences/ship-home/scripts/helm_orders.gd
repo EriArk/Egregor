@@ -20,6 +20,11 @@ static func feedback(source:String)->String:
  if L.current()=="en":return source
  for prefix:String in ["Shifting","Arrived","Course plotted","Target locked","Tracking"]:
   if source.begins_with(prefix+" · "):return t(prefix)+source.substr(prefix.length())
+ if source.begins_with("At ") and source.ends_with(" · holding above the pad"):
+  return t("At %s · holding above the pad")%source.trim_prefix("At ").trim_suffix(" · holding above the pad")
+ if source.begins_with("Holding position  ·  "):return t("Holding position  ·  %s")%source.trim_prefix("Holding position  ·  ")
+ if source.begins_with("Thrusters only · "):return t("Thrusters only · %s")%source.trim_prefix("Thrusters only · ")
+ if source.begins_with("Autopilot · "):return t("Autopilot")+source.trim_prefix("Autopilot")
  if source.begins_with("Refuel · need "):return t("Refuel · need %d")%source.get_slice(" ",3).to_int()
  if source.begins_with("Drive cooling  ·  "):return t("Drive cooling")+source.trim_prefix("Drive cooling")
  if source.begins_with("Fit below deck · ") or source.contains(" module offline · Fit at "):
@@ -59,7 +64,19 @@ static func drive(h,jump:bool)->String:
  if not reason.is_empty():return blocked(h,reason)
  if jump:
   return key+"  "+t("Cancel charge" if a.charge>0 else "Jump")
- return key+"  "+t("Exit cruise" if a.cruise else "Engage cruise")
+ if a.cruise:return key+"  "+t("Exit cruise")
+ # The assisted glass also calls drive() directly, alongside its autopilot
+ # button. Keep the actual toggle available, but don't advise re-engaging
+ # on short final, even outside radio range.
+ var f=h.f
+ if f.mode==f.Mode.FLYING and a.route<0 and f.autopilot.mark_sector!=a.sector and a.target==f.Regions.BERTH_CONTACT[f.destination] and a.CATALOG[a.target].sector==a.sector:
+  var delta:Vector3=f.landing_point(f.destination)-f.location
+  var span:=delta.slide(Vector3.UP).length()
+  if span<f.Regions.CRUISE_BRAKE_AT*2.0 and absf(delta.y)<=f.Regions.CRUISE_BRAKE_AT:
+   if f.velocity.length()>f.Regions.NORMAL_SPEED+1.0:return t("Slow to %d m/s")%roundi(f.Regions.NORMAL_SPEED)
+   if not f.guiding_to_pad():return t("Approach within 850 m")
+   return f.pad_step()
+ return key+"  "+t("Engage cruise")
 
 static func charging(a)->String:
  return t("Charging %d%%")%clampi(floori(a.charge*100./a.SHIFT_CHARGE_SECONDS),0,99)

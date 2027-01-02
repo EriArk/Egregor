@@ -13,6 +13,7 @@ const PAUSE:="A long pause in the transmission."
 const CUES:=[0.,4.05,7.60,9.36,14.9,15.8,17.81]
 # Peaks from signal.ogg in 150 ms bins. The gap is part of the evidence.
 const WAVE:=[2,2,1,17,14,14,16,15,13,15,9,12,13,9,11,14,8,3,14,12,15,18,13,11,11,1,1,1,1,18,14,14,12,1,1,1,1,1,16,17,17,15,11,9,10,11,10,9,10,4,2,12,13,1,3,5,13,13,6,9,7,5,3,16,16,17,13,12,12,16,16,16,16,9,13,11,10,10,10,1,1,1,18,18,16,17,2,1,1,1,7,18,13,18,18,14,6,1,1,1,16,16,13,13,3,3,2,2,2,2,2,2,2,2,2,2,2,2,2,14,14,17,15,10,12,14,14,2,12,12,5,1,2,1,1]
+const Quay=preload("quay_jobs/availability.gd")
 const Paper=preload("res://scripts/world_paper.gd")
 var book
 var story:
@@ -27,6 +28,7 @@ var face:Font
 var bold:Font
 var summary_key:=""
 var quote:Dictionary={}
+var dispatch:Dictionary={}
 
 func _ready()->void:
  size=book.BASE;mouse_filter=MOUSE_FILTER_IGNORE
@@ -37,9 +39,12 @@ func _ready()->void:
 
 func stop()->void:
  player.stop();player.stream_paused=false
- view="summary";pilot="";session=0;position_s=0.;summary_key="";quote={}
+ view="summary";pilot="";session=0;position_s=0.;summary_key="";quote={};dispatch={}
  set_process(false)
  hide()
+
+func quay_offer()->Dictionary:
+ return quote if view=="work" and is_visible_in_tree() else {}
 
 func valid()->bool:
  return is_visible_in_tree() and pilot==book.ship.profile and story.available() and not story.record.is_empty() and session==book.ship.store.pilot.get_instance_id()
@@ -65,8 +70,15 @@ func present()->Array:
  var data:Dictionary=story.record
  var trip=book.ship.training.trip
  if view=="work" and not trip.work_choice():view="summary"
- quote=trip.proposal() if view=="work" else {}
- if view=="work":keys=["survey","freight","free"]
+ dispatch=Quay.describe(book.ship.computer) if view=="work" else {}
+ quote=dispatch.get("lot",{})
+ if not quote.is_empty():Quay.Reading.present(book.ship.computer,self)
+ if view=="work":
+  dispatch.receipt=Quay.first_shift(book.ship.computer)
+  keys=["survey"]
+  if not quote.is_empty():keys.append("freight")
+  elif dispatch.op in ["shift","watch","unwatch"]:keys.append(dispatch.op)
+  keys.append("free")
  elif view in ["play","paused"]:
   keys=["pause" if view=="play" else "play","text","later" if data.phase!="complete" else "summary"]
  elif view=="text":keys=["summary","replay"]
@@ -80,7 +92,8 @@ func present()->Array:
   "work":"Choose work","survey":"Survey","freight":"Freight"}
  var result:=[]
  for key in keys:
-  if key=="voyage" and trip.pending_report():result.append(trip.text("Send report"))
+  if key in ["shift","watch","unwatch"]:result.append(dispatch.action)
+  elif key=="voyage" and trip.pending_report():result.append(trip.text("Send report"))
   else:result.append(t(labels[key]))
  queue_redraw()
  return result
@@ -104,6 +117,12 @@ func finished()->void:
 func act(slot:int)->void:
  if not valid() or slot<0 or slot>=keys.size():return
  var ship=book.ship
+ var pc=ship.computer
+ if view=="work" and keys[slot] in ["freight","shift","watch","unwatch"]:
+  if not ship.training.trip.work_choice() or not Quay.current(pc,dispatch):
+   error("The offer has changed. Check the latest details.")
+   if view=="work":book.highlight(mini(slot,keys.size()-1))
+   return
  if view=="summary" and keys[slot] in ["listen","replay","text","work"]:summary_key=keys[slot]
  match keys[slot]:
   "listen","replay":
@@ -131,9 +150,19 @@ func act(slot:int)->void:
    ship._pause(false);return
   "work":
    view="work"
+  "shift":
+   # Opening the ordinary maintenance desk neither signs for freight nor
+   # changes the recording, the voyage checkpoint or the first receipt.
+   ship._pause(false)
+   if ship.paused:return
+   _leave_receiver()
+   if not pc.wallet.open_port_shift():ship.notify(Quay.t(pc,"Listing changed"))
+   return
+  "watch","unwatch":
+   book.message=Quay.alert(pc,keys[slot])
+   book.present();book.highlight(slot)
+   return
   "voyage","survey","freight":
-   if keys[slot]=="freight" and quote!=ship.training.trip.proposal():
-    error("The offer has changed. Check the latest details.");return
    if keys[slot]!="voyage" and not ship.training.trip.work_choice():
     view="summary";error("The offer has changed. Check the latest details.");return
    if not ship.training.voyage and ship.training.lesson!="":
@@ -237,6 +266,15 @@ func transcript()->void:
   block(725 if sound else 695,top,lines[i],405 if sound else 435,h-1,17 if sound else 21,book.PLUM if sound else Paper.DARK)
   top+=h
 
+func work_detail(pc)->String:
+ if quote.is_empty():return Quay.detail(pc,dispatch)
+ var collect:=Quay.collection(quote,dispatch.site)
+ var destination:=Quay.place(pc,quote.dest)
+ var route:=Quay.place(pc,quote.source)+" → "+destination
+ if collect:route=destination+" → "+route
+ var cargo:String=pc.ship.training.trip.payday.cargo_label(quote)
+ return route+"\n"+cargo+("\n"+dispatch.reason if dispatch.code=="module" else "")
+
 func summary()->void:
  var data:Dictionary=story.record
  var learned:="That’s my call sign. I check both dates again. The message reached me a whole day before it was sent."
@@ -248,14 +286,12 @@ func summary()->void:
  if view=="work":
   learned="Dr. Neri needs one scan from an island. I could scan a flower, leave it growing and send her the reading from the ship."
   var trip=book.ship.training.trip
-  if quote.is_empty():
-   next=trip.description()
-  else:
-   heading=trip.payday.offer_status({"shipment":quote})
-   next=trip.payday.forecast(quote,true)+"\n"
-   if not book.ship.flight.avionics.world.devices.online():
-    next+=t("Fit the compression module in the hold.")+" "
-   next+=t("I can reserve the cargo at the port, then load it." if quote.shared else "If I take the job at the port, they’ll load it straight away.")
+  var pc=book.ship.computer
+  if book.ship.kit.tool_id(1)=="":
+   learned=Quay.t(pc,"For a survey I need a working scanner in my gear.")
+  elif trip._island(true,true)<0:learned=trip._survey_description()
+  heading=dispatch.title if quote.is_empty() else Quay.reward(pc,quote)
+  next=work_detail(pc)
  elif data.phase=="complete":
   next="My first voyage is behind me. I can still find the recording in History, right beside the original call sign."
   if data.get("outcome")=="survey":next="I’ve finished the island survey. The recording is still in History, along with the original call sign."

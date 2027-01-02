@@ -12,11 +12,12 @@ const GARDEN := Mill.GARDEN
 const HUB := Relay.HUB
 const TOWN := Relay.TOWN
 const BAKER := "glass/baker"
-const CAFE := "glass/cafe"
-const SITE := "glass-atoll/bakery"
+const CAFE := Shop.GLASS_CAFE
+const SITE := Shop.GLASS_BAKERY
 const WATER := "glass-atoll/filter/"
 const TERRACES := ["cinder/stand/lower", "cinder/stand/middle", Mill.WORKER, "cinder/stand/spring"]
-const VERSION := 2
+const FORECAST_VERSION := 2
+const VERSION := 3
 const PORT_FIELDS := ["connections", "mill", "food_crates", "bakery", "relay"]
 
 
@@ -199,8 +200,8 @@ static func shift(w, site: int) -> void:
 		_filter(w, state, made, used)
 
 
-# Only the paid household order has priority. The cafe's forecast sets
-# demand, not a reservation. Also guard the interval before the next plan.
+# Only the household order has priority. Also guard the interval
+# before the next plan. The cafe forecast reserves no bread.
 static func _offer(w, p: Dictionary) -> Dictionary:
 	var state: Dictionary = w.ports[str(TOWN)].get("connections", {})
 	if state.is_empty() or p.get("site") != SITE or p.cash.has(Shop.CAPTAIN):
@@ -259,6 +260,8 @@ static func _sell(w, p: Dictionary, op: Dictionary) -> Dictionary:
 	var receipt := _project(w, op, p)
 	if not receipt.ok:
 		return receipt
+	# Advance the book with its new receipt, never on read or refusal.
+	state.version = VERSION
 	var prices: Dictionary = state.prices[op.buyer]
 	var key := str(receipt.total)
 	prices[key] = prices.get(key, 0) + 1
@@ -317,6 +320,18 @@ static func _start(w, state: Dictionary) -> void:
 	var slot: int = w.now / w.Service.SHIFT
 	if not bakery.work.is_empty() or (state.started and state.shift.slot == slot):
 		return
+	# Keep the cafe forecast for bulk deliveries.
+	# An unpaid forecast cannot trigger another firing until orders and
+	# one visitor's bag use up the free shelf. Sales already reduce it.
+	if bakery.cash[CAFE] == 0 and not bakery.shelf.is_empty():
+		var market := Shop._market(bakery, "bread")
+		if not market.ok:
+			state.oven_reason = market.reason
+			return
+		var ordered := maxi(0, market.need - bakery.orders[CAFE].bread)
+		if market.free > ordered + w.life.CAP:
+			state.oven_reason = "covered"
+			return
 	var inputs := {}
 	for lot: Dictionary in bakery.lots:
 		inputs[lot.sku] = true
@@ -573,7 +588,8 @@ static func _sales(prices: Variant, units: int, total: int, ceiling: int) -> boo
 
 
 static func _schedule(w, state: Dictionary) -> bool:
-	if w.now < 30 or state.get("version") != VERSION or state.get("worker") != BAKER or not state.get("shift") is Dictionary \
+	if w.now < 30 or state.get("version") not in [FORECAST_VERSION, VERSION] \
+			or state.get("worker") != BAKER or not state.get("shift") is Dictionary \
 			or not state.get("via") is Dictionary or state.via.size() > w.MAX_STOCK:
 		return false
 	for field in ["mill_reason", "freight_reason", "oven_reason"]:
@@ -676,14 +692,15 @@ static func _operation(w, p: Dictionary, state: Dictionary, entry: Dictionary) -
 					or latest != (state.sale if captain else state.meal) or captain != (latest == state.sale) \
 					or not state.prices[op.buyer].has(str(op.offer.total)):
 				return false
-			return _sale_valid(w, op, (state.eaten + state.sold) % Shop._yield_for("bread") == 0)
+			var exhausted: bool = (state.eaten + state.sold) % Shop._yield_for("bread") == 0
+			return _sale_valid(w, op, exhausted, state.version == VERSION)
 	return false
 
 
 # Reprice the exact pre-sale FIFO head, even after a non-sale revision
 # (new water, dispatch, unloading or a renewed household order). Rebuild
 # only the detached quote input, never a live item or a previous balance.
-static func _sale_valid(w, op: Dictionary, exhausted: bool) -> bool:
+static func _sale_valid(w, op: Dictionary, exhausted: bool, retail: bool) -> bool:
 	var p := Food.point(w, TOWN)
 	if p.is_empty() or op.has("closed") != exhausted or op.size() != 6 + int(exhausted) + int(op.buyer == Shop.CAPTAIN):
 		return false
@@ -708,7 +725,7 @@ static func _sale_valid(w, op: Dictionary, exhausted: bool) -> bool:
 		return false
 	p.revision = op.revision
 	p.orders[BAKER].bread = int(op.buyer == BAKER)
-	return Shop.quote(p, "bread") == op.offer
+	return Shop._quote(p, "bread", 1, retail) == op.offer
 
 
 # A paid mill receipt can outlive SupplyTrace. Its source and clock

@@ -4,6 +4,7 @@ extends "passage_schedule.gd"
 ## particular flight or helm session. A jump, a flyby or paying a bill never
 ## counts as a stop. Only docking consumes it. Never persist a price or order.
 const Wallet=preload("credit_wallet.gd")
+const CruiseLaw=preload("haul/cruise.gd")
 const L=preload("game_language.gd")
 static func t(text:String)->String:return L.t(text,"passage")
 
@@ -21,8 +22,8 @@ func docked(a,id:int):
 static func known(a,id:int)->bool:
  return id in R.BERTH_CONTACT and id in a.chart_contacts(a.CATALOG[id].sector)
 
-static func port(a,id:int)->bool:
- return id in R.PORT_CONTACT and a.CATALOG[id].kind=="station"
+static func port(_a,id:int)->bool:
+ return R.services_hulls(id)
 
 static func here(f)->int:
  return R.BERTH_CONTACT[f.berth] if f.mode==f.Mode.BERTH else -1
@@ -54,25 +55,22 @@ static func forecast(f,stops:Array,from_fuel:=-1.)->Dictionary:
   origin=id
  return total_for(f,parts,from_fuel)
 
-# On an island there is no dock pump. Reserve enough *before leaving the
+# At an outpost without a pump, reserve enough *before leaving the
 # previous station* to get past consecutive dry stops. Keep the per-leg
 # threshold separate from the fuel to carry to the next pump.
 static func total_for(f,parts:Array,from_fuel:=-1.)->Dictionary:
  var a=f.avionics
  var remaining:float=a.fuel if from_fuel<0. else from_fuel
  var result:={"legs":[],"stops":[],"fuel":remaining,"total":0,"burn":0.,"shift":0,"cruise":0.,"jumps":0,"seconds":0.,"beyond":false,"dry":false}
- var carry:=0.
- for i in range(parts.size()-1,-1,-1):
+ for i in parts.size():
   var step:Dictionary=parts[i].duplicate()
   step.station=port(a,here(f) if step.from<0 else step.from)
   step.coast=port(a,step.to) and step.jumps==0 and (not a.enabled[4] or (i==0 and remaining<step.need))
   if step.coast:
    step.need=0;step.burn=0.;step.cruise=0.;step.seconds=0.
-  if port(a,step.to):carry=0.
-  carry+=step.burn
-  step.minimum=0 if step.coast else ceili(carry+f.autopilot.RESERVE)
-  result.legs.push_front(step)
-  result.stops.push_front(step.to)
+  result.legs.append(step)
+  result.stops.append(step.to)
+ CruiseLaw.plan_departures(result.legs)
  for step in result.legs:
   step.before=remaining
   step.missing=maxf(0.,step.minimum-remaining)

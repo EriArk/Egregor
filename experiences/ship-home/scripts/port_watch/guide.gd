@@ -36,9 +36,17 @@ static func line(run, f) -> String:
 	head += R.range_text(distance) + " · "
 	if a.cruise and distance < 1000.0:
 		return head + Orders.t("Leave cruise")
+	if id == Orders.Rescue.POD:
+		if not a.enabled[3]:
+			return head + Orders.Rates.t("Power communications to hail the capsule.")
+		if a.world.lark_phase() == "silent":
+			return head + Orders.Rates.t("Hail within 850 m")
+		return head + Orders.Rates.t("Take aboard · ≤50 m · ≤5 m/s")
 	if id == R.JACKAL:
 		if not run.engaged:
 			return head + Orders.t("Close to <400 m in normal flight")
+		if run.job == Orders.Rates.HUNT:
+			return head + Orders.Rates.t("Disable Ash Jackal")
 		if run.job == "corridor_secured":
 			if run.defence == run.INTERCEPT:
 				return head + Orders.t("Evade the next missile · >84 m")

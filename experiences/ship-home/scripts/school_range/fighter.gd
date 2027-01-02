@@ -918,6 +918,16 @@ func _step_stride(dt: float) -> void:
 		_stride_time = 0.
 
 
+# Only a host receipt may light the hit marker for a shared weapon.
+func confirmed_weapon(result: Dictionary) -> void:
+	if not _engaged or _at not in ["crown","rift"] or not _owned() or not _hand.valid(_h.day.pilot): return
+	if result.ok:
+		_buzz(result.feedback,.062)
+		_coach.impact(result)
+	else:
+		_coach.notice(result.reason)
+
+
 func _events(events: Array, state: Dictionary, before: Dictionary, old_move: Dictionary,
 		pulse: Dictionary) -> void:
 	var kit := _hand.gear
@@ -994,7 +1004,12 @@ func _action_step(dt: float) -> bool:
 	if not previous.move.is_empty() and _at in FIELD:
 		_hand.checkpoint()
 	var before := kit.current() if previous.phase == "reload" else {}
-	var events := _action.advance(dt,_context())
+	var motion := _context()
+	var shared: bool = _at in ["rift","crown"] and (_h.echoes.on_crown() or _h.echoes.shared())
+	if shared and not _trace.field.relay.prepare(_h,_action,previous,motion):
+		_coach.notice("limit")
+		return true
+	var events := _action.advance(dt,motion)
 	_writing = true
 	# A bridge is a single instantaneous ray. Its release pose is needed
 	# before committing so the cell and the remote link save as one.
@@ -1043,6 +1058,8 @@ func _action_step(dt: float) -> bool:
 			_hand._rollback(_h,0.)
 			_fail_save()
 			return false
+	if shared:
+		_trace.field.relay.settled(_h,_pose,events,Trace._covered)
 	_events(events,state,before,previous.move,pulse)
 	if occupied:
 		w.sight.hide()

@@ -7,6 +7,7 @@ const Fleet=preload("fleet.gd")
 const Yard=preload("yard_production.gd")
 const Duty=preload("res://scripts/registry/duty.gd")
 const Receipt=preload("workrooms/receipt.gd")
+const Income=preload("workrooms/income.gd")
 const TRIPS:=3
 const MARKS:=["Blue Heron","Amber Kite","Silver Fern"]
 const LIMITS:=Receipt.LIMITS
@@ -22,9 +23,16 @@ func restore(value:Dictionary) -> void:
  book=value.duplicate(true)
  if book.is_empty():return
  Receipt.normalize(book)
+ Income.normalize(book)
  for row:Dictionary in [book,book.order,book.flight,book.get("agreement",{})]:
   for k in row:
    if row[k] is float:row[k]=int(row[k])
+
+static func income_escrow(b:Dictionary) -> int:
+ return Income.escrow(b)
+
+func owner_return(order:Dictionary,hull:="") -> int:
+ return Income.owner(order,hull)
 
 func office(w,site:int) -> bool:
  if not w.districts.has(site) or site==R.BAZAAR_CONTACT:return false
@@ -91,8 +99,16 @@ func hire(w,site:int,job:String) -> bool:
  note(w,person(job).name+" joined · "+("pilot" if job=="pilot" else "packing"))
  return true
 
+# The current paid lot will fund the next one. Until its handover the
+# remaining launch price cannot be taken out under a new signed series.
+func withdrawable() -> int:
+ if book.is_empty():return 0
+ var a:Dictionary=book.get("agreement",{})
+ if not a.has("income"):return book.cash
+ return maxi(0,book.cash-(a.ceiling-int(book.order.get("spent",0))))
+
 func transfer(w,amount:int) -> bool:
- if book.is_empty() or amount==0 or amount>w.captain_credits or -amount>book.cash or not w.pending_debit.is_empty():return false
+ if book.is_empty() or amount==0 or amount>w.captain_credits or -amount>withdrawable() or not w.pending_debit.is_empty():return false
  book.cash+=amount
  w.captain_credits-=amount
  note(w,("Deposit +" if amount>0 else "Withdrawal ")+str(amount)+" cr")
@@ -136,11 +152,19 @@ func quote(w,dest:int) -> Dictionary:
  var free:int=w.exportable(home,kind)
  var gap:=mini(w.supply_gap(dest,kind),w.stock_room(dest,kind))
  var count:=mini(2,mini(gap,free-2))
- var budget:int=w.available_credits(dest)
+ # A signed series keeps its agreed conditions. A new buyer must
+ # still be able to pay the galley and the next worker after booking.
+ var budget:int=w.available_credits(dest) if book.has("agreement") else w.new_work_budget(dest)
  while count>0:
   var supplies:int=count*w.goods_unit_price(kind,free)
   var reward:int=w.company_fee(home,dest,count)
-  if budget>=supplies+reward:return {"dest":dest,"units":count,"raw":supplies,"pay":reward}
+  if budget>=supplies+reward:
+   var sale:={"dest":dest,"units":count,"raw":supplies,"pay":reward,"sold":book.sold}
+   if book.has("agreement"):
+    # The previous edition of a signed series never acquires a new rate.
+    if book.agreement.has("income"):sale.income=book.agreement.income.duplicate()
+   else:sale.income=Income.rates(home,dest,count,reward,book.has("clients"))
+   return sale
   count-=1
  return {}
 
@@ -153,12 +177,17 @@ func _pack(w,site:int,offer:Dictionary,delegate:bool) -> bool:
  if delegate:
   if not book.hand or mini(book.limit,book.cash)<SHIFT:return false
  elif site!=book.home:return false
+ # A repeat already owns all its tranches. The visiting worker was
+ # funded before opening the other till. No stock moves on refusal.
+ if w.company==self and not book.has("agreement"):
+  if not w.authority.spend(Income.reserve(offer.income,not delegate)):return false
  var source:Dictionary=w.ports[str(book.home)]
  source.stock[good(w)]-=offer.units
  w.supply.draw(book.home,good(w),offer.units)
  source.credits+=offer.raw
  w.ports[str(offer.dest)].credits-=offer.raw+offer.pay
- book.order=offer.duplicate()
+ book.order=offer.duplicate(true)
+ book.order.erase("sold")
  book.order.merge({"stage":"packing" if delegate else "ready","due":0,"spent":0})
  if delegate:
   book.cash-=SHIFT;source.credits+=SHIFT
@@ -196,13 +225,14 @@ func settle(w,delegated:bool) -> void:
  var order:Dictionary=book.order
  # Packing already paid for the goods and booked these places via incoming().
  w.ports[str(order.dest)].stock[good(w)]+=order.units
- book.cash+=order.pay
+ var reward:int=order.pay+Income.finish(w,book,delegated,w.company!=self)
+ book.cash+=reward
  book.sold+=order.units
  Receipt.sign(w,self,delegated)
  if delegated:
   book.runs+=1
   if w.company==self:w.record.Post.occasion(w.record.post,"company","company/"+str(book.runs),order.dest,w.now,person("pilot").name)
- note(w,"%s · %s +%d cr"%[person("pilot").name if delegated else "You",R.CONTACTS[order.dest].name,order.pay])
+ note(w,"%s · %s +%d cr"%[person("pilot").name if delegated else "You",R.CONTACTS[order.dest].name,reward])
  w.report(order.dest,"%s delivered %s × %d to %s."%[business_name(),product(w),order.units,R.CONTACTS[order.dest].name])
  book.order={}
  if book.has("agreement"):
@@ -235,7 +265,10 @@ func _plan(w,ship:Dictionary,dest:int,spent:int,upfront:=0) -> Dictionary:
 
 func estimate(w,store) -> Dictionary:
  if book.has("agreement") or book.get("order",{}).get("stage","")!="ready" or not book.flight.is_empty():return {}
- return _plan(w,_spare(w,store),book.order.dest,book.order.spent)
+ var plan:=_plan(w,_spare(w,store),book.order.dest,book.order.spent)
+ if not plan.is_empty():
+  plan.merge({"dest":book.order.dest,"sold":book.sold,"reward":owner_return(book.order,plan.hull)})
+ return plan
 
 # Sign a fixed number of profitable full lots. The ceiling belongs to this
 # quote, so raising the general spending cap never reprices a signed run.
@@ -244,20 +277,29 @@ func terms(w,store,dest:int) -> Dictionary:
  var offer:=quote(w,dest)
  if offer.get("units",0)!=2:return {}
  var plan:=_plan(w,_spare(w,store),dest,0,SHIFT)
- if plan.is_empty() or plan.cost+SHIFT>=offer.pay:return {}
- plan.merge({"dest":dest,"ceiling":plan.cost+SHIFT,"pay":offer.pay,"raw":offer.raw})
+ if plan.is_empty():return {}
+ var reward:int=offer.pay+Income.extra(offer.income,SHIFT,plan.hull)
+ if plan.cost+SHIFT>=reward:return {}
+ plan.merge({"dest":dest,"ceiling":plan.cost+SHIFT,"pay":offer.pay,"raw":offer.raw,
+  "reward":reward,"income":offer.income,"sold":book.sold})
+ if not w.authority.covers(TRIPS*Income.reserve(offer.income,false)):plan.reason="fund"
  return plan
 
 func sign(w,store,proposal:Dictionary) -> bool:
  if proposal.is_empty() or proposal!=terms(w,store,proposal.get("dest",-1)) or proposal.reason!="":return false
  if not _allowed(w,"supply",proposal.hull):return false
- book.agreement={"dest":proposal.dest,"hull":proposal.hull,"yard":proposal.yard,"ceiling":proposal.ceiling,"left":TRIPS}
+ if not w.authority.spend(TRIPS*Income.reserve(proposal.income,false)):return false
+ book.agreement={"dest":proposal.dest,"hull":proposal.hull,"yard":proposal.yard,"ceiling":proposal.ceiling,"left":TRIPS,
+  "income":proposal.income.duplicate()}
  note(w,"Supply × %d · %s"%[TRIPS,R.CONTACTS[proposal.dest].name])
  _repeat(w)
  return true
 
 func stop(w) -> bool:
- if not book.erase("agreement"):return false
+ if not book.has("agreement"):return false
+ var held:=income_escrow(book)
+ book.erase("agreement")
+ Income.refund(w,book.home,held-income_escrow(book))
  note(w,"Supply stopped · existing order retained")
  return true
 
@@ -265,9 +307,10 @@ func next_trip(w) -> Dictionary:
  var a:Dictionary=book.agreement
  var due:=SHIFT if book.order.is_empty() else 0
  var plan:=_plan(w,a,a.dest,SHIFT-due,due)
- if plan.reason!="":return plan
+ # Neither a larger deposit nor a higher general cap can change a signed price.
  if plan.cost+SHIFT>a.ceiling:plan.reason="Waiting for the agreed fuel rate."
- elif due>0:
+ if plan.reason!="":return plan
+ if due>0:
   plan.offer=quote(w,a.dest)
   if plan.offer.get("units",0)!=2:
    if w.exportable(book.home,good(w))<4:plan.reason="Waiting for stock at the workroom."
@@ -400,6 +443,8 @@ static func valid(b:Variant,now:int,ports:Dictionary,districts:Dictionary,prices
    if not o.is_empty() and o.spent!=SHIFT:return false
   elif a.hull!=f.get("hull") or a.yard!=f.get("yard") or f.get("phase") not in ["pickup","outbound","return"]:return false
   elif f.phase=="return" and f.get("origin")!=a.dest:return false
+ if not Income.valid(b,local_pier):return false
+ if b.get("agreement",{}).has("income") and b.cash+int(o.get("spent",0))<b.agreement.ceiling:return false
  if f.is_empty():return stage!="transit"
  if not o.is_empty() and o.spent<PILOT:return false
  if not b.pilot or not f.get("hull") is String or not Fleet.MODELS.has(f.hull):return false

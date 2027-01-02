@@ -1,0 +1,19 @@
+[
+ ["Group fare · %d cr","За группу · %d кр.","团体酬劳 · %d 点","Por el grupo · %d cr","Pelo grupo · %d cr","団体運賃・%d Cr"],
+ ["Late arrivals lower trust. Your pay stays the same.","Опоздание снизит доверие. Плата та же.","迟到会降低信任，报酬不变。","El retraso baja la confianza. Cobras lo mismo.","Atraso reduz a confiança, sem mudar o valor.","遅れると信頼が下がります。報酬は同じです。"],
+ ["The clock starts when you sign. Board here later.","Срок идёт с подписи. Заберите группу здесь.","签约后开始计时。稍后来此接人。","El plazo empieza al firmar. Recógelos aquí.","O prazo conta da assinatura. Volte aqui para o embarque.","署名で計時開始。あとでここに迎えに来てください。"],
+ ["No group waiting","Группа не собралась","暂无乘客","No hay grupo","Sem grupo à espera","待っている団体なし"],
+ ["Schedule update in %d min.","До смены расписания %d мин.","%d 分钟后更新班次。","Nuevo horario en %d min.","Horários em %d min.","時刻表の更新まで%d分。"],
+ ["Willow takes the group","Группа едет на Willow","乘客搭乘 Willow","Grupo en el Willow","Grupo no Willow","Willow に乗船"],
+ ["Pier 02 · %s. The group has seats on Willow.","Причал 02 · %s. Места для группы есть на Willow.","02 号码头 · %s。Willow 上有团体座位。","Muelle 02 · %s. El grupo tiene plazas en el Willow.","Cais 02 · %s. Há vagas para o grupo no Willow.","02 番桟橋・%s。Willow に全員分の席があります。"],
+ ["Group in transit","Группа в пути","乘客在途中","Grupo en tránsito","Grupo a caminho","団体は移動中"],
+ ["Willow has left for %s.","Willow уже в пути. Цель — %s.","Willow 已启程前往%s。","El Willow ha salido hacia %s.","O Willow partiu para %s.","Willow は%sへ出発しました。"],
+ ["Waiting for payment","Нет оплаты за рейс","等待资金","Falta el pago","Aguardando verba","資金待ち"],
+ ["%s can’t pay for this trip yet.","%s пока не может оплатить рейс.","%s 暂时付不起本次运费。","%s aún no puede pagar el viaje.","%s ainda não pode pagar a viagem.","%sではまだ運賃を用意できません。"],
+ ["No shift requested","Смена не требуется","暂无换班需求","No necesitan relevo","Sem pedido de turno","交代の依頼なし"],
+ ["%s has enough staff on duty.","%s · На смене уже есть кому работать.","%s 已有足够人手。","%s ya tiene personal.","%s já tem equipe suficiente.","%sは人手が足りています。"],
+ ["%s needs more work before it calls a crew.","%s ждёт заказов для новой смены.","%s 正等待更多订单再安排换班。","%s espera pedidos para llamar a otro turno.","%s espera pedidos para chamar outro turno.","%sは次の交代要員を呼ぶ前に注文待ちです。"],
+ ["The crew for %s is already booked.","Группе до %s уже нашли корабль.","前往%s的人员已有船接送。","El grupo de %s ya tiene nave.","O grupo de %s já tem nave.","%sへの船は手配済みです。"],
+ ["Paid port shift","Смена в порту","港口有偿工作","Turno en puerto","Turno no porto","港の有給作業"],
+ ["Check departures","Проверить рейсы","查看班次","Ver salidas","Ver partidas","出発便を確認"]
+]

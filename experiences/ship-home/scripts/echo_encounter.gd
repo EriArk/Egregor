@@ -200,9 +200,11 @@ func reward() -> bool:
  # No signals between taking the personal sample and debiting the port.
  var deed = Deeds.watch(ship,"rift")
  var missing:bool=escort and (not watch.confirming(self) or not deed.watching())
- var paid:int=0 if missing else world.pay_local(port,world.RIFT_FEE)
- if missing or (deed.watching() and not deed.save()):
-  world.undo_local_payment(port,paid)
+ var paid:=0
+ if not missing:paid=watch.settle(self) if escort else world.pay_local(port,world.RIFT_FEE)
+ if missing or (escort and paid<=0) or (deed.watching() and not deed.save()):
+  if escort:watch.undo(self)
+  else:world.undo_local_payment(port,paid)
   v.health=prior[0];v.shield=prior[1];v.energy=prior[2];v.mana=prior[3];v.changed.emit()
   _paying=false
   if missing:ship.notify(watch.Orders.t("Report unavailable · Check your pilot record"))
@@ -508,10 +510,10 @@ func cast_wand(form:int,element:int,charge:int) -> void:
   if form==Spell.Form.RING:ship.notify(Channel.t("Aim at open ground"))
   return
  if action(&"channel").is_empty():return
- if on_crown():ship.region_session.garden.request_spell(spell)
+ if on_crown():ship.region_session.garden.request_spell(spell,Bloom.wand_slot(ship) if _personal_kit() else -1)
  elif shared():
   deeds.untyped(self)
-  link().rift.request_spell(spell)
+  link().rift.request_spell(spell,Bloom.wand_slot(ship) if _personal_kit() else -1)
  else:local_spell=spell;spell_time=0.
  ship.crew.bridge.activity.event(&"channel",to_global(spell.end)-pilot.global_position)
  channeled.emit(form,charge)
@@ -653,6 +655,7 @@ func appearance(id:int,e:Dictionary) -> Echo:
 func project_garden(dt:float) -> void:
  var garden:Bloom=ship.region_session.garden
  var actor:String=ship.region_session.actor
+ garden.confirmation.show(garden,self,actor)
  if tracked>0 and not garden.entities.has(tracked):tracked=0
  var seen:={}
  var at:=to_local(pilot.global_position)

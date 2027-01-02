@@ -58,13 +58,6 @@ func _inside(id: String, at: Vector2, gaze: Vector2, action: String, seconds: fl
 	return {"id":id, "p":spot, "look":spot + frame.basis * Vector3(gaze.x, 0., gaze.y),
 			"action":action, "duration":seconds}
 
-func _outside(id: String, action: String, seconds: float) -> Dictionary:
-	# Keep the visitor on the approach side of the instructor, away from
-	# working machines. Stand beside, not on, the waypoint.
-	var arm: Vector3 = (posts[id] - centers[id]).slide(Vector3.UP).normalized()
-	var spot: Vector3 = centers[id] + arm.cross(Vector3.UP) * .92
-	return {"id":id, "p":spot, "look":posts[id], "action":action, "duration":seconds}
-
 func _class(trail) -> void:
 	# Two places on the open side of the same bench. Walking ends in the
 	# aisle. Only the sit/stand animation moves onto the cushion.
@@ -73,10 +66,13 @@ func _class(trail) -> void:
 		_inside("lab", Vector2(-2.34,1.53), Vector2.LEFT, "measure", 23.),
 		_inside("dorm", Vector2(2.53,2.73), Vector2.RIGHT, "read", 39.),
 		_inside("academy", Vector2(-1.01,-1.87), Vector2.UP, "study", 35.)])
+	# Stand beside Tavi on the west edge of the practice floor. The
+	# drill → court → gold ring approach stays open for the whole lesson.
+	var pupil := posts.court + Vector3.LEFT * 1.25
 	_circuit(trail, "kite", 1.23, 10., [
 		_inside("cafe", Vector2(-1.37,.27), Vector2.LEFT, "meal", 32.),
 		_inside("academy", Vector2(-1.93,1.83), Vector2.LEFT, "study", 27.),
-		_outside("court", "practice", 39.),
+		{"id":"court", "p":pupil, "look":posts.court, "action":"practice", "duration":39.},
 		# Pack at the left end of the clothes rail, clear of the fitting spot.
 		_inside("dorm", Vector2(-.51,-2.38), Vector2(.53,-1.), "pack", 45.)])
 
@@ -110,6 +106,14 @@ func _connect(trail, route: Walk, first: String, last: String, to: Vector3) -> v
 	if road.size() < 2 or not road[0].is_equal_approx(centers[first]) or not road[-1].is_equal_approx(centers[last]):
 		route.valid = false
 		return
+	if first == "court" or last == "court":
+		# Both class walks use the lane from the north. Turn onto the
+		# apron at Tavi's line instead of doubling back from the marker.
+		if first == "court":
+			road.reverse()
+		_turn_at(road, Site.at("drill") + (posts.court - centers.court), Vector3.FORWARD)
+		if first == "court":
+			road.reverse()
 	if first in ["dorm","cafe"]:
 		road.reverse()
 		_front_aisle(road,rooms[first],route.end)
@@ -140,9 +144,11 @@ static func _front_aisle(road: PackedVector3Array, room: Transform3D, stop: Vect
 	var local := room.affine_inverse() * stop
 	if local.z < 2. or local.z > 3.25:
 		return
-	var turn := room.origin + room.basis.z * local.z
+	_turn_at(road, room.origin + room.basis.z * local.z, room.basis.z)
+
+static func _turn_at(road: PackedVector3Array, turn: Vector3, approach: Vector3) -> void:
 	for i in range(road.size()-1,0,-1):
-		if (road[i-1]-turn).dot(room.basis.z) < 0.:
+		if (road[i-1]-turn).dot(approach) < 0.:
 			continue
 		if Geometry3D.get_closest_point_to_segment(turn,road[i-1],road[i]).is_equal_approx(turn):
 			road.resize(i+1)

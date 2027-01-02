@@ -28,11 +28,40 @@ var _press_box:=Rect2()
 var _press_profile:=""
 var _press_confirm:=false
 var _press_cursor:=-1
+var _preview_only:=false
 var held:=-1
 var pointer_id:=-1
 var pointer_device:=0
 var prop_press:=false
 var font:Font
+
+# The radio and the dock share one workbench. Only the active overlay
+# receives the press and release, including a pad-driven pointer.
+const Bench=preload("port_pay/workbench.gd")
+var radio:Bench
+
+func working()->bool:return radio!=null and radio.visible
+
+func _fit_radio()->void:
+ radio.scale=Vector2.ONE*factor()
+ radio.position=offset()
+
+func _radio_closed(note:String)->void:
+ visit.close_menu()
+ if note!="":visit.notify(note)
+
+func call_loader(order:Dictionary)->void:
+ if not radio:
+  radio=Bench.new()
+  add_child(radio);radio.setup(visit.ship.computer)
+  radio.size=BASE;_fit_radio()
+  resized.connect(_fit_radio)
+  radio.radio_closed.connect(_radio_closed)
+ reset()
+ if radio.begin(order,true):
+  visit.conversation.dismiss()
+ else:
+  _radio_closed(Bench.Job.t("The work order changed. Check the board again."))
 
 func _notification(what:int)->void:
  if not visit or not visit.active:return
@@ -41,6 +70,7 @@ func _notification(what:int)->void:
 
 func reset()->void:
  held=-1;pointer_id=-1;prop_press=false;hover=-1
+ _preview_only=false
  _press_menu=[];_press_item=[];_press_profile="";_press_box=Rect2();_press_cursor=-1
  if not visit or visit.menu.is_empty():sheet.clear()
  queue_redraw()
@@ -175,13 +205,15 @@ func pointer(event:InputEvent)->void:
  if event.pressed:
   if held!=-1 or row==-1 or event.canceled:return
   if (speaking and row>=0 or visit.confirm and row>0) and (event.double_tap if finger else event.double_click):return
+  # A touch on a different job first shows its cargo and destination.
+  _preview_only=row>=0 and row!=visit.cursor and not visit.confirm and visit.menu[row][0]=="consign"
   _focus(row)
   pointer_id=id;pointer_device=event.device;held=row;prop_press=prop
   _press_menu=visit.menu;_press_profile=visit.ship.profile;_press_confirm=visit.confirm;_press_cursor=visit.cursor
   if row>=0:
    _press_item=visit.menu[row];_press_box=_area(row)
  elif pointer_id==id:
-  var valid:bool=not event.canceled and _same_press(row,prop)
+  var valid:bool=not _preview_only and not event.canceled and _same_press(row,prop)
   reset()
   if not valid:return
   if row==Sheet.UP or row==Sheet.DOWN:_scroll(-1 if row==Sheet.UP else 1)
@@ -203,6 +235,7 @@ func label(s:String,where:Vector2,px:int,ink:Color,width:=350.,center:=false,sha
  draw_string(font,where,s,align,width,px,ink)
 
 func _draw():
+ if working():return
  if not visit or not visit.active or visit.film or visit.garden.touring or visit.under.lens or visit.commission.busy() or size.x<1 or size.y<1:return
  font=Log.L.font_for(Log.L.current())
  var k:=factor()
@@ -415,6 +448,7 @@ func hint(book,where:String,index:=-1)->String:
  # Keep the contents and endpoints visible even when Back is focused
  # by default on a confirmation.
  var row:Array=visit.menu.back() if visit.confirm else visit.menu[index if index>=0 else visit.cursor]
+ if row[0]=="loader_call":return row[2].body
  var launch_hint:String=Log.LaunchDesk.help(book,row)
  if launch_hint!="":return launch_hint
  if row[0].begins_with("ward_"):return visit.ward.tip(row)
@@ -444,9 +478,9 @@ func hint(book,where:String,index:=-1)->String:
    return Log.t("A charter takes the settlers straight to camp. No escort needed.")
   "trade":
    var good:String=Log.goods_for(visit.entry)[0]
-   var stock:=Log.t("In the hold  ·  %d × %s")%[visit.ship.store.drift.stock.get(good,0),Log.t(Log.Hold.GOODS[good][0])]
-   if book.berths.linked(visit.id)>=0:stock+="    ·    "+book.berths.frequency(visit.id)
-   return stock
+   var count:int=visit.ship.store.drift.stock.get(good,0)
+   var product:=Log.t(Log.Hold.GOODS[good][0])
+   return Log.t("In the hold  ·  %d × %s")%[count,product] if count else Log.t("Bring 1 %s in the hold")%product
   "land":return Log.t("Meet the settlers")
   "connect":return Log.t("Open the freight line and we can start trading here.")
   "recover":return visit.Descent.t("Return to your landing site.") if visit.shore.away else Log.t("Go back to the pad. You’ll keep your progress.")
@@ -482,6 +516,7 @@ func option_title()->String:
 
 func _blocked(row:Array,book)->bool:
  if row.size()>2 and row[2] is Dictionary and not row[2].get("funded",true):return true
+ if row[0]=="consign" and Log.Freight.needs_fuel(visit,row[2]):return true
  if row[0] in ["consign","collect","unload"]:
   return not visit.ship.flight.avionics.world.devices.online()
  if row[0]=="kit_pay":return visit.ship.flight.avionics.world.captain_credits<book.cost(row[2])
@@ -527,22 +562,17 @@ func _counter(book,where:String)->void:
  # A gamepad pointer clicks its target. With normal focus the same
  # mouse hover is only a preview and must not arm a transaction.
  var focus:int=hover if aim and reviewing and hover in [0,1] else visit.cursor
+ if not order.is_empty() or (not bill.is_empty() and op!="charter"):wallet=""
  Paper.spread(self,address,wallet,Log.t("Back"),focus==cancel and has_back,hover==cancel)
  var heading:=Log.t("Confirm the exchange" if op=="trade" else "Confirm your choice") if reviewing else title
  Paper.page_heading(self,Paper.CATALOGUE,"ticket" if not reviewing else "assigned",heading)
  var help:=hint(book,where,sheet.preview)
  if not bill.is_empty():
   Receipt.paint(self,book,bill,op)
-  if not bill.has("shares"):
-   help=Receipt.t("No deadline  ·  Free return at pickup") if op in ["decline","return_case"] else book.freight.counter_hint(visit,bill)
-  elif bill.funded and op=="charter":
-   help=Receipt.copy("You pay the fare when you confirm.")
-  elif bill.funded and op=="escort":
-   help=Receipt.copy("The pilot is paid on landing.") if bill.shares.own_fuel else Receipt.copy("Pick up the crew at any station and bring them here.")
+  help=book.freight.counter_hint(visit,bill) if not bill.has("shares") and bill.get("funded",true) and _blocked(row,book) else ""
  elif not order.is_empty():
   Receipt.paint_pass(self,book,order,op)
-  if op=="request":help=Receipt.copy("The crew will set up camp here.")
-  elif op=="load":help=Receipt.copy("The pilot is paid on landing.") if order.mode=="escort" else Log.t("Escort the launch for free")
+  help=""
  elif op.begins_with("ward_"):
   preload("ward_council/inspector.gd").paint(self,visit,row)
  else:
@@ -562,8 +592,6 @@ func _counter(book,where:String)->void:
   Paper.command(self,decision,true,focus==1,hover==1,held==1,warning)
   Paper.Icons.draw(self,"next",decision.position+Vector2(30,28),24,Paper.CREAM)
   Sheet.words(self,decision.grow_individual(-55.,0.,-55.,0.),Receipt.commit_label(row),23,Paper.CREAM,950,HORIZONTAL_ALIGNMENT_CENTER)
-  if op=="escort":help=Receipt.copy("You will be paid once the settlers are ashore.")+" "+Receipt.copy("The crew will wait at the station until you collect them.")
-  elif op=="charter":help=Receipt.copy("The shuttle will take the settlers to the island for you.")+" "+help
  else:
   for i in range(sheet.first,sheet.first+sheet.capacity):
    var offer:Array=visit.menu[i]
@@ -580,7 +608,7 @@ func _counter(book,where:String)->void:
   Paper.legend(self,Paper.decision_hints(key,focus==1,"vertical",aim))
  else:
   var pad:bool=key.legend_pad()
-  var confirm:=Receipt.copy("Choose")
+  var confirm:=Receipt.copy("Accept the freight") if op=="consign" and focus!=cancel and not _blocked(row,book) else Receipt.copy("Choose")
   var hints:=[[key.menu_key(true) if pad else "Enter",Log.L.t("Click","notebook") if aim else confirm,pad]]
   if sheet.limit()>0:hints.append(["R3 ↕" if aim else key.glyph("vertical"),Log.L.t("Scroll","notebook"),false])
   hints.append([key.menu_key(false) if pad else "Esc",Log.t("Back"),pad])

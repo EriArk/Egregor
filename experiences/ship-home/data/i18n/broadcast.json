@@ -25,6 +25,7 @@
   ["Flight log recovered","Считали журнал полёта","已从记录器取回飞行日志","Se recuperó el registro de vuelo","Registro de voo recuperado","飛行記録を回収"],
   ["Power restored","Электропитание восстановили","供电已恢复","Suministro eléctrico restablecido","Energia restabelecida","電力が復旧"],
   ["Mineral samples collected","Собраны образцы минералов","已采集矿物样本","Muestras de minerales recogidas","Amostras de minerais coletadas","鉱物のサンプルを採取"],
+  ["The shipyard paid for the assay","Верфь оплатила отбор проб","船厂已支付采样报酬","El astillero pagó por el muestreo","O estaleiro pagou pela coleta de amostras","造船所が試料採取の報酬を支払った"],
   ["Station contract paid","Станция оплатила задание","空间站已支付任务报酬","La estación pagó el encargo","A estação pagou pelo serviço","ステーションから報酬を受領"],
   ["The new batch is ready","Новая партия готова","新一批货做好了","Ya está listo el nuevo lote","Saiu mais um lote","新しいロットが完成"],
   ["New batch · %s","Выпуск · %s","新一批 · %s","Nuevo lote · %s","Novo lote · %s","今回の生産 · %s"],

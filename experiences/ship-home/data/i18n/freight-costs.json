@@ -1,0 +1,18 @@
+[
+ ["≈%d cr net round trip","За круг ≈%d кр. чистыми","往返净赚约 %d 点","≈%d cr netos ida y vuelta","≈%d cr líquidos com a volta","往復の手取り 約%d cr"],
+ ["≈%d cr left · %d to loan","≈%d кр. тебе · %d банку","约得 %d 点 · 还款 %d 点","≈%d cr para ti · %d al banco","≈%d cr para você · %d ao banco","手取り 約%d cr · 返済 %d cr"],
+ ["Net at delivery · %d cr","Доход к моменту сдачи · %d кр.","交货净赚 %d 点","Neto al entregar · %d cr","Líquido na entrega · %d cr","納品時の手取り · %d cr"],
+ ["Fuel used · %s (%d cr)","Потрачено топлива · %s (%d кр.)","燃料消耗 · %s（%d 点）","Combustible · %s (%d cr)","Combustível · %s (%d cr)","消費燃料 · %s（%d cr）"],
+ ["Round-trip estimate · %d cr net","Прогноз туда и обратно · %d кр.","预计往返净赚 %d 点","Previsión ida y vuelta · %d cr netos","Previsão de ida e volta · %d cr líquidos","往復の見込み手取り · %d cr"],
+ ["Delivery estimate · %d cr net","Прогноз за рейс · %d кр.","预计交货净赚 %d 点","Previsión al entregar · %d cr netos","Previsão na entrega · %d cr líquidos","納品時の見込み手取り · %d cr"],
+ ["Ship funds at delivery · %d cr","На борту после сдачи · %d кр.","交货后船上余款 · %d 点","Fondos a bordo al entregar · %d cr","Saldo a bordo na entrega · %d cr","納品後の船内残高 · %d cr"],
+ ["No pump on this leg. Refuel before accepting.","По пути нет заправки. Сначала пополни бак.","途中无法加油，接单前请加满油。","Sin surtidor en ruta. Reposta antes de aceptar.","Sem posto nesse trecho. Abasteça antes de aceitar.","途中で給油できません。受注前に給油してください。"],
+ ["Refuel first · %d cr","Сначала заправься на %d кр.","先加油 · %d 点","Reposta primero · %d cr","Abasteça antes · %d cr","先に給油 · %d cr"],
+ ["%d cr","%d кр.","%d 点","%d cr","%d cr","%d cr"],
+ ["Original fee %d + supplement %d cr","По договору %d + доплата %d кр.","原报酬 %d + 补贴 %d 点","Contrato %d + suplemento %d cr","Contrato %d + adicional %d cr","契約 %d + 補助 %d cr"],
+ ["≈%d min incl. pickup","≈%d мин с погрузкой","含取货约 %d 分钟","≈%d min con recogida","≈%d min com coleta","集荷込みで約%d分"],
+ ["≈%d min round trip","≈%d мин туда и обратно","往返约 %d 分钟","≈%d min ida y vuelta","≈%d min ida e volta","往復約%d分"],
+ ["≈%d cr after fuel","После заправки ≈%d кр.","扣除燃料约 %d 点","Tras repostar ≈%d cr","Após abastecer ≈%d cr","燃料代を引いて約%d cr"],
+ ["%d cr after fuel","После заправки %d кр.","扣除燃料后 %d 点","Tras repostar %d cr","Após abastecer %d cr","燃料代を引いて%d cr"],
+ ["Loan payment %d cr","В счёт ссуды %d кр.","还款 %d 点","Cuota del préstamo %d cr","Parcela %d cr","返済 %d cr"]
+]

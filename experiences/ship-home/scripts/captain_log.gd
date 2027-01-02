@@ -28,7 +28,7 @@ func category(row:Dictionary)->Array:
 
 func _draw():
  if not visible or pc.page!=pc.LOGBOOK or pc.items.is_empty():return
- archive(Services.t("Captain’s log"),"list",pc.latest_label.text)
+ archive(Services.t("Captain’s log"),"list",pc.TradePanel.address(pc.latest_label.text))
  var row:Dictionary=pc.items[pc.index]
  var kind:=category(row)
  var ink:Color=kind[2]
@@ -40,9 +40,10 @@ func _draw():
  var divided:bool=chart or row.has("trip") or row.has("receipt") or row.has("letter") or row.id=="delivery-log"
  P.print_at(self,Vector2(165,176),Services.t(pc.title.text),409 if divided else 970,31,P.DARK,0,1000)
  var span:=489. if divided else 1106.
- P.lines(self,Rect2(84,201,span,63),pc.figures.text,21,ink)
+ var settled:=row.has("haul_record")
+ P.lines(self,Rect2(84,201,span,63),pc.desk.t("Delivery complete") if settled else pc.figures.text,21,ink)
  draw_dashed_line(Vector2(83,270),Vector2(83+span,270),P.RULE,2.,7.)
- P.lines(self,Rect2(84,282,span,145),pc.description.text,20,P.DARK)
+ P.lines(self,Rect2(84,282,span,145),pc.description.text,25 if settled else 20,P.HEAD if settled else P.DARK)
  if not chart and divided:
   P.card(self,Rect2(611,151,592,257),ink.lerp(P.CREAM,.89),23,false)
   if row.has("letter"):
@@ -56,19 +57,20 @@ func _draw():
     P.print_at(self,at+Vector2(183,57),str(count),58,30,ink,HORIZONTAL_ALIGNMENT_RIGHT)
   elif row.id=="delivery-log":
    var count:=0;var paid:=0
-   for entry in w.deliveries:
+   var records:Array=row.get("records",w.deliveries)
+   for entry in records:
     if entry.family=="passengers":count+=1
     paid+=int(entry.get("paid",0))
    centered(908,214,Services.t("Recorded payments"),515,22,P.MUTED)
    centered(908,293,Services.t("%d cr")%paid,510,51,HONEY)
-   centered(908,361,Services.t("%d freight   ·   %d passenger runs")%[w.deliveries.size()-count,count],522,23)
+   centered(908,361,Services.t("%d freight   ·   %d passenger runs")%[records.size()-count,count],522,23)
   else:
    var data:Dictionary=row.get("trip",row.get("receipt",{}))
    var source:int=data.get("origin",data.get("source"))
-   journey(Rect2(636,187,534,111),w.R.CONTACTS[source].name,w.R.CONTACTS[data.dest].name,ink)
+   journey(Rect2(636,187,534,111),pc.Quay.place(pc,source),pc.Quay.place(pc,data.dest),ink)
    var units:int=data.get("seats",data.get("units",0))
    var value:=Services.t("%d seats" if row.has("trip") or data.get("family")=="passengers" else "%d units")%units
-   if data.has("paid"):value+="   ·   +"+Services.t("%d cr")%data.paid
+   if data.has("paid") and not settled:value+="   ·   +"+Services.t("%d cr")%data.paid
    elif data.has("fare"):value+="   ·   "+Services.t("%d cr on arrival")%data.fare
    centered(907,357,value,529,24,ink)
  for i in buttons.size():
@@ -84,7 +86,7 @@ func _draw():
   P.print_at(self,r.position+Vector2(r.size.x-70,40),"%02d"%(first+i+1),48,16,P.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
   if entry.has("receipt"):
    var receipt:Dictionary=entry.receipt
-   P.print_at(self,r.position+Vector2(19,81),w.R.CONTACTS[receipt.dest].name,r.size.x-38,21,P.DARK)
+   P.print_at(self,r.position+Vector2(19,81),pc.Quay.place(pc,receipt.dest),r.size.x-38,21,P.DARK)
    var value:String=entry.name+"  ·  "+("+"+Services.t("%d cr")%receipt.paid if receipt.has("paid") else str(receipt.outcome))
-   P.print_at(self,r.position+Vector2(19,111),value,r.size.x-38,18,tint)
+   P.print_at(self,r.position+Vector2(19,111),entry.name if active and settled else value,r.size.x-38,18,tint)
   else:P.lines(self,Rect2(r.position+Vector2(19,60),Vector2(r.size.x-38,65)),Services.t(entry.name),21,P.DARK)

@@ -1,0 +1,9 @@
+[
+  ["Ore for the yard","Руда для верфи","船厂收矿","Mineral para el astillero","Minério para o estaleiro","造船所の鉱石依頼"],
+  ["Mine any matching vein on a spacewalk.","Выйди в космос. Подойдёт любая жила этой руды.","出舱开采，任意同种矿脉都行。","Sal al espacio y extrae el mineral de cualquier veta de ese tipo.","Saia da nave e extraia o minério de qualquer veio desse tipo.","船外に出て、指定の鉱石が採れる鉱脈を選ぼう。どれでもいい。"],
+  ["Dock at %s for automatic handover and payment.","Вернись на верфь · %s. При швартовке груз примут и оплатят.","在%s靠泊后自动交货并收款。","Atraca en %s. La entrega y el pago son automáticos.","Atraque em %s. A entrega e o pagamento são automáticos.","%sに入港すると自動で納品され、報酬が入る。"],
+  ["1 per vein. A Bison with a working sorter collects 2.","С жилы — 1 ед. На Bison с исправным сортировщиком — 2.","每条矿脉采集 1 份。分选机正常的 Bison 可采集 2 份。","1 por veta. Un Bison con el separador en buen estado extrae 2.","1 por veio. O Bison com o separador funcionando extrai 2.","鉱脈ごとに1個。選別機が正常なBisonなら2個。"],
+  ["Sealed · %d/%d","Под пломбой · %d/%d","已封存 · %d/%d","Precintado · %d/%d","Lacrado · %d/%d","封印済み · %d/%d"],
+  ["Sealed for %s. Handed over on docking. Cannot be sold.","Получатель · %s. Груз примут при швартовке. Продать его нельзя.","交给%s的封存货物。靠泊时自动交货，不能出售。","Carga para %s. Se entrega al atracar. No se puede vender.","Carga para %s. A entrega é automática ao atracar. Não pode ser vendida.","%s宛ての封印貨物。入港時に自動で納品される。売却不可。"],
+  ["Delivered to the yard · %s","Верфь приняла груз · %s","已交付船厂 · %s","Entregado al astillero · %s","Entregue ao estaleiro · %s","造船所に納品済み · %s"]
+]

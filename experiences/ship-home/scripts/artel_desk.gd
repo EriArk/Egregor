@@ -36,6 +36,7 @@ static func plan_reason(why:String) -> String:
  if why.begins_with("Wait for fuel at "):
   return t("Waiting for fuel · %s")%port_text(why.trim_prefix("Wait for fuel at "))
  match why:
+  "fund":return t("This order is on hold.")
   "Waiting for the agreed fuel rate.":return t("Fuel costs more than the contract allows.")
   "Waiting for the buyer to need a full lot.":return t("The buyer doesn’t need a full lot yet.")
   _:return t(why)
@@ -112,6 +113,18 @@ static func route(pc,dest:int) -> void:
  if pc.local_port()==dest:return
  row(pc,"plot/"+str(dest),Outside.port(dest),"course",t("Set destination"),t("Plot a course to this port on your ship’s chart."),t("Plot a course"),"",{"dest":dest})
 
+# Use the same amount on the selected tab, the shelf and the confirmation.
+static func reward(row:Dictionary) -> int:
+ var d:Dictionary=row.data
+ match row.id.get_slice("/",0):
+  "self":return A.Income.owner(d)
+  "staff":return A.Income.owner(d)-d.income.pack
+  "supply","dispatch":return d.reward
+ return d.get("reward",0)
+
+static func reading(row:Dictionary) -> bool:
+ return row.id.get_slice("/",0) in ["self","staff","supply",Outside.Shop.CARRY,Outside.Shop.CREW] and row.why.is_empty()
+
 static func populate(pc) -> void:
  var w=pc.ship.flight.avionics.world
  var shop=w.company
@@ -154,7 +167,7 @@ static func populate(pc) -> void:
    t("%s → %s · %d s")%[t(shop.person("pilot").name),name_at(f.target),remaining],
    t("Recall ends the series. You keep the cargo. No refund for pilot or fuel.") if can else t("Your pilot will bring the ship back to %s.")%name_at(f.yard),"Recall ship" if can else "")
  if not deal.is_empty():
-  var active:=t("Next check within 10 s") if o.is_empty() else t("Packed · Ready to fly")
+  var active:=t("Preparing the next shipment") if o.is_empty() else t("Packed · Ready to fly")
   if not f.is_empty():active=t(PHASES[f.phase])
   elif o.get("stage")=="packing":active=t("Packing · %d s")%(o.due-w.now)
   else:
@@ -165,29 +178,36 @@ static func populate(pc) -> void:
    t("Stop the series to free the ship. You can still deliver an order in progress."),
    "Stop repeat trips","",deal)
  elif f.is_empty() and o.is_empty():
+  var before_offers:int=pc.items.size()
   for dest:int in w.PORTS:
    var offer:Dictionary=shop.quote(w,dest)
    if offer.is_empty():continue
-   var summary:=t("%s × %d · %d cr on delivery")%[item,offer.units,offer.pay]
-   var work:=t("The buyer covers %d cr for the goods. Pack at %s and decide who flies.")%[offer.raw,name_at(b.home)]
-   row(pc,"self/"+str(dest),name_at(dest)+"   ·   "+Outside.price(offer.pay),"cargo",summary,work,t("Pack it myself"),t("Come back to your workshop to pack this order.") if not home else "",offer)
+   var reward:int=shop.owner_return(offer)
+   var summary:=t("%s × %d · %d cr on delivery")%[item,offer.units,reward]
+   var work:=t("Pack the crates here and deliver them to %s.")%name_at(dest)
+   var blocked:=t("Come back to your workshop to pack this order.") if not home else ""
+   if not w.authority.covers(A.Income.reserve(offer.income,true)):blocked=plan_reason("fund")
+   row(pc,"self/"+str(dest),name_at(dest)+"   ·   "+Outside.price(reward),"cargo",summary,work,t("Pack it myself"),blocked,offer)
    if b.hand:
     var stop:=t("Raise the cap to pay for a shift.") if b.limit<A.SHIFT else t("Put enough in the till for one shift.") if b.cash<A.SHIFT else ""
+    if not w.authority.covers(A.Income.reserve(offer.income,false)):stop=plan_reason("fund")
+    reward-=offer.income.pack
+    summary=t("%s × %d · %d cr on delivery")%[item,offer.units,reward]
     row(pc,"staff/"+str(dest),t("Packing · %s")%t(shop.person("hand").name)+"   ·   "+name_at(dest),"friends",summary,
-     t("Pay %d cr for one shift now. When the crates are ready, choose who delivers them.")%A.SHIFT,"Order shift · %d cr"%A.SHIFT,stop,offer)
+     t("%s will pack the crates for %d cr. You make the delivery.")%[t(shop.person("hand").name),A.SHIFT],"Order shift · %d cr"%A.SHIFT,stop,offer)
     var terms:Dictionary=shop.terms(w,pc.ship.store,dest)
     if not terms.is_empty():
      row(pc,"supply/"+str(dest),t("Supply route · %s")%name_at(dest),"course",
-      t("%s × 2 · %d cr net per trip")%[item,terms.pay-terms.ceiling],
-      t("Reserve %s for %d trips. Up to %d cr per trip comes from the till. The crew waits for a full order.")%[A.Fleet.MODELS[terms.hull].title,A.TRIPS,terms.ceiling],
+      t("%s × %d · %d cr on delivery")%[item,terms.get("units",2),terms.reward],
+      t("%s will make %d trips. The workshop pays up to %d cr per trip.")%[A.Fleet.MODELS[terms.hull].title,A.TRIPS,terms.ceiling],
       "Sign for %d trips"%A.TRIPS,plan_reason(terms.reason),terms)
-  if pc.items.is_empty():
+  if pc.items.size()==before_offers:
    var empty:bool=w.exportable(b.home,shop.good(w))<=2
    row(pc,"empty",t("Waiting for stock") if empty else t("No open orders"),"cargo",item,
     t("What’s left is set aside for the locals and for freight already promised.") if empty else t("Nearby buyers may be well stocked or short of cash. Try again after the next shift."),t("Refresh orders"))
   if not home:route(pc,b.home)
  elif f.is_empty():
-  var label:=t("%s × %d · %d cr due")%[item,o.units,o.pay]
+  var label:=t("%s × %d · %d cr due")%[item,o.units,shop.owner_return(o)]
   if o.stage=="packing":
    row(pc,"packing",t("Packing · %s")%t(shop.person("hand").name),"cargo",label,
     t("%s · Ready in %d s. No need to wait on the quay.")%[depot,o.due-w.now],"")
@@ -197,8 +217,8 @@ static func populate(pc) -> void:
    var plan:Dictionary=shop.estimate(w,pc.ship.store)
    if not plan.is_empty():
     row(pc,"dispatch",t("Send ship · %s")%A.Fleet.MODELS[plan.hull].title,"ship",
-     t("Fuel %d cr · Pilot %d cr · Net %d cr")%[plan.cost-A.PILOT,A.PILOT,o.pay-o.spent-plan.cost],
-     t("Round trip via %s. Recall before handover saves the cargo. You still pay for the whole flight.")%name_at(o.dest),
+     t("%s × %d · %d cr on delivery")%[item,o.units,plan.reward],
+     t("Send %s with the cargo. The workshop pays %d cr.")%[t(shop.person("pilot").name),plan.cost],
      "Dispatch · %d cr"%plan.cost,plan_reason(plan.reason),plan)
    else:
     row(pc,"yard",t("A ship for the pilot"),"ship",t("Fleet registry"),t("Your pilot needs a second ship. Park one at a yard in your workshop’s region and hire at the home port."),"")
@@ -216,13 +236,15 @@ static func populate(pc) -> void:
    "" if b[job] else L.t("Hire %s","services-paper")%t(person.name),reason if not b[job] else "",person)
  for verb in ["Deposit","Withdraw"]:
   var deposit:bool=verb=="Deposit"
-  var amount:=mini(20,w.captain_credits if deposit else b.cash)
+  var available:int=mini(A.LIMITS.back(),w.captain_credits) if deposit else shop.withdrawable()
+  var amount:=mini(20,available) if deposit else available
   var why:=""
   if not amount:why=t("Your wallet has no local credits.") if deposit else t("The till is empty.")
+  if not deposit and not amount and b.cash:why=A.Income.t("Crew pay is set aside for this trip.")
   var options:=[]
   for n in [1,5,10,20]:
-   if n<amount:options.append(n)
-  options.append(amount)
+   if n<available:options.append(n)
+  options.append(available)
   row(pc,verb,L.t(verb,"services-paper"),"bag",t("Wallet → Till") if deposit else t("Till → Wallet"),
    L.t("Transfers use local credits only.","services-paper"),verb+" %d cr"%amount,why,{"choices":options,"amount":amount})
  row(pc,"cap",t("Spending cap"),"tune",t("%d cr per order")%b.limit if b.limit else t("Paid work paused"),

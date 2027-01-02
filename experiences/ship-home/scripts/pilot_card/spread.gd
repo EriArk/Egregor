@@ -90,7 +90,7 @@ static func _text(c: Control, box: Rect2, words: String, px: int, ink := P.INK,
 		y += height
 
 
-func paint(c: Control, book: Entries, portrait: Texture2D, state: Dictionary, rows: Array, saving: bool) -> void:
+func paint(c: Control, book: Entries, portrait: Texture2D, state: Dictionary, rows: Array, saving: bool, receipt := {}) -> void:
 	_focus = state.focus
 	_hot = state.hot
 	_areas = state.targets
@@ -103,7 +103,7 @@ func paint(c: Control, book: Entries, portrait: Texture2D, state: Dictionary, ro
 		P.Icons.draw(c, TAB_ICONS[i], area.position + Vector2(24, P.TAB_HEIGHT * 0.5), 23, ink)
 		_text(c, area.grow_individual(-43, 0, -14, 0), Entries.caption(Entries.TABS[i]), 22, ink, 950)
 	if state.page == "card":
-		_face(c, book, portrait, rows)
+		_face(c, book, portrait, rows, receipt)
 	else:
 		_list(c, book, state, rows)
 		_inspect(c, rows[state.index], saving)
@@ -111,7 +111,7 @@ func paint(c: Control, book: Entries, portrait: Texture2D, state: Dictionary, ro
 	P.legend(c, state.hints, STRIP)
 
 
-func _face(c: Control, book: Entries, portrait: Texture2D, rows: Array) -> void:
+func _face(c: Control, book: Entries, portrait: Texture2D, rows: Array, receipt: Dictionary) -> void:
 	var permanent := book.form == "pilot"
 	var tone := Seal.BINDING if permanent else Seal.COPPER
 	P.page_heading(c, P.CATALOGUE, "ticket", book.heading(), not permanent)
@@ -144,7 +144,11 @@ func _face(c: Control, book: Entries, portrait: Texture2D, rows: Array) -> void:
 		_metric(c, RIGHT, Entries.t("Rank"), Career.rank_letter(book.rank), Seal.tone(book.rank))
 		_metric(c, RIGHT + 211, Entries.t("Applied baseline"), Career.rank_letter(book.applied), P.HEAD)
 		var due := Entries.t("General · %s") % book.general if book.general != "" else Entries.t("No general procedure due")
-		_text(c, Rect2(RIGHT, 201, WIDTH, 32), due, 21, P.GOLD if book.general != "" else P.MUTED)
+		var note := str(receipt.get("note", ""))
+		if note != "" and book.general == "":
+			_text(c, Rect2(RIGHT, 201, WIDTH, 32), note, 21, P.HEAD)
+		else:
+			_text(c, Rect2(RIGHT, 201, WIDTH, 32), due, 21, P.GOLD if book.general != "" else P.MUTED)
 	else:
 		P.page_heading(c, P.INSPECTOR, "course", Entries.t("Academy"))
 		var done := Entries.t("Completed · %d / %d") % [book.progress.done, book.progress.total]
@@ -160,6 +164,10 @@ func _face(c: Control, book: Entries, portrait: Texture2D, rows: Array) -> void:
 		_text(c, Rect2(r.position + Vector2(17, 53), r.size - Vector2(34, 60)), row.sub, 21, P.MUTED, 850, 2)
 	if rows.size() == 3 and rows[2].sub != "":
 		_text(c, Rect2(RIGHT, 480, WIDTH, 55), rows[2].sub, 20, P.ROSE, 900, 2)
+	elif permanent and receipt.has("balance"):
+		# The top right tab covers the stock shop balance. Use the quiet
+		# allowance row while the yard is handing over the new card.
+		_text(c, Rect2(RIGHT, 485, WIDTH, 41), receipt.balance, 22, P.HEAD)
 	elif permanent:
 		_text(c, Rect2(RIGHT, 485, WIDTH, 41), Entries.t("All fields · %d upgrades left") % book.rights, 20, P.MUTED)
 	if rows.size() == 3:

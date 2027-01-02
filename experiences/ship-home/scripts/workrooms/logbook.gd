@@ -69,7 +69,7 @@ static func row(h, past := false) -> Dictionary:
 	var tip := t("%s · Wharf workshop") % from
 	var contact := t("Packing bench · %s") % hand
 	var note := t("I need a hand on the quay at %s. You pack, I pay. Then tell me if you want the flight as well. If you don’t, I’ve got a pilot here.") % from
-	var lead := t("I’ll show you the books. You’d be surprised how little of a big fee is left once you’ve paid for the flight home.")
+	var lead := D.income("Ask at the packing bench. New orders come in as ships arrive.")
 	var footer := ""
 	var ink := "bench"
 	if past:
@@ -86,7 +86,7 @@ static func row(h, past := false) -> Dictionary:
 		contact=t("Pilot · %s") % pilot
 		tip=t("Helm · Contacts · %s") % pilot
 		note=t("I pocketed my pay for the packing. The crates are bound for %s. The pilot checked my knots and asked who’d taught me to tie them.") % D.port(record.dest) if record.phase in ["pickup","outbound"] else t("The pilot’s bringing the crates back. Once they’re on the wharf, I can collect them myself. Nobody’s refunding the fuel.")
-		lead=t("I’d like to know whether that was a compliment. The wharf will pay for the return leg even if I call the ship back.") if record.phase in ["pickup","outbound"] else t("The owner’s limit is %d cr per order.") % D.Shop.FLOAT
+		lead=t("I’d like to know whether that was a compliment. The wharf will pay for the return leg even if I call the ship back.") if record.phase in ["pickup","outbound"] else t("The pilot is coming back. Once the crates are ashore you can take them yourself.")
 	elif record.get("stage","")=="aboard":
 		goal=record.dest
 		ink="aboard"
@@ -96,10 +96,10 @@ static func row(h, past := false) -> Dictionary:
 		lead=t("You’ve already been paid for packing. The delivery to %s is still worth %d cr.") % [D.port(goal),D.Shop.delivery_fee(w,source,w.workshop.book.order)]
 	elif record.has("stage"):
 		note=t("The crates are still at %s. I can collect them at the packing bench or ask for another flight. I won’t get paid twice for tying the same knot.") % from
-		lead=t("The owner’s limit is %d cr per order.") % D.Shop.FLOAT
+		lead=t("You’ve already been paid for packing. The delivery to %s is still worth %d cr.") % [D.port(record.dest),D.Shop.delivery_fee(w,source,w.workshop.book.order)]
 	elif h.passage_site()==source and D.beside(h,source) and w.workshop.orders(w,source).is_empty():
 		note=t("Every crate on this wharf already has an address. Try the next island, or come back after the buyers have used up a delivery.")
-		lead=t("I’ll show you the books. You’d be surprised how little of a big fee is left once you’ve paid for the flight home.")
+		lead=D.income("Ask at the packing bench. New orders come in as ships arrive.")
 	return {"key":KEY,"title":t("Someone else’s trade"),"art":"workshop","ink":ink,"workshop":true,"history":past,
 		"goal":goal,"pay":0,"tip":tip,"steps":[[tip,past]],"drop":"","locked":"","contact":contact,
 		"note":note,"lead":lead,"footer":footer,"pilot":h.profile,"session":h.store.pilot.get_instance_id(),

@@ -12,12 +12,15 @@ const DIRECTIONS=[Vector3i.BACK,Vector3i.FORWARD,Vector3i.LEFT,Vector3i.RIGHT,Ve
 const ROOMS=["Exchange","Coolant","Observatory","Relay","Stores"]
 const PREFIX=["Garnet","Rime","Oriel","Morrow","Indigo","Pale","Kestrel","Mica"]
 
-static func build(chart:Array,names:Array,salt:="") -> Array:
+static func build(chart:Array,names:Array,salt:="",first_sector:=0) -> Array:
  var result:=[]
  var reserved:=chart.duplicate()
- for region in names.size():
+ for region in range(first_sector,names.size()):
   var root:=VERSION+str(names[region])+"/"+salt
   var anchors:=Space.anchors(chart,region,root)
+  # Newly settled regions can have a working gate and inhabited islands
+  # before any ruin is catalogued. Use a distinct island as the third fix.
+  if anchors.is_empty():anchors=Space.anchors(chart,region,root,"island")
   if anchors.is_empty():continue
   for slot in 4:
    var key:=root+"/"+str(slot)

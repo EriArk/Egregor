@@ -24,6 +24,7 @@ var f
 var helm_art:ShipInterior
 var a
 var pilot
+var coach
 var page:=""
 var cursor:=0
 var approach_contact:=-1
@@ -437,7 +438,7 @@ func tick(dt:float,active:bool) -> void:
    open("Contacts")
   if scanner.visible:scan()
   faces.refresh()
-  canopy.instruction="" if page=="Landing" or stowing_landing else next_action()
+  canopy.instruction="" if page=="Landing" or stowing_landing else flight_hint()
   refresh()
 
 func shortcut(action:String) -> String:
@@ -465,6 +466,36 @@ func shortcut(action:String) -> String:
   "lock":return _pilot_button(JOY_BUTTON_LEFT_SHOULDER)+" + "+_pilot_button(JOY_BUTTON_X)
  return ""
 
+# Decide between the actual ribbon and passive glass text. An interruption
+# never changes the lesson, the control map or the pilot's touch target.
+func glass_first() -> bool:
+ if f.remote_helm or a.incoming>0 or (a.retaliation>0 and a.retaliation<3.) or a.raid.pulling or a.flare_time>0 or a.hull<=0:return true
+ if a.deployed and a.CATALOG[a.target].kind=="hostile":return true
+ if a.charge>0 or a.transit>0:return true
+ if f.mode!=f.Mode.FLYING or f.autopilot.active():return false
+ if coach and coach.pilot_advice():return false
+ # A routine task must yield to a contact, a drive interlock or short final.
+ return f.guiding_to_pad() or f.guidance.contact_intent(f)!="" or a.blocker("jump" if a.route>=0 else "cruise")!=""
+
+func ribbon_active() -> bool:
+ return coach and coach.is_visible_in_tree() and not coach._covered() and not glass_first()
+
+func flight_hint(assist_drive:=false,forward:=false) -> String:
+ if a.incoming>0 or f.remote_helm:return next_action()
+ if a.charge>0 or a.transit>0:
+  return Orders.drive(self,true) if forward and a.charge>0 and not f.autopilot.active() else next_action()
+ if f.mode==f.Mode.FLYING and ribbon_active():return ""
+ if forward and f.autopilot.active():
+  return shortcut("land")+"  "+Orders.t("Manual helm")
+ # No continuous exit reminder on a clear, powered leg to a local pad.
+ if a.cruise and f.mode==f.Mode.FLYING and not f.autopilot.active() and f.throttle>0 and a.route<0 \
+  and a.enabled[0] and a.enabled[4] and a.recovery_blocker()=="" and a.raid.block()=="" \
+  and not a.deployed and f.autopilot.mark_sector<0 and a.target==f.Regions.BERTH_CONTACT[f.destination] \
+  and a.CATALOG[a.target].sector==a.sector and a.fuel>=f.autopilot.RESERVE and not f.guiding_to_pad():
+  var to_pad:Vector3=(f.landing_point(f.destination)-f.location).slide(Vector3.UP)
+  if to_pad.length()>f.Regions.CRUISE_BRAKE_AT and (-f.attitude.z).dot(to_pad.normalized())>=.95:return ""
+ return Orders.drive(self,a.route>=0) if assist_drive else next_action()
+
 func next_action() -> String:
  var operate:=shortcut("land")
  if a.incoming>0:
@@ -476,7 +507,7 @@ func next_action() -> String:
  if f.mode==f.Mode.DEPARTING:return Orders.t("Launching")
  if f.mode==f.Mode.LANDING:return operate+"  "+f.landing.t("Cancel landing")
  if a.transit>0:return Orders.t(a.shift_phase())+" · "+a.SECTORS[a.route]
- if f.autopilot.active():return "Auto · "+f.autopilot.phase+" · "+f.autopilot.title(a)+"    "+operate+"  Manual"
+ if f.autopilot.active():return Orders.t("Auto")+" · "+f.autopilot.display_phase()+" · "+f.autopilot.display_title(a)+"    "+operate+"  "+Orders.t("Manual helm")
  if a.optical.time>=0.:return "Flashing navigation lights"
  if a.charge>0:return Orders.charging(a)+"    "+Orders.drive(self,true)
  if a.reply_time>0 and a.reply.begins_with("Arrived"):return Orders.feedback(a.reply)
@@ -493,7 +524,7 @@ func next_action() -> String:
   var cell:int=a.world.survey.guiding_cell(f)
   if cell>=0:return "Strip %d / %d · Normal thrust"%[1+floori(float(cell)/a.world.survey.SIDE),a.world.survey.SIDE]
   if a.course_vector().length()<2:return "Waypoint reached"
-  return f.autopilot.title(a)+" · "+a.Regions.range_text(a.course_vector().length())
+  return f.autopilot.display_title(a)+" · "+f.autopilot.distance(a.course_vector().length())
  if a.eva_stop(a.target):
   if a.range_to(a.target)<10.:return "Brake to a stop" if f.velocity.length()>1. else "Stand   ·   Stations → Spacewalk"
   return "EVA rendezvous   ·   "+a.Regions.range_text(a.range_to(a.target))
@@ -1193,6 +1224,13 @@ func paint(c:Control,side:int) -> void:
    for i in radio_text.lines.size():
     var baseline:=347 if radio_text.lines.size()==1 else 335+i*19
     c.draw_string(face,Vector2(13,baseline),radio_text.lines[i],HORIZONTAL_ALIGNMENT_LEFT,574,radio_text.px,NAV_BLUE)
+ elif page=="Drive" and coach and not a.cruise and coach.ship.day.trial.active():
+  # Only the requested checklist shows the two estimates. Never insert
+  # rows into the control list or cover the radio and missile feedback.
+  var card:Dictionary=coach.ship.day.trial.card()
+  if card.get("action")=="cruise":
+   panel_label(c,13,335,card.hint.get_slice("\n",0),MINT,17,574)
+   panel_label(c,13,355,card.hint.get_slice("\n",1),NAV_BLUE,17,574)
 
 func _landing_panel(c:Control)->void:
  var pad=f.landing

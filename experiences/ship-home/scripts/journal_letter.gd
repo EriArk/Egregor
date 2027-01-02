@@ -26,13 +26,18 @@ func t(source:String)->String:
 
 # The parent journal retains the actual replay offer, amount and actions.
 # Paint on the right-hand page above its existing Back / Start replay row.
-func draw_replay(intro:String,credits:int):
+func draw_replay(intro:String,credits:int,lift:=0):
  Paper.card(journal,Rect2(680,117,461,332),Paper.CREAM,22)
  Paper.Icons.draw(journal,"refresh",Vector2(716,155),27,TEAL)
  Paper.print_at(journal,Vector2(744,164),t("Replay story?"),376,27,Paper.DARK)
  Paper.lines(journal,Rect2(700,187,420,144),intro,21,Paper.DARK)
- Paper.pill(journal,Rect2(698,338,423,48),Paper.SELECTED)
- Paper.print_at(journal,Vector2(711,370),t("+%d credits on success")%credits,397,21,TEAL,HORIZONTAL_ALIGNMENT_CENTER)
+ if lift>0 and lift!=credits:
+  Paper.pill(journal,Rect2(698,330,423,60),Paper.SELECTED)
+  Paper.print_at(journal,Vector2(711,354),Language.t("Fly her there · +%d cr","orchard")%credits,397,20,TEAL,HORIZONTAL_ALIGNMENT_CENTER)
+  Paper.print_at(journal,Vector2(711,379),Language.t("Find her a lift · +%d cr","orchard")%lift,397,20,TEAL,HORIZONTAL_ALIGNMENT_CENTER)
+ else:
+  Paper.pill(journal,Rect2(698,338,423,48),Paper.SELECTED)
+  Paper.print_at(journal,Vector2(711,370),t("+%d credits on success")%credits,397,21,TEAL,HORIZONTAL_ALIGNMENT_CENTER)
  Paper.lines(journal,Rect2(701,394,419,51),t("Your original ending stays in History."),18,Paper.MUTED)
 
 func _ready():

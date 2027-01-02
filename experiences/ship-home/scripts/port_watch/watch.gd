@@ -25,11 +25,78 @@ var _hull := 0.0
 var _hull_lost := false
 var _last_turn := -1
 var _dirty := false
+var _commission := Orders.Commission.new()
+var _previous := -1
+var _start := {}
+var _roles := []
+var _helpers := {}
+var _wing_id := 0
+var _wing_peer := ""
+var _return_by := -1
+
+
+func covers_jackal() -> bool:
+	return _started and order().has("quiet")
+
+
+func _wing(h):
+	var f = h.flight
+	if not covers_jackal() or not f.avionics.plant.deployed or f.avionics.plant.fighter <= 0:
+		return null
+	if h.fighter.active and not h.fighter.crew_remote and h.fighter.flight_sector == f.avionics.sector:
+		return h.fighter
+	var wing = h.crew.get("wing")
+	if wing and wing.active and wing.crew_remote and wing.flight_sector == f.avionics.sector:
+		return wing
+	return null
+
+
+# Station IDs are live visit IDs, never owners of personal wallets. Only
+# count a contribution by the same station holder as at takeoff. The
+# captain's single contract cannot mint copies on other clients.
+func _station(h, slot: int, peer: String) -> bool:
+	if _roles.is_empty() or peer == "" or peer != _roles[slot] or peer == _roles[0]:
+		return false
+	return h.crew.duties(h.crew.roles)[slot] == peer
+
+
+func wing_disabled(f) -> void:
+	if not _patrol(f) or f.avionics.disabled_time <= 0 or f.avionics.npc_shield > 0:
+		return
+	var h = f.get_parent()
+	var wing = _wing(h)
+	if not wing:
+		return
+	var peer: String = h.crew.roles[3] if wing.crew_remote else ""
+	if wing.crew_remote and not _station(h, 3, peer):
+		return
+	_wing_id = wing.get_instance_id()
+	_wing_peer = peer
+	disabled(f)
+
+
+func recover(wing) -> void:
+	if _wing_id == 0 or wing.get_instance_id() != _wing_id or not wing.active or not wing.returning:
+		return
+	var h = wing.home
+	if _wing(h) != wing or not _retained(h) or (wing.crew_remote and not _station(h, 3, _wing_peer)):
+		return
+	_helpers.kite = true
+	_wing_id = 0
+	_wing_peer = ""
 
 
 func clear() -> void:
 	if job.is_empty():
 		return
+	_commission.release()
+	_previous = -1
+	_start = {}
+	_roles = []
+	_helpers = {}
+	_wing_id = 0
+	_wing_peer = ""
+	_return_by = -1
 	_dirty = true
 	job = ""
 	handover = {}
@@ -48,7 +115,7 @@ func clear() -> void:
 
 
 func order() -> Dictionary:
-	return Orders.LINES[job]
+	return Orders.jobs[job]
 
 
 func point() -> int:
@@ -60,13 +127,17 @@ func final_leg() -> bool:
 
 
 func book(h, key: String) -> bool:
-	if job != "" or not Orders.LINES.has(key) or not Orders.available(h, key).is_empty():
+	if job != "" or not Orders.jobs.has(key) or not Orders.available(h, key).is_empty():
 		return false
 	var f = h.flight
-	var origin: int = Orders.LINES[key].path.front()
+	var origin: int = Orders.jobs[key].path.front()
 	if f.mode != f.Mode.BERTH or f.berth != h.store.berth or R.BERTH_CONTACT[f.berth] != origin \
-			or f.avionics.sector != R.CONTACTS[origin].sector or f.avionics.world.record.marks.has(Orders.PREFIX + key):
+			or f.avionics.sector != R.CONTACTS[origin].sector:
 		return false
+	var rate := Orders.Rates.quote(key)
+	if not rate.is_empty() and not _commission.reserve(f.avionics.world, "combat/port/" + key, rate):
+		return false
+	_previous = f.avionics.world.record.marks.get(Orders.PREFIX + key, -1)
 	_stamp = Orders.Identity.local(h)
 	_model = f.hull_type
 	job = key
@@ -78,13 +149,15 @@ func _retained(h) -> bool:
 	var f = h.flight
 	var w = f.avionics.world
 	if Orders.Identity.local(h) != _stamp or f.hull_type != _model or not h.store.pilot.course.graduated \
-			or order().seats > w.seat_limit or w.record.marks.has(Orders.PREFIX + job) \
-			or f.expedition.away() or f.expedition.pending >= 0 or Orders.other_work(h):
+			or order().seats > w.seat_limit or w.record.marks.get(Orders.PREFIX + job, -1) != _previous \
+			or f.expedition.away() or f.expedition.pending >= 0 or Orders.other_work(h, job):
+		return false
+	if job == Orders.Rates.RESCUE and (w.replays.has(w.Replay.LARK) or w.rescue_story == "declined"):
 		return false
 	if not _started:
 		return f.berth == h.store.berth and R.BERTH_CONTACT[f.berth] == order().path.front()
 	return h.walker.seated and not h.walker.helm_transfer.active and not f.autopilot.active() \
-		and not h.fighter.active and not h.eva.active and not f.avionics.plant.deployed
+		and not h.eva.active and ((not h.fighter.active and not f.avionics.plant.deployed) or _wing(h) != null)
 
 
 # Called by the host before flight, also when EVA/Kite would skip Flight.tick.
@@ -92,7 +165,9 @@ func _retained(h) -> bool:
 func check(f) -> bool:
 	if job != "" and (not _retained(f.get_parent()) or (not _started and f.mode != f.Mode.BERTH)):
 		clear()
-	if _started and job == "crew_returned" and f.avionics.hull < _hull:
+	if _started and job == Orders.Rates.RESCUE and not final_leg() and f.avionics.world.rescue_story == "aboard":
+		_next()
+	if _started and f.avionics.hull < _hull:
 		_hull_lost = true
 	# Jackal and a local raid share ID 24 in Cinder. The encounter
 	# clock and recipient also restart on a sector/room change. A pair
@@ -101,10 +176,12 @@ func check(f) -> bool:
 		var a = f.avionics
 		if a.raid.active(a) or a.sector != R.CONTACTS[R.JACKAL].sector or a.hostile_id != R.JACKAL \
 				or a.watch.turn < _last_turn or a.disabled_time > 0 or a.cruise or a.transit > 0 \
-				or (engaged and a.incoming <= 0 and a.range_to(R.JACKAL) > 520.0):
+				or (engaged and a.incoming <= 0 and a.range_to(R.JACKAL) > 520.0 \
+				and (a.world.now > _return_by or a.range_to(R.JACKAL) > 720.0)):
 			engaged = false
 			defence = 0
 			_last_turn = -1
+			_return_by = -1
 			flown = 0.0
 	var sync := _dirty
 	_dirty = false
@@ -112,8 +189,10 @@ func check(f) -> bool:
 
 
 static func group(w, key: String) -> Array:
+	if key == Orders.Rates.RESCUE:
+		return []
 	var seats := []
-	var plan: Dictionary = Orders.LINES[key]
+	var plan: Dictionary = Orders.jobs[key]
 	var role := Orders.t("Lookout") if plan.has("quiet") else Orders.t("Navigator")
 	for i in plan.seats:
 		seats.append(w.Service.member(PREFIX + key, role if i == 0 else Orders.t("Flight technician"), i))
@@ -127,12 +206,14 @@ func roster(h) -> Array:
 	var w = h.flight.avionics.world
 	if job == "" or w.get_instance_id() != _stamp[3] or h.store.get_instance_id() != _stamp[4] \
 			or not h.store.pilot or h.store.pilot.get_instance_id() != _stamp[2] \
-			or w.record.marks.has(Orders.PREFIX + job) or w.passengers() > 0 or order().seats > w.seat_limit:
+			or w.record.marks.get(Orders.PREFIX + job, -1) != _previous or w.passengers() > 0 or order().seats > w.seat_limit:
 		return []
 	return group(h.flight.avionics.world, job)
 
 
 func _aboard(h) -> bool:
+	if job == Orders.Rates.RESCUE:
+		return true # Only the story itself can embark and deliver these two people.
 	for i in order().seats:
 		var id := PREFIX + job + "/" + str(i)
 		var rider: Variant = h.passengers.guests.get(id)
@@ -151,6 +232,10 @@ func launch(f) -> void:
 		return
 	_started = true
 	_hull = f.avionics.hull
+	if not _commission.rate.is_empty():
+		_start = Orders.Rates.reading(f.avionics)
+		if h.crew.get("roles"):
+			_roles = h.crew.duties(h.crew.roles)
 
 
 func _next() -> void:
@@ -163,7 +248,7 @@ func _next() -> void:
 # Only the collision-checked manual displacement, before Flight commits it.
 # A jump, a map pin or a moving target cannot supply the pilot's metres.
 func fly(f, start: Vector3, finish: Vector3) -> void:
-	if not _started or f.mode != f.Mode.FLYING or f.autopilot.active():
+	if not _started or job == Orders.Rates.RESCUE or f.mode != f.Mode.FLYING or f.autopilot.active():
 		return
 	var step := finish - start
 	if start != f.location or step.length_squared() > 100.0 or step.dot(f.velocity) <= 0:
@@ -189,10 +274,17 @@ func fly(f, start: Vector3, finish: Vector3) -> void:
 		if engaged or a.raid.active(a) or a.disabled_time > 0 or a.hostile_id != id or not a.enabled[2]:
 			return
 		if distance < 510.0 and inward > 0.0 and f.velocity.length() >= 1.0:
+			# An escort may come under fire during the eight-metre approach.
+			# Ignore missiles already inbound at the first measured step.
+			# defend() still requires a successful response after engagement.
+			var escort: bool = job in ["convoy_protected", "crew_returned", "corridor_secured"]
+			if escort and flown == 0.0:
+				_last_turn = a.watch.turn
 			flown += inward
 			if flown >= 8.0 and distance < 400.0:
 				engaged = true
-				_last_turn = a.watch.turn
+				if not escort or a.incoming <= 0.0:
+					_last_turn = a.watch.turn
 		return
 	if id == 7 and not a.enabled[2]:
 		return
@@ -222,7 +314,7 @@ func _patrol(f) -> bool:
 
 # Called exclusively inside the successful countermeasure / breakaway
 # branches, before incoming is cleared. A shield hit is not a defence.
-func defend(f, evaded: bool) -> void:
+func defend(f, evaded: bool, operator := "") -> void:
 	if not _patrol(f):
 		return
 	var a = f.avionics
@@ -237,6 +329,13 @@ func defend(f, evaded: bool) -> void:
 	elif a.incoming <= 0.0 or a.blocker("defend") != "":
 		return
 	_last_turn = a.watch.turn
+	# A real interception or breakaway earns a short return window.
+	# Crossing the perimeter on its own never supplies a defence.
+	_return_by = a.world.now + 8
+	if not evaded and _station(f.get_parent(), 2, operator):
+		_helpers.engineer = true
+	if job == Orders.Rates.HUNT:
+		return
 	defence |= EVADE if evaded else INTERCEPT
 	if job != "corridor_secured" or defence == (INTERCEPT | EVADE):
 		_next()
@@ -256,6 +355,8 @@ func guide(f) -> String:
 func _verdict(h, contact: Dictionary) -> String:
 	if not _started or not _retained(h) or not _aboard(h) or not Orders.allowed(h, job):
 		return Orders.t("Watch cancelled")
+	if _wing_id != 0 or h.flight.avionics.plant.deployed:
+		return Orders.Rates.t("Kite did not return")
 	if not final_leg() or point() != contact.target or (job == "convoy_protected" and not slowed):
 		return Orders.t("Route incomplete")
 	if order().has("quiet") and defence == 0:
@@ -283,13 +384,31 @@ static func _bulletin(line: Dictionary, target: int) -> String:
 func collect(h, contact: Dictionary, out) -> void:
 	if job == "":
 		return
+	var a = h.flight.avionics
+	var w = a.world
+	var key := Orders.PREFIX + job
+	# Preserve the result on the same physical lock. A failed write
+	# restores the previous mark and permits exactly that return to retry.
+	if handover.has("result") and w.record.marks.get(key, -1) != _previous:
+		return
 	handover.clear()
 	var problem := _verdict(h, contact)
 	if problem != "":
 		handover.text = Orders.title(job) + " · " + problem
 		return
-	var w = h.flight.avionics.world
-	var key := Orders.PREFIX + job
+	if job == Orders.Rates.RESCUE and (w.rescue_story != "delivered" or not w.record.marks.has("lark") \
+			or not out.has_result("evacuation_finished")):
+		handover.text = Orders.t("Route incomplete")
+		return
+	var paid := 0
+	if not _commission.rate.is_empty():
+		var clean: bool = not _hull_lost and minf(contact.hull, a.hull) >= _hull and contact.precise and contact.manual
+		paid = _commission.transfer(w, clean)
+		if paid <= 0:
+			handover.text = Orders.Rates.t("Council funds unavailable. Try again later.")
+			return
+		handover.result = Orders.Rates.result(_start, Orders.Rates.reading(a), paid)
+		handover.result.helpers = _helpers.duplicate()
 	w.record.marks[key] = w.now
 	var line := order()
 	if line.has("quiet"):
@@ -306,5 +425,8 @@ func collect(h, contact: Dictionary, out) -> void:
 	elif job == RECOVERY:
 		# Same-port returns have no ordinary inter-port leg in Sortie.
 		out.earn(RECOVERY, key)
-	w.report(R.JACKAL if line.has("quiet") else contact.target, _bulletin(line, contact.target))
+	if job != Orders.Rates.RESCUE:
+		w.report(R.JACKAL if line.has("quiet") else contact.target, _bulletin(line, contact.target))
 	handover.text = Orders.title(job) + " · " + Orders.outcome(job)
+	if paid > 0:
+		handover.text += " · " + Orders.Rates.t("+%d cr") % paid

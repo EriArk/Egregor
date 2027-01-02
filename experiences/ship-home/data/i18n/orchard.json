@@ -134,5 +134,9 @@
  ["One seat","Одно место","一个座位","Una plaza","Um assento","座席一つ"],
  ["The saplings arrived","Яблони на месте","树苗已送达","Árboles entregados","Mudas entregues","苗木が届いた"],
  ["Courier · %s","Курьер · %s","快递船 · %s","Mensajero · %s","Entrega · %s","運送便 · %s"],
- ["Ferry · %s","Паром · %s","渡船 · %s","Ferry · %s","Balsa · %s","フェリー · %s"]
+ ["Ferry · %s","Паром · %s","渡船 · %s","Ferry · %s","Balsa · %s","フェリー · %s"],
+ ["Fly her there · +%d cr","Довезти лично · +%d кр.","亲自送她过去 · +%d 信用点","Llevarla · +%d cr","Levá-la até lá · +%d cr","自分で送り届ける · +%d クレジット"],
+ ["Find her a lift · +%d cr","Найти попутку · +%d кр.","帮她搭船 · +%d 信用点","Buscarle pasaje · +%d cr","Conseguir uma carona · +%d cr","便を手配する · +%d クレジット"],
+ ["Sella needs a seat to Glass Atoll. Can you make room for two saplings as well?","Селле нужно одно место до Glass Atoll. Найдётся уголок и для двух саженцев?","塞拉要去Glass Atoll。船上有她的座位，还能放下两棵树苗吗？","Sella necesita una plaza hasta Glass Atoll. ¿Te caben también dos arbolitos?","Sella precisa de uma vaga até Glass Atoll. Cabe mais um par de mudas a bordo?","セラがGlass Atollまでの船を探しています。苗木を二本、載せる場所もありますか？"],
+ ["A courier I know is headed that way. There’s room for Sella and both trees. She’ll write when she gets there.","Знакомый курьер летит в ту сторону. У него и Селла поместится, и оба деревца. Как доберётся, она напишет.","我认识的快递员正好顺路。船上坐得下塞拉，也放得下两棵树苗。她到了会写信的。","Conozco a un mensajero que va para allá. Le caben Sella y los dos arbolitos. Ella escribirá cuando llegue.","Conheço um entregador que vai para lá. Ele tem lugar para a Sella e as duas mudas. Ela vai escrever quando chegar.","知り合いの配達人がちょうどそっちへ行くんだ。セラも苗木も乗せられるって。着いたら手紙をくれるよ。"]
 ]

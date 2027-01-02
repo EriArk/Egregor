@@ -2,6 +2,9 @@
 extends "instrument_panel.gd"
 ## The computer owns the live action, payment and map. Previewing a ticket
 ## changes the selection only. Every visible ticket has exactly one hit area.
+const Proceeds=preload("haul/proceeds.gd")
+const Locus=preload("school_map/words.gd")
+const Type=preload("pilot_card/spread.gd")
 const Paper=preload("res://scripts/world_paper.gd")
 const Services=preload("res://scripts/services_paper.gd")
 const Photos=preload("resident_portraits.gd")
@@ -50,7 +53,8 @@ func wheel(e:InputEvent):
   get_viewport().set_input_as_handled()
 
 func open_journal():
- if has_shipment and pc.page==pc.BOARD:pc.freight.open_journal(pc.items[pc.index].get("shipment",{}))
+ if pc.page==pc.BOARD and journal.visible and has_shipment:
+  pc.freight.open_journal(pc.items[pc.index].get("shipment",{}))
 
 # Keep the original buttons and handlers. Restore the console's own theme
 # before changing pages, including departures via the freight shortcut.
@@ -141,17 +145,19 @@ func _process(_dt:float):
   message=pc.notice.text;queue_redraw()
 
 func t(source:String)->String:
- var value:String=pc.ship.training.trip.payday.t(source)
+ var pay=pc.ship.training.trip.payday
+ var value:String=pay.freight_text(source) if pc.page==pc.BOARD else pay.t(source)
  if value!=source or not pc.ship.desktop_input:return value
  return L.t(source,"station")
 
 func spoken_label(row:Dictionary)->String:
- if not pc.ship.desktop_input or L.current()=="en":return row.name+"  "+row.measure
  if row.has("shipment"):
   var lot:Dictionary=row.shipment
-  return "%d × %s  %s  %s"%[lot.units,t(lot.cargo),row.measure,t("%d cr")%lot.fee]
+  var amount:=("+" if lot.stage==3 else "")+Proceeds.cash(pc,lot,row.get("haul_estimate",{}))
+  return "%d × %s  %s → %s  %s"%[lot.units,t(lot.cargo),pc.Quay.place(pc,lot.source),pc.Quay.place(pc,lot.dest),amount]
+ if not pc.ship.desktop_input or L.current()=="en":return row.name+"  "+row.measure
  if row.has("plan") and not row.active:
-  return "%s  %s  %s"%[t(row.name),t("%.1f km")%(row.plan.distance/1000.),t("%d cr")%row.plan.fee]
+  return "%s  %s  %s"%[t(row.name),Locus.contact(row.plan.target),_orbit_pay(row)]
  return pc.ship.training.trip.payday.heading(row.name)+"  "+t(row.measure)
 
 func _draw():
@@ -167,10 +173,7 @@ func _draw():
   else:
    draw_circle(r.position+Vector2(26,24),19,OFFICE[i],true,-1,true)
    Photos.draw(self,Rect2(r.position+Vector2(7,5),Vector2(38,38)),desk.CAST[i])
-  Paper.print_at(self,r.position+Vector2(50 if i else 42,31),t(desk.DESKS[i]),r.size.x-(92 if i else 84),19,ink)
-  var at:=Vector2(r.end.x-23,r.position.y+24)
-  draw_circle(at,15,Paper.SUN if selected else Paper.PAPER,true,-1,true)
-  Paper.print_at(self,at+Vector2(-14,6),str(desk.counts[i]),28,16,Paper.DARK,HORIZONTAL_ALIGNMENT_CENTER)
+  Paper.print_at(self,r.position+Vector2(50 if i else 42,31),t(desk.DESKS[i]),r.size.x-(62 if i else 54),19,ink,HORIZONTAL_ALIGNMENT_CENTER)
  Paper.balance(self,pc.atlas_count.text)
  if not pc.services_button.visible:
   Paper.print_at(self,Vector2(741,52),pc.latest_label.text.get_slice("/",0).strip_edges(),176,19,Paper.CREAM,HORIZONTAL_ALIGNMENT_CENTER)
@@ -188,54 +191,104 @@ func _draw():
   if cards[i].visible:ticket(cards[i].get_rect(),pc.items[first+i],first+i==pc.index)
  details(pc.items[pc.index])
  var hints:=[["tab_pair","Offices"]]
- if journal.visible:hints.append(["pick_item","Journal"])
+ if journal.visible:hints.append(["pick_item",t("Journal")])
  Services.footer(self,hints)
+
+func _orbit_pay(row:Dictionary)->String:
+ var amount:int=row.get("expected",row.plan.fee)
+ return ("≈" if amount!=row.plan.fee else "")+t("%d cr")%amount
+
+func _offer_reward(row:Dictionary)->String:
+ if row.has("shipment"):return pc.brief.payment(row)
+ var terms:Dictionary=row.get("plan",row.get("quay_terms",{}))
+ var fee:int=terms.get("fee",terms.get("pay",0))
+ var amount:int=row.get("expected",terms.get("expected",fee))
+ var key:="Reward · %s" if amount==fee else "After loan payment ≈%s"
+ return Proceeds.Sheet.label(key)%Proceeds.Sheet.cash(amount)
+
+# A fresh offer names the other end of the journey. A signed one points
+# at the next action (collection first, then delivery).
+func ticket_heading(row:Dictionary)->String:
+ if row.has("shipment") and row.shipment.stage in [1,2]:
+  return pc.Quay.place(pc,pc.freight.destination(row.shipment))
+ if row.has("shipment") and row.shipment.stage==0:
+  var lot:Dictionary=row.shipment
+  if lot.shared and not pc.Quay.collection(lot,pc.freight_port()):return pc.Quay.place(pc,lot.dest)
+  var collect:bool=lot.dest==pc.freight_port()
+  var peer:String=pc.Quay.place(pc,lot.source if collect else lot.dest)
+  return pc.ship.training.trip.payday.freight_text("From %s" if collect else "To %s")%peer
+ return pc.ship.training.trip.payday.heading(row.name.replace("  "," "))
 
 func ticket(r:Rect2,row:Dictionary,selected:bool):
  var office:int=row.get("office",0)
  var status:String=pc.desk.DESKS[office]
  var pay:=""
  var line:String=t(row.measure)
- var title:String=pc.ship.training.trip.payday.heading(row.name)
+ var title:=ticket_heading(row)
  if row.has("shipment"):
   var lot:Dictionary=row.shipment
-  pay=t("%d cr")%lot.fee
+  # A completed row has one deposit on the facing page.
+  if lot.stage!=3:pay=Proceeds.cash(pc,lot,row.get("haul_estimate",{}))
   status=["Freight","Reserved","On board","Paid"][lot.stage]
   line=pc.ship.training.trip.payday.cargo_label(lot)
-  if lot.stage in [1,2]:title=pc.ship.flight.avionics.CATALOG[pc.freight.destination(lot)].name
  elif row.has("plan"):
-  pay=t("%d cr")%row.plan.fee
+  pay=_orbit_pay(row)
   line=row.measure.trim_prefix("First job   ·   ").get_slice("·",0).strip_edges()
+  if not row.active and not row.has("signal_offer"):line=Locus.contact(row.plan.target)
   if row.active:status="Active"
+ elif row.get("quay_op")=="shift":
+  var terms:Dictionary=row.quay_terms
+  status=L.t("Dock","dock-repair")
+  if terms.pay>0:
+   pay=t("%d cr")%int(terms.get("expected",terms.pay))
+   line=L.t("No flight needed","dock-repair")
  elif str(row.id).begins_with("sounding-"):
-  pay=t("%d cr")%pc.ship.flight.avionics.world.CHART_FEE
+  pay=t("%d cr")%int(row.survey_offer.pay)
  if line.ends_with(" km") and line.trim_suffix(" km").is_valid_float():line=t("%.1f km")%line.to_float()
- if row.get("suggested",false):status="First job" if not row.get("shipment",{}).get("shared",false) else "Short haul"
+ if row.get("suggested",false):status=pc.freight.suggestion(row.get("shipment",{}))
  Paper.row(self,r,selected,false,false,21)
  var w:=r.size.x-16
  var cx:=r.get_center().x
  var tall:=r.size.y>200
- var radius:=51 if tall else 27
- var icon:=Vector2(cx,r.position.y+(99 if tall else 40))
+ var radius:=51 if tall else 21
+ var icon:=Vector2(cx,r.position.y+(99 if tall else 28))
  draw_circle(icon,radius,OFFICE[office],true,-1,true)
  S.Icons.draw(self,row.get("symbol","ticket"),icon,radius*1.22,INKS[office])
  if row.get("active",false) or row.get("shipment",{}).get("stage",0) in [1,2,3]:
   var mark:=Vector2(r.end.x-21,r.position.y+21)
   draw_circle(mark,12,Paper.HEAD,true,-1,true)
   draw_polyline(PackedVector2Array([mark+Vector2(-6,0),mark+Vector2(-2,4),mark+Vector2(6,-4)]),Paper.CREAM,2.5,true)
- var y:=r.position.y+(193 if tall else 93)
- Paper.print_at(self,Vector2(r.position.x+8,y),title,w,25 if tall else 20,Paper.DARK,HORIZONTAL_ALIGNMENT_CENTER)
- Paper.print_at(self,Vector2(r.position.x+8,y+(34 if tall else 25)),line,w,20 if tall else 17,Paper.MUTED,HORIZONTAL_ALIGNMENT_CENTER,800)
- var rule:=r.end.y-(85 if tall else 57)
+ # Keep quantity with its unit. The board uses the same measured wrapping
+ # as the journal and yard, even on a two-row handheld page.
+ # A small unclaimed freight ticket already has a cargo emblem. Give
+ # the redundant category line to the name and quantity instead.
+ var plain:bool=not tall and row.has("shipment") and row.shipment.stage==0 and not row.get("suggested",false)
+ var rule:=r.end.y-(85 if tall else 38 if plain else 57)
+ var x:=r.position.x+8
+ var wrap:=not tall and Paper.face(950).get_string_size(title,0,-1,16).x>w
+ var heading:=Rect2(x,r.position.y+(157 if tall else 50),w,58 if tall else (46 if wrap else 35))
+ var label:=Rect2(x,heading.end.y,w,rule-heading.end.y-3)
+ if row.has("shipment"):
+  line=line.replace("× ","×\u00a0")
+ Type._text(self,heading,title,24 if tall else 19,Paper.DARK,950,2 if tall or wrap else 1,HORIZONTAL_ALIGNMENT_CENTER)
+ Type._text(self,label,line,20 if tall else 17,Paper.MUTED,800,3 if tall else 2,HORIZONTAL_ALIGNMENT_CENTER)
  draw_dashed_line(Vector2(r.position.x+9,rule),Vector2(r.end.x-9,rule),Paper.RULE,2,5)
  var base:=rule+(49 if tall else 35)
- Paper.print_at(self,Vector2(r.position.x+13,base),t(status),w-(72 if pay else 10),18 if tall else 16,INKS[office])
+ var payout:=clampf(ceilf(Paper.face().get_string_size(pay,0,-1,17).x)+12,66,w if row.has("shipment") else 99.) if pay!="" else 0.
+ var caption:=t(status)
+ var slot_width:=w-payout-10
+ var stacked:=pay!="" and (not tall or Paper.face(900).get_string_size(caption,0,-1,16).x>slot_width)
+ if plain:
+  base=rule+24
+ elif stacked:
+  base=rule+(70 if tall else 45)
+  Type._text(self,Rect2(x,rule+1,w,base-rule-22),caption,18 if tall else 16,INKS[office],900,1,HORIZONTAL_ALIGNMENT_CENTER)
+ else:
+  Type._text(self,Rect2(x+3,rule+3,slot_width,r.end.y-rule-7),caption,18 if tall else 16,INKS[office],900,1)
  if pay!="":
-  Paper.pill(self,Rect2(r.end.x-76,base-21,66,30),Color("ffe2a1"))
-  var px:=17
-  if pc.ship.desktop_input:
-   while px>11 and Paper.face().get_string_size(pay,0,-1,px).x>62.:px-=1
-  Paper.print_at(self,Vector2(r.end.x-74,base),pay,62,px,Color("684122"),HORIZONTAL_ALIGNMENT_CENTER)
+  var badge:=Rect2(cx-payout*.5 if stacked else r.end.x-9-payout,base-21,payout,30)
+  Paper.pill(self,badge,Color("ffe2a1"))
+  Paper.print_at(self,Vector2(badge.position.x+3,base),pay,payout-6,17,Color("684122"),HORIZONTAL_ALIGNMENT_CENTER)
 
 func details(row:Dictionary):
  var col:=Paper.ACTION
@@ -254,24 +307,31 @@ func details(row:Dictionary):
   if row.active and pc.ship.flight.avionics.world.orbital.ready():summary=t("Ready for handover")
  elif row.has("shipment"):
   var lot:Dictionary=row.shipment
-  summary=t("Paid") if lot.stage==3 else t("Delivery pays %d credits")%lot.fee
-  body=pc.freight.next_step(lot)
-  if lot.stage==0 and not lot.shared and row.get("operation")=="load":
-   body=t("Accept and we’ll load here. Unload at %s for your pay.")%pc.ship.flight.avionics.CATALOG[lot.dest].name
-  if lot.stage==0 and not lot.shared and row.get("operation")=="reserve":body=t("Accept to reserve the cargo.")+" "+body
-  if lot.stage==0 and lot.get("requester","")!="":body+="\n"+t("Requested by %s")%t(lot.requester)
-  if lot.stage==0 and lot.shared:body=t("Reserve the shipment, then load it here. Unload at %s to get paid.")%pc.ship.flight.avionics.CATALOG[lot.dest].name
-  var payroll=pc.ship.training.trip.payday
-  if payroll.first_order(lot):
-   summary=payroll.offer_status(row)
-   body=payroll.board_note(row,body)
-  if pc.cargo_required(row) and not pc.needs_local_ship(row):
-   body=payroll.forecast(lot)+"\n"+pc.ship.training.trip.story.text("Fit the compression module in the hold.")
- elif str(row.id).begins_with("sounding-"):body=body.get_slice("\nChart fee",0)
- Paper.print_at(self,Vector2(x,y+20),summary,w,20,Paper.SEA)
- var end:float=col.position.y-11 if pc.action.visible else col.end.y
+  summary=pc.figures.text if lot.stage==3 else pc.ship.training.trip.payday.offer_status(row)
+  if lot.stage==0:
+   body=pc.brief.task(row)
+   var blocked:String=pc.brief.conditions(row)
+   if not blocked.is_empty() and blocked!=message:body+="\n\n"+blocked
+  elif lot.stage==3:
+   body=""
+  else:
+   body=pc.ship.training.trip.payday.board_note(row,pc.freight.next_step(lot))
+   if pc.cargo_required(row) and not pc.needs_local_ship(row):
+    body=pc.ship.training.trip.story.text("Fit the compression module in the hold.")
+ var end:float=col.position.y-6 if pc.action.visible else col.end.y
  if message!="":
   end-=60
   draw_dashed_line(Vector2(x,end),Vector2(x+w,end),Paper.RULE,2,5)
   Paper.lines(self,Rect2(x,end+7,w,52),t(message),18,Paper.HEAD)
+ var offered:bool=row.has("plan") and not row.active and not row.has("signal_offer")
+ var paid_shift:bool=row.get("quay_op")=="shift" and row.quay_terms.pay>0
+ if row.get("shipment",{}).get("stage")==0 or offered or paid_shift:
+  summary=_offer_reward(row)
+  draw_dashed_line(Vector2(x,y+2),Vector2(x+w,y+2),Paper.RULE,2,6)
+  Paper.lines(self,Rect2(x,y+28,w,end-y-116),body,24,Paper.DARK)
+  var reward:=Rect2(x,end-70,w,52)
+  Paper.pill(self,reward,Paper.SOFT)
+  Paper.print_at(self,Vector2(x+13,reward.position.y+35),summary,w-26,23,Paper.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
+  return
+ Paper.print_at(self,Vector2(x,y+20),summary,w,20,Paper.SEA)
  Paper.lines(self,Rect2(x,y+30,w,end-y-33),body,21)

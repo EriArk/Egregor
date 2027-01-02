@@ -177,6 +177,7 @@ func can_switch()->bool:
  if context=="terminal":
   if tuning:return true
   var pc=ship.computer
+  if pc.get("dock_rig") and pc.dock_rig.visible:return true
   if pc.splitter.visible or pc.engineering.visible or pc.papers.visible:return false
   # The catalogue has its own sheet. R3 can scroll rows there, but
   # review and delivery never borrow a button from the question.

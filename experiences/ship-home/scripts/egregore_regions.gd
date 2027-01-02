@@ -32,7 +32,9 @@ const ISLAND_OFFSET:=Vector3(30,-5.352,-48)
 const GROUND_Y:=-5.35
 const PIER_OFFSET:=Vector3(4.58,0.0,7.15)
 const FLIGHT_RADIUS:=39000.0
+const NORMAL_SPEED:=22.0
 const CRUISE_SPEED:=155.0
+const CRUISE_BRAKE_AT:=1000.0
 const AUTHORED_CONTACTS:=[
  {"name":"Lantern Station","kind":"station","shipyard":true,"site":0,"sector":0,"p":Vector3.ZERO},
  {"name":"Echo Orchard","kind":"island","site":1,"sector":0,"p":Vector3(0,0,-600)},
@@ -74,14 +76,24 @@ const Drift=preload("drift_generator.gd")
 static var settled:Array=fixed_contacts+clusters.contacts
 static var PORT_CONTACT:Array=first_ports+nearshore.berths
 static var BERTH_CONTACT:Array=first_ports+range(relic_start,settled.size())+nearshore.berths
-static var fields:=Drift.build(settled,legacy_regions)
-static var RAID_START:int=settled.size()+fields.size()
+static var original_fields:=Drift.build(settled,legacy_regions)
+static var RAID_START:int=settled.size()+original_fields.size()
 const Optical=preload("lumi_contact.gd")
 static var BEACON:int=RAID_START+legacy_regions.size()
 # Pilot campaign contacts append after the server-exported addresses.
 const SISKIN := 81
-static var CONTACTS:Array=settled+fields+reserve_raiders()+Optical.entries()+nearshore.contacts+[
+static var prior_contacts:Array=settled+original_fields+reserve_raiders()+Optical.entries()+nearshore.contacts+[
  {"name":"Siskin","role":"Courier","kind":"ship","sector":0,"p":Vector3(-335,185,-344),"service":true,"postal":true}]
+
+# The original drift range precedes numbered raids and docks, and Siskin
+# is an existing campaign address. Append new sites outside that range.
+static var new_fields:=Drift.build(prior_contacts,NAMES,"",legacy_regions.size())
+static var fields:Array=original_fields+new_fields
+static var CONTACTS:Array=prior_contacts+new_fields
+static var DRIFT_CONTACT:Array=range(settled.size(),RAID_START)+range(prior_contacts.size(),CONTACTS.size())
+
+static func field_catalogue(salt:String)->Array:
+ return Drift.build(settled,legacy_regions,salt)+Drift.build(prior_contacts,NAMES,salt,legacy_regions.size())
 
 # Append transient contacts so all persisted ports, survey and drift IDs remain stable.
 static func reserve_raiders()->Array:
@@ -128,6 +140,11 @@ const AUTHORED_ISLANDS={
 }
 
 static var ISLANDS:Dictionary=AUTHORED_ISLANDS.merged(frontier.terrain).merged(nearshore.terrain)
+
+# A working yard can refuel and repair its own arrivals, even on an island.
+# This does not make an island a station for radio clearance or passenger jobs.
+static func services_hulls(id:int) -> bool:
+ return id in PORT_CONTACT and (CONTACTS[id].kind=="station" or CONTACTS[id].get("shipyard",false))
 
 static func linked(from:int,to:int) -> bool:
  return from>=0 and to>=0 and from<CENTRES.size() and to<CENTRES.size() and from!=to and CENTRES[from].distance_to(CENTRES[to])<=JUMP_RANGE

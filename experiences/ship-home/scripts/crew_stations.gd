@@ -331,7 +331,7 @@ func command(peer:String,op:int,arg:int)->String:
  if op==MARK and peer==owners[1]:
   a.designate();return a.reply
  if op==INTERCEPT and peer==owners[2]:
-  a.intercept();return a.reply
+  a.intercept(peer);return a.reply
  if op==BYPASS and peer==owners[2]:
   a.bypass();return a.reply
  if op==LAUNCH and peer==roles[3] and not ship.fighter.active:

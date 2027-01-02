@@ -85,6 +85,8 @@ static func offer(pc) -> void:
   status=Plans.t("Saved aboard" if plan in Line.PLANS else "No council update")
   body=Plans.t("The timetable aboard still works. Council results are unavailable." if plan in Line.PLANS else "No timetable aboard. Connect for news of Pier 05.")
  var can_view:bool=plan in Line.PLANS or Plans.ready(pc.captain_freight)
+ # A missing council feed is not a job. Keep the timetable in Transit.
+ if pc.page==pc.BOARD and not can_view:return
  row(pc,"open",Plans.L.t("Linden interchange","ferries"),Plans.L.t(status,"ferries"),Plans.L.t(body,"ferries"),"course",
   "enter" if can_view else "",Plans.L.t("View interchange","ferries") if can_view else "")
 

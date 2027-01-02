@@ -88,13 +88,13 @@ static func percentage(value: float) -> String:
 	return "%d%%" % roundi(value * 100.0)
 
 
-static func price(personal: int, fund: int) -> String:
-	return t("You %d · Fund %d credits") % [personal, fund]
+static func price(personal: int, _fund: int) -> String:
+	return t("%d cr") % personal if personal > 0 else t("No charge")
 
 
 static func reason(code: String) -> String:
 	if code == "fund":
-		return t("The fund can’t cover its share yet. Try after the next delivery.")
+		return t("Come back after the next delivery.")
 	return Career.reason_text(code)
 
 
@@ -143,14 +143,11 @@ func _body(item: Dictionary, before: Dictionary, after: Dictionary) -> void:
 func _deferred() -> Dictionary:
 	var notice := visit.deferred
 	var general: bool = notice.kind == "general"
-	var title := t("Server fund too low") if notice.issue == "campaign_fund_empty" else t("Sync paused")
+	var title := t("Sync paused")
 	var field := label("general") if general else Career.career_name(notice.career)
 	var choice := Card.t("Rank %s") % rank(notice.rank) if general else Career.effect_name(notice.career, notice.effect)
 	var item := _row("sync", "shield" if general else Card.SYMBOLS[notice.career], title, field)
-	item.facts = [[t("Applied locally"), choice], [t("Procedure right"), t("The server still shows this right as unused.")]]
-	var cash: int = visit.clinic_info().get("cash", -1)
-	if cash >= 0:
-		item.facts.append([t("Latest server report"), t("Fund · %d credits") % cash])
+	item.facts = [[t("Applied locally"), choice]]
 	item.note = t("Try again later. You won’t pay twice on this device.")
 	_link(item, "retry_sync", t("Retry sync"))
 	return item
@@ -201,7 +198,7 @@ func _fund_hint(cost: int) -> String:
 		return ""
 	var cash: int = visit.clinic_info().get("cash", -1)
 	if cash >= 0 and cash < cost:
-		return t("Server fund %d · Sync may be delayed.") % cash
+		return t("Your upgrade may take a while to sync.")
 	return ""
 
 
@@ -215,9 +212,6 @@ func _offer(item: Dictionary, action: Dictionary) -> void:
 		_link(item, "route", t("To the capsules"), "capsules")
 	else:
 		_link(item, action.kind, t("Review procedure"))
-	var hint := _fund_hint(cost)
-	if item.op != "" and hint != "":
-		item.note = hint
 
 
 func _general() -> Array:

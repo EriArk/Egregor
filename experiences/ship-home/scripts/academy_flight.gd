@@ -14,6 +14,7 @@ const LESSONS={
  "sortie_sim":["Qualification flight","assigned","Link all six exercises in order. Retry just the current leg after a mistake."]}
 const RUN=["rings_sim","route_sim","dock_sim","power_sim","rescue_sim","duel_sim"]
 const FlightSystems=preload("ship_avionics.gd")
+const Cruise=preload("school_flight/cruise_choice.gd")
 const GATES=[Vector3(0,0,-55),Vector3(12,4,-123)]
 const DEST=2
 var drill:String
@@ -117,11 +118,10 @@ func command(action:String):
   "power_sim":
    if action=="power":panel="power";cursor=0
   "dock_sim":
-   if action=="cruise" and step<2:cruise=not cruise
+   if action=="cruise" and step<2 and (cruise or distance()>FlightSystems.HAIL_RANGE):cruise=not cruise
    elif action=="act":
-    if step==0:note("Engage cruise before requesting a pad.")
-    elif step==1:
-     if distance()>850:note("Outside station range · close to 850 m.");return
+    if step<2:
+     if distance()>FlightSystems.HAIL_RANGE:note("Outside station range · close to 850 m.");return
      step=2;cruise=false
     elif step==2:
      if distance()>75 or velocity.length()>8:note("Approach within 75 m and brake to 8 m/s or less.");return
@@ -150,12 +150,12 @@ func steer(dt:float,pad:Dictionary):
  elif pad.thrust>0:thrust=move_toward(thrust,pad.drive,dt*3.5);throttle_set=false
  elif pad.trim!=0:thrust=clampf(thrust+pad.trim*dt*.8,-.32,1.);throttle_set=true
  elif not throttle_set:thrust=0.
- var top:=Regions.CRUISE_SPEED if cruise else 22.
+ var top:=Regions.CRUISE_SPEED if cruise else Cruise.NORMAL
  var move:=Vector3(pad.translate.x*8.,pad.translate.y*8.,-thrust*top)
  if drill=="dock_sim" and step==2:
   # The training collar limits closing speed during the final approach.
   move=move.limit_length(clampf((distance()-32.)*.45,0.,22.))
- var acceleration:=maxf(15.,velocity.length()*1.5) if pad.brake else (55. if cruise or velocity.length()>23 else 8.)
+ var acceleration:=maxf(15.,velocity.length()*1.5) if pad.brake else (Cruise.CRUISE_ACCEL if cruise or velocity.length()>23 else 8.)
  velocity=velocity.move_toward(Vector3.ZERO if pad.brake else basis*move,dt*acceleration)
  at+=velocity*dt
 
@@ -190,7 +190,8 @@ func tick(dt:float,pad:Dictionary):
    if step==3 and pad.brake and velocity.length()<1:complete=true
   "dock_sim":
    if cruise and velocity.length()>30:step=maxi(step,1)
-   if step==1 and distance()<=850:cruise=false
+   if step<2 and distance()<=FlightSystems.HAIL_RANGE:
+    step=1;cruise=false
    if distance()<19:failed="Approach was too fast"
   "rescue_sim":
    if distance()<5:failed="Keep a little space around the pod"
@@ -235,10 +236,18 @@ func cue() -> Array:
    if distance()<=35 and velocity.length()>2:return ["brake","Match the pod’s speed","Brake below 2 m/s. Leave at least five metres of space."]
    return ["fly","Approach the escape pod","Brake about 35 m out. Stop between 5 and 23 m away."]
   "dock_sim":
-   if step==0 and not cruise:return ["cruise","Engage cruise","Use cruise to cover the distance to the station."]
-   if step==0 and cruise:return ["fly","Apply cruise thrust","Build up speed to begin the approach."]
-   if step<2 and distance()>850:return ["fly","Close to 850 m","The station will accept your request in range."]
-   if step<2:return ["act","Request a landing pad","Clearance brings the ship out of cruise."]
+   if step<2:
+    if distance()<=FlightSystems.HAIL_RANGE:return ["act","Request a landing pad","The station will accept your request in range."]
+    if cruise:
+     if thrust<=0.:return ["fly","Apply cruise thrust","Build up speed to begin the approach."]
+     return ["cruise",Cruise.t("Exit cruise"),Cruise.t("Cruise ends at 850 m. Request a pad there.")]
+    if step==1:return ["fly","Close to 850 m","The station will accept your request in range."]
+    var span:=distance()-FlightSystems.HAIL_RANGE
+    var speed:=velocity.dot(at.direction_to(goal))
+    var times:=[Cruise.clock(Cruise.seconds(span,speed,Regions.CRUISE_SPEED,Cruise.CRUISE_ACCEL)),
+     Cruise.clock(Cruise.seconds(span,speed,Cruise.NORMAL,8.))]
+    return ["cruise",Cruise.t("To radio range · cruise ≈%s · normal ≈%s")%times,
+     Cruise.t("No fuel used in practice. Request a pad at 850 m.")]
    if distance()>75:return ["fly","Approach the pad","The collar limits speed. Brake within 75 m."]
    if velocity.length()>8:return ["brake","Slow down","Brake to 8 m/s or less."]
    return ["act","Begin landing","Lantern Station has a pad waiting for you."]

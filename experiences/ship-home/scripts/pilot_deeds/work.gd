@@ -4,6 +4,7 @@ extends RefCounted
 ## transaction in progress. They never select a target, roll an item or advance AI.
 const Receipts = preload("receipts.gd")
 const Contracts = preload("contracts.gd")
+const Serving = preload("../shore_income/kitchen/buyer.gd")
 const RATION_SCORE := .75
 const BATCH_SCORE := .90
 const SCOPES := ["catch", "galley", "scan", "observation", "survey", "foundry",
@@ -51,7 +52,7 @@ static func sample(h, scope: String, subject: Variant) -> Dictionary:
 			var chart = w.survey
 			if chart.ready() and chart.active == subject and not chart.reports.has(str(chart.active)) \
 					and Contracts.berth(h) == chart.BRIEFS[subject][0]:
-				return {"mask": chart.mask, "cash": w.captain_credits, "port": Contracts.berth(h)}
+				return {"mask": chart.mask, "cash": w.captain_credits, "port": Contracts.berth(h), "pay": chart.fee(subject)}
 		"foundry", "fit", "sale":
 			return _yard(h, scope, subject)
 		"drift":
@@ -61,7 +62,9 @@ static func sample(h, scope: String, subject: Variant) -> Dictionary:
 					and site.get("sku") in store.Fleet.MINERALS and not site.get("ambient", false) \
 					and hold.wait_for(site, w.now) == 0:
 				return {"sku": site.sku, "count": hold.stock.get(site.sku, 0), "yielded": hold.amount(h, site),
-						"sorted": w.devices.online("sorter"), "clock": w.now}
+						"sorted": w.devices.online("sorter"), "clock": w.now,
+						"packed": hold.packing(h, site), "done": w.orbital.collected(),
+						"order": w.orbital.job.get("id", "")}
 		"cradle":
 			if a.plant.fighter < 100.0 and not a.plant.deployed and store.drift.stock.get("spares", 0) > 0:
 				return {"stock": store.drift.stock.spares, "fighter": a.plant.fighter}
@@ -128,7 +131,8 @@ static func collect(h, scope: String, subject: Variant, old: Dictionary, out: Re
 		"survey":
 			var chart = w.survey
 			if chart.active == -1 and chart.mask == 0 and chart.reports.get(str(subject)) == old.mask \
-					and Contracts.berth(h) == old.port and w.captain_credits == old.cash + w.CHART_FEE:
+					and Contracts.berth(h) == old.port and chart.paid(subject) == old.pay \
+					and w.captain_credits == old.cash + old.pay:
 				var ref := "sounding/" + str(subject)
 				out.earn("surface_survey", ref)
 				out.earn("passage_published", ref)
@@ -140,7 +144,9 @@ static func collect(h, scope: String, subject: Variant, old: Dictionary, out: Re
 			var hold = store.drift
 			if w.now == old.clock and h.eva.task.get("key") == subject and old.yielded > 0 \
 					and hold.deadlines.get(subject) == w.now + hold.GOODS[old.sku][1] \
-					and hold.stock.get(old.sku) == old.count + old.yielded:
+					and hold.stock.get(old.sku, 0) == old.count + old.yielded - old.packed \
+					and (old.packed == 0 or (w.orbital.job.get("id") == old.order \
+					and w.orbital.collected() == old.done + old.packed)):
 				# Cooldown expiry and a second extraction from this same vein
 				# do not create another assay.
 				var ref := "vein/" + str(subject).sha256_text().left(32)
@@ -175,17 +181,20 @@ static func _kitchen(h) -> Dictionary:
 	var w = h.flight.avionics.world
 	var team: Dictionary = w.expedition
 	return {"id": id, "raw": g.life.pantry.get(id, 0), "ready": g.life.meals.get(id, 0),
-			"grade": g.average(g.score), "cash": w.captain_credits,
+			"grade": g.average(g.score), "cash": w.captain_credits, "order": Serving.witness(g),
 			"trip": w.Trip.team_id(team) if team.get("phase") in ["out", "field", "packed", "back"] else ""}
 
 
 static func _portion(h, old: Dictionary, out: Receipts) -> void:
 	var now := _kitchen(h)
 	if now.is_empty() or now.id != old.id or old.raw <= 0 or now.raw != old.raw - 1 \
-			or now.ready != old.ready + 1 or now.grade != old.grade or now.trip != old.trip:
+			or now.grade != old.grade or now.trip != old.trip:
 		return
-	if now.cash == old.cash + h.flight.avionics.world.GALLEY_FEE:
+	if Serving.delivered(old, now):
 		out.earn("meal_fulfilled", "galley/" + old.id)
+		return
+	if now.ready != old.ready + 1 or now.cash != old.cash:
+		return
 	if not old.trip.is_empty() and old.grade >= RATION_SCORE:
 		out.earn("ration_prepared", old.trip + "/" + old.id)
 	if old.ready > 0 and old.grade >= BATCH_SCORE:

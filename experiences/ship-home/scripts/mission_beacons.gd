@@ -75,6 +75,7 @@ func _process(delta:float):
   pier=marker.is_finite()
  else:marker=Vector3.INF
  if ship.outside and ship.kit.visible and ship.kit.current_mark.is_finite() and (ship.kit.current_warning or ship.kit.guided_sample!="" or job.has("sample")):suppressed=true
+ if not path.manual and tracker.quiet_deck():suppressed=true
  visible=not suppressed and (marker.is_finite() or not focused and not providers.is_empty())
  pointing_pier=pier and visible and is_visible_in_tree()
  if visible:queue_redraw()
@@ -126,7 +127,7 @@ func givers(site:int):
    elif ship.survey.ready(id):hand_in=true
   if open or hand_in:offer(f.lab.keeper,LILAC,1.65,hand_in)
   var e:Dictionary=w.expedition
-  if (e.is_empty() or (e.phase=="done" and e.slot!=int(w.now/w.Trip.SHIFT))) and w.Trip.budget(w)>=w.Trip.grant({"role":"researcher","phase":"ready","carrier":"reed"}):
+  if (e.is_empty() or (e.phase=="done" and e.slot!=int(w.now/w.Trip.SHIFT))) and w.Trip.funding_problem(w,"researcher")=="":
    providers.append({"point":f.lab.to_global(f.lab.FIELD_OFFICE)+Vector3.UP*.65,"ink":MINT,"deliver":false})
  # Follow the person walking behind the dispatch counter, not the building.
  var room=f.station_rooms.get(berth)

@@ -10,6 +10,8 @@ const Distribution := preload("distribution.gd")
 const Sorter := preload("sorter.gd")
 const Berth := preload("berth.gd")
 const Passengers := preload("passengers.gd")
+const Comms := preload("comms.gd")
+const Workshop := preload("workshop.gd")
 const Fleet := preload("../fleet.gd")
 const Exterior := preload("../ship_exterior.gd")
 const VIEW_BITS := Exterior.CABIN_LAYER | Exterior.OWNER_HULL_LAYER
@@ -22,6 +24,8 @@ var bus: Distribution
 var sorter: Sorter
 var berth: Berth
 var passengers: Passengers
+var comms: Comms
+var workshop: Workshop
 var _home
 var _profile := ""
 var _walk_view := 0
@@ -66,7 +70,7 @@ func select_hull(ship) -> bool:
 
 ## Refuse even a hidden old cabin. In particular the original exit lift
 ## lives outside Cabin and would still obstruct the lower hatch.
-func attach(ship) -> bool:
+func attach(ship, live := false, read_manifest := true) -> bool:
 	if is_instance_valid(room) or not _local(ship) or not is_instance_valid(ship.walker):
 		return false
 	var mount: Node3D = ship.cabin
@@ -106,7 +110,7 @@ func attach(ship) -> bool:
 		lamp.layers = Exterior.CABIN_LAYER
 	racks.chamber.lamp.light_cull_mask |= racks.chamber.MONITOR_LAYER
 
-	if not passengers.bind(ship) or not bridge.attach(w):
+	if not passengers.bind(ship, live) or not bridge.attach(w):
 		_discard()
 		return false
 	if not racks.attach(ship):
@@ -124,6 +128,21 @@ func attach(ship) -> bool:
 		bridge.detach()
 		_discard()
 		return false
+	# Only a complete Home has the SDK inventory, physical printer and
+	# radio indicator. A failed binding must undo every earlier binding.
+	if live:
+		comms = Comms.new(room, bridge.art)
+		workshop = Workshop.new(room, bridge.art)
+		var linked := comms.attach(ship)
+		if not linked or not workshop.attach(ship):
+			if linked:
+				comms.detach()
+			bus.detach()
+			sorter.detach()
+			racks.detach()
+			bridge.detach()
+			_discard()
+			return false
 	_home = ship
 	_profile = ship.profile
 	_walk_view = w.camera.cull_mask & VIEW_BITS
@@ -131,7 +150,8 @@ func attach(ship) -> bool:
 	bridge.finished.connect(ship._helm_ready)
 	boarding.outside_changed.connect(_outside)
 	sync_view()
-	sync()
+	if read_manifest:
+		sync()
 	return true
 
 
@@ -154,6 +174,9 @@ func sync_view() -> void:
 	sorter.root.visible = aboard
 	bus.root.visible = aboard
 	racks.root.visible = aboard or racks.chamber.shown
+	if comms:
+		comms.sync_view()
+		workshop.sync_view()
 
 
 ## One read after Home commits the current ship. Packing includes locker
@@ -172,7 +195,7 @@ func sync() -> bool:
 	var a: Racks.Avionics = _home.flight.avionics
 	var world := a.world
 	var records := world.orbital
-	var sealed: bool = records.collected() > 0 and records.job.family in ["assay", "recorder"]
+	var sealed: bool = records.collected() > 0 and records.job.family in ["assay", "recorder", "mining"]
 	var shared = _home.computer.captain_freight
 	var freight: bool = world.consignment_aboard() or (shared.profile == _profile \
 		and (shared.active.get("stage", 0) == 2 or shared.service_cargo()))
@@ -183,7 +206,12 @@ func sync() -> bool:
 	bus.sync_state(a)
 	bridge.instruments.sync_cargo(stock, sorter.powered)
 	var rescue: Dictionary = shared.service if shared.profile == _profile else {}
-	passengers.sync(world, rescue if rescue.get("kind") == "evacuate" and rescue.get("phase") == "deliver" else {})
+	var observers: Array = []
+	if comms:
+		comms.sync()
+		workshop.sync()
+		observers = _home.flight.deeds.watch.roster(_home)
+	passengers.sync(world, rescue if rescue.get("kind") == "evacuate" and rescue.get("phase") == "deliver" else {}, observers)
 	return true
 
 
@@ -193,7 +221,16 @@ func station() -> String:
 	if not _current() or not room.is_visible_in_tree() or boarding.lifts.active or bridge.active:
 		return ""
 	var w := boarding.walker
-	if w.seated or w.stationary or w.transfer.active or w.parkour.mode != "":
+	if w.seated or w.transfer.active or w.parkour.mode != "":
+		return ""
+	if w.stationary:
+		# The suit locker freezes walking. Recheck the actual dock plate
+		# without exposing other controls or treating a lift call as a ride.
+		var pair := boarding.lifts
+		if _home.eva.phase == _home.eva.Phase.LOCKER and not _home.outside and w.walking \
+				and w.is_on_floor() and pair.can_depart() \
+				and pair.action(pair.dock, room.to_local(w.global_position)) == &"ride":
+			return "dock_lift"
 		return ""
 	var lift := boarding.station()
 	if not lift.is_empty() or _home.outside:
@@ -202,6 +239,10 @@ func station() -> String:
 	if bridge.root.is_visible_in_tree() and bridge.station(feet) == "pilot":
 		return "pilot"
 	var id := berth.station(feet)
+	if comms and id.is_empty():
+		id = comms.station(feet, w.yaw, w.pitch, _home.module_hold)
+	if workshop and id.is_empty():
+		id = workshop.station(feet, w.yaw, w.pitch, _home.module_hold)
 	if id.is_empty():
 		id = racks.station(feet, _home.module_hold == Racks.SLOT_ID, w.pitch)
 	if id.is_empty():
@@ -220,9 +261,14 @@ func at_reader(id: String) -> bool:
 		return false
 	if id == Sorter.ID:
 		return sorter.station(room.to_local(boarding.walker.global_position), true) == id
+	var w := boarding.walker
+	var at := room.to_local(w.global_position)
+	if comms and id in Comms.IDS:
+		return comms.at_reader(id, at, w.yaw, w.pitch)
+	if workshop and id in Workshop.IDS:
+		return workshop.at_reader(id, at, w.yaw, w.pitch)
 	if id in Distribution.IDS:
-		var w := boarding.walker
-		return bus.at_reader(id, room.to_local(w.global_position), w.yaw, w.pitch)
+		return bus.at_reader(id, at, w.yaw, w.pitch)
 	return id in [Racks.SLOT_ID, Racks.LOOP_ID]
 
 
@@ -245,6 +291,10 @@ func target(id: String, reader := false) -> Vector3:
 		return passengers.target(id)
 	if id == Sorter.ID:
 		return sorter.target("reader" if reader else id)
+	if comms and id in Comms.IDS:
+		return comms.target(id, reader)
+	if workshop and id in Workshop.IDS:
+		return workshop.target(id, reader)
 	if id in Distribution.IDS:
 		return bus.target(id, reader)
 	if reader and id in [Racks.SLOT_ID, Racks.LOOP_ID]:
@@ -266,6 +316,10 @@ func approach(id: String, reader := false) -> Vector3:
 	if id == Sorter.ID:
 		var anchor := "reader" if reader else id
 		return sorter.approach(anchor) if sorter.can_approach(anchor) else Vector3.INF
+	if comms and id in Comms.IDS:
+		return comms.approach(id, reader) if comms.can_approach(id, reader) else Vector3.INF
+	if workshop and id in Workshop.IDS:
+		return workshop.approach(id, reader) if workshop.can_approach(id, reader) else Vector3.INF
 	if id in Distribution.IDS:
 		return bus.approach(id, reader) if bus.can_approach(id, reader) else Vector3.INF
 	return racks.approach(id) if racks.can_approach(id) else Vector3.INF
@@ -280,6 +334,8 @@ func can_detach() -> bool:
 		return false
 	var studio = _home.studio
 	var m = studio.machines
+	if comms and (not comms.can_detach() or not workshop.can_detach()):
+		return false
 	return bus.can_detach() and boarding.walker.helm_transfer == bridge and boarding.walker.helm == bridge.art \
 		and studio.service == racks and m.chamber == racks.chamber and m.meter == racks.meter \
 		and studio.readers.get(Racks.LOOP_ID) == racks.fuel_reader and m.panels.get(Racks.LOOP_ID) == racks.fuel \
@@ -291,6 +347,8 @@ func can_detach() -> bool:
 
 func detach() -> bool:
 	if not can_detach():
+		return false
+	if comms and (not workshop.detach() or not comms.detach()):
 		return false
 	if not bus.detach() or not sorter.detach() or not racks.detach() or not bridge.detach():
 		return false
@@ -311,6 +369,8 @@ func _discard() -> void:
 		passengers = null
 	room.free()
 	room = null
+	comms = null
+	workshop = null
 	berth = null
 	bus = null
 	sorter = null

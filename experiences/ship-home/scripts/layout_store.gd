@@ -11,6 +11,8 @@ enum Origin { NONE, NEW, REGIONAL, MATCHED }
 var _origin:=Origin.NONE
 var _launch_log:Dictionary={}
 var _before_fund_path:=""
+const PricesArchive=preload("haul/safety_copy.gd")
+var _before_prices:=PricesArchive.new()
 var frontier:=preload("frontier_log.gd").new()
 var relics:Dictionary={}
 static var BERTH_KEYS:Array=["station","orchard","prism","table","cinder-port","cinder-garden","lantern-biolab","wayfarer-house","cinder-exchange","reedwater-delta","meridian-rift","kiln-caldera","crown-isle","twin-spurs","ember-isle","glass-atoll"]+preload("res://scripts/egregore_regions.gd").frontier.keys_list+Relics.keys()+preload("res://scripts/egregore_regions.gd").clusters.keys_list+preload("res://scripts/egregore_regions.gd").nearshore.keys_list
@@ -174,6 +176,7 @@ func load_home(profile: String,verified: String="") -> Array:
  if pilot:pilot.close()
  pilot=null
  _origin=Origin.NONE;_launch_log={};_before_fund_path=""
+ _before_prices=PricesArchive.new()
  frontier.read({})
  splitter_trial_used=false
  companion={}
@@ -202,6 +205,8 @@ func load_home(profile: String,verified: String="") -> Array:
  var value=parser.data if parsed==OK else null
  if not value is Dictionary or value.get("schema")!=1 or value.get("owner")!=owner or not valid(value.get("items")):
   error="This layout could not be loaded. Your saved file has been kept.";writable=false;return []
+ if not Director.whole(value.get("economyRevision",0),0,PricesArchive.REVISION):
+  error="The pilot record could not be read. Your save has been kept.";writable=false;return []
  if pilot:
   var record:=Pilot.new()
   if value.get("layoutRevision")!=5 or not value.get("pilot") is Dictionary or not record.open(owner,verified,value.pilot):
@@ -333,8 +338,12 @@ func load_home(profile: String,verified: String="") -> Array:
   if not valid_fleet(value.fleet) or (not state is Dictionary) or (not state.is_empty() and systems.is_empty()):
    error="Fleet records could not be read. Your saved ships have been kept.";writable=false;return value.items
   model=value.fleet.model;parked=value.fleet.parked
+ if not Director.Finance.linked(region_state.get("finance",{}),owner,model,parked,BERTH_KEYS):
+  error="Fleet records could not be read. Your saved ships have been kept.";writable=false;return value.items
  if not valid_assignment(parked):
   error="The dispatched ship is missing from the fleet. Your save has been kept.";writable=false;return value.items
+ if paired and value.get("economyRevision",0)==0 and not _before_prices.remember(path(),f):
+  error="Could not read this home's layout. Your saved file has been kept.";writable=false;return value.items
  # Homes are saved on exit even if the owner never moved a thing.
  if int(value.get("layoutRevision",0))<3:
   if _original_furnishings(value.items,previous_defaults()) or (not value.has("layoutRevision") and _original_furnishings(value.items,ORIGINAL_FURNISHINGS)):return defaults()
@@ -379,6 +388,8 @@ func save(rows: Array,change:Dictionary={}) -> bool:
   error="The pier freight ledger does not match the district. Your save has been kept.";return false
  if not frontier.shifts.valid_at(region_state.get("now",0)) or not frontier.berths.terminal.valid_for(pilot,region_state.get("now",0)):
   error="Outpost record could not be read. Your save has been kept.";return false
+ if not Director.Finance.linked(region_state.get("finance",{}),owner,change.get("model",model),change.get("parked",parked),BERTH_KEYS):
+  error="Fleet records could not be read. Your saved ships have been kept.";return false
  if not valid_assignment(change.get("parked",parked)):
   error="A dispatched ship must keep its home berth.";return false
  if not change.is_empty() and (region_state.get("company",{}).get("order",{}).get("stage")=="aboard" or region_state.get("workshop",{}).get("order",{}).get("stage")=="aboard"):
@@ -415,6 +426,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
   if region_state.get("schema")!=11 or not LaunchFund.valid_region(owner,frontier,region_state,chart.get("launches")):
    error="Outpost record could not be read. Your save has been kept.";return false
   payload.layoutRevision=4
+  payload.economyRevision=PricesArchive.REVISION
  if pilot:
   var voyage:=pilot.snapshot()
   if voyage.is_empty() or pilot.profile!=owner or payload.layoutRevision!=4 or region_state.get("keel_book")!=pilot.world.keel.snapshot():
@@ -446,7 +458,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
   payload.erase("meadows")
   content=JSON.stringify(payload)
  if content.to_utf8_buffer().size()>MAX_HOME_BYTES:error="Home storage is full.";return false
- if not _preserve_home():
+ if not _preserve_home() or not _before_prices.preserve(path()):
   error="Saving failed. Your previous layout is safe.";return false
  _before_fund_path=""
  var temp=path()+".tmp";var f=FileAccess.open(temp,FileAccess.WRITE)
@@ -455,6 +467,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  var result=f.get_error();f.close()
  if result!=OK:error="Saving failed. Your previous layout is safe.";return false
  if DirAccess.rename_absolute(temp,path())!=OK:error="Could not finish saving your home.";return false
+ _before_prices=PricesArchive.new()
  field_memory=memory;tracked_job=pin
  error="";saved.emit();return true
 

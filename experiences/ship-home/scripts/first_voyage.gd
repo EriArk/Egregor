@@ -2,6 +2,8 @@
 extends RefCounted
 ## A guide through the live world. Every transaction and every course change
 ## belongs to the normal controls. Only the optional voyage checkpoint is ours.
+const Proceeds=preload("haul/proceeds.gd")
+const Quay=preload("quay_jobs/availability.gd")
 const Progress=preload("voyage_progress.gd")
 const Orchard=preload("orchard_passage.gd")
 const L=preload("res://scripts/game_language.gd")
@@ -29,6 +31,9 @@ var _delivery:Dictionary={}
 var first_report:Dictionary={}
 var settled:=0.
 var service_stop:=-1
+var quay_watch:Dictionary={}
+var _pin_site:=-1
+var _pin_offer:=false
 
 func setup(owner) -> void:
  coach=owner;ship=coach.ship;story.coach=owner
@@ -37,6 +42,10 @@ func setup(owner) -> void:
  # Both readers need the same proof, including when the guide is hidden.
  # Otherwise a rejected event could come back via the saved first job.
  ship.computer.freight.delivered.connect(_paid)
+ ship.computer.visibility_changed.connect(_desk_opened)
+
+func _desk_opened()->void:
+ if ship.computer.is_visible_in_tree():Quay.Reading.present(ship.computer)
 
 func good(sku:String)->String:
  return payday.study_name({"id":sku})
@@ -48,6 +57,7 @@ func font() -> Font:
  return L.font_for(L.current()) if ship.desktop_input else ThemeDB.fallback_font
 
 func clear_receipts() -> void:
+ _pin_site=-1
  lot="";local_cargo="";sample="";reading="";recipe_seen=false;target=-1;paid="";service_stop=-1
  _delivery={}
 
@@ -58,6 +68,7 @@ func remember_completion() -> void:
   first_report={"receipt":paid,"sample":sample,"reading":reading,"recipe_seen":recipe_seen}
 
 func reset(data:Dictionary) -> void:
+ quay_watch={}
  clear_receipts()
  progress.reset(data)
  first_report={}
@@ -105,6 +116,7 @@ func poll() -> void:
  # training service. Even an immediate departure retains the original.
  story.recover()
  progress.poll()
+ if not quay_watch.is_empty():Quay.poll(ship.computer)
 
 func caption() -> String:
  var verb:="First voyage"
@@ -197,6 +209,7 @@ func enter(id:String,n:=0) -> void:
   if can_finish_scan() and sample=="" and reading=="" and _delivery.is_empty():reading=_recorded_scan()
   if not verified(_delivery.is_empty()):return
   target=-1;service_stop=-1
+ _pin_site=-1
  settled=0.
  coach.lesson=id;coach.step=n;coach.destination=-1
  coach.origin=ship.flight.avionics.sector
@@ -415,7 +428,7 @@ func _return_to_port(service_only:=false) -> bool:
  if dock<0:return false
  if service_only:
   service_stop=dock
-  coach._hint("",text("Fuel at %s")%a.CATALOG[dock].name,story.text("Use the splitter below deck or fly on thrusters to %s for fuel. A dock shift can cover the cost.")%a.CATALOG[dock].name)
+  coach._hint("",text("Fuel at %s")%a.CATALOG[dock].name,Quay.t(ship.computer,"Use the splitter below deck or fly to %s on thrusters.")%a.CATALOG[dock].name)
  else:coach._hint("",text("Report at any landing pad"),description())
  return true
 
@@ -431,26 +444,15 @@ func _fuel_help(id:int) -> bool:
  var f=ship.flight
  var pc=ship.computer
  if not f.autopilot.service_port(f,pc.freight_port()) and _return_to_port(true):return true
- _refuel(pc.freight.cost_to(id))
+ var next:=Quay.shift_hint(pc)
+ coach._hint("",story.text("Refuel at the helm or use the splitter below."),next)
  return true
-
-func _refuel(needed:int) -> void:
- var fuel:=text("%.0f fuel aboard · %d needed")%[ship.flight.avionics.fuel,needed]
- coach._hint("",story.text("Refuel at the helm or use the splitter below."),text("%s. No credits to refuel? Check for a dock shift.")%fuel)
 
 # Use the same funded, reachable offers as the mission desk. A suggestion
 # never reserves a pallet, selects a destination or changes the journal pin.
 func _offer(preview:=false) -> Dictionary:
- var pc=ship.computer
- var w=ship.flight.avionics.world
- var port:int=pc.freight_port()
- if port<0 or pc.visiting() or ship.crew.bridge.guest or ship.flight.remote_helm or w.trade_office.aboard():return {}
- if pc.use_shared_freight():return pc.freight.shared_offer(preview)
- var choices:=[]
- for job:Dictionary in w.jobs.values():
-  if job.phase!="open" or job.source!=port or job.has("manifest") or job.has("lines"):continue
-  choices.append(pc.freight.local(job))
- return pc.freight.recommend(choices,preview)
+ var state:=Quay.describe(ship.computer)
+ return state.lot if preview or state.code=="ready" else {}
 
 func proposal() -> Dictionary:
  if not story.available() or _booking_pending() or not ship.computer.freight.manifest().is_empty():return {}
@@ -462,6 +464,14 @@ func _terms(order:Dictionary) -> String:
  var request:String=payday.forecast(order,true)
  return request+" · "+payday.offer_status({"shipment":order})
 
+# Beacons ask every rendered frame. Keep only a dock and the presence of
+# a usable preview between coaching ticks. Never reuse a quote on input.
+func _guide_quay()->Dictionary:
+ var state:=Quay.describe(ship.computer)
+ _pin_site=state.site
+ _pin_offer=not state.lot.is_empty()
+ return state
+
 func _trip() -> void:
  var pc=ship.computer
  var f=ship.flight
@@ -471,22 +481,23 @@ func _trip() -> void:
  if held.is_empty():
   if progress.field_only:
    _field();return
-  if pc.use_shared_freight() and not pc.captain_freight.ready_manifest:
-   coach._hint("","Checking dispatch","The freight list hasn’t come in yet. You can start an island survey in the meantime.");return
+  # A missing reply is not a cancellation. Keep the active order and its
+  # checkpoint until dispatch confirms the current pilot and berth.
+  if Quay.waiting(pc):
+   var pending:=_guide_quay()
+   coach._hint("",pending.title,pending.reason,false,Quay.brief(pc,pending))
+   return
   var cancelled:=lot!=""
   lot="";local_cargo="";target=-1
   if coach.lesson!="booking":enter("booking")
   elif cancelled:progress.mark("started","booking")
   if f.mode!=f.Mode.BERTH or a.route>=0 or f.autopilot.active() or pc.captain_freight.service.get("status")=="active":
    coach.hide();return
-  if not a.world.devices.online():
-   var quote:=_offer(true)
-   if quote.is_empty():coach._hint("","Cargo offline",description())
-   else:coach._hint("",payday.route_label(quote),_terms(quote),false,story.text("Fit the compression module in the hold."))
-   return
-  var offer:=_offer()
-  if offer.is_empty():coach._hint("","No short haul here",text("Another port might have freight. Or you could survey an island for Dr. Neri."))
-  else:coach._hint("",payday.route_label(offer),_terms(offer))
+  var state:=_guide_quay()
+  if state.lot.is_empty():
+   coach._hint("",state.title,state.reason,false,Quay.brief(pc,state))
+  else:
+   coach._hint("",state.route,Quay.reward(pc,state.lot),false,Quay.brief(pc,state))
   return
  var changed:bool=held.id!=lot or held.shared!=(local_cargo=="")
  var id:=_watch_order(held)
@@ -676,9 +687,10 @@ func _survey_description() -> String:
    return story.text("Refuel at the helm or use the splitter below.")
   var station:String=a.CATALOG[port].name
   if ship.desktop_input:station=L.t(station,"school-map")
-  return story.text("Use the splitter below deck or fly on thrusters to %s for fuel. A dock shift can cover the cost.")%station
+  return Quay.t(ship.computer,"Use the splitter below deck or fly to %s on thrusters.")%station
  if goal>=0 and ship.passage_site()!=goal:
-  return story.text("%s · %s. Scan a find and come back aboard. No compression module needed.")%[a.CATALOG[goal].name,f.autopilot.cost_line(f,goal)]
+  return Quay.t(ship.computer,"Scan a find at %s and return to the ship.")%a.CATALOG[goal].name
+ if goal<0:return text("No local samples in range")
  return story.text("Scan a find on the island. Back aboard, send the reading to Dr. Neri. You can leave the specimen where it is.")
 
 func description() -> String:
@@ -711,14 +723,13 @@ func description() -> String:
   var scan:=_recorded_scan()
   if scan!="":return reading_hint(scan)
   return _survey_description()
- if not slots.online():
+ if not held.is_empty():
   var reason:String=slots.blocked(ship)
-  if reason!="":return text(reason)
-  return text("For deliveries, fit the compression module in the hold below deck. You can survey an island without it.") if held.is_empty() else text("For deliveries, fit a compression module at Cargo Hold on the lower deck.")
- if pc.use_shared_freight() and not pc.captain_freight.ready_manifest:
-  return text("The freight list hasn’t come in yet. You can start an island survey in the meantime.")
- var offer:=_offer()
- return _terms(offer) if not offer.is_empty() else text("Another port might have freight. Or you could survey an island for Dr. Neri.")
+  return text(reason) if reason!="" else text("For deliveries, fit a compression module at Cargo Hold on the lower deck.")
+ var state:=Quay.describe(pc)
+ if state.lot.is_empty():
+  return Quay.brief(pc,state)+"\n"+state.reason
+ return state.route+"\n"+Quay.reward(pc,state.lot)+" · "+state.action
 
 # The original English receipt remains the save value. Rebuild the displayed
 # line only from matching signed freight data, never from simulated stock.
@@ -730,7 +741,7 @@ func _receipt(value:String)->String:
  if lot_info.is_empty():return value
  var template:="%d × %s   ·   +%d credits"
  if value!=template%[lot_info.units,lot_info.cargo,lot_info.fee]:return value
- return text(template)%[lot_info.units,payday.t(lot_info.cargo),lot_info.fee]
+ return text(template)%[lot_info.units,payday.t(lot_info.cargo),Proceeds.received(ship.flight.avionics.world,lot_info)]
 
 func results(history:=false) -> Array:
  if history and first_report.is_empty() and progress.decision!="complete":return []
@@ -771,13 +782,20 @@ func waypoint()->Dictionary:
   if target==ship.passage_site():
    var sku:=_patch(ship.visit_berth())
    if sku!="":row.sample=sku
- elif not ship.flight.avionics.world.devices.online() and held.get("stage")!=2:
-  if _missing_board():return {}
-  row.station="cargo-slot"
  elif not held.is_empty():
-  row.goal=pc.freight.destination(held)
-  row.lot=held.id
+  if held.stage==1 and not ship.flight.avionics.world.devices.online():
+   if _missing_board():return {}
+   row.station="cargo-slot"
+  else:
+   row.goal=pc.freight.destination(held)
+   row.lot=held.id
  else:
-  if ship.flight.mode!=ship.flight.Mode.BERTH or ship.flight.avionics.route>=0 or pc.captain_freight.service.get("status")=="active":return {}
+  var site:int=pc.freight_port()
+  if site<0 or pc.visiting() or ship.flight.avionics.route>=0 or pc.captain_freight.service.get("status")=="active":return {}
+  if _pin_site!=site:_guide_quay()
+  if not _pin_offer and Quay.watching(pc):return {}
   row.station="pilot"
+  if _pin_offer and not ship.flight.avionics.world.devices.online():
+   if _missing_board():return {}
+   row.station="cargo-slot"
  return row

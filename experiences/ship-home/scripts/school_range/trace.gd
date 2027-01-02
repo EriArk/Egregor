@@ -210,6 +210,12 @@ func _ray(h, action, drill, feet: Vector3, e: Dictionary, frame: Transform3D,
 		hit = Field.first(h.echoes.foes,a,b)
 	hit = _nearer(h,a,b,hit)
 	var end: Vector3 = hit.get("position",b)
+	if zone in ["rift","crown"] and (h.echoes.on_crown() or h.echoes.shared()):
+		# Visual path only. A local intersection is not a damage receipt.
+		_line(h,e,a if flying else origin,end,gain)
+		if flying and hit and (e.mode != "return" or not hit.get("clear",true)):
+			_drop(e.path)
+		return {"ok":false,"reason":"pending"}
 	if not isle and not hit.has("foe"):
 		# A wall beyond a real web or adult does not hide it. Limit the
 		# segment to the first obstacle; never continue through cover.
@@ -256,8 +262,12 @@ func resolve(h, action, pose, drill, feet: Vector3, e: Dictionary, move: Diction
 			actual.grip.origin,h.walker.camera.get_camera_transform()):
 		if e.token > 0:
 			action.contact(e.token,{"clear":false})
+		if zone in ["rift","crown"] and (h.echoes.on_crown() or h.echoes.shared()):
+			return {"ok":false,"reason":"pending"}
 		return {"ok":false,"reason":"blocked"}
 	if e.kind == "sweep":
+		if zone in ["rift","crown"] and (h.echoes.on_crown() or h.echoes.shared()):
+			return {"ok":false,"reason":"pending"}
 		return _sweep(h,action,drill,feet,e,launch,isle,move)
 	if e.token == 0:
 		_flights[e.path] = launch

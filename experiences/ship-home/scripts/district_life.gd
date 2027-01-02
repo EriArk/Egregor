@@ -45,6 +45,7 @@ static func valid(d,sites:Dictionary,now:int)->bool:
   var t=d.towns[key]
   if not t is Dictionary or not bounded(t.get("comfort"),0,100) or not bounded(t.get("habitat"),0,100) or not bounded(t.get("herd"),0,12) or not bounded(t.get("basket"),-1,now):return false
   if t.has("serviced") and (sites[int(key)][1]!=PARTS or not bounded(t.serviced,1,now) or int(t.serviced)%30!=0):return false
+  if t.has("parked") and (not t.has("serviced") or not bounded(t.parked,1,now) or t.parked!=t.serviced or int(t.parked)%SERVICE_INTERVAL!=0):return false
  for kind in ["pantry","meals"]:
   var bag=d.get(kind)
   if not bag is Dictionary:return false
@@ -75,13 +76,15 @@ func shift(w,site:int,info:Dictionary,stock:Array,held:int):
  var t:=town(site)
  var supplied:bool=stock[info.need]-held>=w.League.shift_cost(info)
  # A maintenance interval is covered by a real parts kit used in a shift.
- # The town still takes one spare after three minutes of idle machinery.
+ # When a full store stops the line, service it once and put it in standby.
+ # A pickup must actually free enough space for production to restart.
  # Food and lab supplies have their own consumption, even during downtime.
  # Keep room for promised output, even when it is still being processed.
  var capacity:int=stock[info.output]+w.stock_room(site,info.output)
  var idle:=awaiting_collection(info,stock,capacity)
  var machinery:bool=info.need==PARTS
- var covered:bool=machinery and w.now-t.get("serviced",-SERVICE_INTERVAL)<SERVICE_INTERVAL
+ if machinery and not idle:t.erase("parked")
+ var covered:bool=machinery and (t.has("parked") or w.now-t.get("serviced",-SERVICE_INTERVAL)<SERVICE_INTERVAL)
  var service_due:bool=w.now%SERVICE_INTERVAL==0 and not covered
  var upkeep:bool=idle and service_due
  if idle:supplied=stock[info.need]>held
@@ -110,7 +113,9 @@ func shift(w,site:int,info:Dictionary,stock:Array,held:int):
  if active and site==ShoreRoutes.CONTACT[9] and info.id=="fishery":
   pressure-=ShoreRoutes.buffer(w.record.marks,w.now,info.period)
  t.habitat=clampi(t.habitat+care+(1-pressure if active else 4),0,100)
- if machinery and inputs>stock[info.need] and w.now>0:t.serviced=w.now
+ if machinery and inputs>stock[info.need] and w.now>0:
+  t.serviced=w.now
+  if upkeep:t.parked=w.now
  # Every short shift still loses output. A missed service affects the
  # residents once when due, not once per attempt to restart the sorter.
  if not idle or upkeep:

@@ -2,7 +2,9 @@
 extends RefCounted
 ## Journal views of the existing voyage checkpoint and first paid job or
 ## study. These aren't new contracts. Never create an order, item or payout.
+const Proceeds=preload("haul/proceeds.gd")
 const Notes=preload("captain_notes/words.gd")
+const Quay=preload("quay_jobs/availability.gd")
 const Entries=preload("journal_entries.gd")
 const Grass=preload("search_party/journal.gd")
 const KEY:="return-flight/voyage"
@@ -40,7 +42,7 @@ static func _append_voyage(book)->void:
  if book.tab!=(book.ACTIVE if lead else book.HISTORY):return
  var steps:=[]
  if not delivery.is_empty():
-  steps.append([pay.t("Delivery complete")+"  ·  "+pay.t("%d cr")%delivery.fee,true])
+  steps.append([pay.t("Delivery complete")+"  ·  "+pay.t("%d cr")%Proceeds.received(book.ship.flight.avionics.world,delivery),true])
  if pay.facts.has("study"):
   steps.append([trip.text("COLLECTED" if pay.facts.study.sample else "DISCOVERY")+"  ·  "+pay.study_name(pay.facts.study),true])
  elif pay.research_done():steps.append([trip.text("Discoveries"),true])
@@ -116,9 +118,9 @@ static func voyage(book)->Dictionary:
     var specimen:String=trip.sample if trip.sample!="" else trip.reading if trip.reading!="" else study.get("id","")
     steps.append([trip.text("Report for Dr. Neri · %s")%trip.good(specimen),true])
    else:
-    steps.append([trip.receipt() if trip.paid!="" else pay.route_label(proof),true])
+    steps.append([pay.route_label(proof) if not proof.is_empty() else trip.receipt(),true])
     if not proof.is_empty() and (id!="finish" or trip.lot==proof.id):
-     terms=[pay.t("Paid  ·  +%d cr")%proof.fee,pay.received_note(proof.dest,true)]
+     terms=[pay.t("Paid  ·  +%d cr")%Proceeds.received(book.ship.flight.avionics.world,proof)]
    if book.ship.outside:hint=trip.text("To file your voyage report, return to the deck while docked.")
   elif not order.is_empty():
    route=order
@@ -145,8 +147,10 @@ static func voyage(book)->Dictionary:
    if quote.is_empty():steps.append([trip.text("Choose your first trip"),false])
    else:
     route=quote;art="freight"
-    steps.append([pay.route_label(quote),false])
-    terms=[pay.offer_status({"shipment":quote}),trip.story.text("Confirm at the port to take the job.")]
+    var pc=book.ship.computer
+    var collect:=Quay.collection(quote,pc.freight_port())
+    steps.append([Quay.pickup_label(pc,quote) if collect else pay.route_label(quote),false])
+    terms=[pay.offer_status({"shipment":quote})]
     if not book.ship.flight.avionics.world.devices.online():
      terms.append(trip.story.text("Fit the compression module in the hold."))
     hint=trip.story.text("Prefer fieldwork? One scan from any island will do for Dr. Neri.")

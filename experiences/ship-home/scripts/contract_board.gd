@@ -11,6 +11,7 @@ static func accept(job:Dictionary,owner:int) -> bool:
 
 static func release(job:Dictionary,owner:int) -> bool:
  if job.phase!="claimed" or job.owner!=owner:return false
+ job.erase("handling_limit")
  job.phase="open";job.owner=-1
  return true
 

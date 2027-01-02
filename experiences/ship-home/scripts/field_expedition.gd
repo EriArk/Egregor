@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## Local research commissions. The lab reserves the grant before a party leaves.
+## The lab and regional authority fund one case before the team leaves.
+const Fee=preload("field_fee/rate.gd")
 const Plan=preload("expedition_duty/plan.gd")
 const Orders=preload("expedition_duty/orders.gd")
 const Recall=preload("expedition_duty/recall.gd")
@@ -8,9 +9,9 @@ const Life=preload("district_life.gd")
 const LAB:=Plan.LAB
 const ISLAND:=1
 const PEOPLE:=2
-const TRAVERSE_FEE:=44
-const PILOT_FEE:=28
-const RESEARCH_FEE:=16
+const TRAVERSE_FEE:=Fee.V1.traverse
+const PILOT_FEE:=Fee.V1.pilot
+const RESEARCH_FEE:=Fee.V1.researcher
 const TITLE:="Orchard field team"
 const KEYS:=Plan.KEYS
 const LABELS:=["Lagoon water","Beach sand","Orchard pollen"]
@@ -20,7 +21,7 @@ const Line=preload("res://scripts/public_line.gd")
 
 static func team_id(e:Dictionary) -> String:return Plan.team_id(e)
 static func open_samples(e:Dictionary) -> int:return Plan.open_samples(e)
-static func reward(e:Dictionary) -> int:return TRAVERSE_FEE if e.role=="traverse" else PILOT_FEE if e.role=="pilot" else RESEARCH_FEE
+static func reward(e:Dictionary) -> int:return Fee.reward(e)
 static func aboard(e:Dictionary) -> bool:return e.get("phase") in ["out","back"]
 static func on_reed(e:Dictionary) -> bool:
  return e.get("carrier")=="reed" and e.get("phase") in ["out","field","packed","back"]
@@ -37,9 +38,16 @@ static func requested(w) -> int:
  var order:=Plan.priority(w)
  return (1<<int(order[0]))|(1<<int(order[1]))
 
-static func budget(w) -> int:
- var order:Dictionary=w.jobs.get(str(LAB),{})
- return int(w.ports[str(LAB)].credits)-(0 if order.is_empty() else w.purchase_total(order))
+static func budget(w) -> int:return Fee.budget(w)
+
+static func funding_problem(w,kind:String) -> String:
+ var fare:=0 if kind in ["pilot","traverse"] else 2*(PEOPLE+1)*Line.FARE
+ return Fee.problem(w,kind,fare)
+
+static func duty_offer(w,kind:String,choice:int) -> Dictionary:
+ var e:=Plan.offer(w,kind,choice)
+ if not e.is_empty():e.field_fee=Fee.terms_v1(e)
+ return e
 
 static func wait_for_team(site:int,now:int) -> int:
  # Two scientists travel together and seat 01 belongs to the captain.
@@ -57,8 +65,8 @@ static func brief(mask:int) -> String:
 static func start_duty(w,shown:Dictionary,home=null) -> bool:
  if not Orders.authorized(home,w,shown,"take"):return false
  # Build from the lab, never keep a writable reference to the counter row.
- var e:=Plan.offer(w,shown.kind,shown.choice)
- w.ports[str(LAB)].credits-=grant(e)
+ var e:Dictionary=Orders.quote(home,shown.kind,shown.choice).proposal
+ if not Fee.reserve(w,e,grant(e)):return false
  w.expedition=e
  return true
 
@@ -67,14 +75,18 @@ static func start(w,role:String) -> bool:
  if role!="researcher" and w.get("trade_office") and w.trade_office.aboard():return false
  if role!="researcher" and not w.devices.online():return false
  var old:Dictionary=w.expedition;var slot:=floori(float(w.now)/SHIFT)
- if not old.is_empty() and (old.phase!="done" or old.slot==slot):return false
+ if not old.is_empty() and (old.phase!="done" or old.slot>=slot):return false
+ if w.record.marks.get("field",-1)>=slot:return false
+ if role=="researcher" and not Orders.can_park(w):return false
  var e:={"slot":slot,"role":role,"carrier":"reed" if role=="researcher" else "private","phase":"ready","need":requested(w),"samples":0}
  e.archive=old.get("archive",[0,0,0]).duplicate()
- var port:Dictionary=w.ports[str(LAB)]
- if budget(w)<grant(e):return false
+ e.field_fee=Fee.terms_v1(e)
+ if w.guest_parties.has(team_id(e)):return false
  if role=="traverse":e.rover={"pad":"coast","cargo":"hangar","x":0.0,"y":0.0,"z":0.0,"yaw":0.0}
  if role!="researcher" and not w.embark_party(team_id(e),TITLE,PEOPLE):return false
- port.credits-=grant(e)
+ if not Fee.reserve(w,e,grant(e)):
+  if role!="researcher":w.disembark_party(team_id(e))
+  return false
  if role!="researcher":e.phase="out"
  w.expedition=e
  return true
@@ -130,6 +142,7 @@ static func load_return(w) -> bool:
 static func file(w,home=null,shown:Dictionary={}) -> bool:
  var e:Dictionary=w.expedition
  if e.get("phase")!="lab" or e.samples!=e.need:return false
+ if not valid(e,w.now,w.guest_parties,w.passage) or w.record.marks.get("field",-1)>=e.slot:return false
  if e.has("duty") and not Orders.authorized(home,w,shown,"file"):return false
  for i in KEYS.size():
   if int(e.samples)&(1<<i):e.archive[i]+=1
@@ -191,6 +204,7 @@ static func valid(e:Variant,now:int,parties:Dictionary,ticket:Dictionary) -> boo
  if (samples & int(e.need))!=samples or (e.phase in ["ready","out"] and samples!=0):return false
  if e.phase in ["packed","back","lab","done"] and e.need!=samples:return false
  if e.has("duty") and not Plan.valid(e):return false
+ if not Fee.valid(e):return false
  var party:Dictionary=parties.get(team_id(e),{}) if parties.get(team_id(e),{}) is Dictionary else {}
  if aboard(e) and e.carrier=="private":
   if party.get("seats")!=PEOPLE or party.get("title")!=TITLE or party.has("ticket"):return false

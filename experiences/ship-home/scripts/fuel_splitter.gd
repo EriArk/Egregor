@@ -26,6 +26,10 @@ const PORT:=Rect2(1052,447,145,46)
 const GUIDE:=Rect2(785,28,279,51)
 const MARK:=Rect2(833,381,279,50)
 const GUIDE_ITEM:=Rect2(447,491,391,57)
+# Empty tray only, below the offcut hint. This call never feeds the tank.
+const TowLog=preload("recovery_tow/report.gd")
+const TOW:=Rect2(104,531,503,61)
+var tow_port:=-1
 const CLEAR:=Rect2(453,118,191,43)
 const UP:=Rect2(325,118,54,43)
 const DOWN:=Rect2(388,118,54,43)
@@ -73,6 +77,7 @@ static func output(kind:String,sku:String)->int:return Sources.output(kind,sku)
 func stock(row:Dictionary)->int:return Sources.stock(ship,row)
 
 func load_stock(prefer:=""):
+ tow_port=-1
  entries=Sources.inventory(ship)
  selected=0;offset=0;demo=false;guide=false;pressed.clear()
  for i in entries.size():
@@ -137,12 +142,17 @@ func change(count:int):
  basket=Load.trim(ship,entries,next)
  multiple=true;refresh()
 
-func blocker()->String:
+func access_blocker()->String:
  if ship.computer.access.device!="" and not ship.computer.access.valid(ship):return "Return to the device"
  if ship.flight.avionics.world.devices!=sockets or ship.store!=stores or pilot=="" or pilot!=ship.profile or pilot!=stores.owner or hull!=stores.model:return "Ship changed · Reopen the splitter"
  if ship.outside or ship.crew.bridge.guest or ship.flight.remote_helm or ship.eva.active:return "Captain aboard only"
  if ship.flight.expedition.moving() or ship.flight.avionics.transit>0:return "Wait for the jump to finish"
  if not stores.writable:return "Save unavailable"
+ return ""
+
+func blocker()->String:
+ var access:=access_blocker()
+ if access!="":return access
  if ship.computer.wallet.pending():return "Payment pending"
  if ship.flight.avionics.fuel>=ship.flight.avionics.TANK:return "Tank full"
  if entries.is_empty():return "No local supplies"
@@ -198,6 +208,7 @@ func _process(delta):
   queue_redraw()
 
 func cancel():
+ if tow_port>=0:tow_port=-1;refresh();return
  if delay>0.:view=null;back.emit()
  elif guide:guide=false;refresh_art()
  elif demo:
@@ -251,9 +262,40 @@ func try_sample():
  pick(0)
  apply()
 
+func emergency()->bool:
+ return not guide and not demo and not armed and delay<=0. and entries.is_empty() and ship.flight.avionics.fuel<1.
+
+func emergency_label()->String:
+ if tow_port>=0:return t("Confirm")
+ var f=ship.flight
+ if f.mode==f.Mode.BERTH and f.Regions.services_hulls(f.Regions.BERTH_CONTACT[f.berth]):
+  return L.t("Ship service","dock")
+ return TowLog.t("Call station tow")
+
+func call_tow():
+ var a=ship.flight.avionics
+ var port:=tow_port
+ tow_port=-1
+ note=access_blocker()
+ if note=="" and not emergency():note=TowLog.t("Check the tank again")
+ if note=="":
+  if port>=0:
+   note=a.tow.request(a,port)
+   if note=="":back.emit();return
+  else:
+   note=a.tow.blocker(a)
+   if note=="":
+    tow_port=a.tow.destination(a)
+    note=TowLog.t("Tow to %s · 0 cr · No fuel added")%TowLog.place(a,tow_port) if tow_port>=0 else TowLog.t("Rescue standing by · Pad occupied")
+ queue_redraw()
+
 func command(id:String):
  if id=="cancel":cancel();return
  if delay>0:return
+ if tow_port>=0:
+  if id in ["apply","tow"]:call_tow()
+  return
+ if emergency() and id in ["port","tow","apply"]:call_tow();return
  if guide:
   if id=="apply":try_sample()
   elif id=="guide":show_guide()
@@ -297,7 +339,9 @@ func handle(event:InputEvent):
   command("guide")
 
 func hints()->Array:
+ if tow_port>=0:return [["interact",t("Confirm")],["cancel_ship",t("Cancel")]]
  var result:Array=[]
+ if emergency():result.append(["field_swap",emergency_label()])
  if delay<=0:
   if not guide and not armed and not demo and not entries.is_empty():
    result=[["vertical",t("Item")],["horizontal",t("Amount")],["pick_item",t("Toggle")]]
@@ -311,6 +355,7 @@ func tile(i:int)->Rect2:return Rect2(70,171+(i-offset)*87,573,78)
 
 func hit(p:Vector2)->String:
  if CLOSE.has_point(p):return "cancel"
+ if (tow_port>=0 or emergency()) and TOW.has_point(p):return "tow"
  if guide:return "apply" if GUIDE_ITEM.has_point(p) else "cancel" if GUIDE.has_point(p) else ""
  if APPLY.has_point(p):return "apply"
  if armed:return ""
@@ -339,4 +384,8 @@ func _gui_input(event:InputEvent):
    pressed.clear();command(key)
 
 func _draw():
- if ship:face.draw(self)
+ if not ship:return
+ face.draw(self)
+ if tow_port>=0 or emergency():
+  var glyph:String=ship.prompts.glyph("interact" if tow_port>=0 else "field_swap")
+  face.key(self,TOW,glyph+"  "+emergency_label(),GOLD,true,"station")

@@ -17,7 +17,8 @@ var thrusters_only:=false
 const L=preload("game_language.gd")
 const Pump=preload("ship_service/bill.gd")
 const RESERVE:=1.
-const CRUISE_END:=120.
+const CruiseLaw=preload("haul/cruise.gd")
+const CRUISE_END:=CruiseLaw.END
 signal finished(report:String)
 
 func active() -> bool:return destination>=0 or guiding
@@ -56,12 +57,7 @@ static func estimate(f,origin:int,at:Vector3,speed:float,sector:int,goal:Vector3
  var shift:float=jumps*a.JUMP_COST
  var seconds:=0.
  if span>CRUISE_END and (start.distance_to(goal)>=180. or f.hits_structure(start,goal)):
-  var top:float=a.Regions.CRUISE_SPEED
-  var output:float=maxf(.01,a.sustained_drive())
-  var slow:=minf(span,top*top/28.)
-  seconds=(span-slow)/top+(sqrt(slow)-sqrt(CRUISE_END))*2./sqrt(28.)
-  var drift:float=speed if jumps==0 else 0.
-  seconds=seconds/output+(top*output+drift)/55.+.1
+  seconds=CruiseLaw.seconds(span,a.sustained_drive(),speed if jumps==0 else 0.)
  var cruise:float=seconds*a.cruise_burn(1.)
  # The reserve travels with the captain. Never buy or burn it twice.
  return {"jumps":jumps,"shift":int(shift),"cruise":cruise,"need":ceili(shift+cruise+RESERVE),
@@ -128,7 +124,7 @@ func stop(f,report:String,brake:bool=true) -> void:
 
 static func service_port(f,id:int) -> bool:
  var a=f.avionics
- return id in a.Regions.PORT_CONTACT and a.CATALOG[id].kind=="station" and a.CATALOG[id].sector==a.sector
+ return a.Regions.services_hulls(id) and a.CATALOG[id].sector==a.sector
 
 static func nearest_service(f) -> int:
  var best:=-1
@@ -189,18 +185,34 @@ func start(f) -> void:
  f.turn_rate=Vector3.ZERO;f.stick=Vector2.ZERO
  f.avionics.say(("Thrusters only · " if thrusters_only else "Autopilot · ")+title(f.avionics))
 
+# Localise only the readout. Phase, stop reasons and waypoint IDs remain
+# language-independent for the flight controller and course records.
+func display_title(a) -> String:
+ return L.t(title(a),"atlas-sounding") if mark_sector>=0 else title(a)
+
+func display_phase() -> String:
+ return L.t("Thrusters","passage") if thrusters_only else L.t(phase,"helm")
+
+static func distance(metres:float) -> String:
+ return L.t("%.1f km","atlas")%(metres/1000.) if metres>=1000. else L.t("%d m","atlas")%roundi(metres)
+
+func jump_count() -> String:
+ return L.t("Jump %d/%d","helm")%[leg+1,maxi(1,jumps)]
+
 func progress(f) -> String:
  var a=f.avionics
  if a.route>=0:
-  var action:="Aligning"
-  if a.transit>0:action=a.shift_phase().capitalize()
-  elif a.charge>0:action="Charging %d%%"%roundi(a.charge*100/3)
-  elif phase=="Clearing":action="Clearing · "+a.Regions.range_text(maxf(0,cruise_height-f.location.y))
-  return "Jump %d/%d  ·  %s  ·  %s"%[leg+1,maxi(1,jumps),a.SECTORS[a.route],action]
- var delta:Vector3=endpoint(f)-f.location
- var detail:="Thrusters" if thrusters_only else phase
- if phase=="Climbing":detail="Clearance +"+a.Regions.range_text(maxf(0,cruise_height-f.location.y))
- return "%s  ·  %s  ·  %s"%[title(a),detail,a.Regions.range_text(delta.length())]
+  var action:=L.t("Aligning","helm")
+  if a.transit>0:action=L.t(a.shift_phase(),"helm")
+  elif a.charge>0:action=L.t("Charging %d%%","helm")%roundi(a.charge*100/a.SHIFT_CHARGE_SECONDS)
+  elif phase=="Clearing":action=display_phase()+" · "+distance(maxf(0,cruise_height-f.location.y))
+  return "%s  ·  %s  ·  %s"%[jump_count(),a.SECTORS[a.route],action]
+ var detail:=display_phase()
+ if phase=="Climbing":detail=L.t(phase,"helm")+" +"+distance(maxf(0,cruise_height-f.location.y))
+ return "%s  ·  %s  ·  %s"%[display_title(a),detail,distance(endpoint(f).distance_to(f.location))]
+
+func readout(f) -> String:
+ return L.t("Auto","helm")+"  ·  "+(jump_count() if f.avionics.transit>0 else progress(f))
 
 # Only terrain beneath this leg affects the shared horizontal cruise segment.
 # Test the actual station and field colliders rather than all buildings in a region.
@@ -265,8 +277,10 @@ func steer(f,dt:float) -> void:
   if not a.mass_locked():phase="Aligning"
   elif waypoint.y<=f.location.y+.5:
    stop(f,"Cannot clear the local mass shadow");return
- elif phase=="Climbing" and absf(f.location.y-cruise_height)<1:
-  f.velocity.y=0;cruise_height=f.location.y
+ elif phase=="Climbing" and f.location.y==waypoint.y:
+  # The corridor is checked at this exact height. A lane even a metre
+  # lower can cut through a rock when leaving a tilted field.
+  f.velocity.y=0
   phase="Cruising"
  if phase=="Aligning":
   f.velocity=Vector3.ZERO;f.throttle=0;a.cruise=false
@@ -297,7 +311,7 @@ func steer(f,dt:float) -> void:
     finish_approach(f);return
    stop(f,"At "+a.CATALOG[destination].name+" · holding above the pad");return
  var offset:Vector3=waypoint-f.location
- if offset.length_squared()<0.000001:return
+ if offset.length_squared()<0.000001 and phase!="Climbing":return
  # Long atmospheric exits use powered ascent, without publishing a false
  # horizontal cruise segment. Alignment is checked every simulation step.
  var cruise:bool=not thrusters_only and phase=="Cruising" and offset.length()>CRUISE_END
@@ -309,6 +323,10 @@ func steer(f,dt:float) -> void:
  f.velocity=f.velocity.move_toward(offset.normalized()*speed*f.avionics.drive_output(), (55 if cruise else 16)*dt)
  var step:Vector3=(f.velocity*dt).limit_length(offset.length())
  var next:Vector3=f.location+step
+ # Settle sub-millimetre residuals at float precision. The final vertical
+ # segment must pass the same bounds and collision checks as every step.
+ if phase=="Climbing" and (absf(offset.y)<.001 or (next.y==f.location.y and step.y*offset.y>0.)):
+  next.y=waypoint.y
  if next.distance_to(a.ORIGINS[a.sector])>a.Regions.FLIGHT_RADIUS and next.distance_to(a.ORIGINS[a.sector])>f.location.distance_to(a.ORIGINS[a.sector]):
   stop(f,"Approach outside flight space · Holding position");return
  if f.hits_structure(f.location,next) or f.hits_island(next):

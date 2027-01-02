@@ -189,7 +189,7 @@ func refresh() -> void:
   if count>0:pill.text=_text("%s ready")%(str(count) if count<10 else "9+")
  if ship.crew.bridge.guest:location.text=_text("Crew")+"   ·   "+(f.NAMES[f.berth] if ship.crew.bridge.docked else _text("In flight"))
  elif f.mode==f.Mode.BERTH:location.text=_text("Docked")+"   ·   "+f.NAMES[f.berth]
- elif f.autopilot.active():location.text=f.autopilot.title(a)+"   ·   "+f.autopilot.phase
+ elif f.autopilot.active():location.text=f.autopilot.display_title(a)+"   ·   "+f.autopilot.display_phase()
  elif f.mode==f.Mode.LANDING:location.text=_text("Landing")+"   ·   "+f.NAMES[f.destination]
  else:location.text=_text("In flight")+"   ·   "+a.SECTORS[a.sector]
  if selected=="close":description.text=_text("Close")

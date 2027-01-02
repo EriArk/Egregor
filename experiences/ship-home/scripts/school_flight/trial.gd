@@ -312,7 +312,7 @@ func _guard_shift() -> bool:
 	else:
 		a.jump()
 	var id := Route.next_contact(f, day)
-	a.say(day.current().hint if early else Guide.t("Atlas → %s") % a.CATALOG[id].name)
+	a.say(day.current().hint if early else Guide.t("Atlas → %s") % Guide.Ports.port_name(id))
 	return false
 
 
@@ -606,7 +606,7 @@ func operate(method := "") -> bool:
 		elif Route.at_yard(f) and _observed("dock"):
 			a.say(Guide.t("Return to Brin at the yard."))
 		else:
-			a.say(Guide.t("Atlas → %s") % a.CATALOG[Route.next_contact(f, _progress())].name)
+			a.say(Guide.t("Atlas → %s") % Guide.Ports.port_name(Route.next_contact(f, _progress())))
 		return true
 	if not active() or not _matching_plate():
 		return false

@@ -143,9 +143,9 @@ func choose(current:String)->String:
  if not owner_here():return current
  proposed=local_jobs()
  stage_course()
- if current!="":
-  if not proposed.has(current) and finished(current):return ""
-  return current
+ # A completed pin can survive a landing until the next durable write.
+ # Keep a live choice, but do not lose a new job in that same write.
+ if current!="" and (proposed.has(current) or not finished(current)):return current
  for key:String in proposed:
   if not known.has(key):return key
  return ""

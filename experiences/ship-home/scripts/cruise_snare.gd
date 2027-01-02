@@ -38,6 +38,17 @@ var sweep:=-1
 
 func active(a)->bool:return region==a.sector
 
+# Called only on a local disabling hit, before the encounter is closed.
+# A commissioned target pays on return. An unrelated ambush still counts
+# as self-defence and can draw only the port's small existing stipend.
+func defence_fee(a)->int:
+ if a.disabled_time>0. or a.npc_shield>0. or a.hostile_id<0:return 0
+ if active(a):
+  if hull>0. or dead:return 0
+ elif a.hostile_id!=R.JACKAL:return 0
+ elif a.f and a.f.get("deeds") and a.f.deeds.watch.covers_jackal():return 0
+ return a.world.pay_local(R.GATE_CONTACT[a.sector],a.world.PATROL_FEE)
+
 func risk(a)->float:
  if a.sector==1 or a.sector>=R.legacy_regions.size() or a.world.pirate_quiet_until>a.world.now:return 0.
  var lot:String=a.world.manifest()

@@ -128,13 +128,16 @@ static func choose(w,op:String,site:int,own_ship:bool) -> bool:
   m["via/"+w.corridor]=w.now
   op="arranged"
  m[op]=w.now
+ if op=="arranged" and w.replays.has(CASE):w.Replay.release_flight(w)
  return true
 
-static func land(w,site:int) -> bool:
+static func land(w,site:int,recalled:=false) -> bool:
  var m:=journey(w)
  if site!=ATOLL or not m.has("boarded") or m.has("arrived"):return false
  if not w.disembark_party(PARTY):return false
- if w.replays.has(CASE):return w.Replay.close(w,CASE,true)
+ if w.replays.has(CASE):
+  if recalled:w.Replay.release_flight(w)
+  return w.Replay.close(w,CASE,true)
  m.arrived=w.now
  w.record.record("orchard",0,"passengers","pilot",CASE,ORCHARD,ATOLL,1,0,w.now,"Sella met Nila")
  return true

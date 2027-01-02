@@ -37,7 +37,11 @@ static func inspect_order(pc, row: Dictionary) -> void:
 	row.mark_only = not can_book
 	pc.action.text = t("Sign for pickup") if can_book else t("Mark supplier")
 	if can_book:
-		pc.description.text = t("The buyer holds the lot for you. Collect at %s and return here.") % pc.ship.flight.avionics.CATALOG[lot.source].name
+		const Place = preload("../school_map/words.gd")
+		var name: String = pc.ship.flight.avionics.CATALOG[lot.source].name
+		if lot.source in Place.R.nearshore.berths and name == Place.R.CONTACTS[lot.source].name:
+			name = Place.port_name(lot.source)
+		pc.description.text = t("The buyer holds the lot for you. Collect at %s and return here.") % name
 	else:
 		pc.description.text = t("Advance booking · %s. Load directly at the supplier if the lot is still there.") % why(w)
 	pc.figures.text = "%s   ·   +%d %s" % [t("Buyer’s contract"),lot.fee,t("cr")]

@@ -10,6 +10,8 @@ const VERSION := 1
 const TILL := "bakery_till"
 const CAPTAIN := "captain_credits"
 const STORE := "warehouse"
+const GLASS_BAKERY := "glass-atoll/bakery"
+const GLASS_CAFE := "glass/cafe"
 const MARKUP := 10
 # Shape a whole baker's load before firing. One loaf's dough makes two
 # pairs. A load cannot yield both forms. The pastry bench has its own job.
@@ -68,7 +70,7 @@ static func _yield_for(sku: String) -> int:
 
 # Demand is outstanding household orders, in sellable packs. Incoming
 # supplies and accepted substitutes cover need but cannot be sold yet.
-static func _market(p: Dictionary, sku: String) -> Dictionary:
+static func _market(p: Dictionary, sku: String, retail := false) -> Dictionary:
 	var demand := 0
 	var physical := 0
 	var free := 0
@@ -97,6 +99,11 @@ static func _market(p: Dictionary, sku: String) -> Dictionary:
 		if physical > capacity:
 			return _no("capacity")
 	var need := maxi(0, demand - cover)
+	# Glass keeps a cafe forecast for supplies. Its empty till cannot
+	# justify a shortage premium or a clearance discount.
+	# Keep existing surplus and shortages from other orders.
+	if retail and p.site == GLASS_BAKERY and sku == "bread" and need > free and p.cash.get(GLASS_CAFE) == 0:
+		need = maxi(free, need - int(p.orders.get(GLASS_CAFE, {}).get(sku, 0)))
 	var gap := need - free
 	# One tray damps small orders. Always rebase on cost, never yesterday's
 	# price. Overstock can clear below cost. No feedback from viewing a quote.
@@ -260,9 +267,14 @@ static func _price(b: Dictionary, pressure: int) -> int:
 
 
 static func quote(p: Dictionary, sku: String, units: Variant = 1) -> Dictionary:
+	return _quote(p, sku, units, true)
+
+
+# Only a completed sale in a V2 Glass book uses the old forecast price.
+static func _quote(p: Dictionary, sku: String, units: Variant, retail: bool) -> Dictionary:
 	if not _base(p) or not MENU.has(sku) or not _count(units) or units == 0:
 		return _no("invalid")
-	var market := _market(p, sku)
+	var market := _market(p, sku, retail)
 	if not market.ok:
 		return market
 	if market.free < units:

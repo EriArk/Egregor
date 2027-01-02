@@ -5,18 +5,25 @@ extends RefCounted
 ## timers, freight contracts and the wallet have a single campaign owner.
 const HOME:="saucer"
 const INDUSTRIAL:="bison"
+const Rates=preload("yard_pricing/rates.gd")
 const MODELS:={
- "saucer":{"title":"Wayfarer","role":"Home cruiser","seats":8,"price":0,"turn":1.0,"thrust":1.0,"yield_ore":1,"lot":1},
- "bison":{"title":"Bison C6","role":"Industrial hauler","seats":4,"price":460,"turn":.74,"thrust":.70,"yield_ore":2,"lot":6}}
-const SELLABLE:=["bison"]
+ "saucer":{"title":"Wayfarer","role":"Home cruiser","seats":8,"price":Rates.MARKET.saucer,"turn":1.0,"thrust":1.0,"yield_ore":1,"lot":1},
+ "bison":{"title":"Bison C6","role":"Industrial hauler","seats":4,"price":Rates.MARKET.bison,"turn":.74,"thrust":.70,"yield_ore":2,"lot":6}}
+const SELLABLE:=Rates.SELLABLE
 const MINERALS:=["copper","titanium","quartz","magnetite","bauxite"]
 const Hold=preload("drift_hold.gd")
 
 static func owned(store,id:String) -> bool:
  return id==store.model or store.parked.has(id)
 
+# Pin the included supplies to the parked ship before its first boarding.
+# Older unvisited ships with an empty flight still load their original defaults.
+static func factory_flight() -> Dictionary:
+ return {"fuel":Rates.Bill.CAPACITY,"missiles":Rates.Bill.MAGAZINE,"hull":Rates.NEW_CONDITION,
+  "pips":[2,2,2],"modules":[true,true,true,true,true,true],"installed":[],"fittings":[]}
+
 static func build_order(store,site:int) -> Dictionary:
- return {"berth":store.BERTH_KEYS[site],"items":[],"flight":{},"stock":{}}
+ return {"berth":store.BERTH_KEYS[site],"items":[],"flight":factory_flight(),"stock":{}}
 
 static func purchase_block(pc,id:String) -> String:
  var h=pc.ship
@@ -93,7 +100,7 @@ static func refit(pc,offer:Dictionary) -> String:
  s.parked=prior.duplicate(true)
  var remote:Dictionary=s.parked[offer.parked].flight
  # An unvisited new hull has the same defaults as load_systems({}).
- if remote.is_empty():remote.merge({"fuel":a.TANK,"pips":[2,2,2],"modules":[true,true,true,true,true,true]})
+ if remote.is_empty():remote.merge(factory_flight())
  if not remote.has("installed"):remote.installed=[]
  if not remote.has("fittings"):remote.fittings=[]
  a.installed=installed.duplicate()
@@ -118,8 +125,14 @@ static func refit(pc,offer:Dictionary) -> String:
  h._sync_service_deck()
  return preload("game_language.gd").t("Module transferred","devices")
 
-static func change(pc,id:String) -> String:
+# Rehousing a kit shares berth/ownership checks, never cockpit movement.
+static func boarding_block(pc,id:String,from_desk:=false) -> String:
  var why:=switch_block(pc,id)
+ if why!="" or not pc.ship is Node3D:return why
+ return pc.ship.hull_fit.blocked(pc.ship,from_desk)
+
+static func change(pc,id:String) -> String:
+ var why:=boarding_block(pc,id)
  if why!="":return why
  var h=pc.ship
  var s=h.store
@@ -142,7 +155,12 @@ static func change(pc,id:String) -> String:
   incoming_state.installed=incoming_state.installed.filter(func(key):
    return key in fitted or key not in active or key in outgoing.flight.fittings)
  var swap:={"model":id,"parked":parked,"flight":incoming_state,"stock":incoming.stock,"locker":incoming.get("locker",{})}
- if not s.save(incoming.items,swap):return "Save failed · Ship unchanged"
+ # A physical Home owns the reversible install and the only disk write.
+ # Non-spatial fleet ledgers have no scene, walker or camera to mount.
+ if h is Node3D:
+  var refusal:String=h.hull_fit.exchange(h,incoming.items,swap)
+  if refusal!="":return refusal
+ elif not s.save(incoming.items,swap):return "Save failed · Ship unchanged"
  s.model=id;s.parked=parked;s.drift.stock=incoming.stock
  h.rows=incoming.items;h.undo_rows=[];h.has_undo=false;h.moving_index=-1
  a.load_systems(incoming_state)
@@ -151,4 +169,5 @@ static func change(pc,id:String) -> String:
  h.apply_hull()
  h._draw_furniture()
  h._sync_service_deck()
+ if h is Node3D:h.hull_fit.arrive(h)
  return "Now flying "+str(MODELS[id].title)

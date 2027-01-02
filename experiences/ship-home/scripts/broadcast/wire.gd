@@ -49,8 +49,6 @@ static func _live(w, f: Dictionary) -> String:
 		"freight":
 			var line := H.t("%s unloaded %s at %s.") % [
 					R.CONTACTS[f.ship].name, H.goods(w.GOODS[f.good]), port(f.site)]
-			if f.paid:
-				line += " " + H.t("Berth and unloading · %d cr") % f.paid
 			return line
 		"unload":
 			var line := H.t("%s · Your delivery is in · %s") % [port(f.site), H.goods(w.GOODS[f.good])]

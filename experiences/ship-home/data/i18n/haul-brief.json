@@ -1,0 +1,14 @@
+[
+ ["Pirate risk","Возможны пираты","可能遭遇海盗","Riesgo de piratas","Risco de piratas","海賊に注意"],
+ ["Out of range. Choose a shorter run.","Бака не хватит. Выбери рейс короче.","满油也不够，请选较短的航线。","Fuera de alcance. Elige una ruta más corta.","Fora de alcance. Escolha uma rota menor.","航続距離を超えます。短い航路を選ぼう。"],
+ ["Credited","Зачислено","已入账","Abonado","Creditado","入金額"],
+ ["before loan payment","до удержания","还贷前","antes de la cuota","antes da parcela","返済前"],
+ ["Check the route with dispatch.","Уточни маршрут у диспетчера.","向调度员确认航线。","Consulta la ruta con la central.","Confirme a rota com a central.","配船係に航路を確認してください。"],
+ ["Pick up the cargo at %s and bring it back here.","Забери груз в порту «%s» и привези его сюда.","去%s提货，再把货送回这里。","Recoge la carga en %s y tráela de vuelta.","Busque a carga em %s e traga-a de volta.","%sで荷物を受け取り、ここまで運んでください。"],
+ ["Collect at %s and deliver to %s.","Забери груз в порту «%s» и доставь в порт «%s».","从%s取货，送到%s。","Recoge la carga en %s y entrégala en %s.","Pegue a carga em %s e entregue em %s.","%sで荷物を預かり、%sに届けてください。"],
+ ["Pick up the shipment here and take it to %s.","Забери груз с причала и отвези в порт «%s».","在这里提货，送往%s。","Recoge la carga en este muelle y llévala a %s.","Pegue a carga neste cais e leve-a até %s.","この桟橋で荷物を引き取り、%sに届けてください。"],
+ ["Deliver to %s for %s.","Доставь груз в порт «%s». Получатель — %s.","请把货物送到%s，收货方是%s。","Lleva la carga a %s. La espera %s.","Leve a carga até %s. Quem recebe é %s.","%sまで荷物を運んでください。届け先は%sです。"],
+ ["After loan payment ≈%s","После выплаты по ссуде ≈%s","还贷后约得%s","Tras la cuota ≈%s","Após a parcela ≈%s","返済後の手取り 約%s"],
+ ["Reward · %s","Награда · %s","报酬 · %s","Recompensa · %s","Recompensa · %s","報酬 · %s"],
+ ["Not enough for fuel. The docks have paid work.","Не хватает на топливо. Можно подработать в порту.","油钱不够，可以先在码头打工。","No te llega para combustible. Hay trabajo en el muelle.","Falta dinheiro para o combustível. Há trabalho no cais.","燃料代が足りません。波止場で仕事を引き受けられます。"]
+]

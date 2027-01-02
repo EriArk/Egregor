@@ -5,6 +5,7 @@ extends Control
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Catalogue=preload("field_catalogue.gd")
 const Shore=preload("shore_text.gd")
+const SampleUse=preload("shore_income/sample_use.gd")
 const Hold=preload("drift_hold.gd")
 const Bloom=preload("crown_bloom.gd")
 const Words=preload("game_language.gd")
@@ -45,16 +46,26 @@ func sample(sku:String):
 func describe_sample():
  var sku:String=current.id.trim_prefix("sample/")
  var ore:bool=sku in ship.mine.ORES
- var carried:bool=ship.store.locker.carried(ship,"ore" if ore else "botanical",sku)>0
+ var pending:bool=not ship.store.field_cargo(sku).get(sku,{}).get("days",[]).is_empty()
+ var carried:bool=not pending and ship.store.locker.carried(ship,"ore" if ore else "botanical",sku)>0
  var gps=ship.beacons
  current.title=ship.training.trip.good(sku)
  if carried:current.where=gps.text("Inventory  /  Materials")
  elif ship.flight.avionics.world.devices.online():current.where=gps.text("Cargo  /  Samples")
  else:current.where=gps.text("Saved aboard")
- var use:String=gps.text("Make %s at the refinery for your fabricator." if ore else "Make %s dye at the refinery for the fitting room.")%Shore.product(ship,Catalogue.product(sku))
+ var product:=Shore.product(ship,Catalogue.product(sku))
+ var use:String=SampleUse.purpose(ship,ore,product) if pending else gps.text("Make %s at the refinery for your fabricator." if ore else "Make %s dye at the refinery for the fitting room.")%product
  if not carried and not ship.flight.avionics.world.devices.online():
   use=gps.text("Fit a compression module downstairs to open Cargo.")+" "+use
  current.why=use
+
+func catch_location() -> String:
+ # A queued card groups a species. The aquarium also lists fish in transit.
+ var species:String=current.id.trim_prefix("fish/")
+ var group:Array=ship.fish_stock().filter(func(f):return f.species==species)
+ if not group.is_empty() and group.all(func(f):return f.place in ["bag","inventory"]):
+  return Shore.t(ship,"Inventory","notebook")+" / "+Shore.t(ship,"Fishing","notebook")
+ return Shore.t(ship,"Ship stations","activities-paper")+" / "+Shore.t(ship,"Aquarium","activities-paper")
 
 func cargo(sku:String,count:int):
  var item:Array=Hold.GOODS[sku]
@@ -82,7 +93,7 @@ func _process(dt:float):
    current.why=Words.t(current.why,"field-meals")
   elif current.id.begins_with("fish/") or current.id=="fillet":
    if current.id=="fillet":current.title=Shore.t(ship,current.title,"goods")
-   current.where=Shore.t(ship,current.where)
+   current.where=Shore.t(ship,current.where) if current.id=="fillet" else catch_location()
    current.why=Shore.t(ship,current.why)
   current.fresh=not known.has(current.id)
   if current.fresh:

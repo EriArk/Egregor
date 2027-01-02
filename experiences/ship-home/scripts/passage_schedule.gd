@@ -32,7 +32,7 @@ static func ids(rows:Array)->Array:
 static func rows_for(points:Array)->Array:
  var rows:=[]
  for i in points.size():
-  var station:bool=R.CONTACTS[points[i]].kind=="station"
+  var station:bool=R.services_hulls(points[i])
   rows.append(entry(points[i],"Refuel" if station and i+1<points.size() else "Visit"))
  return rows
 
@@ -42,7 +42,7 @@ static func valid(rows:Array)->bool:
  for row in rows:
   if not row is Dictionary or not row.get("id") is int or row.id not in R.BERTH_CONTACT or row.id==prev:return false
   if row.get("intent") not in PURPOSES or not row.get("pin") is bool or not row.get("land") is bool:return false
-  if row.intent=="Refuel" and R.CONTACTS[row.id].kind!="station":return false
+  if row.intent=="Refuel" and not R.services_hulls(row.id):return false
   prev=row.id
  return true
 

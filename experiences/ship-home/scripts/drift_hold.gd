@@ -4,6 +4,7 @@ extends RefCounted
 ## Account samples still use their genuine harvest date and the standard outbox.
 const YardParts=preload("res://scripts/yard_catalog.gd")
 const SCRAP:="hull_scrap"
+const Words=preload("eva_words.gd")
 const GOODS:={SCRAP:["Hull scrap",0,"Foundry","The shipyard can recast two salvaged hull plates as drive spares or buy them to make components."],
  "copper":[YardParts.NAMES.copper,480,"View fittings","Conductors for the cruise drive, boost and cooling loop."],
  "quartz":[YardParts.NAMES.quartz,600,"View fittings","Clear crystals for field optics and the shield regulator."],
@@ -59,11 +60,31 @@ func casing(site:Dictionary) -> bool:
  return site.get("plating",false) and not site.get("ambient",false)
 
 func destination(ship,site:Dictionary) -> String:
- if daily_sample(ship,site):return "Inventory   ·   Daily sample"
+ if daily_sample(ship,site):return Words.t("Inventory   ·   Daily sample")
  if not ship.flight.avionics.world.devices.online():return ship.flight.avionics.world.devices.HINT
- var result:="Cargo   ·   ×%d"%amount(ship,site)
- if casing(site):return result+"   +   Hull scrap"
- return result+"   ·   "+str(GOODS[site.sku][2])
+ var packed:=packing(ship,site)
+ if packed>0:
+  var book=ship.flight.avionics.world.orbital
+  return "%s   ·   +%d"%[book.Pay.OreWords.t(book.job.title),packed]
+ var result:=Words.t("Cargo   ·   ×%d")%amount(ship,site)
+ if casing(site):return result+"   +   "+Words.item("Hull scrap")
+ return result+"   ·   "+Words.action(GOODS[site.sku][2])
+
+# An active smelter lot takes newly extracted material directly. Do not
+# accept a storefront item, an ambient sample or a contact label as proof.
+func packing(ship,site:Dictionary) -> int:
+ var w=ship.flight.avionics.world
+ var book=w.get("orbital")
+ if not book or book.job.get("family")!="mining" or book.ready():return 0
+ if site.get("sku")!=book.job.sku or site.get("ambient",false):return 0
+ var eva=ship.get("eva")
+ if not eva or eva.phase!=eva.Phase.SPACE or not eva.field or eva.field.detail.contact!=book.job.target:return 0
+ if not is_same(eva.task,site) or eva.at.distance_to(site.at)>site.radius+eva.REACH:return 0
+ if not eva.field.sites.any(func(row):return is_same(row,site)):return 0
+ for node:Dictionary in book.R.CONTACTS[book.job.target].plan.nodes:
+  if node.key==site.key and node.sku==site.sku:
+   return mini(book.job.units-book.collected(),amount(ship,site))
+ return 0
 
 func collect(ship,site:Dictionary) -> String:
  if not ship.flight.avionics.world.devices.online() and not daily_sample(ship,site):return ship.flight.avionics.world.devices.HINT
@@ -77,26 +98,32 @@ func collect(ship,site:Dictionary) -> String:
  var scraps:int=stock.get(SCRAP,0)
  if plate and scraps>=2147483647:return "Hold full"
  var daily:=daily_sample(ship,site)
+ var packed:=packing(ship,site)
+ var book=ship.flight.avionics.world.get("orbital")
+ var prior:int=book.done if packed>0 else 0
+ if packed>0 and not book._intact(ship.flight.avionics.world):return "Could not save cargo"
  var deed = preload("pilot_deeds/deeds.gd").watch(ship,"drift",site.key)
  deadlines[site.key]=now+GOODS[sku][1]
  var error:=""
  if daily:
   error=ship.keep_sample(sku,ship.garden.today())
  else:
-  var count:=amount(ship,site)
+  var count:=amount(ship,site)-packed
   if before>2147483647-count:deadlines.erase(site.key);return "Hold full"
-  stock[sku]=before+count
+  if count>0:stock[sku]=before+count
+  if packed>0:book.done=(1<<(book.collected()+packed))-1
   if plate:stock[SCRAP]=scraps+1
   if not deed.save():error="Could not save cargo"
  if error!="":
   deadlines.erase(site.key)
+  if packed>0:book.done=prior
   if plate:
    if scraps>0:stock[SCRAP]=scraps
    else:stock.erase(SCRAP)
   if before>0:stock[sku]=before
   else:stock.erase(sku)
  elif not daily:
-  ship.finds.cargo(sku,stock[sku]-before)
+  if stock.get(sku,0)>before:ship.finds.cargo(sku,stock[sku]-before)
   if plate:ship.finds.cargo(SCRAP,1)
  return error
 

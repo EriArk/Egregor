@@ -29,6 +29,7 @@ var standby:=0.
 var command:=""
 var button:=Rect2()
 var action_box:=StyleBoxFlat.new()
+var hint_box:=StyleBoxFlat.new()
 var centre:=Vector2.ZERO
 var units:=1.0
 var on_glass:=false
@@ -38,6 +39,8 @@ var marked:=false
 func bind(owner_helm) -> void:
  action_box.bg_color=Color(DEEP,.90)
  action_box.set_corner_radius_all(23)
+ hint_box.bg_color=Color(DEEP,.92)
+ hint_box.set_corner_radius_all(9)
  action_box.set_border_width_all(1)
  helm=owner_helm
  f=helm.f
@@ -145,7 +148,7 @@ func read_flight() -> void:
  elif landing:
   place=f.NAMES[f.destination]
   offset=f.location-f.landing_point(f.destination)
- elif marked or f.autopilot.active():place=f.autopilot.title(a)
+ elif marked or f.autopilot.active():place=f.autopilot.display_title(a)
  closing=f.velocity.dot(-offset.normalized())
 
 func refresh() -> void:
@@ -186,9 +189,8 @@ func _draw() -> void:
  var status:=""
  if a.incoming>0:status="INBOUND  ·  %d s   ·   "%ceili(a.incoming)+helm.next_action()
  elif a.retaliation>0 and a.retaliation<3.:status="Patrol focused on you  ·  %d s"%ceili(a.retaliation)
- elif a.transit>0:
-  if f.autopilot.active():status="Auto  ·  Jump %d/%d"%[f.autopilot.leg+1,maxi(1,f.autopilot.jumps)]
- elif f.autopilot.active():status="Auto  ·  "+f.autopilot.progress(f)
+ elif f.autopilot.active():status=f.autopilot.readout(f)
+ elif a.transit>0:status=Orders.t(a.shift_phase())
  elif a.charge>0:status=Orders.charging(a)
  elif f.mode==f.Mode.LANDING:
   var index:int=f.landing.METHODS.find(f.landing.method)
@@ -197,8 +199,11 @@ func _draw() -> void:
  elif a.hull<35:status=Orders.t("Hull low")
  elif a.fuel<a.JUMP_COST:status=Orders.t("Low fuel")
  elif a.cruise:status=Orders.t("Cruise")
- if f.mode==f.Mode.FLYING and not landing and a.transit<=0 and not a.raid.pulling and (status=="" or (a.cruise and status==Orders.t("Cruise"))):
-  var watch_line:String=f.deeds.watch.guide(f)
+ var watch_line:=""
+ if f.mode==f.Mode.FLYING and not landing and a.transit<=0 and not a.raid.pulling and (status=="" or (a.cruise and status==Orders.t("Cruise"))) and not helm.ribbon_active():
+  watch_line=f.deeds.watch.guide(f)
+  # Without an active watch this is a drift and stopping-distance instrument.
+  if watch_line!="" and f.deeds.watch.job!="" and helm.glass_first():watch_line=""
   if watch_line!="":status+=(" · " if status!="" else "")+watch_line
  if status!="" and not (f.landing.radio and f.landing.radio.visible and status==a.reply):
   fitted(self,640,125 if f.landing.radio and f.landing.radio.visible else 87,status,18,ICE,710,true,4)
@@ -206,18 +211,23 @@ func _draw() -> void:
   for x in [592,688]:
    draw_circle(Vector2(x,108),3.+5.*a.optical.reply,Color(GREEN,.27+.73*a.optical.reply),true,-1,true)
  # Assisted flight reserves its one button for the real pilot action.
- # Keep the drive shortcut visible when that button offers autopilot.
  var assist_hint:=assisted and command=="Autopilot" and not landing and not marked
- if a.transit<=0 and (not button.has_area() or assist_hint):
-  var hint:String=Orders.drive(helm,jumping) if assist_hint else helm.next_action()
-  if a.charge>0 and not f.autopilot.active():hint=Orders.drive(helm,true)
-  if hint!=status:
+ if a.transit<=0 and (watch_line.is_empty() or f.deeds.watch.job=="") and (not button.has_area() or assist_hint):
+  var hint:String=helm.flight_hint(assist_hint,true)
+  if not hint.is_empty() and hint!=status:
    fitted(self,640,446,hint,18,GREEN,460,true,4)
  if f.mode==f.Mode.BERTH:
-  if assisted and command!="":label(self,640,441,Orders.stand(helm),17,DIM,true,4)
+  if assisted and command!="":berth_hint(Orders.stand(helm))
   return
  if f.mode!=f.Mode.FLYING or a.transit>0 or offset.length()<1:return
  direction_marker()
+
+# A passive key hint. Keep the launch command as the only touch target.
+func berth_hint(s:String)->void:
+ if s.is_empty():return
+ var width:=minf(520.,Language.font_for(Language.current()).get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)
+ draw_style_box(hint_box,Rect2(626.-width*.5,413.,width+28.,36.))
+ fitted(self,640,438,s,20,ICE,width,true)
 
 func direction_marker()->void:
  if not jumping and not assisted:
@@ -326,7 +336,7 @@ func navigation(c:Control) -> void:
    meter(c,157,148,231,1.-a.transit/a.SHIFT_TIME,IRIS)
   else:fitted(c,157,144,Orders.t("Jump cost    %d")%a.JUMP_COST,25,ICE,260)
   return
- var distance:String=a.Regions.range_text(offset.length())
+ var distance:String=f.autopilot.distance(offset.length())
  var title:=Orders.t("DESTINATION") if assisted else "NAV  /  "+kind.to_upper()
  if marked:title="WAYPOINT"
  if f.expedition.away():title="SHIFT" if f.expedition.moving() else f.expedition.chart.title(f.expedition.region)
@@ -338,7 +348,7 @@ func navigation(c:Control) -> void:
  if landing:
   title=f.landing.t("Pad 01" if kind=="station" else "Open pad").to_upper()
   if kind=="station":title+="  /  "+f.landing.t("Cleared" if a.permit==a.target else "Request").to_upper()
- if f.autopilot.active():title="AUTO  /  "+f.autopilot.phase.to_upper()
+ if f.autopilot.active():title=(Orders.t("Auto")+"  /  "+f.autopilot.display_phase()).to_upper()
  fitted(c,157,53 if assisted else 38,title,21,GREEN if landing else BLUE,266)
  fitted(c,155,99 if assisted else 77,place,31,ICE,270)
  if assisted:
@@ -348,7 +358,7 @@ func navigation(c:Control) -> void:
   label(c,156,125,"RANGE",19,DIM)
   fitted(c,269,125,distance,25,ICE,150)
   label(c,156,162,"CLOSING" if closing>=0 else "OPENING",19,DIM)
-  label(c,269,162,"%d m/s"%roundi(absf(closing)),25,GREEN)
+  label(c,269,162,"%d "%roundi(absf(closing))+Orders.t("m/s"),25,GREEN)
 
 func systems(c:Control) -> void:
  if landing and a.incoming<=0:
@@ -445,7 +455,7 @@ func gauge(c:Control,engine:bool) -> void:
  if landing:fitted(c,112,78,f.landing.t(title),19,tint,145.,true)
  else:fitted(c,112,78,Orders.t(title),19,tint,145.,true)
  label(c,112,137,readout,50 if readout.length()<4 else 42,ICE,true)
- label(c,112,169,unit,22,tint,true)
+ label(c,112,169,Orders.t(unit),22,tint,true)
 
 func marker(c:Control) -> void:
  var tint:=GREEN if landing else BLUE
@@ -472,7 +482,7 @@ func marker(c:Control) -> void:
  for i in [-1,1]:
   path(c,[p+Vector2(i*39,0),p+Vector2(i*15,0),p+Vector2(i*8,6)],ICE,1.7,true)
  c.draw_circle(p,2,ICE)
- label(c,target.x,target.y+54,a.Regions.range_text(offset.length()),17,tint,true,4)
+ label(c,target.x,target.y+54,f.autopilot.distance(offset.length()),17,tint,true,4)
 
 func cue(c:Control) -> void:
  # Route chevrons converge on the real pad. Keep the only command below the sightline.

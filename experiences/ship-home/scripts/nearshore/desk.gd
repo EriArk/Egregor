@@ -262,6 +262,10 @@ func _personal() -> Dictionary:
 	var p: Pilot = h.day.pilot
 	return p.card.form(h,p.actor,_revision)
 
+func _issue_balance() -> void:
+	if _current == _pass and kind == "card" and _owned(_revision):
+		_pass.show_receipt(h.computer.wallet.handover())
+
 func _read_pass() -> bool:
 	var p: Pilot = h.day.pilot
 	_counter = h.day.card_counter()
@@ -393,7 +397,12 @@ func _begin(page: String, part: String, focus: String) -> bool:
 				if not _portrait.load_pilot(h.walker,h.profile):
 					_portrait.free()
 					_portrait = null
-			return _read_pass()
+			if not _read_pass():
+				return false
+			if part == "handover" and p.course.graduated:
+				h.computer.captain_freight.changed.connect(_issue_balance)
+				_issue_balance()
+			return true
 		"inventory","smith","wall","locker":
 			if page == "smith" and not _at_counter():
 				return false
@@ -546,6 +555,10 @@ func back() -> void:
 		h.menu.build(previous)
 
 func dismiss() -> void:
+	if kind == "card" and is_instance_valid(_pass):
+		if h.computer.captain_freight.changed.is_connected(_issue_balance):
+			h.computer.captain_freight.changed.disconnect(_issue_balance)
+		_pass.show_receipt({})
 	_archive_visit = null
 	_counter = {}
 	_audience = {}

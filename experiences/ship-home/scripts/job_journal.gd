@@ -4,6 +4,7 @@ extends "seeker_book.gd"
 ## the right page, preserving the chosen assignment and its entry point.
 const Notes=preload("captain_notes/words.gd")
 const Entries=preload("journal_entries.gd")
+const ChartPay=Entries.SurveyDesk.Terms
 const Voyage=preload("voyage_journal.gd")
 const Grass=Voyage.Grass
 const Dinner=Entries.Dinner
@@ -252,6 +253,8 @@ func present(focus:=0):
   elif grass:labels=Grass.actions(self,row)
   elif tab==LATER:
    labels=["Resume" if row.has("resume") else "Accept"]
+   if row.get("drop")=="survey_release" and Entries.SurveyDesk.owner(ship) and not ship.eva.active and not ship.fighter.active:
+    labels.append("Abandon")
    if message=="" and row.has("plan"):message=Board.signal_blocked(ship,row.plan)
   elif row.has("waybill"):
    if not archive:
@@ -286,6 +289,8 @@ func present(focus:=0):
  elif not action_keys.is_empty():
   labels=action_keys.map(func(key):return Notes.leave_label(pages[index],key,t(key)) if mode=="leave" or pages[index].get("drop","")!="cargo" else t(key))
  if souvenir:labels[0]=Album.t(action_keys[0])
+ if action_keys.has("Abandon") and pages[index].get("drop")=="survey_release":
+  labels[action_keys.find("Abandon")]=ChartPay.t("Decline job")
  var fitted:bool=echo or starter or grass or lead!=null or labels!=action_keys
  var font:Font=recording.bold if echo else heavy
  # Give the main action a row of its own. Keep the same controller order.
@@ -414,6 +419,9 @@ func trigger(slot:int):
    if mode!="leave":mode="leave";present();return
    var error:=Entries.release(ship,key,row.drop)
    mode=""
+   if error=="" and row.drop=="survey_release":
+    section(LATER);select_job(key)
+    message=ChartPay.t("Job declined. Map kept.");present();return
    if error=="":
     section(ACTIVE)
     message="Saved for later" if row.drop in ["lark","cat","letter","biology","survey"] or (row.drop=="orbital" and row.plan.slot<0) else "Assignment released"
@@ -458,7 +466,8 @@ func _draw():
  draw_binding()
  var label:=t("Journal")
  if pages.size()>1:label+="    %d / %d"%[index+1,pages.size()]
- text(Vector2(207,155),label,25,PLUM,329,HORIZONTAL_ALIGNMENT_CENTER)
+ if tab!=ACTIVE or mode!="" or not preload("yard_finance/goal.gd").journal(self,label):
+  text(Vector2(207,155),label,25,PLUM,329,HORIZONTAL_ALIGNMENT_CENTER)
  if pages.is_empty():
   empty_spread()
  elif not pages[index].has("recording"):
@@ -556,12 +565,12 @@ func left_page(row:Dictionary):
 func survey_map(id:int):
  var flight=ship.flight
  var survey=flight.avionics.world.survey
- var mask:int=survey.mask if survey.active==id else survey.reports.get(str(id),survey.deferred.get(str(id),0))
+ var mask:int=survey.progress(id)
  box(Rect2(10,10,421,206),Color("143b40"),4)
  survey.draw_grid(self,Rect2(230,23,180,180),id,flight.location,-flight.attitude.z)
  text(Vector2(33,63),Entries.place(id),19,PAPER,183)
  text(Vector2(33,100),Notes.t("SCAN COVERAGE"),15,Color("94e6da"),181)
- text(Vector2(33,151),"%d / %d"%[survey.surveyed(mask),survey.REQUIRED],36,PAPER,181)
+ text(Vector2(33,151),"%d / %d"%[survey.surveyed(mask),survey.SIDE*survey.SIDE],36,PAPER,181)
 
 func postcard(row:Dictionary):
  # A stamped card uses the real sender and only the current leg.
@@ -604,9 +613,14 @@ func schematic(row:Dictionary):
  for x in range(18,431,20):draw_line(Vector2(x,10),Vector2(x,216),Color("9aded116"))
  for y in range(17,216,20):draw_line(Vector2(10,y),Vector2(431,y),Color("9aded116"))
  text(Vector2(29,47),Entries.place(job.target),19,Color("94e6da"),377)
- if job.family=="assay":
+ if job.family in ["assay","mining"]:
+  var candidates:=Board.veins(job)
   for rock in layout.rocks:
    var p:=Vector2(219,132)+Vector2(rock.at.x,rock.at.z)*Vector2(1.85,.76)
+   if job.family=="mining":
+    var vein:=candidates.has(rock.key)
+    draw_circle(p,9 if vein else 5,Color("ffcf63") if vein else Color("47767a"))
+    continue
    var i:int=job.steps.find_custom(func(item):return item.rock==rock.key)
    draw_circle(p,5 if i<0 else 9,mark_color(row,i))
  else:
@@ -634,7 +648,7 @@ func checklist(row:Dictionary):
   box(Rect2(958,126,169,52),Color("ffe1a1"),23)
   Icons.draw(self,"cup",Vector2(983,152),26,Color("9a5a1e"))
   var reward:=t("%d cr")%row.pay
-  text(Vector2(1003,160),("+" if archive else "")+reward,22,Color("744019"),111,HORIZONTAL_ALIGNMENT_CENTER)
+  text(Vector2(1003,160),("+" if archive else "≈" if row.get("approximate",false) else "")+reward,22,Color("744019"),111,HORIZONTAL_ALIGNMENT_CENTER)
  var count:int=row.steps.size()
  var dy:=minf(74,255./count)
  var upcoming:=true
@@ -665,17 +679,20 @@ func replay_page(row:Dictionary):
   Entries.Replay.CAT:intro=preload("signal_tales/words.gd").t("Scan the sealed freight case within 50 m")
   Entries.Through.CASE:intro=Notes.t("Meet Sella again at Pier 03 on Echo Orchard. Help her and the saplings get to Glass Atoll.")
   _:intro=Entries.Post.reading(w.record.post,row.letter)[3]
- letter.draw_replay(intro,Entries.Replay.fee(row.key))
+ letter.draw_replay(intro,Entries.Replay.fee(row.key,w),Entries.Replay.Flight.LEGACY if row.key==Entries.Through.CASE else 0)
 
 func leave_page(row:Dictionary):
- text(Vector2(695,171),Notes.leave_label(row,"Abandon job?",t("Abandon job?")),32,RUST,430)
+ var prompt:String=Notes.leave_label(row,"Abandon job?",t("Abandon job?"))
+ if row.drop=="survey_release":prompt=ChartPay.t("Decline job?")
+ text(Vector2(695,171),prompt,32,RUST,430)
  var warning:String={"lark":"Keep the capsule coordinates in For later. You can return for the crew.",
   "cat":"Keep the case coordinates in For later. You can return to rescue the cat.",
   "orbital":Notes.t("The station gets the money back. You won’t be paid for this job."),
   "replay":Notes.t("This ends the replay without payment. Your original ending stays in History."),
   "letter":Notes.t("The letter goes to For later. Pick up where you left off, with any reply and postcard you already have."),
   "biology":Notes.t("You keep your catch, scans and observations. Resume in For later or ask Dr. Neri at Lantern Biostation."),
-  "survey":Notes.t("The chart keeps every pass you’ve flown. Resume in For later or at the survey desk."),
+  "survey":ChartPay.t("Your chart and reward stay in For later."),
+  "survey_release":ChartPay.t("Keep your map. Payment depends on a new offer."),
   "cargo":Notes.t("The pallet is still at the port. Dispatch can offer it to another captain.")}[row.drop]
  if row.drop=="orbital" and row.plan.slot<0:warning="The decoded call returns to For later. The station gets its payment back."
  paragraph(Vector2(696,238),preload("signal_tales/words.gd").t(t(warning)),412,190,24)
@@ -686,13 +703,13 @@ func route_page(row:Dictionary):
  var end:int=R.CONTACTS[row.goal].sector
  text(Vector2(691,166),t("Route preview"),30,INK,426)
  var legs:Array=R.passage(a.sector,end) if end!=a.sector else []
- var line:=t("%.1f km  ·  Same region")%(a.range_to(row.goal)/1000.) if end==a.sector else t("%d jumps  ·  %s")%[legs.size(),R.NAMES[end]]
+ var line:=t("%.1f km  ·  Same region")%(a.range_to(row.goal)/1000.) if end==a.sector else t("%d jumps  ·  %s")%[legs.size(),Entries.region_name(end)]
  draw_dashed_line(Vector2(715,235),Vector2(715,361),TEAL,3.,7.)
  for i in 2:
   var y:=235+126*i
   draw_circle(Vector2(715,y),19,TEAL)
   Icons.draw(self,"ship" if i==0 else "pin",Vector2(715,y),24,PAPER)
-  text(Vector2(750,y+7),R.NAMES[a.sector] if i==0 else Entries.place(row.goal),23,INK,369)
+  text(Vector2(750,y+7),Entries.region_name(a.sector) if i==0 else Entries.place(row.goal),23,INK,369)
  text(Vector2(750,301),line,18,PLUM,370)
  if row.goal in R.BERTH_CONTACT or a.eva_stop(row.goal):
   var cost:=preload("passage_pilot.gd").cost_line(ship.flight,row.goal)

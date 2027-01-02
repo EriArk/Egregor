@@ -193,7 +193,7 @@ static func _pack(w, source: int, dest: int, inventory: Dictionary, trip: Dictio
 			continue
 		if request.wanted.get(c.sku, 0) <= 0 or request.room[c.sku] <= 0:
 			continue
-		var cost := Review.minimum_fee(w, trip, dest, lines.size() + 1, rate)
+		var cost := Review.minimum_fee(trip, lines.size() + 1, rate)
 		if cost > w.LOT * rate:
 			reason = "margin"
 			continue
@@ -295,7 +295,7 @@ static func quote(w, source: int, dest: int, carrier: int, allow_wait := false) 
 	var job: Dictionary = offer.job
 	if not bakery and _dock_room(w, dest) < job.units:
 		return _no("storage")
-	var handling: int = w.handling_due(trip.cash + job.fee, dest, job.units)
+	var handling: int = Review.handling(w, job, trip.cost, trip.cash)
 	var net: int = job.fee - trip.cost - handling
 	if net <= 0:
 		return _no("margin")

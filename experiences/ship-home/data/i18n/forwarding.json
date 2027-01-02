@@ -1,7 +1,7 @@
 [
   ["Sign for pickup","Взять заказ","签约提货","Asumir el encargo","Assumir a coleta","集荷を請け負う"],
   ["Mark supplier","Отметить склад","标记供货仓","Marcar almacén","Marcar armazém","倉庫をマーク"],
-  ["The buyer holds the lot for you. Collect at %s and return here.","Заказчик закрепит за тобой партию. Забери груз в порту %s и возвращайся сюда.","买方会为你预留这批货。在%s取货，然后返回这里。","El comprador te reserva el lote. Recógelo en %s y vuelve aquí.","O comprador reserva o lote. Retire em %s e volte aqui.","発注者が貨物を確保します。%sで集荷し、ここへ戻ってください。"],
+  ["The buyer holds the lot for you. Collect at %s and return here.","Заказчик придержит партию для тебя. Забери груз в порту «%s» и возвращайся сюда.","买方会为你预留这批货。在%s取货，然后返回这里。","El comprador te reserva el lote. Recógelo en %s y vuelve aquí.","O comprador reserva o lote. Retire em %s e volte aqui.","発注者が貨物を確保します。%sで集荷し、ここへ戻ってください。"],
   ["Advance booking · %s. Load directly at the supplier if the lot is still there.","Бронь у заказчика · %s. На складе можно забрать груз без брони, пока он свободен.","预订 · %s。若货物仍在，可直接到供货仓装货。","Reserva · %s. Si el lote sigue libre, cárgalo en el almacén sin reserva.","Reserva · %s. Se o lote estiver livre, carregue no armazém sem reserva.","事前予約 · %s。空きがあれば、倉庫で直接積み込めます。"],
   ["Buyer’s contract","Договор с заказчиком","采购合同","Contrato del cliente","Contrato do cliente","発注者との契約"],
   ["cr","кр.","点","cr","cr","cr"]

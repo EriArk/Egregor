@@ -30,6 +30,7 @@ var choice:int=Choice.KEEP
 var hook_ready:=true
 var previous_mouse:=Input.MOUSE_MODE_CAPTURED
 var reach:=0.0
+var cast_max:=Catch.CAST_MAX
 var timer:=0.0
 var elapsed:=0.0
 var aim:=0.0
@@ -67,8 +68,13 @@ func cue(key:String,pulse:float) -> void:
  var pads:=Input.get_connected_joypads()
  if not pads.is_empty():Input.start_joy_vibration(pads[0],pulse,pulse*0.55,0.16)
 
+func rod_limit() -> float:
+ var pilot=home.store.pilot
+ return Catch.cast_limit(pilot.gear if pilot else null,home.kit.tool_id(2))
+
 func open_shore() -> void:
- if not home.kit.can_select(2):
+ cast_max=rod_limit()
+ if cast_max<=0.:
   var day=home.day
   var away:bool=day.ready() and day.pilot.gear.issued_field("rod")
   var line:="Retrieve your rod from storage or have it repaired." if away else "Ask Idra at the quay for a fishing rod."
@@ -123,7 +129,25 @@ func clear_catch() -> void:
 var cast_angle:=0.0
 var mouse_angle:=0.0
 
+func room_for(action:int) -> bool:
+ if action==Choice.KEEP:return Catch.bag_used(home.store.fish)<Catch.BAG_LIMIT
+ if action==Choice.GALLEY:
+  var life=home.flight.avionics.world.life
+  return life.pantry.get("fillet",0)<life.CAP
+ return action==Choice.RELEASE
+
+func storage_note() -> String:
+ var life=home.flight.avionics.world.life
+ var bag:=Catch.bag_used(home.store.fish)
+ var fillets:int=life.pantry.get("fillet",0)
+ if bag>=Catch.BAG_LIMIT and fillets>=life.CAP:
+  return Shore.t(home,"No room. You can still catch and release.","shore-fishing")
+ if bag>=Catch.BAG_LIMIT:return Shore.t(home,"Bag full. Take a fillet or release the fish.","shore-fishing")
+ if fillets>=life.CAP:return Shore.t(home,"Galley full · keep or release")
+ return Shore.t(home,"Bag %d/%d   ·   Fillets %d/%d","shore-fishing")%[bag,Catch.BAG_LIMIT,fillets,life.CAP]
+
 func catch_control(event:InputEvent,hook:bool)->void:
+ if phase!=Phase.LANDED or specimen.is_empty():return
  if event.is_action_released("fish_hook"):hook_ready=true
  if event is InputEventJoypadMotion and not hook:return
  var action:=-1
@@ -148,6 +172,9 @@ func catch_control(event:InputEvent,hook:bool)->void:
   else:return
  panel.abort_contacts()
  choice=action
+ # Never change a keeper into a fillet or release it on a stale tap.
+ if not room_for(choice):
+  outcome="";refresh();return
  match choice:
   Choice.KEEP:
    outcome=home.keep_fish(specimen)
@@ -183,13 +210,16 @@ func control(event:InputEvent) -> void:
   if event.device==InputEvent.DEVICE_ID_EMULATION or event.index!=0 or event.canceled:return
   cast=event.pressed;release=not event.pressed;hook=event.pressed
  if phase in [Phase.READY,Phase.MISSED] and cast:
+  cast_max=rod_limit()
+  if cast_max<=0.:close();return
   home.lifeline.windup()
   var foot:=walker.global_position;var side:=direction.cross(Vector3.UP)
   set_view(foot-direction*1.65+side*1.15+Vector3.UP*1.65,foot+direction*2.8+side*0.4+Vector3.UP*0.90,false)
   phase=Phase.WINDUP;timer=0;outcome="";refresh()
- elif phase==Phase.WINDUP and release and equipment.use_item():
+ elif phase==Phase.WINDUP and release:
+  if rod_limit()!=cast_max or not equipment.use_item():close();return
   cast_angle=aim*.38
-  reach=lerpf(4.0,17.0,clampf(timer/1.1,0,1))
+  reach=Catch.cast_distance(timer,cast_max)
   specimen=Catch.specimen(home.visit_berth(),reach);phase=Phase.CAST;timer=0
   launch=pole.to_global(Vector3.UP*1.64);line.show();float_root.show();cue("swish",0.15);refresh()
  elif phase==Phase.BITE and hook:
@@ -231,7 +261,7 @@ func tick(dt:float) -> void:
    walker.pose.reach(bones["upper_arm.L"],bones["forearm.L"],bones["hand.L"],target+Vector3.UP*0.09+direction*0.07-side*0.06,-side-Vector3.UP)
   hand=walker.skeleton.to_global(walker.skeleton.get_bone_global_pose(hand_index).origin)
  pole.global_position=hand
- var inclination:=0.72 if phase!=Phase.WINDUP else lerpf(0.72,-0.40,clampf(timer/1.1,0,1))
+ var inclination:=0.72 if phase!=Phase.WINDUP else lerpf(0.72,-0.40,clampf(timer/Catch.WINDUP_TIME,0,1))
  pole.quaternion=Quaternion(Vector3.UP,(Vector3.UP+direction*inclination+side*aim*0.44).normalized())
  if phase==Phase.LANDED and is_instance_valid(caught_model):
   var tip:=pole.to_global(Vector3.UP*1.64)
@@ -286,8 +316,9 @@ func hints() -> Array:
   Phase.BITE:rows=[["fish_hook","Set hook"]]
   Phase.FIGHT:rows=[["fish_reel","Reel"],["fish_angle","Angle rod"]]
   Phase.LANDED:
-   rows=[["activity_select","Select"],["activity_use",CATCH_OPTIONS[choice]]]
-   if choice!=Choice.GALLEY:rows.append(["fish_hook","Galley"])
+   rows=[["activity_select","Select"]]
+   if room_for(choice):rows.append(["activity_use",CATCH_OPTIONS[choice]])
+   if choice!=Choice.GALLEY and room_for(Choice.GALLEY):rows.append(["fish_hook","Galley"])
    if choice!=Choice.RELEASE:rows.append(["fish_release","Release"])
  rows.append(["cancel_ship","Leave"])
  rows=Shore.hints(home,rows)
@@ -301,14 +332,15 @@ func refresh() -> void:
  var title:=""
  var text:=""
  var items:Array=[]
+ var badge:=""
  var alert:=phase==Phase.MISSED
  gauge.visible=phase in [Phase.WINDUP,Phase.FIGHT]
  match phase:
   Phase.READY,Phase.MISSED:
    title=Shore.t(home,outcome) if outcome!="" else str(Catch.WATERS[home.visit_berth()])
   Phase.WINDUP:
-   title=Shore.t(home,"Cast distance · %d m")%roundi(lerpf(4,17,minf(timer/1.1,1)))
-   gauge.value=minf(timer/1.1,1)*100
+   title=Shore.t(home,"Cast · %.1f m","shore-fishing")%Catch.cast_distance(timer,cast_max)
+   gauge.value=clampf(timer/Catch.WINDUP_TIME,0.,1.)*100
   Phase.CAST:title=Shore.t(home,"Casting")
   Phase.WAIT:title=Shore.t(home,"Watch the float");text="Set the hook when it dips"
   Phase.BITE:title=Shore.t(home,"Bite!")
@@ -319,12 +351,22 @@ func refresh() -> void:
    gauge.value=clampf(fight.tension,0,1)*100
   Phase.LANDED:
    title=Shore.catch_title(home,specimen);text=outcome;alert=outcome!=""
-   for key:String in CATCH_OPTIONS:items.append(Shore.t(home,key))
+   for i in CATCH_OPTIONS.size():
+    if room_for(i):items.append(Shore.t(home,CATCH_OPTIONS[i]))
+    else:items.append(Shore.t(home,"Bag full" if i==Choice.KEEP else "Galley full","shore-fishing"))
   Phase.AQUARIUM:aquarium.refresh();return
  text=Shore.t(home,text)
  if home.lifeline.available():
   if phase in [Phase.READY,Phase.MISSED]:items.append(home.lifeline.button())
   if text=="" and phase in [Phase.READY,Phase.MISSED,Phase.WINDUP,Phase.LANDED]:
    text=home.lifeline.note(self)
- panel.present(title,text,"",alert,items,choice if phase==Phase.LANDED else -1,
+ if phase in [Phase.READY,Phase.MISSED,Phase.WINDUP] and cast_max>Catch.CAST_MAX:
+  badge=Shore.t(home,"+%d m","shore-fishing")%int(cast_max-Catch.CAST_MAX)
+ if text.is_empty():
+  if phase==Phase.WINDUP:
+   text=Shore.t(home,"Woven line · up to %d m" if cast_max>Catch.CAST_MAX else "Up to %d m","shore-fishing")%int(cast_max)
+  elif phase in [Phase.READY,Phase.MISSED,Phase.LANDED]:
+   text=storage_note()
+   alert=alert or (not room_for(Choice.KEEP) and not room_for(Choice.GALLEY))
+ panel.present(title,text,badge,alert,items,choice if phase==Phase.LANDED else -1,
   -1,Shore.t(home,"Leave","payday") if phase==Phase.LANDED else "")

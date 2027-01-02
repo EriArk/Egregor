@@ -1,0 +1,11 @@
+[
+ ["Cast · %.1f m","Заброс · %.1f м","抛竿 · %.1f 米","Lance · %.1f m","Arremesso · %.1f m","飛距離 · %.1f m"],
+ ["+%d m","+%d м","+%d 米","+%d m","+%d m","+%d m"],
+ ["Woven line · up to %d m","Плетёная леска · до %d м","编织线 · 最远 %d 米","Sedal trenzado · hasta %d m","Linha trançada · até %d m","編み糸 · 最大 %d m"],
+ ["Up to %d m","До %d м","最远 %d 米","Hasta %d m","Até %d m","最大 %d m"],
+ ["Bag %d/%d   ·   Fillets %d/%d","Сумка %d/%d   ·   Филе %d/%d","鱼袋 %d/%d   ·   鱼片 %d/%d","Bolsa %d/%d   ·   Filetes %d/%d","Bolsa %d/%d   ·   Filés %d/%d","魚袋 %d/%d   ·   切り身 %d/%d"],
+ ["Bag full","Сумка полна","鱼袋已满","Bolsa llena","Bolsa cheia","魚袋満杯"],
+ ["Galley full","Нет места","厨房已满","Sin sitio","Sem espaço","厨房満杯"],
+ ["Bag full. Take a fillet or release the fish.","Сумка полна. Возьми филе или отпусти рыбу.","鱼袋已满。可以取鱼片或放生。","Bolsa llena. Saca un filete o suelta el pez.","Bolsa cheia. Tire um filé ou solte o peixe.","魚袋がいっぱい。切り身にするか、逃がそう。"],
+ ["No room. You can still catch and release.","Места нет. Можно ловить и отпускать.","没地方放了。还可以钓上来再放生。","Sin espacio. Puedes pescar y soltar.","Sem espaço. Dá pra pescar e soltar.","空きがない。釣って逃がすことはできるよ。"]
+]

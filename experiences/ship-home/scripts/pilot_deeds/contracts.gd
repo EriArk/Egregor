@@ -33,15 +33,15 @@ static func sample(h, scope: String, subject: Variant) -> Dictionary:
 				var run: Dictionary = w.Service.departure(ticket.origin, start)
 				if run.get("id") == id and run.dest == site and run.seats == party.seats \
 						and w.Service.valid_ticket(ticket, run, w.now) and ticket.due >= start + run.duration \
-						and ticket.due < start + w.Service.SHIFT + run.duration:
+						and (ticket.has(w.Service.Income.SIGNED) or ticket.due < start + w.Service.SHIFT + run.duration):
 					tickets[id] = ticket.duplicate()
 					tickets[id].seats = party.seats
 					tickets[id].prior = w.Service.Order.cursor(w.record.marks, ticket.origin)
-			var repeats := []
+			var repeats := {}
 			if site == w.record.Rescue.INFIRMARY and w.replays.has(w.Replay.LARK) and w.lark_phase() == "aboard":
-				repeats.append(w.Replay.LARK)
+				repeats[w.Replay.LARK] = w.Replay.fee(w.Replay.LARK, w)
 			if site == w.Ticket.ATOLL and w.replays.has(w.Ticket.CASE) and w.guest_parties.has(w.Ticket.PARTY):
-				repeats.append(w.Ticket.CASE)
+				repeats[w.Ticket.CASE] = w.Replay.fee(w.Ticket.CASE, w)
 			var lark: bool = site == w.record.Rescue.INFIRMARY and w.rescue_story == "aboard" \
 					and not w.replays.has(w.Replay.LARK) and not w.record.marks.has("lark")
 			var sella: bool = site == w.Ticket.ATOLL and w.guest_parties.has(w.Ticket.PARTY) \
@@ -96,7 +96,7 @@ static func collect(h, scope: String, _subject: Variant, old: Dictionary, out: R
 				out.close("line/%d" % trip.origin, old.order, w.Service.Terms.outcome(w, trip))
 		"arrival":
 			if old.site == berth(h) and old.clock == w.now:
-				_arrival(w, old, out)
+				_arrival(w, old, out, h)
 		"orbit":
 			_step(w, old, out)
 		"field":
@@ -115,11 +115,11 @@ static func collect(h, scope: String, _subject: Variant, old: Dictionary, out: R
 			_search(w, old.case, out)
 
 
-static func _arrival(w, old: Dictionary, out: Receipts) -> void:
+static func _arrival(w, old: Dictionary, out: Receipts, h = null) -> void:
 	var total := 0
 	for replay: String in old.replays:
 		if not w.replays.has(replay):
-			total += w.Replay.fee(replay)
+			total += int(old.replays[replay])
 	for id: String in old.tickets:
 		var t: Dictionary = old.tickets[id]
 		if not w.guest_parties.has(id):
@@ -145,6 +145,9 @@ static func _arrival(w, old: Dictionary, out: Receipts) -> void:
 		return
 	if paid > 0:
 		_returned(old.orbit.job, old.orbit.voice, out)
+		# Gross arrival has already been matched. Preserve tickets and career proofs.
+		if h and w.get("finance") and w.finance.extra_enabled():
+			h.computer.YardSale.arrived(h.computer, old.orbit.job, old.cash + total - paid)
 	for id: String in old.tickets:
 		var t: Dictionary = old.tickets[id]
 		if w.guest_parties.has(id) or t.fare <= 0 or t.seats <= 0:
@@ -313,6 +316,7 @@ static func _lot(h, key: Variant) -> Dictionary:
 		return {}
 	var stock: int = w.Board.quantity(w.ports[key], job.good)
 	return {"key": key, "job": job.duplicate(true), "stock": stock, "cash": w.captain_credits,
+			"debt": w.finance.remaining() if w.get("finance") else 0,
 			"mark": w.record.marks.get("lot/" + key, -1), "blocked": _blocked(w, job.dest, job.good)}
 
 
@@ -321,16 +325,26 @@ static func _delivery(h, old: Dictionary, out: Receipts) -> void:
 	var job: Dictionary = old.job
 	if w.jobs.has(old.key) or w.deliveries.is_empty() or w.freight_receipts.is_empty() \
 			or job.dest != berth(h) or job.born <= old.mark or w.record.marks.get("lot/" + old.key) != job.born \
-			or w.Board.quantity(w.ports[old.key], job.good) != old.stock + job.units \
-			or w.captain_credits != old.cash + job.fee:
+			or w.Board.quantity(w.ports[old.key], job.good) != old.stock + job.units:
 		return
 	var dock: Dictionary = w.freight_receipts.back()
 	var slip: Dictionary = w.deliveries.back()
 	var ref: String = w.Board.freight_id(job)
 	if dock.carrier != w.CAPTAIN or dock.source != job.source or dock.dest != job.dest or dock.at != w.now \
-			or dock.good != job.good or dock.units != job.units or slip.get("paid", 0) != job.fee \
+			or dock.good != job.good or dock.units != job.units or slip.get("paid", 0) != w.captain_fee(job) \
 			or slip.id != ref or slip.family != "freight" or slip.at != w.now or slip.units != job.units \
 			or slip.source != job.source or slip.dest != job.dest or slip.goods_value != job.goods_value:
+		return
+	# A financed captain still earns the same work credit. Count only the
+	# payment recorded for this exact signed-off lot in the same save.
+	var amount: int = slip.get("statement", {}).get("withheld", 0)
+	if amount < 0 or amount > slip.paid or w.captain_credits != old.cash + slip.paid - amount:
+		return
+	var due: int = w.finance.remaining() if w.get("finance") else 0
+	if due + amount != old.debt:
+		return
+	if amount > 0 and (not w.get("finance") or w.finance.contract().get("last", {}) != \
+			{"amount": amount, "at": w.now, "source": ref}):
 		return
 	# The payment is only a consistency check. No local path awards the two
 	# manifest events, even if the same two contact numbers appear online.
@@ -396,7 +410,7 @@ static func _company(h, old: Dictionary, out: Receipts) -> void:
 	var book: Dictionary = w.company.book
 	var order: Dictionary = old.order
 	if berth(h) != order.dest or order.units <= 0 or not book.order.is_empty() or book.runs != old.runs \
-			or book.home != old.home or book.sold != old.sold + order.units or book.cash != old.cash + order.pay \
+			or book.home != old.home or book.sold != old.sold + order.units or book.cash != old.cash + w.company.owner_return(order) \
 			or w.ports[str(order.dest)].stock[old.product] != old.physical + order.units:
 		return
 	var ref := "artel/%d/%d" % [old.home, book.sold]

@@ -10,6 +10,28 @@ const SPECIES = {
 const WATERS = {1:"Echo Orchard", 3:"Table Isle", 9:"Reedwater Delta"}
 const TANK_LIMIT = 8
 const BAG_LIMIT = 24
+const CAST_MIN := 4.0
+const CAST_MAX := 17.0
+const LINE_GAIN := 3.0
+const WINDUP_TIME := 1.1
+
+# Only the module on the rod selected by FieldKit changes this cast.
+static func cast_limit(gear, rod_id:String) -> float:
+ if rod_id=="":return 0.0
+ if not gear:return CAST_MAX
+ var rod:Dictionary=gear.item(rod_id)
+ if rod.is_empty() or rod.sku!="rod" or rod.source=="loan" or rod.on_wall or rod.condition<=0:return 0.0
+ return CAST_MAX+LINE_GAIN if "line" in rod.mods else CAST_MAX
+
+static func cast_distance(seconds:float,limit:float) -> float:
+ return lerpf(CAST_MIN,limit,clampf(seconds/WINDUP_TIME,0.0,1.0))
+
+# A transfer still owns its place until the local copy leaves the bag.
+static func bag_used(fish:Array) -> int:
+ var used:=0
+ for item in fish:
+  if item.place!="tank":used+=1
+ return used
 
 # Keep advice, a real cast and the field guide on the same selection rule.
 # A query must never roll a specimen or grant a discovery.

@@ -31,14 +31,40 @@ static func _row(pc, title: String, measure: String, body: String, op: String, d
 	row.symbol = symbol
 
 
+# The buyer pays the supplier for the goods. Only the delivery fee goes
+# to the captain. Keep the complete invoice in row.data for acceptance.
+static func _cargo(w, r: Dictionary, op := "") -> String:
+	var lines := PackedStringArray([Paper.path(w, r)])
+	if r.stops.size() == 1:
+		lines.append("%s ×%d" % [Paper.product(r.good), r.stops[0].units])
+	else:
+		lines.append(Paper.product(r.good))
+		for i in r.stops.size():
+			var stop: Dictionary = r.stops[i]
+			var done := " ✓" if i < r.get("step", 0) else ""
+			lines.append("%s ×%d%s" % [Paper.name_at(w, stop.dest), stop.units, done])
+	if r.line >= 0 and not r.get("direct", false) \
+			and (op in ["retry", "redirect"] or r.get("phase", "") in ["", "waiting", "crossing", "quay"]):
+		var run := Records.voyage(r)
+		lines.append(M.t("%s #%d · pickup by %d s") % [M.Line.NAMES[r.line], r.leg, run.arrive + M.WINDOW])
+	if r.mill >= 0:
+		lines.append(M.t("Workshop · %s") % Paper.name_at(w, r.mill))
+	if r.job == "line_opened" and op != "sign":
+		lines.append(M.t("Reorder at %d") % r.threshold)
+	if r.has("step") and r.step < r.stops.size() and op not in ["cancel", "return"]:
+		var next: Dictionary = r.stops[r.step]
+		lines.append(M.Duty.Lang.t("Next handover · %d cr", "port-tasks") % (next.units * next.fee))
+	return "\n".join(lines)
+
+
 static func entry(pc, w, site: int) -> void:
 	if not w.get("trade_office") or M.berth(pc.ship, w) != site:
 		return
 	var r: Dictionary = w.trade_office.order
 	var info := M.t("Take a market order or pick up a shipment from the ferry.")
 	if not r.is_empty():
-		info = Paper.state(w, r) + "\n" + Paper.invoice(w, r)
-	_row(pc, Paper.title(""), Paper.header(w, site), info, "open", {}, "market")
+		info = Paper.state(w, r) + "\n" + _cargo(w, r)
+	_row(pc, Paper.title(""), Paper.name_at(w, site), info, "open", {}, "market")
 
 
 func populate(pc, w, site: int) -> bool:
@@ -52,7 +78,7 @@ func populate(pc, w, site: int) -> bool:
 	if not office.order.is_empty():
 		_active(pc, w, office)
 	elif not view.has("job"):
-		_home(pc, w, office)
+		_home(pc, w)
 	else:
 		_catalog(pc, w, office, view)
 	if pc.items.is_empty():
@@ -63,19 +89,16 @@ func populate(pc, w, site: int) -> bool:
 	return true
 
 
-func _home(pc, w, office) -> void:
-	var header := Paper.header(w, _site)
-	if not office.last.is_empty():
-		var last: Array = office.last
-		header += "\n" + M.t("Last order #%d · paid %d cr") % [last[0], last[3]]
+func _home(pc, w) -> void:
 	var rules := M.Duty.Career.rules()
 	for job: String in M.TRADE + M.LOGISTICS:
 		var line := M.profession(job)
-		var stage: int = rules.responsibility[job]
-		var level := M.Duty.Career.stage_title(line, stage)
-		var text := Paper.brief(job) + "\n" + header
+		var level := ""
+		var text := Paper.brief(job)
 		var reason := M.authority(w, job)
-		if reason == "":
+		if not reason.is_empty():
+			level = M.Duty.Career.stage_title(line, rules.responsibility[job])
+		else:
 			reason = M.hold(pc.ship, w)
 		if reason != "":
 			text += "\n" + reason
@@ -100,12 +123,13 @@ func _catalog(pc, w, office, view: Dictionary) -> void:
 				if bid.dest == view.dest:
 					_volumes(pc, w, office, base, bid, [])
 			else:
-				var detail := M.t("%s · stock %d · gap %d") % [Paper.product(base.good), bid.before, bid.gap]
-				detail += "\n" + (M.t("Per unit · goods %d + fee %d cr") % [base.price, bid.fee])
+				var detail := M.Duty.Lang.t("Delivery pay per unit · %d cr", "port-tasks") % bid.fee
 				if base.hub >= 0:
 					detail += "\n" + M.Line.NAMES[base.line] + " → " + Paper.name_at(w, base.hub)
 				if bid.repeat_order:
-					detail += "\n" + M.t("The buyer used some stock and wants more.")
+					detail += "\n" + M.Duty.Lang.t("The buyer has ordered again.", "port-tasks")
+				if not bid.repeat_order or base.job == "line_opened":
+					detail += "\n" + Paper.brief(base.job)
 				var caption := Paper.product(base.good) + " ×" + str(bid.units)
 				if base.line >= 0:
 					caption += " · " + M.Line.NAMES[base.line]
@@ -165,7 +189,7 @@ func _active(pc, w, office) -> void:
 		_pin(pc, w, next)
 	if pc.items.is_empty() or r.phase in ["waiting", "crossing", "audit", "blocked"]:
 		_row(pc, Paper.title(r.job), Paper.action("refresh"),
-				Paper.state(w, r) + "\n" + Paper.invoice(w, r), "refresh")
+				Paper.state(w, r) + "\n" + _cargo(w, r), "refresh")
 	if r.phase in Records.STORED:
 		_command(pc, w, office, "cancel")
 	elif r.phase == "audit":
@@ -178,7 +202,7 @@ static func _pin(pc, w, dest: int) -> void:
 	var r: Dictionary = w.trade_office.order
 	var text := Paper.name_at(w, dest)
 	if not r.is_empty():
-		text = Paper.state(w, r) + "\n" + Paper.invoice(w, r)
+		text = Paper.state(w, r) + "\n" + _cargo(w, r)
 	_row(pc, Paper.name_at(w, dest), Paper.action("route"), text, "route", {"dest": dest}, "course")
 
 
@@ -191,7 +215,7 @@ static func _command(pc, w, office, op: String, req := {}) -> void:
 		return
 	var r: Dictionary = data.get("invoice", data.order)
 	var title := Paper.action(op)
-	var detail := Paper.invoice(w, r)
+	var detail: String
 	var label := Paper.title(r.job)
 	if op == "sign":
 		var fee := 0
@@ -201,13 +225,17 @@ static func _command(pc, w, office, op: String, req := {}) -> void:
 		label = "+%d cr" % fee
 		if r.job == "line_opened":
 			label += " · " + (M.t("Reorder at %d") % r.threshold)
-		detail += "\n" + Paper.header(w, r.source)
-		if r.line >= 0:
+		detail = _cargo(w, r, op)
+		if r.job != "outlet_opened":
 			detail += "\n" + Paper.brief(r.job)
 	else:
-		detail = Paper.state(w, r) + "\n" + detail
+		var route := r
 		if op in ["retry", "redirect"]:
 			label = M.Line.NAMES[data.line] + " → " + Paper.name_at(w, M.Line.other(r.source, data.line))
+			route = r.merged({"line": data.line, "leg": data.leg, "plan": data.plan}, true)
+		elif op == "express":
+			route = r.merged({"direct": true}, true)
+		detail = Paper.state(w, r) + "\n" + _cargo(w, route, op)
 		if op in ["cancel", "return", "waive"]:
 			detail = M.t("No further payment. You keep the fees for stops already served.") + "\n" + detail
 	_row(pc, title, label, detail, op, data)

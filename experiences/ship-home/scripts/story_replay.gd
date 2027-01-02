@@ -5,12 +5,18 @@ extends RefCounted
 const Post=preload("personal_post.gd")
 const Ticket=preload("orchard_passage.gd")
 const Rescue=preload("derelict_rescue.gd")
-const LARK="call/lark"
-const CAT="call/cat"
+const Flight=preload("shore_income/story_flight.gd")
+const LARK=Flight.LARK
+const CAT=Flight.CAT
 const PREFIX="letter/"
+const Postage=preload("shore_income/postage.gd")
 
-static func fee(key:String)->int:
- return 12 if key.begins_with(PREFIX) else 24
+static func fee(key:String,w=null)->int:
+ if key in [LARK,CAT,Ticket.CASE]:
+  if w and w.replays.has(key):return int(w.replays[key].get(Flight.KEY,Flight.LEGACY))
+  return Flight.quote(key)
+ if not key.begins_with(PREFIX):return 0
+ return Postage.fee(w,key) if w else Postage.LEGACY
 
 static func port(w,key:String)->int:
  match key:
@@ -31,24 +37,48 @@ static func start(w,key:String)->String:
  if not completed(key,w.rescue_story,w.cat_story,{"post":w.record.post,"memories":w.record.memories}):return "This story is not in your history."
  # Reserve only uncommitted campaign funds. No second account receipt,
  # tradeable reward, story event or regional production effect.
- var price:=fee(key)
- if w.pay_local(port(w,key),price)!=price:return "No local reward available yet. Try again later."
+ var price:=fee(key,w)
+ var payer:=port(w,key)
+ if key in [LARK,CAT,Ticket.CASE] and w.new_work_budget(payer)<price:
+  return "No local reward available yet. Try again later."
+ if price<=0 or w.pay_local(payer,price)!=price:
+  return "No local reward available yet. Try again later."
  w.captain_credits-=price
  match key:
-  LARK:w.replays[key]={"phase":"answered"}
-  CAT:w.replays[key]={"phase":"silent"}
-  Ticket.CASE:w.replays[key]={}
-  _:w.replays[key]={"step":1,"at":w.now}
+  LARK:w.replays[key]={"phase":"answered",Flight.KEY:price}
+  CAT:w.replays[key]={"phase":"silent",Flight.KEY:price}
+  Ticket.CASE:w.replays[key]={Flight.KEY:price}
+  _:w.replays[key]={"step":1,"at":w.now,Postage.KEY:price}
  return ""
 
 static func locked(key:String,run:Dictionary)->bool:
  if key==Ticket.CASE:return run.has("boarded") or run.has("arranged")
  return run.get("phase") in ["aboard","called"]
 
+# The desk saves this choice and its refund together. Never charge the
+# treasury again for the courier or pay the pilot the difference.
+static func release_flight(w)->void:
+ var run:Dictionary=w.replays.get(Ticket.CASE,{})
+ if not run.has(Flight.KEY):return
+ if not run.has("arranged") and (not run.has("boarded") or w.guest_parties.has(Ticket.PARTY)):return
+ var surplus:=int(run[Flight.KEY])-Flight.LEGACY
+ if surplus<=0:return
+ w.ports[str(Ticket.ATOLL)].credits+=surplus
+ run[Flight.KEY]=Flight.LEGACY
+
 static func close(w,key:String,success:bool)->bool:
  if not w.replays.has(key):return false
- if success:w.captain_credits+=fee(key)
- else:w.ports[str(port(w,key))].credits+=fee(key)
+ var run:Dictionary=w.replays[key]
+ if key in [LARK,CAT,Ticket.CASE] and not success and locked(key,run):return false
+ if success and key==LARK and run.get("phase")!="aboard":return false
+ if success and key==CAT and run.get("phase")!="called":return false
+ if success and key==Ticket.CASE:
+  if run.has("arranged"):
+   if w.now<Ticket.due(int(run.arranged)):return false
+  elif not run.has("boarded") or w.guest_parties.has(Ticket.PARTY):return false
+ var price:=fee(key,w)
+ if success:w.captain_credits+=price
+ else:w.ports[str(port(w,key))].credits+=price
  w.replays.erase(key)
  return true
 
@@ -73,18 +103,23 @@ static func escrow(v:Dictionary)->int:
   match key:
    LARK,CAT:
     var allowed:=["answered","aboard"] if key==LARK else ["silent","found","aboard","called"]
-    if run.size()!=1 or run.get("phase") not in allowed:return -1
+    var fields:=2 if run.has(Flight.KEY) else 1
+    if run.size()!=fields or run.get("phase") not in allowed:return -1
    Ticket.CASE:
+    if run.has("met") and not Post.integer(run.met,0,v.now):return -1
     for op in run:
+     if op==Flight.KEY:continue
      if op not in ["met","asked","boarded","arranged"] or not Post.integer(run[op],0,v.now):return -1
      if not run.has("met") or run[op]<run.met:return -1
     if run.has("arranged") and (run.has("boarded") or Ticket.due(int(run.arranged))<=v.now):return -1
    _:
-    if not Post.integer(run.get("step"),1,3) or not Post.integer(run.get("at"),0,v.now):return -1
-    if run.step==1:
-     if run.size()!=2:return -1
-    elif run.size()!=3 or not Post.integer(run.get("path"),0,1):return -1
-  amount+=fee(key)
+    var held:=Postage.escrow(v,key,run)
+    if held<0:return -1
+    amount+=held
+    continue
+  var reserved:=Flight.held(key,run)
+  if reserved<0:return -1
+  amount+=reserved
  return amount
 
 static func restore(v:Dictionary)->Dictionary:

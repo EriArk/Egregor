@@ -2,11 +2,13 @@
 extends RefCounted
 ## A conversation at the receiving desk, hosted by the same three-action
 ## panel and input handler as Dr. Neri. The original board owns acceptance.
+const Quay=preload("quay_jobs/availability.gd")
 const Through=preload("orchard_passage.gd")
 var host
 var bench
 var site:=-1
 var page:=""
+var dispatch:Dictionary={}
 var ship:
  get:return host.home
 var logbook:
@@ -33,7 +35,7 @@ func open(panel,room):
 
 func end():
  if is_instance_valid(bench):bench.farewell()
- page="";site=-1;bench=null
+ page="";site=-1;bench=null;dispatch={}
  host.other.text=t("Other request")
 
 func current()->bool:
@@ -41,17 +43,41 @@ func current()->bool:
   host.close();return false
  return true
 
-# Ask the same guide the board uses, without opening it or reserving a lot.
-func offer()->Dictionary:
+func quay_offer()->Dictionary:
+ if page not in ["hello","why"] or not is_instance_valid(host) or not host.visible:return {}
+ return dispatch.get("lot",{})
+
+func _dispatch():
  var pc=ship.computer
- if logbook.facts.has("delivery") or pc.freight_port()!=site or not pc.freight.starting():return {}
- if pc.use_shared_freight():
-  if pc.captain_freight.writing or ship.instruments.radio.pending!="":return {}
-  return pc.freight.shared_offer()
- var lots:Array=[]
- for job:Dictionary in ship.flight.avionics.world.jobs.values():
-  if job.source==site and job.phase=="open":lots.append(pc.freight.local(job))
- return pc.freight.recommend(lots)
+ dispatch=Quay.describe(pc)
+ if not dispatch.lot.is_empty():
+  Quay.Reading.present(pc,self)
+  var greeting:String=logbook.forecast(dispatch.lot,true)
+  host.body.text=greeting.replace(logbook.route_label(dispatch.lot),dispatch.route)+" · "+Quay.reward(pc,dispatch.lot)
+  if dispatch.code=="module":host.body.text+="\n"+dispatch.reason
+  return
+ host.body.text=Quay.spoken(pc,dispatch)
+ if dispatch.op in ["shift","watch","unwatch"]:
+  host.primary.text=dispatch.action
+  host.other.text=t("See jobs")
+
+func _jobs():
+ if not visit("met"):return
+ var pc=ship.computer
+ var held:Dictionary=pc.freight.manifest()
+ var shown:Dictionary=dispatch.get("lot",{})
+ host.close()
+ ship.walker.walking=false
+ if not held.is_empty() and pc.freight.destination(held)==ship.passage_site():
+  pc.open_warehouse(true)
+  return
+ pc.open_terminal()
+ pc.open_service("jobs")
+ if not pc.visible or pc.page!=pc.BOARD:return
+ # Keep the spoken offer in focus without changing order or taking it.
+ var pos:int=pc.items.find_custom(func(row):
+  return row.has("quay_op") if shown.is_empty() else row.get("shipment",{})==shown)
+ if pos>=0:pc.select(pos)
 
 func field_note()->String:
  if logbook.facts.has("study"):
@@ -70,6 +96,7 @@ func show_page(id:String):
  var held:Dictionary=ship.computer.freight.manifest()
  match page:
   "hello":
+   dispatch={}
    if not held.is_empty():
     host.body.text=logbook.cargo_label(held)+"  ·  "+logbook.route_note(held)
     host.primary.text=t("Check shipment")
@@ -78,13 +105,10 @@ func show_page(id:String):
     host.other.text=t("At the pier")
     host.body.text=field_note()
    else:
-    var lot:=offer()
-    if not lot.is_empty():host.body.text=logbook.forecast(lot,true)
-    elif history=="later":host.body.text=t("Back for a look? I’ll show you what the next shift needs. No need to commit.")
-    elif logbook.facts.has("delivery"):
+    _dispatch()
+    if logbook.facts.has("delivery") and dispatch.code=="ready":
      var aside:=preload("quay_crew/bench.gd").line(ship,site)
-     host.body.text=aside if not aside.is_empty() else t("Good to see you. How’s your tank? I’d check before saying yes to a load.")
-    else:host.body.text=field_note()
+     if not aside.is_empty():host.body.text=aside+"\n"+host.body.text
   "why":
    host.body.text=t("The port pays when you hand over the cargo. Feel like flying light? Dr. Neri could use a scan from any island. Echo Orchard, for one.")
    host.other.text=t("Not now")
@@ -120,6 +144,8 @@ func secondary():
  if not current():return
  match page:
   "hello":
+   if dispatch.get("op") in ["shift","watch","unwatch"]:
+    _jobs();return
    var referral:bool=logbook.referral_here(site) and ship.computer.freight.manifest().is_empty()
    show_page("pier" if referral else "why")
   "why":
@@ -144,11 +170,19 @@ func primary():
     ship.notify(Through.t(ship,"Guide paused. Resume in Journal."))
    host.close()
   "hello","why":
-   if not visit("met"):return
    var pc=ship.computer
-   var held:Dictionary=pc.freight.manifest()
-   host.close()
-   ship.walker.walking=false
-   if not held.is_empty() and pc.freight.destination(held)==ship.passage_site():pc.open_warehouse(true)
-   else:pc.open_terminal();pc.open_service("jobs")
+   if not dispatch.is_empty() and not Quay.current(pc,dispatch):
+    show_page("hello")
+    host.body.text=Quay.t(pc,"Listing changed")+"\n"+host.body.text
+    return
+   match dispatch.get("op",""):
+    "shift":
+     if not visit("met"):return
+     host.close()
+     if not pc.wallet.open_port_shift():ship.notify(Quay.t(pc,"Listing changed"))
+    "watch","unwatch":
+     var note:=Quay.alert(pc,dispatch.op)
+     show_page("hello")
+     host.body.text=note+"\n"+host.body.text
+    _:_jobs()
   _:host.close()

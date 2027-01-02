@@ -16,14 +16,14 @@ const SPACE:=2600.
 const LIMIT:=36700.
 const PAD_LANE:=550.
 
-static func anchors(chart:Array,sector:int,seed_key:String)->Array:
+static func anchors(chart:Array,sector:int,seed_key:String,third:="relic")->Array:
  var selected:=[]
- for family in ["island","station","relic"]:
+ for family in ["island","station",third]:
   var best:=-1
   var score:=INF
   for id in chart.size():
    var row:Dictionary=chart[id]
-   if row.sector!=sector or row.kind!=family or not row.has("site") or row.has("cluster"):continue
+   if row.sector!=sector or row.kind!=family or not row.has("site") or row.has("cluster") or id in selected:continue
    var dist:=0.
    for neighbor:int in selected:dist+=chart[neighbor].p.distance_to(row.p)
    var weight:=dist+Seed.sample(seed_key+"/anchor/"+str(id))*7200.

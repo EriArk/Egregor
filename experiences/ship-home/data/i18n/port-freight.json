@@ -70,5 +70,11 @@
  ["Accepted","Принят","已接单","Aceptado","Aceito","受注済み"],
  ["Picked up","Груз забрали","已提货","Carga recogida","Carga coletada","集荷済み"],
  ["Water","Вода","水","Agua","Água","水"],
- ["Shortage · %s","Порт ждёт · %s","到货港紧缺 · %s","Falta en destino · %s","Em falta no destino · %s","届け先の不足品 · %s"]
+ ["Shortage · %s","Порт ждёт · %s","到货港紧缺 · %s","Falta en destino · %s","Em falta no destino · %s","届け先の不足品 · %s"],
+ ["The customer is offline.","С заказчиком пока нет связи.","暂时联系不上委托方。","El cliente no responde.","O cliente está sem contato.","今は依頼主と連絡が取れません。"],
+ ["Waiting for cargo at the warehouse.","На складе собирают партию.","正在等待仓库备齐货物。","Falta reunir la carga en el almacén.","O armazém está reunindo a carga.","倉庫で積み荷がそろうのを待っています。"],
+ ["The customer hasn’t confirmed payment yet.","Заказчик ещё не подтвердил оплату.","委托方尚未确认付款。","El cliente aún no ha confirmado el pago.","O cliente ainda não confirmou o pagamento.","依頼主の支払い確認待ちです。"],
+ ["The port can’t pay for another run yet.","Порт пока не может оплатить ещё один рейс.","港口暂时无力支付下一趟运费。","El puerto aún no puede pagar otro viaje.","O porto ainda não pode pagar outra viagem.","港にはまだ次の便を頼む資金がありません。"],
+ ["The region can’t fund another run yet.","На новый рейс пока нет денег у диспетчерской.","地区调度站暂时无力支付下一趟运费。","La central aún no puede pagar otro viaje.","A central ainda não pode pagar outra viagem.","配船所にはまだ次の便を頼む資金がありません。"],
+ ["There’s no return route between these ports.","Между портами пока нет обратного пути.","这两个港口之间暂时没有返程航线。","Aún no hay ruta de vuelta entre los puertos.","Ainda não há rota de volta entre esses portos.","この二つの港の間には、まだ帰りの航路がありません。"]
 ]

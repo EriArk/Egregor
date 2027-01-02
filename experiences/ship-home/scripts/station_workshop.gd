@@ -6,6 +6,7 @@ const Parts=preload("yard_catalog.gd")
 const Plate=preload("salvage_plate.gd")
 const Plant=preload("ship_plant.gd")
 const Labels=preload("ship_service/labels.gd")
+const ModuleText=preload("ship_service/module_labels.gd")
 const TONES:=[P.SOFT,P.BLUE,P.PEACH,P.LILAC]
 const INKS:=[P.HEAD,OCEAN,HONEY,PLUM]
 const Comparison=preload("ship_comparison.gd")
@@ -13,6 +14,7 @@ var gauges:Array[Button]=[]
 var systems:Array[Button]=[]
 var module_buttons:Array[Button]=[]
 var samples:Array[Control]=[]
+var covered:Dictionary={}
 
 func setup(computer):
  capacity=Parts.KITS.size()
@@ -31,6 +33,32 @@ func setup(computer):
   add_child(art);samples.append(art)
   art.size=Vector2(49,49);art.position=Vector2(784,285+56*i)
 
+# The original button must stay logically visible for current_terms() and
+# activate(). The full-sheet paper owns all input until reset, including Back.
+func review_buttons(opened:bool):
+ if opened:
+  for b:Button in [pc.action,pc.parts_button]:
+   covered[b]=b.modulate.a
+   b.modulate.a=0.
+ else:
+  for b:Button in covered:b.modulate.a=covered[b]
+  covered.clear()
+ queue_redraw()
+
+# Compare the order with the live yard and the same spendable funds as pay().
+# No price parsing, reservations or cached account estimates.
+func fitting_terms(sku:String)->Dictionary:
+ if sku not in Parts.FITTINGS or pc.has_free_kit(sku) or pc.workshop.busy:return {}
+ var site:int=pc.freight_port()
+ if pc.wallet.pending() or pc.wallet.blocked(sku,site)!="":return {}
+ var cost:int=pc.wallet.price(sku,site,-1)
+ if pc.confirmation!={"fit":sku,"site":site,"price":cost}:return {}
+ var split:Dictionary=pc.wallet.payment_split(cost)
+ if split.is_empty():return {}
+ var funds:Dictionary=pc.wallet.readout()
+ return {"split":split,"account":pc.captain_freight.account_id if split.account>0 else "",
+  "left":funds.total-cost if funds.state in ["offline","confirmed"] else -1}
+
 func present():
  var fleet:bool=pc.page==pc.FLEET
  var repair:bool=pc.page==pc.MAINTENANCE
@@ -46,7 +74,16 @@ func present():
   pc.notice.text="Use the listed parts from cargo?"
  elif pc.page==2 and pc.confirmation.has("fit"):
   pc.parts_button.hide()
-  pc.notice.text="Pay with credits and keep the cargo?"
+  pc.notice.text=ModuleText.t("Install this module with credits?")
+ if pc.page==2 and pc.index>=0 and pc.index<pc.items.size() and Parts.FITTINGS.has(pc.items[pc.index].id):
+  # The review reads these display controls, not the painted module rack.
+  var sku:String=pc.items[pc.index].id
+  pc.title.text=ModuleText.title(sku)
+  pc.description.text=ModuleText.effect(sku)
+  if pc.action.text=="Fit module":pc.action.text=Labels.L.t("Fit module","quay-jobs")
+  if pc.confirmation.get("module")==sku and Labels.L.current()!="en":
+   if pc.notice.text=="Install "+Parts.FITTINGS[sku].name+" using one kit.":
+    pc.notice.text=Services.t("Use one kit from inventory.")
  arrange_counter()
  var aboard:bool=fleet and pc.yard.current==pc.yard.selected
  for i in module_buttons.size():
@@ -62,7 +99,7 @@ func present():
   else:
    b.position=Vector2(99+(i/3)*300,198+(i%3)*136);b.size=Vector2(287,124)
  var needs:Array=[]
- if pc.page==2:
+ if pc.page==2 and not pc.confirmation.has("fit"):
   var key:String=pc.items[pc.index].id
   if key not in pc.ship.flight.avionics.installed and not pc.has_free_kit(key):
    needs=Parts.FITTINGS[key].parts.keys()
@@ -145,7 +182,7 @@ func draw_service():
  for i in pc.items.size():
   var item:Dictionary=pc.items[i]
   tile(i,item.verb,Labels.price(item),item.symbol,TONES[i],INKS[i])
- heading(Labels.t("Service estimate"),"list",P.BLUE,OCEAN)
+ heading(Labels.t("Ship service"),"list",P.BLUE,OCEAN)
  for i in gauges.size():
   var r:=gauges[i].get_rect()
   var v:Array=service.values[i]
@@ -203,7 +240,7 @@ func draw_fleet():
    P.lines(self,Rect2(780,204,401,80),item.body,22,INK)
    outfitting_status(item)
   else:
-   heading("Outfitting","modules")
+   heading(Services.t("Outfitting"),"modules")
    var count:=0
    for row in yard.module_rows:
     if row.id in pc.ship.flight.avionics.installed:count+=1
@@ -211,7 +248,7 @@ func draw_fleet():
    draw_arc(at,83,0,TAU,96,P.PAPER,15,true)
    if count>0:draw_arc(at,83,-PI/2,-PI/2+TAU*count/module_buttons.size(),96,P.SEA,15,true)
    centered(at.x,320,"%d / %d"%[count,module_buttons.size()],134,34,P.HEAD)
-   centered(at.x,347,"installed",130,18,P.MUTED)
+   centered(at.x,347,"installed" if Labels.L.current()=="en" else Labels.L.t("Fitted","kit-folio"),130,18,P.MUTED)
    note()
   return
  Comparison.draw(self,yard.current,yard.selected)
@@ -227,9 +264,9 @@ func draw_slot(r:Rect2,item:Dictionary,focus:bool,i:int,compact:=false):
   S.Icons.draw(self,"assigned" if fitted else "next",Vector2(r.end.x-25,c.y),20,P.SEA if fitted else P.MUTED)
  else:
   emblem(Vector2(r.position.x+49,c.y),item.symbol,i%4,33)
-  P.print_at(self,r.position+Vector2(96,54),item.name,178,21,INK)
+  P.print_at(self,r.position+Vector2(96,54),ModuleText.title(item.id),178,21,INK)
   if fitted:S.Icons.draw(self,"assigned",r.position+Vector2(107,81),22,P.SEA)
-  P.print_at(self,r.position+Vector2(124 if fitted else 96,88),item.measure,148,20,P.HEAD if fitted else HONEY)
+  P.print_at(self,r.position+Vector2(124 if fitted else 96,88),ModuleText.measure(item.measure),148,20,P.HEAD if fitted else HONEY)
 
 func outfitting_status(item:Dictionary):
  var installed:bool=item.id in pc.ship.flight.avionics.installed
@@ -237,35 +274,49 @@ func outfitting_status(item:Dictionary):
  var model:String=pc.Ships.Fleet.MODELS[pc.ship.store.model].title
  box(Rect2(780,292,401,145),P.SOFT if installed else P.PAPER,P.RULE,24)
  hull(pc.ship.store.model,Vector2(980,348),205)
- centered(980,419,"Installed on "+model if installed else "Kit in inventory" if kit else "Fit for %s"%item.measure,377,20,P.HEAD)
- if pc.page==2 and (not pc.parts_button.visible or not pc.action.visible):note(Services.t("Use one kit from inventory.") if kit and not installed else "")
+ if not covered.is_empty() and pc.papers.terms.order.has("fit"):
+  centered(980,419,model,377,20,P.HEAD)
+  if pc.papers.outdated:return
+  draw_note(ModuleText.t("No cargo parts needed."))
+  var left:int=pc.papers.terms.fitting.left
+  if left>=0:
+   var line:=Labels.L.t("After payment · %s","kit-folio")%(Labels.t("%d cr")%left)
+   centered(980,568,line,401,24,P.HEAD)
+  return
+ centered(980,419,ModuleText.status(item.measure,model,installed,kit),377,20,P.HEAD)
+ if not covered.is_empty():return
+ if pc.page==2 and (not pc.parts_button.visible or not pc.action.visible):
+  var fallback:=Services.t("Use one kit from inventory.") if kit and not installed else ""
+  draw_note(ModuleText.notice(message) if message!="" else fallback)
 
 func draw_outfitting():
  var hints:Array=[]
  if pc.parts_button.visible and not pc.parts_button.disabled:
   var verb:="Transfer module" if pc.parts_offer.has("move") else "Use parts"
   hints.append(["quick_ship" if pc.action.visible else "ui_accept",verb])
- paper("Outfitting","modules",pc.latest_label.text,hints)
+ paper("Outfitting","modules",pc.TradePanel.address(pc.latest_label.text),hints)
  var item:Dictionary=pc.items[pc.index]
- for i in pc.items.size():draw_slot(buttons[i].get_rect(),pc.items[i],i==pc.index,i)
+ if covered.is_empty():
+  for i in pc.items.size():draw_slot(buttons[i].get_rect(),pc.items[i],i==pc.index,i)
  var hue:int=pc.index%4
- heading(item.name,item.symbol,TONES[hue],INKS[hue])
- P.lines(self,Rect2(780,196,401,65),item.body,21,INK)
+ heading(ModuleText.title(item.id),item.symbol,TONES[hue],INKS[hue])
+ P.lines(self,Rect2(780,196,401,65),ModuleText.effect(item.id),21,INK)
  if not samples[0].visible:
   outfitting_status(item);return
  divider(255)
- P.print_at(self,Vector2(780,279),"Parts from cargo",230,18,P.HEAD)
- P.print_at(self,Vector2(1011,279),"Have / need",170,17,P.MUTED,2)
+ P.print_at(self,Vector2(780,279),ModuleText.t("Parts from cargo"),230,18,P.HEAD)
+ P.print_at(self,Vector2(1011,279),"Have / need" if Labels.L.current()=="en" else Labels.L.t("Held / Need","activities-paper"),170,17,P.MUTED,2)
  var needed:Dictionary=Parts.FITTINGS[item.id].parts
  for i in needed.size():
   var sku:String=needed.keys()[i]
   var have:int=pc.ship.store.drift.stock.get(sku,0)
   var need:int=needed[sku]
   var y:=310.+i*56.
-  P.print_at(self,Vector2(845,y+1),Parts.NAMES[sku],215,19,INK)
-  P.print_at(self,Vector2(845,y+22),Parts.source(sku),215,16,P.MUTED,0,800)
+  P.print_at(self,Vector2(845,y+1),ModuleText.material(sku),215,19,INK)
+  P.print_at(self,Vector2(845,y+22),ModuleText.origin(sku),215,16,P.MUTED,0,800)
   P.pill(self,Rect2(1079,y-12,102,36),P.SOFT if have>=need else P.PEACH)
   centered(1130,y+13,"%d / %d"%[have,need],90,18,P.HEAD if have>=need else RUST)
+ if not covered.is_empty():return
  if pc.parts_button.visible and pc.action.visible:
-  if pc.parts_button.disabled:P.print_at(self,Vector2(780,464),message,401,17,P.MUTED)
- else:note()
+  if pc.parts_button.disabled:P.print_at(self,Vector2(780,464),ModuleText.notice(message),401,17,P.MUTED)
+ else:draw_note(ModuleText.notice(message))

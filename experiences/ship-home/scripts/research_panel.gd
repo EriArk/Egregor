@@ -5,9 +5,20 @@ const SAMPLE_TONES:=[Color("41abc6"),Color("e8ae61"),Color("b589cf")]
 const SHORT:=["Water","Sand","Pollen"]
 const PORTRAITS=preload("res://assets/fabricator/field_wildlife.res")
 const FieldText=preload("expedition_duty/text.gd")
+const Chart=preload("survey_pay/terms.gd")
 var pictures:=Control.new()
 var need:=0
 var collected:=0
+var _boarding_tick:=-1
+
+func _process(delta:float):
+ super._process(delta)
+ if not is_visible_in_tree() or not pc or pc.items.is_empty() or pc.index>=pc.items.size():return
+ var item:Dictionary=pc.items[pc.index]
+ if item.get("field_op")!="researcher" and not item.has("field_plan"):return
+ var now:int=pc.ship.flight.avionics.world.now
+ if now!=_boarding_tick:
+  _boarding_tick=now;queue_redraw()
 
 func setup(computer):
  capacity=6
@@ -37,8 +48,8 @@ func requests():
   if not buttons[i].visible:continue
   var item:Dictionary=pc.items[first+i]
   if item.id.begins_with("sounding-"):
-   var active:bool=pc.ship.flight.avionics.world.survey.active==item.id.trim_prefix("sounding-").to_int()
-   tile(i,item.name.get_slice(" · ",0),item.name.get_slice(" · ",1),"radar",P.BLUE,OCEAN,item.measure if active else pc.desk.t("Survey"))
+   var pay:int=item.survey_offer.pay
+   tile(i,item.name.get_slice(" · ",0),item.name.get_slice(" · ",1),"radar",P.BLUE,OCEAN,"+"+pc.desk.t("%d cr")%pay)
   elif item.has("biology"):tile(i,item.name,pc.desk.t("Dr. Neri"),item.symbol,P.SOFT,P.HEAD,pc.desk.t("Active") if item.active else "Echo Orchard")
   elif item.has("meal"):preload("field_meals/paper.gd").tile(self,i,item)
   elif item.has("field_plan"):
@@ -46,9 +57,8 @@ func requests():
   elif item.has("samples_needed"):
    var op:String=item.field_op
    var icon:String={"pilot":"ship","traverse":"manual","researcher":"scan"}[op]
-   var name:String={"pilot":"Pilot","traverse":"Buggy survey","researcher":"Researcher"}[op]
-   tile(i,name,item.measure.get_slice("/",1).strip_edges(),icon,P.SUN if op=="pilot" else P.LILAC,HONEY if op=="pilot" else PLUM,item.measure.get_slice("/",0).strip_edges())
-  else:tile(i,item.name,item.measure,"scan",P.LILAC,PLUM)
+   tile(i,item.name,item.field_pair,icon,P.SUN if op=="pilot" else P.LILAC,HONEY if op=="pilot" else PLUM,item.field_pay)
+  else:tile(i,item.name,item.measure,"scan",P.LILAC,PLUM,item.get("field_pay",""))
 
 func _draw():
  if not visible or pc.page!=pc.RESEARCH or pc.items.is_empty():return
@@ -81,7 +91,7 @@ func coverage(w,id:int):
  var survey=w.survey
  var brief:Array=survey.BRIEFS[id]
  var active:bool=survey.active==id
- var mask:int=survey.mask if active else 0
+ var mask:int=survey.progress(id)
  var next:int=survey.next_cell() if active else -1
  var c:int=survey.surveyed(mask)
  heading(pc.desk.t("Aerial survey"),"radar",P.BLUE,OCEAN)
@@ -91,15 +101,16 @@ func coverage(w,id:int):
   box(Rect2(pos,Vector2(34,34)),P.SEA if done else P.SUN if next==i else P.PAPER,P.RULE,9,0)
   if done or next==i:S.Icons.draw(self,"assigned" if done else "focus",pos+Vector2(17,17),22,P.CREAM if done else HONEY)
   else:draw_circle(pos+Vector2(17,17),2,P.RULE)
- var stats:=[[pc.desk.t("Mapped"),"%d / %d"%[c,survey.REQUIRED]],[pc.desk.t("Above ground"),pc.desk.t("%d–%d m")%[survey.MIN_ALT,survey.MAX_ALT]],[pc.desk.t("Chart fee"),"+"+pc.desk.t("%d cr")%w.CHART_FEE]]
+ var stats:=[[pc.desk.t("Mapped"),"%d / %d"%[c,survey.SIDE*survey.SIDE]],[pc.desk.t("Above ground"),pc.desk.t("%d–%d m")%[survey.MIN_ALT,survey.MAX_ALT]],[Chart.t("Reward"),"+"+pc.desk.t("%d cr")%survey.fee(id)]]
  for i in stats.size():
   P.print_at(self,Vector2(998,219+67*i),stats[i][0],182,18,P.MUTED)
   P.print_at(self,Vector2(998,248+67*i),stats[i][1],182,25,HONEY if i==2 else INK)
  divider(407)
  P.lines(self,Rect2(780,420,401,53),pc.desk.t(brief[2]),19)
- var tip:="Use normal thrust and fly parallel passes with sensors on."
- if active:tip="Map the gold cell next." if next>=0 else pc.desk.t("File at %s.")%w.R.CONTACTS[brief[0]].name
- note(pc.desk.t(tip))
+ var tip:String=Chart.t("Map 20 of 25 cells. Return to %s.")%w.R.CONTACTS[brief[0]].name
+ if active and next>=0:tip=Chart.t("Map 20 of 25 cells.")+" "+Chart.t("Sensors on · Normal thrust")
+ elif c>=survey.REQUIRED:tip=pc.desk.t("File at %s.")%w.R.CONTACTS[brief[0]].name
+ note(tip)
 
 func field_case(row:Dictionary):
  if row.id=="field-idle":
@@ -111,9 +122,12 @@ func field_case(row:Dictionary):
  for i in 3:specimen(i)
  divider(364)
  var body:String=row.body
- if row.has("samples_needed"):body=body.trim_prefix(pc.ship.flight.avionics.world.Trip.brief(need)+"\n")
- P.lines(self,Rect2(780,381,401,139 if message=="" else 90),body,18 if row.has("field_title") else 20)
- note()
+ var boarding:=""
+ if row.has("samples_needed") and (row.field_op=="researcher" or row.has("field_plan")) and message.is_empty():
+  var w=pc.ship.flight.avionics.world
+  boarding=pc.FieldCounter.boarding(w,w.Trip.LAB)
+ P.lines(self,Rect2(780,381,401,139 if message.is_empty() and boarding.is_empty() else 90),body,18 if row.has("field_title") else 20)
+ note(boarding,P.HEAD)
 
 func specimen(i:int):
  var wanted:=bool(need&(1<<i))
@@ -136,7 +150,7 @@ func specimen(i:int):
  var row:Dictionary=pc.items[pc.index]
  if row.has("field_title"):
   centered(x,312,FieldText.sample(i),119,19,INK)
-  if row.has("samples_needed"):
+  if row.has("field_archive"):
    centered(x,335,FieldText.t("Archive · %d")%int(row.field_archive[i]),119,16,P.HEAD)
   else:
    var caption:=FieldText.t("Collected") if done else FieldText.t("Required") if wanted else "—"

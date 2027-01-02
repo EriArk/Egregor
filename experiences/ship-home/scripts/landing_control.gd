@@ -181,7 +181,7 @@ func status(f)->String:
   BRAKE:return t("Braking")
   RISE:return t("Climbing clear")
   CROSS:return t("Aligning")
-  CAPTURE:return t("Pad locked")
+  CAPTURE:return L.t("Touchdown. Wait for the clamps.","school-flight")
   DESCEND:
    if method=="manual":
     var error:=_contact_error(f)

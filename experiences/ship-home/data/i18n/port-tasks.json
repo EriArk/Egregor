@@ -1,0 +1,10 @@
+[
+  ["Delivery pay per unit · %d cr","За доставку одной единицы — %d кр.","每送一件可得 %d 信用点","Por cada unidad entregada recibes %d cr.","Você recebe %d cr por unidade entregue.","配達の報酬は1個につき %d Cr"],
+  ["The buyer has ordered again.","Покупатель просит ещё одну партию.","买家又订了一批。","El comprador ha pedido otro lote.","O comprador pediu outro lote.","同じ買い手から追加の注文が入った。"],
+  ["The co-op pays the worker.","Работнику платит артель.","工钱由合作社付给工人。","La cooperativa paga a quien hace el trabajo.","A cooperativa paga a quem faz o trabalho.","働く人には組合が賃金を払う。"],
+  ["Pack the crates and deliver them to %s. Part of your pay comes now, the rest on delivery.","Упакуй ящики и доставь их в порт %s. Часть получишь сразу, остальное при сдаче.","把货物装箱并送到%s。现在领一部分报酬，交货时领余款。","Embala la carga y llévala a %s. Cobras una parte ahora y el resto al entregarla.","Embale a carga e leve até %s. Você recebe uma parte agora e o restante na entrega.","荷造りをして%sまで届けよう。報酬の一部は今、残りは引き渡しの時に受け取れる。"],
+  ["Pack the crates. The pier pilot will fly them to %s.","Упакуй ящики. Пилот причала доставит их в порт %s.","把货物装箱。码头的飞行员会把货送到%s。","Embala la carga. El piloto del muelle la llevará a %s.","Embale a carga. O piloto do cais vai levá-la até %s.","荷造りをしよう。桟橋のパイロットが%sまで届けてくれる。"],
+  ["Your pay","Тебе за работу","你的报酬","Tu pago","Seu pagamento","あなたの報酬"],
+  ["Next handover · %d cr","При следующей сдаче — %d кр.","下次交货可得 %d 信用点","Por la próxima entrega recibes %d cr.","Na próxima entrega você recebe %d cr.","次の引き渡しで %d Cr"],
+  ["Co-op accounts","Счета артели","合作社账目","Cuentas de la cooperativa","Contas da cooperativa","組合の会計"]
+]

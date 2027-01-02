@@ -126,14 +126,23 @@ static func story(pc,w) -> void:
  if local and m.has("met") and waiting:
   var free:bool=w.passengers()<w.seat_limit
   var here:=ship_here(h)
+  var replay:bool=w.replays.has(T.CASE)
+  var own:="One seat  ·  Personal favour"
   var reason:="One seat to Glass Atoll in Prism Shoal. Land there whenever you like. No fee."
+  if replay:
+   own=T.t(h,"Fly her there · +%d cr")%w.Replay.fee(T.CASE,w)
+   reason="Sella needs a seat to Glass Atoll. Can you make room for two saplings as well?"
   if not here:reason="Return with your ship or call it to Echo Orchard. Complete your ferry trip before boarding."
   elif not free:reason="Every seat’s taken. Come back later or introduce Sella to the courier."
-  row(pc,"boarded","Take Sella aboard","One seat  ·  Personal favour",reason,"ship","Welcome aboard",free and here)
+  row(pc,"boarded","Take Sella aboard",own,reason,"ship","Welcome aboard",free and here)
   var seconds:int=T.due(w.now)-w.now
-  row(pc,"arranged","Find a lift",T.t(h,"Private courier · %s")%T.Journey.clock(seconds),
-   "A courier I know is going that way. There’s room for Sella and both trees. I’ll introduce them, free of charge. She’ll write when she gets there.","user","Arrange a lift")
-  if not w.replays.has(T.CASE):
+  var lift:=T.t(h,"Private courier · %s")%T.Journey.clock(seconds)
+  var note:="A courier I know is going that way. There’s room for Sella and both trees. I’ll introduce them, free of charge. She’ll write when she gets there."
+  if replay:
+   lift=T.t(h,"Find her a lift · +%d cr")%w.Replay.Flight.LEGACY
+   note="A courier I know is headed that way. There’s room for Sella and both trees. She’ll write when she gets there."
+  row(pc,"arranged","Find a lift",lift,note,"user","Arrange a lift")
+  if not replay:
    if w.corridor in T.Line.PLANS:
     row(pc,"shuttle","Take the ferry","Reed → Linden → Iris","","ticket","Confirm crossing")
     update_offer(pc,pc.items.back(),w)

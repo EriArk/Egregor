@@ -115,18 +115,18 @@ func paint(panel:Rect2,id:String,tab:int) -> void:
  board.frame(panel.grow(1),Color.TRANSPARENT,Color("376073"),2,2)
 
 func _manifest(center:Vector2,lot:Dictionary) -> void:
- var ports=board.menu.ship.flight.avionics.CATALOG
+ var pc=board.menu.ship.computer
  for i in 2:
   var point:=center+Vector2(-131 if i==0 else 131,-13)
   var tint:Color=MINT if i==0 else GOLD
   var site:int=lot.source if i==0 else lot.dest
   board.frame(Rect2(point-Vector2(106,51),Vector2(212,102)),DARK,Color(tint,.66),13)
   board.symbol("station" if i==0 else "pin",point+Vector2(0,-16),34,tint)
-  board.label(point+Vector2(-98,31),ports[site].name,196,19,INK,true,true)
+  board.label(point+Vector2(-98,31),pc.Quay.place(pc,site),196,19,INK,true,true)
  board.symbol("next",center+Vector2(0,-13),31,INK)
  board.symbol("cargo",center+Vector2(-217,70),23,MINT)
- board.label(center+Vector2(-197,77),"%d × %s"%[lot.units,lot.cargo],266,19,INK,false,true)
- board.label(center+Vector2(72,77),"%d credits"%lot.fee,158,19,GOLD,true,true)
+ board.label(center+Vector2(-197,77),board.menu.ship.training.trip.payday.cargo_label(lot),266,19,INK,false,true)
+ board.label(center+Vector2(72,77),pc.freight.captain_cash(lot),158,19,GOLD,true,true)
 
 func _recipe(center:Vector2,sku:String) -> void:
  var result:String=board.menu.ship.kit.Catalogue.product(sku)

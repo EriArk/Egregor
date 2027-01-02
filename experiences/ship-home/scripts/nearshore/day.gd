@@ -848,7 +848,10 @@ func hint(ribbon) -> bool:
 		if row.is_empty():
 			return false
 		var why: String = row.mistake if not row.mistake.is_empty() else row.explanation
-		ribbon._hint(row.key,row.hint,why,true,row.hint)
+		var brief := Trial.Guide.ribbon(h, row)
+		if brief.is_empty():
+			return false
+		ribbon._hint(row.key,row.hint,why,true,brief)
 		return true
 	if not h.outside:
 		var aboard := deck.card()
@@ -874,6 +877,15 @@ func hint(ribbon) -> bool:
 		return true
 	if opening.busy():
 		return false
+	if ashore():
+		var line := Guide.walk_hint(_page,pilot.course.completed("allot"))
+		if not line.is_empty():
+			# The visible world action already owns its device glyph. A nearby
+			# target alone does not mean that its prompt is on screen.
+			if h.prompts.bubble.is_visible_in_tree():
+				return false
+			ribbon._hint("",line,"",true,line)
+			return true
 	if _story.is_empty():
 		return false
 	_show_story(ribbon,_story)
@@ -982,7 +994,7 @@ func _sign(serial: String) -> void:
 	_temporary = false
 	_untrack(grounds())
 	refresh_guide()
-	desk.open("card")
+	desk.open("card","handover")
 
 func nearby() -> String:
 	if desk.resting():
@@ -1217,21 +1229,33 @@ func _quay_order(chat: Dictionary) -> void:
 	var shown := QuayOrder.read(self)
 	if shown.is_empty():
 		return
+	var work := shown.has("shift")
+	if (work or shown.has("lot")) and chat.options.get("choices",[]).size() >= h.speech.Page.PER_SET:
+		return
+	if work or shown.has("lot") or shown.get("reason") in ["hold","fuel"]:
+		chat.pages = []
 	chat.pages.append(QuayOrder.line(h,shown))
 	if not chat.options.has("choices"):
 		chat.options.choices = [
 			{"id":"ferry","title":Intake.t("Ferry times")},
 			{"id":"later","title":Pilot.Course.Voices._text("Another time")},
 		]
-	if shown.has("lot"):
+	if work or shown.has("lot"):
 		var replies: Array = chat.options.choices
-		replies.insert(replies.size()-1,{"id":"waybill","title":QuayOrder.t("See waybill")})
+		# Both are on the same map page. Keep room for the rod and the exit.
+		if work and QuayOrder.has_survey(pilot.world):
+			for reply: Dictionary in replies:
+				if reply.id == "ferry":
+					reply.title = QuayOrder.t("Ferry times and surveys")
+		var key := "quay_work" if work else "waybill"
+		var title := QuayOrder.t("Show me the job") if work else QuayOrder.t("See waybill")
+		replies.insert(replies.size()-1,{"id":key,"title":title})
 		chat.options.alive = _same_counter.bind(address)
 		chat.options.done = _quay_answer.bind(address,shown,chat.options.done)
 
 
 func _quay_answer(answer: String, address: Dictionary, shown: Dictionary, ordinary: Callable) -> void:
-	if answer != "waybill":
+	if answer != ("quay_work" if shown.has("shift") else "waybill"):
 		ordinary.call(answer)
 		return
 	if h.paused or h.speech.visible or not _same_counter(address):
@@ -1240,7 +1264,8 @@ func _quay_answer(answer: String, address: Dictionary, shown: Dictionary, ordina
 	if not pilot.course.met("quay"):
 		pilot.visit("quay")
 	if not QuayOrder.open(self,shown):
-		h.notify(QuayOrder.t("That waybill’s changed. Ask Idra for the latest."))
+		h.notify(h.computer.Quay.t(h.computer,"Listing changed") if shown.has("shift") else
+				QuayOrder.t("That waybill’s changed. Ask Idra for the latest."))
 
 
 func _has_procedure() -> bool:

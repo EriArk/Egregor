@@ -14,5 +14,20 @@
   ["Install the compression module on the lower deck first.","Установи модуль сжатия на нижней палубе.","请先在下层甲板安装压缩模块。","Instala el módulo de compresión en la cubierta inferior.","Instale o módulo de compressão no convés inferior.","下層デッキで圧縮モジュールを取り付ける"],
   ["The exchange has no funds. Your crate stays aboard.","На бирже закончились деньги. Ящик остался на борту.","交易所资金不足。货箱仍在船上。","La lonja no tiene fondos. La caja sigue a bordo.","A bolsa está sem fundos. A caixa continua a bordo.","取引所の資金が不足。荷物は船内に保管。"],
   ["Delivered  ·  +%d cr","Доставлено  ·  +%d кр.","已交付  ·  +%d 信用点","Entregado  ·  +%d cr","Entregue  ·  +%d cr","配送完了  ·  +%d cr"],
-  ["Freight order closed","Заказ отменён","货运委托已取消","Encargo cancelado","Entrega cancelada","配送依頼をキャンセル"]
+  ["Freight order closed","Заказ отменён","货运委托已取消","Encargo cancelado","Entrega cancelada","配送依頼をキャンセル"],
+  ["Distant freight · +%d cr","Дальний рейс · +%d кр.","跨区货运 · +%d 信用点","Carga regional · +%d cr","Frete regional · +%d cr","遠距離輸送 · +%d cr"],
+  ["Local freight · +%d cr","Местный рейс · +%d кр.","区内货运 · +%d 信用点","Carga local · +%d cr","Frete local · +%d cr","近距離輸送 · +%d cr"],
+  ["Freight on hold","Рейс отложен","货运暂停","Envío en espera","Frete em espera","貨物便は保留中"],
+  ["The port cannot pay for this run yet.","У порта пока нет денег на этот рейс.","港口暂时付不起这趟运费。","El puerto aún no puede pagar este viaje.","O porto ainda não pode pagar a viagem.","港の資金が足りず、今は受注できません。"],
+  ["Refuel in the home network before pickup.","Сначала вернись в сеть и заправься.","请先返回航线网加油。","Vuelve a la red y reposta antes de salir.","Volte à rede e abasteça antes de sair.","先に航路網へ戻って給油しよう。"],
+  ["Round trip from the exchange","С биржи за грузом и обратно","从交易所往返取货","Ida y vuelta desde la lonja","Ida e volta da bolsa","取引所から集荷して戻る"],
+  ["Direct from the village","Из посёлка на биржу","从村庄直达交易所","De la aldea a la lonja","Da vila para a bolsa","集落から取引所へ直行"],
+  ["Hand over the crate for your reward.","Сдай ящик на бирже и получи награду.","到交易所交货领取报酬。","Entrega la caja en la lonja para cobrar.","Entregue a caixa na bolsa para receber.","取引所で木箱を渡して報酬を受け取ろう。"],
+  ["Return the crate without pay","Вернуть груз без оплаты","退回货箱，不领取报酬","Devolver la caja sin cobrar","Devolver a caixa sem receber","報酬を受け取らずに返却"],
+  ["Cancel the run without pay","Отказаться от рейса без оплаты","取消此单，不领取报酬","Cancelar el viaje sin cobrar","Cancelar a viagem sem receber","報酬を受け取らずに辞退"],
+  ["No deposit · No deadline","Без залога и срока","无需先付款，不限时","Sin depósito ni plazo","Sem caução nem prazo","保証金・期限なし"],
+  ["No reward","Без награды","无报酬","Sin recompensa","Sem recompensa","報酬なし"],
+  ["Pick up the crate at the village office on %s and bring it back here.","Забери ящик в конторе посёлка %s и привези обратно на биржу.","到 %s 的村公所取货箱，再把它送回这里。","Recoge la caja en la oficina de la aldea de %s y tráela a la lonja.","Pegue a caixa no escritório da vila em %s e traga-a de volta à bolsa.","%s の村役場で荷箱を受け取り、ここの取引所に届けよう。"],
+  ["Take the crate to the exchange at %s.","Отвези ящик на биржу %s.","把货箱送到 %s 的交易所。","Lleva la caja a la lonja de %s.","Leve a caixa até a bolsa de %s.","%s の取引所まで荷箱を届けよう。"],
+  ["The exchange has put this job on hold.","Биржа пока не выдаёт этот заказ.","交易所暂时搁置了这份委托。","La lonja ha suspendido este encargo.","A bolsa suspendeu este pedido por enquanto.","この依頼は取引所で一時保留になっている。"]
 ]

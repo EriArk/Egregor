@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 ## Two views of the same berth. Offers are queried only when opening a desk.
+const Proceeds=preload("haul/proceeds.gd")
 const S=preload("terminal_style.gd")
 const Ports=preload("school_map/words.gd")
 const PortNews=preload("broadcast/harbour.gd")
@@ -50,7 +51,7 @@ func _ready() -> void:
 
 # Keep the names used on the chart and the freight manifest intact.
 func _localized()->bool:
- return pc!=null and pc.ship.desktop_input!=null and L.current()!="en"
+ return pc!=null and L.current()!="en"
 
 func _text(source:String,domain:="dock")->String:
  return L.t(source,domain) if _localized() else source
@@ -106,9 +107,10 @@ func present(computer,expanded:bool,preferred:="") -> void:
   var lot:Dictionary=pc.freight.manifest()
   if not lot.is_empty() and shipment.is_empty():
    var dest:int=lot.dest if lot.stage==2 else lot.source
-   guidance=_text("Deliver to %s" if lot.stage==2 else "Collect at %s")%Ports.port_name(dest)+"   ·   "+_text("%d cr","passage")%lot.fee
+   guidance=_text("Deliver to %s" if lot.stage==2 else "Collect at %s")%Ports.port_name(dest)+"   ·   "+Proceeds.cash(pc,lot)
   elif not w.orbital.job.is_empty():
-   guidance=_text(w.orbital.job.title)+"   ·   "+Ports.port_name(w.orbital.destination())
+   var caption:String=w.orbital.Pay.OreWords.title(w.orbital.job) if w.orbital.job.family=="mining" else _text(w.orbital.job.title)
+   guidance=caption+"   ·   "+Ports.port_name(w.orbital.destination())
   elif shipment.is_empty() and pc.freight.starting():
    var first:=_text("Find work") if pc.use_shared_freight() else _text("First job","voyage")
    guidance=first+"   ·   "+_services()+"   →   "+_text("Mission board","payday")
@@ -144,7 +146,7 @@ func present(computer,expanded:bool,preferred:="") -> void:
    keys.append("science")
   if pc.desk.has_contacts(pc,berth):keys.append("people")
   keys.append("news")
-  if station and not visitor:keys.append("repair")
+  if w.R.services_hulls(berth) and not visitor:keys.append("repair")
   columns=2
   var height:float=(Paper.SHELF.end.y-Paper.INSET-Paper.GRID.y+10)/ceili(keys.size()/2.0)
   for i in keys.size():
@@ -159,7 +161,7 @@ func present(computer,expanded:bool,preferred:="") -> void:
 
 func compact_layout(with_freight:bool):
  keys.append("services")
- if station:keys.append("repair")
+ if pc.ship.flight.Regions.services_hulls(berth):keys.append("repair")
  keys.append_array(["exit","launch"])
  columns=2 if keys.size()==4 else 3
  for i in keys.size():boxes.append(Rect2(340+(i%2)*306,394+i/2*68,294,58) if columns==2 else Rect2(238+i*272,394,258,58))
@@ -277,7 +279,7 @@ func _draw() -> void:
    "repair":text=_text("Ship service")
    "freight":
     var verb:=_text("Unload freight" if shipment.stage==2 else "Load freight")
-    text="%s   ·   %s × %d   ·   %s"%[verb,_goods(shipment.cargo),shipment.units,_text("%d cr","passage")%shipment.fee]
+    text="%s   ·   %s × %d   ·   %s"%[verb,_goods(shipment.cargo),shipment.units,Proceeds.cash(pc,shipment)]
   var r:=boxes[i]
   var at:=Vector2(r.position.x,r.get_center().y)
   Paper.row(self,r,i==cursor)

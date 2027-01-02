@@ -1,0 +1,18 @@
+[
+ ["Map 20 of 25 cells. Return to %s.","Снимите 20 из 25 клеток. Сдайте карту в %s.","测绘 25 格中的 20 格，回到%s交图。","Cartografía 20 de 25 casillas. Vuelve a %s.","Mapeie 20 de 25 células. Volte a %s.","25マス中20マスを測量し、%sに戻ろう。"],
+ ["Map 20 of 25 cells.","Снимите 20 из 25 клеток.","测绘 25 格中的 20 格。","Cartografía 20 de 25 casillas.","Mapeie 20 de 25 células.","25マス中20マスを測量しよう。"],
+ ["Sensors on · Normal thrust","Включите датчики · Обычная тяга","开启传感器 · 常规推力","Sensores activos · Empuje normal","Sensores ligados · Propulsão normal","センサーをオン · 通常推力"],
+ ["Check back later","Загляните позже","请稍后再来","Vuelve más tarde","Volte mais tarde","また後で来よう"],
+ ["Resume survey","Продолжить съёмку","继续测绘","Retomar el sondeo","Retomar levantamento","測量を再開"],
+ ["Check back later. Your chart is safe.","Загляните позже. Карта сохранена.","请稍后再来。地图已保留。","Vuelve más tarde. Tu mapa está guardado.","Volte mais tarde. Seu mapa está salvo.","地図は保存済み。また後で来よう。"],
+ ["Could not save. Try again.","Не удалось сохранить. Повторите попытку.","未能保存，请重试。","No se pudo guardar. Vuelve a intentarlo.","Não foi possível salvar. Tente de novo.","保存できません。もう一度お試しください。"],
+ ["Check the chart again.","Откройте карту ещё раз.","请重新打开地图。","Vuelve a abrir el mapa.","Abra o mapa novamente.","地図を開き直してください。"],
+ ["Set aside your current chart first.","Сначала отложите текущую карту.","请先暂存当前地图。","Primero deja tu mapa actual para más tarde.","Primeiro deixe o mapa atual para depois.","まず今の地図を保留にしよう。"],
+ ["Reward","Награда","奖励","Recompensa","Recompensa","報酬"],
+ ["Your reward is set aside.","Награда ждёт вас.","奖励已为你保留。","Tu recompensa está reservada.","Sua recompensa está garantida.","報酬は確保されています。"],
+ ["Decline job","Отказаться","放弃委托","Renunciar","Desistir","依頼を辞退"],
+ ["Job declined. Map kept.","Заказ отменён. Карта сохранена.","已放弃委托，地图已保留。","Has renunciado. El mapa se conserva.","Você desistiu. O mapa foi mantido.","依頼を辞退しました。地図は保存済みです。"],
+ ["Decline job?","Отказаться от заказа?","放弃委托？","¿Renunciar al encargo?","Desistir do trabalho?","依頼を辞退しますか？"],
+ ["Your chart and reward stay in For later.","Карта и награда останутся в разделе «На потом».","地图和奖励会保留在“稍后”中。","Conservas el mapa y la recompensa en «Para luego».","O mapa e a recompensa ficam em “Para depois”.","地図と報酬は「あとで」に残ります。"],
+ ["Keep your map. Payment depends on a new offer.","Карта останется. Чтобы получить награду, возьмите заказ снова, когда он будет доступен.","地图会保留。委托再次开放时重新接取才能获得奖励。","Conservas el mapa. Para cobrar, vuelve a aceptar el encargo cuando esté disponible.","O mapa fica com você. Para receber, aceite o trabalho de novo quando estiver disponível.","地図は残ります。報酬を受け取るには、依頼が再開した際に再度引き受けてください。"]
+]

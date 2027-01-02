@@ -27,6 +27,10 @@ var index:=0
 var rations:=false
 var field_only:=false
 const Life=preload("district_life.gd")
+const Kitchen=preload("shore_income/kitchen.gd")
+const KEEP_PLATE:=Rect2(23,469,292,51)
+const SERVE_PLATE:=Rect2(326,469,457,51)
+const HAND_OVER:=1000
 var local_dishes:=[]
 var life:
  get:return ship.flight.avionics.world.life
@@ -51,33 +55,56 @@ func prepare_local():
   local_dishes.append(base)
 
 func use_local(eat:bool)->bool:
- if not local or not ship.store.writable or (not eat and (takeaway(selected) or ship.profile!=cook_player)):return false
- var key=special[0]
+ if not local or not ship.store.writable:return false
  var deed = preload("pilot_deeds/deeds.gd").watch(ship,"galley")
+ if not eat:return Kitchen.pack(self,deed)
+ if not can_eat():return false
  var previous=life.snapshot()
  var suit=ship.walker.suit_state()
- if eat:
-  if not can_eat():return false
-  life.meals[key]-=1
-  for pool in special[3]:ship.walker.vitals.restore(pool,special[3][pool])
- else:
-  if served or step!=Step.RESULT or not stocked() or life.meals.get(key,0)>=Life.CAP:return false
-  life.pantry[key]-=1;life.meals[key]=life.meals.get(key,0)+1
- var world=ship.flight.avionics.world
- var port:int=world.R.GATE_CONTACT[ship.flight.avionics.sector]
- var paid:int=0 if eat else world.pay_local(port,world.GALLEY_FEE)
+ life.meals[special[0]]-=1
+ for pool in special[3]:ship.walker.vitals.restore(pool,special[3][pool])
  if not deed.save():
-  world.undo_local_payment(port,paid)
   life.restore(previous)
-  if eat:
-   ship.store.suit=suit
-   for pool in special[3]:ship.walker.vitals.set(pool,suit[pool])
-   ship.walker.vitals.changed.emit()
+  ship.store.suit=suit
+  for pool in special[3]:ship.walker.vitals.set(pool,suit[pool])
+  ship.walker.vitals.changed.emit()
   workshop.notice="Could not save · try again"
   return false
- if eat:workshop.notice="Portion eaten";sync_inventory()
- else:served=true;field_fee=paid
+ workshop.notice="Portion eaten";sync_inventory()
  return true
+
+func field_action()->String:
+ Kitchen.read(self)
+ if field_terms.is_empty():return UI.t("Ship save unavailable")
+ if shelf_full():
+  if not field_terms.fee:return UI.t("Food storage full")
+  return Kitchen.Words.t("Orders only · %s · %d cr")%[Kitchen.Words.buyer(ship.flight.avionics.world,field_terms),field_terms.fee]
+ return UI.t("Start cooking")+"   ·   "+Kitchen.Words.request(ship.flight.avionics.world,field_terms)
+
+func shelf_full()->bool:
+ return life.meals.get(special[0],0)>=Life.CAP
+
+func has_order()->bool:
+ return step==Step.RESULT and local and not served and not practice and Kitchen.booked(self)
+
+func hand_over()->void:
+ if not has_order():return
+ var deed=preload("pilot_deeds/deeds.gd").watch(ship,"galley")
+ Kitchen.serve(self,deed)
+ reset_pointer();queue_redraw()
+
+# Use the same two actions for pointer, touch and pad. The original
+# primary choice stays personal even if an order becomes unavailable.
+func field_footer()->void:
+ table.button(KEEP_PLATE,not shelf_full() and not SERVE_PLATE.has_point(table.hover) and not Table.BACK.has_point(table.hover))
+ table.button(SERVE_PLATE)
+ var keep:=UI.t("Food storage full") if shelf_full() else table.shortcut("interact")+Kitchen.Words.t("For yourself")
+ var serve:=table.shortcut("pick_item")+Kitchen.Words.t("Hand over · +%d cr")%field_terms.fee
+ hint_line(KEEP_PLATE.position+Vector2(14,32),keep,19,KEEP_PLATE.size.x-28)
+ hint_line(SERVE_PLATE.position+Vector2(14,32),serve,19,SERVE_PLATE.size.x-28)
+ table.button(Table.BACK)
+ hint_line(Table.BACK.position+Vector2(10,32),table.shortcut("cancel_ship")+UI.t("Back","devices"),17,Table.BACK.size.x-20)
+
 var action:Dictionary:
  get:return recipe.steps[index]
 var portion:Dictionary:
@@ -131,6 +158,9 @@ var leaving:=false
 var practice:=false
 var served:=false
 var field_fee:=0
+var field_terms:Dictionary={}
+var field_world:WeakRef
+var field_saving:=false
 var cook_player:=""
 var submitting:=""
 var fx:=AudioStreamPlayer.new()
@@ -154,7 +184,8 @@ func _ready() -> void:
 
 func open(field:=false) -> void:
  reset_pointer()
- field_only=field;rations=field;selected=0;index=0
+ Kitchen.clear(self)
+ field_only=field;rations=field;selected=0;index=0;practice=false
  step=Step.MENU;leaving=false;served=false;field_fee=0;submitting="";cook_player="";score.clear()
  workshop.notice="";workshop.retry_on_open=true;workshop.refresh_workshop()
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -173,6 +204,7 @@ func sync_inventory() -> void:
  queue_redraw()
 
 func close() -> void:
+ Kitchen.clear(self)
  reset_pointer()
  if counter:counter.finish();counter=null
  hide();set_process(false);held=false;bed.stop();fx.stop();dismissed.emit()
@@ -363,11 +395,13 @@ func resume_dish():
 func choose_mode(packed:bool):
  if field_only or rations==packed:return
  reset_pointer()
+ Kitchen.clear(self)
  rations=packed;workshop.notice="";sync_inventory()
 
 func browse(move:int):
  var choices:=table.recipes()
  if choices.is_empty():return
+ Kitchen.clear(self)
  selected=choices[posmod(choices.find(selected)+move,choices.size())]
  index=0;workshop.notice=""
 
@@ -386,6 +420,9 @@ func pointer(e:InputEvent):
    if step==Step.POUR:held=false
   return
  var hit:=table.target(at)
+ if hit==Table.Hit.PRIMARY and has_order():
+  if SERVE_PLATE.has_point(at):hit=HAND_OVER
+  elif not KEEP_PLATE.has_point(at):hit=Table.Hit.NONE
  if motion:
   if not press.active and hit==Table.Hit.WORK:_point(at)
   press.click(e,hit);return
@@ -404,8 +441,11 @@ func pointer(e:InputEvent):
   Table.Hit.COOKBOOK,Table.Hit.RATIONS:choose_mode(hit==Table.Hit.RATIONS)
   Table.Hit.PREV,Table.Hit.NEXT:browse(-1 if hit==Table.Hit.PREV else 1)
   Table.Hit.DISH,Table.Hit.PRIMARY:primary_action()
+  HAND_OVER:hand_over()
   _:
-   if hit>=Table.Hit.MEAL:selected=hit-Table.Hit.MEAL;index=0;workshop.notice=""
+   if hit>=Table.Hit.MEAL:
+    Kitchen.clear(self)
+    selected=hit-Table.Hit.MEAL;index=0;workshop.notice=""
 
 func control(e:InputEvent) -> void:
  queue_redraw()
@@ -430,6 +470,8 @@ func control(e:InputEvent) -> void:
    heat=Activity.key(e)-KEY_1;return
   if move<0:heat=maxi(0,heat-1)
   if move>0:heat=mini(2,heat+1)
+ if step==Step.RESULT and secondary and not e is InputEventMouseButton and has_order():
+  hand_over();return
  if step==Step.SALT and secondary:finish_stage(band(level,action.target[0],action.target[1]));return
  if step==Step.POUR and Activity.primary(e,false) and held:
   held=false;return
@@ -440,7 +482,9 @@ func primary_action():
   Step.MENU:
    if local:
     if rations:eat_portion();return
-    if not stocked() or life.meals.get(special[0],0)>=Life.CAP:return
+    if not stocked():return
+    if not Kitchen.review(self):queue_redraw();return
+    if shelf_full() and not Kitchen.booked(self):return
     practice=false;cook_player=ship.profile;score.clear();index=0;workshop.notice=""
     begin_stage(ACTIONS[action.type]);return
    if workshop.busy:return
@@ -564,8 +608,8 @@ func instruction() -> String:
    if local:
     if not ship.store.writable:return UI.t("Ship save unavailable")
     if rations:return use+"   "+UI.t("Eat one portion") if can_eat() else UI.t("No portion aboard" if portion.is_empty() else "This meal won’t restore anything")
-    if life.meals.get(special[0],0)>=Life.CAP:return UI.t("Food storage full")
-    return use+"   "+UI.t("Start cooking") if stocked() else UI.t(special[4])
+    if shelf_full() and not stocked():return UI.t("Food storage full")
+    return use+"   "+field_action() if stocked() else UI.t(special[4])
    if workshop.busy:return UI.t("Checking pantry…")
    if rations:
     if not connected():return use+"   "+UI.t("Reconnect to inventory")
@@ -644,8 +688,11 @@ func technique():
  Deck.card(self,Rect2(68,81,490,52),Deck.FERN,20)
  table.header();table.steps()
  var result:="Practice complete" if practice else ("Packed" if served else "Ready to serve")
+ if served and field_fee:result=Kitchen.Words.t("Served")
+ elif has_order():result=Kitchen.Words.buyer(ship.flight.avionics.world,field_terms)
  if report.has("shift"):
-  text(Vector2(86,114),result,208,20,INK)
+  if has_order():Deck.lines(self,Rect2(80,84,217,46),result,16,INK)
+  else:text(Vector2(86,114),result,208,20,INK)
   Deck.print_at(self,Vector2(302,114),Tasting.t("Max. offset · %d mm")%roundi(report.shift),238,18,Deck.ROSE,2)
  else:
   center(Vector2(313,116),result if step==Step.RESULT else action.label,470,23,INK)
@@ -688,7 +735,8 @@ func _draw() -> void:
    draw_arc(CENTER+garnish_target(),22,0,TAU,40,Color("0b4547"),6,true)
    draw_arc(CENTER+garnish_target(),22,0,TAU,40,GREEN,3,true)
    draw_circle(CENTER+cursor,4,AMBER,true,-1,true)
- table.footer()
+ if has_order():field_footer()
+ else:table.footer()
  if leaving:
   draw_rect(Rect2(0,0,960,540),Color(Deck.DARK,.5))
   table.leave_dialog()

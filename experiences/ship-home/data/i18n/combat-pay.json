@@ -1,0 +1,23 @@
+[
+  ["Council · %d–%d cr","Совет · %d–%d кр.","议会 · %d–%d 信用点","Consejo · %d–%d cr","Conselho · %d–%d cr","評議会 · %d～%d クレジット"],
+  ["+%d cr","+%d кр.","+%d 信用点","+%d cr","+%d cr","+%d クレジット"],
+  ["Council funds unavailable. Try again later.","У совета пока нет средств. Загляните позже.","议会资金暂时不足，请稍后再来。","El consejo no tiene fondos. Vuelve más tarde.","O conselho está sem verba. Volte mais tarde.","評議会の資金が足りません。後でもう一度お試しください。"],
+  ["Hunt the Jackal","Охота на Jackal","追猎 Jackal","Caza del Jackal","Caça ao Jackal","Jackal 討伐"],
+  ["Disable Ash Jackal and bring your lookout back. Dodging alone won’t stop the pirate.","Выведите Ash Jackal из строя и верните наблюдателя. Одного уклонения мало.","瘫痪 Ash Jackal 并带瞭望员返航。仅靠闪避无法阻止海盗。","Inutiliza al Ash Jackal y trae al vigía de vuelta. Con esquivar no basta.","Desative o Ash Jackal e traga o vigia de volta. Só desviar não basta.","Ash Jackal を無力化し、見張りを連れ帰ろう。回避だけでは海賊を止められない。"],
+  ["Save the Lark crew","Спасение экипажа «Ларка»","救援云雀号船员","Rescate del Lark","Resgate da tripulação da Lark","ラーク号の乗員救助"],
+  ["Hail the capsule. Bring both survivors to Lantern Biostation. No cargo required.","Вызовите капсулу. Доставьте обоих выживших на Lantern Biostation. Груз не нужен.","呼叫救生舱，将两名幸存者送至 Lantern Biostation。无需回收货物。","Llama a la cápsula. Lleva a los dos supervivientes a Lantern Biostation. No hace falta carga.","Chame a cápsula. Leve os dois sobreviventes à Lantern Biostation. Não é preciso trazer carga.","カプセルと交信し、生存者2人を Lantern Biostation に届けよう。貨物の回収は不要。"],
+  ["Use communications within 850 m. Close to 50 m at 5 m/s or less to take both aboard.","Выйдите на связь с 850 м. Подойдите на 50 м со скоростью до 5 м/с и примите обоих на борт.","在850米内呼叫。靠近至50米内，速度降至5米/秒以下，接两人上船。","Llama a menos de 850 m. Acércate a 50 m a 5 m/s o menos y recoge a ambos.","Chame a até 850 m. Aproxime-se a 50 m a 5 m/s ou menos para embarcar os dois.","850 m以内で交信。速度を5 m/s以下に落とし、50 m以内で2人を収容しよう。"],
+  ["On completion · %d cr","За вахту · %d кр.","完成后获得 %d 信用点","Al completar · %d cr","Ao concluir · %d cr","完了報酬 · %d クレジット"],
+  ["Take the watch · %d cr","Принять вахту · %d кр.","接下值勤 · %d 信用点","Aceptar guardia · %d cr","Assumir turno · %d cr","当直を引き受ける · %d クレジット"],
+  ["Watch unavailable for now","Вахта пока недоступна","暂时无法接班","Guardia no disponible por ahora","Turno indisponível no momento","今は当直を引き受けられません"],
+  ["Bonus +%d cr for a precise manual landing with no new hull damage.","Премия +%d кр. за точную ручную посадку без новых повреждений корпуса.","手动精准着陆且船体没有新增损伤，奖励 +%d 信用点。","Prima de +%d cr por aterrizar a mano con precisión y sin nuevos daños al casco.","Bônus de +%d cr por pouso manual preciso sem novos danos ao casco.","船体に新たな損傷を与えず手動で正確に着陸すると、追加で +%d クレジット。"],
+  ["One flight. Reloading, autopilot, leaving the helm or taking another job cancels the watch.","Один вылет. Загрузка сохранения, автопилот, уход от штурвала или другой заказ отменяют вахту.","仅限一次飞行。读档、使用自动驾驶、离开驾驶位或接其他任务都会取消值勤。","Un solo vuelo. Cargar la partida, usar el piloto automático, dejar el mando o aceptar otro encargo cancela la guardia.","Um voo só. Carregar o jogo, usar o piloto automático, deixar o comando ou aceitar outro serviço cancela o turno.","飛行は1回限り。ロード、自動操縦、操縦席を離れること、別の依頼の受注で当直は取り消しになります。"],
+  ["Power communications to hail the capsule.","Включите связь для вызова капсулы.","开启通信以呼叫救生舱。","Enciende la radio para llamar a la cápsula.","Ligue o rádio para chamar a cápsula.","通信機を起動してカプセルを呼び出そう。"],
+  ["Hail within 850 m","Вызовите с 850 м","在850米内呼叫","Llama a menos de 850 m","Chame a até 850 m","850 m以内で交信"],
+  ["Take aboard · ≤50 m · ≤5 m/s","Примите на борт · ≤50 м · ≤5 м/с","接上船 · ≤50米 · ≤5米/秒","Recoge · ≤50 m · ≤5 m/s","Embarque · ≤50 m · ≤5 m/s","収容 · 50 m以内 · 5 m/s以下"],
+  ["Disable Ash Jackal","Выведите Ash Jackal из строя","瘫痪 Ash Jackal","Inutiliza al Ash Jackal","Desative o Ash Jackal","Ash Jackal を無力化"],
+  ["Kite did not return","Kite не вернулся","Kite 未返航","Kite no regresó","Kite não voltou","Kite が未帰還"],
+  ["Both survivors reached the clinic","Оба выживших в клинике","两名幸存者均已送医","Ambos a salvo en la clínica","Os dois estão na clínica","生存者2人を診療所に引き渡した"],
+  ["Bonus +%d cr if all scouts return unhurt.","Премия +%d кр., если все разведчики вернутся без ранений.","所有侦察员无伤返回，奖励 +%d 信用点。","Prima de +%d cr si todos los exploradores vuelven ilesos.","Bônus de +%d cr se todos os batedores voltarem ilesos.","偵察隊全員が無傷で戻ると、追加で +%d クレジット。"],
+  ["Leave","Уйти","离开","Salir","Sair","立ち去る"]
+]

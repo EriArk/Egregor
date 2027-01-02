@@ -265,6 +265,7 @@ func hold(row:Dictionary,tone:Color):
   var cartridge:=DeckText.L.t("%s cartridge","voyage")%result
   line(Vector2(322,551),DeckText.L.t(row.name,"goods")+"   →   "+cartridge,512,23,S.INK)
   var use:=DeckText.L.t("Use in fabricator blueprints" if metal else "Open colour in the fitting station","field-tools")
+  if row.has("pending_sample"):use=preload("shore_income/sample_use.gd").hold_note(pc.ship)
   line(Vector2(322,580),use,510,18,S.MUTED)
   return
  S.Icons.draw(self,symbol(row),Vector2(82,518),31,tone)

@@ -292,15 +292,19 @@ func shelf(w,b:Dictionary):
    var icon:String=row.symbol
    if key in Outside.MODES:
     label=Outside.port(row.data.dest)
-    badge=Outside.price(row.data.lot.pay)
+    var shift:Dictionary=pc.items[pc.index]
+    if shift.id.get_slice("/",0) not in Outside.MODES or shift.data.dest!=row.data.dest:shift=row
+    var wage:=Desk.reward(shift)
+    sub=shift.measure.get_slice(" · ",0)
+    badge=Outside.price(wage) if wage else ""
     tint=P.SOFT;ink=P.HEAD
    elif key=="self":
     icon="fish" if w.company.product(w)=="Chilled catch" else ["tea","modules","scan"][w.company.good(w)]
     label=Desk.name_at(row.data.dest)
-    var distance:float=w.distance_between(b.home,row.data.dest)
-    var span:=Desk.L.t("%.1f km","atlas")%(distance/1000.) if distance>=1000 else Desk.L.t("%d m","atlas")%roundi(distance)
-    sub=Desk.t("%s · %s in cruise")%[span,w.R.cruise_time(distance)]
-    badge="+"+Outside.price(row.data.pay)
+    var sale:Dictionary=pc.items[pc.index]
+    if sale.id.get_slice("/",0) not in MODES or sale.data.dest!=row.data.dest:sale=row
+    sub="%s × %d"%[Desk.goods(w.company.product(w)),sale.data.get("units",2)]
+    badge="+"+Outside.price(Desk.reward(sale)) if sale.why.is_empty() else ""
    elif key=="plot":
     label=Desk.name_at(row.data.dest)
     sub=Desk.goods(w.districts[row.data.dest].product) if b.is_empty() and w.districts.has(row.data.dest) else Desk.t("Set destination")
@@ -310,7 +314,7 @@ func shelf(w,b:Dictionary):
     icon="ship";label=A.Fleet.MODELS[b.flight.hull].title
     sub=Desk.t(w.company.person("pilot").name)+"   ·   "+(Desk.goods(w.company.product(w)) if b.flight.phase in ["outbound","unload"] else Desk.t("Empty hold"))
     if rows.size()>1:sub+="   ·   "+Desk.name_at(b.flight.target)
-   elif key=="packing":icon="work";sub=Desk.t("On delivery · %d cr")%b.order.pay
+   elif key=="packing":icon="work";sub=Desk.t("On delivery · %d cr")%w.company.owner_return(b.order)
    elif key=="dispatch":sub=Desk.t("Send %s")%Desk.t(w.company.person("pilot").name)
    elif key=="stop":label=Desk.t("Repeat trips")
    var radius:=minf(r.size.y*.34,43.)
@@ -403,18 +407,11 @@ func proposal(w,row:Dictionary,key:String):
  var o:Dictionary=row.data
  var repeat_order:=key=="supply"
  var units:int=o.get("units",2)
- var packing:=0 if key=="self" else A.SHIFT
- var costs:int=o.ceiling if repeat_order else packing
  heading("%s   × %d"%[Desk.goods(w.company.product(w)),units],"cargo")
- if labels.size()<2:total(196,Desk.t("Pack at"),Desk.name_at(w.company.book.home),OCEAN,P.BLUE)
- line_item(289,Desk.t("Supplies"),Desk.t("Paid by buyer"))
- line_item(328,Desk.t("Packing"),("−"+Outside.price(packing)) if packing else Desk.t("No charge"))
- if repeat_order:line_item(366,Desk.t("Pilot & fuel"),Desk.t("Up to %d cr")%(costs-packing))
- else:line_item(366,Desk.t("Delivery"),Desk.t("Decide after packing"))
- total(401,Desk.t("Net per trip") if repeat_order else Desk.t("If you fly"),"+"+Outside.price(o.pay-costs))
- if repeat_order:note(Desk.t("Reserve %s for %d trips. The cap stays at %d cr per trip.")%[A.Fleet.MODELS[o.hull].title,A.TRIPS,costs])
- elif key=="staff":note(Desk.t("%s packs the order. Pick a ship once the crates are ready.")%Desk.t(w.company.person("hand").name))
- else:note(Desk.t("Pack the crates. Hire a pilot or fly them yourself and pay for your own fuel."))
+ route_bar(Desk.name_at(w.company.book.home),Desk.name_at(o.dest),0.,287)
+ if row.why.is_empty():
+  total(384,Desk.t("Till per trip") if repeat_order else Desk.t("To the till"),"+"+Outside.price(Desk.reward(row)))
+ note(row.body if row.why.is_empty() else row.why)
 
 func route_bar(origin:String,dest:String,progress:float,y:float):
  var left:=Vector2(799,y)
@@ -445,11 +442,8 @@ func voyage(w,row:Dictionary):
   note(row.body)
  else:
   line_item(320,Desk.t("Destination"),Desk.name_at(b.order.dest))
-  line_item(356,Desk.t("Pilot & fuel"),Outside.price(A.PILOT)+" + "+Outside.price(f.cost-A.PILOT))
-  line_item(390,Desk.t("Expenses so far"),Outside.price(b.order.spent))
-  var net:int=b.order.pay-b.order.spent-f.cost
-  total(406,Desk.t("Net after costs"),("+" if net>=0 else "")+Outside.price(net),P.HEAD if net>=0 else RUST,P.SOFT if net>=0 else P.PEACH)
-  note(Desk.t("Recall the ship before delivery to keep the cargo. No refund for pilot or fuel."))
+  if row.why.is_empty():total(390,Desk.t("To the till"),"+"+Outside.price(Desk.reward(row)))
+  note(row.why if row.why!="" else row.body)
 
 func contract(w,row:Dictionary):
  var deal:Dictionary=row.data
@@ -463,7 +457,7 @@ func contract(w,row:Dictionary):
   draw_circle(c,26,P.SOFT if i<done else P.SUN if i==done else P.PAPER,true,-1,true)
   S.Icons.draw(self,"cargo" if i<done else "ship",c,31,P.HEAD if i<done else HONEY)
  line_item(420,Desk.t("Delivered"),Desk.t("%d / %d trips")%[done,A.TRIPS])
- line_item(453,Desk.t("Cost limit"),Desk.t("%d cr per trip")%deal.ceiling)
+ line_item(453,Desk.t("Destination"),Desk.name_at(deal.dest))
  note(row.body)
 
 func locker(w,row:Dictionary):
@@ -480,7 +474,7 @@ func locker(w,row:Dictionary):
   centered(c.x,319,Desk.t(["Packing",shop.storage(w),"Aboard"][i]),130,17)
  line_item(368,Desk.t("Deliver to"),Desk.name_at(o.dest))
  if step==0:total(395,Desk.t("Ready in"),Desk.t("%d s")%maxi(0,o.due-w.now),HONEY,P.PEACH)
- else:total(395,Desk.t("On delivery"),"+"+Outside.price(o.pay))
+ else:total(395,Desk.t("To the till"),"+"+Outside.price(w.company.owner_return(o)))
  note(Desk.t("You can leave port. Your packer will finish the job and put the crates away.") if step==0 else row.body)
 
 func finances(w,row:Dictionary):

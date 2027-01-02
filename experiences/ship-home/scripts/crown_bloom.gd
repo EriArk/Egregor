@@ -5,6 +5,11 @@ extends RefCounted
 const R=preload("res://scripts/egregore_regions.gd")
 const Coast=preload("res://scripts/island_coast.gd")
 const Spell=preload("res://addons/avatar/items/spell_motion.gd")
+const Authority=preload("crown_combat/authority.gd")
+const Wire=Authority.Wire
+const Packet=preload("crown_combat/packet.gd")
+var arms:=Authority.new()
+var confirmation:=preload("crown_combat/feedback.gd").new()
 const CAST:=8
 var spells:={}
 var fields:=Spell.Fields.new()
@@ -105,29 +110,58 @@ func intend(id:int,effect:Dictionary) -> void:
 
 # A wand sends direction, shape and charge, including casts onto empty ground.
 # Never take a list of contacts from a peer. Resolve the path in the host clock.
-func request_spell(cast:Spell) -> void:
+# The ordinary spell remains available without a personal kit. Only a
+# paid channel with the issued focus actually selected can coat a blade.
+static func wand_slot(h) -> int:
+ var p=h.day.pilot
+ if not p or not p.active() or p!=h.store.pilot or p.profile!=h.profile or p.gear._owner!=p.actor:return -1
+ if not p.course.has_wand() or not p.gear.carries_wand() or h.kit.slot!=h.kit.WAND:return -1
+ if p.gear.hand()!="ship-field-wand":return -1
+ var slot:int=p.gear.slots().find("ship-field-wand")
+ return slot if slot>=0 else Wire.PAIR
+
+func request_spell(cast:Spell,slot:=-1) -> void:
  sequence+=1
- pending.append([sequence,CAST,cast.form,cast.element,cast.charge,cast.target]+pack(cast.end-cast.start))
+ var cmd:=[sequence,CAST,cast.form,cast.element,cast.charge,cast.target]+pack(cast.end-cast.start)
+ if slot>=0 and slot<=Wire.PAIR:cmd.append(slot)
+ pending.append(cmd)
 
 static func valid_spell(cmd:Array) -> bool:
+ if cmd.size()==10:
+  if cmd[9]<0 or cmd[9]>Wire.PAIR:return false
+  cmd=cmd.slice(0,9)
  return cmd.size()==9 and cmd[2]>=0 and cmd[2]<Spell.FORMS.size() and cmd[3]>=0 and cmd[3]<Spell.Fields.NAMES.size() and cmd[4]>=0 and cmd[4]<=100 and cmd[5]>=0 and (cmd[5]==0 or cmd[2]==Spell.Form.LINK) and unpack(cmd.slice(6)).length()<=Spell.reach(int(cmd[2]),int(cmd[4]))+.02
 
 static func valid_input(data:Variant) -> bool:
- if not data is Array or data.is_empty() or data.size()>2 or data[0] not in [0,1,2,0.0,1.0,2.0]:return false
+ if not data is Array or data.is_empty() or data.size()>5 or data[0] not in [0,1,2,0.0,1.0,2.0]:return false
  var prev:=0
  for cmd in data.slice(1):
   if not cmd is Array or cmd.size()<3 or cmd.size()>2+CAP+MAX_FOES:return false
-  if not integers(cmd,cmd.size()) or cmd[0]<=prev or cmd[1]<0 or cmd[1]>CAST:return false
-  if data[0]!=1 or (cmd[1]<3 and cmd.size()!=3):return false
-  if cmd[1]==CAST:return valid_spell(cmd)
-  for target in cmd.slice(2):
-   if target<=0:return false
+  if not integers(cmd,cmd.size()) or cmd[0]<=prev or data[0]!=1:return false
+  if data.size()>2 and cmd[1]<=CAST:return false
   prev=int(cmd[0])
+  if cmd[1]==Wire.DRAW:
+   if not Wire.valid_draw(cmd):return false
+  elif cmd[1]==Wire.USE:
+   if not Wire.valid_release(cmd):return false
+  elif cmd[1]==CAST:
+   if not valid_spell(cmd):return false
+  else:
+   if cmd[1]<0 or cmd[1]>=CAST or (cmd[1]<3 and cmd.size()!=3):return false
+   for target in cmd.slice(2):
+    if target<=0:return false
  return true
 
 func input(active:bool) -> Array:
- # Leave space for four simultaneous area casts in the 8 KiB host frame.
- return [1]+pending.slice(0,1) if active else [0]
+ # Batch short weapon phases at the 8 Hz shore rate. Preserve the old
+ # single-command budget for spells and large legacy area casts.
+ if not active:return [0]
+ if pending.is_empty() or pending[0][1]<=CAST:return [1]+pending.slice(0,1)
+ var packet:=[1]
+ for cmd in pending.slice(0,4):
+  if cmd[1]<=CAST:break
+  packet.append(cmd)
+ return packet
 
 func acknowledge(key:String) -> void:
  if not actions.has(key):return
@@ -141,20 +175,37 @@ func reachable(a:Vector3,b:Vector3) -> bool:
 
 func commands(key:String,origin:Vector3,data:Array) -> void:
  # Last processed sequence, recovery, arc, frost, combo count and expiry in ticks.
- if not actions.has(key):actions[key]=[0,0,0,0,0,0]
+ if not actions.has(key):
+  # A missing pose is not a new visit. Keep its high-water mark until
+  # another authenticated visitor actually needs the fourth place.
+  if actions.size()>=4:
+   for other in actions.keys():
+    if not pilots.has(other):
+     forget_visitor(other)
+     break
+  if actions.size()>=4:return
+  actions[key]=[0,0,0,0,0,0]
  var a:Array=actions[key]
  for cmd in data.slice(1):
   if cmd[0]<=a[0]:continue
+  var index:=int(cmd[1])
+  if index==Wire.DRAW or index==Wire.USE:
+   if not arms.command(self,key,origin,cmd,a):return
+   continue
+  if index<0 or index>CAST:return
   if a[1]>tick:return
   a[0]=int(cmd[0])
-  var index:=int(cmd[1])
   if index==CAST:
    if not valid_spell(cmd) or cmd[5]>serial or tick<wand_ready.get(key,0):continue
    wand_ready[key]=tick+ceili(Combat.MOVES.channel.recast/STEP)
    a[1]=tick+ceili(Combat.MOVES.channel.delay/STEP)
    a[4]=0
+   if cmd.size()==10:arms.chamber(key).coat(int(cmd[3]),tick)
    spells[key]=Spell.new(cmd[2],cmd[3],cmd[4],origin+Vector3.UP,unpack(cmd.slice(6)),cmd[5])
    continue
+  # A managed weapon cannot sidestep its chamber using an old Pulse ID.
+  # Arc and Frost remain the separate ability chord.
+  if index<6 and arms.racks.has(key) and not arms.racks[key].drawn.is_empty():continue
   var move:StringName=MOVES[index]
   var spec:Dictionary=Combat.MOVES[move]
   if index>=6:
@@ -181,8 +232,14 @@ func commands(key:String,origin:Vector3,data:Array) -> void:
    _hit(id,move,spec.power*(1.75 if a[4]==3 else 1.))
    if index<=2:break
   # New growth cannot be broken by the same area hit that seeded it.
-  while buds<CAP and (buds+harvested+1)*GOAL<=kills:
-   if not spawn(origin,true):break
+  weapon_growth(origin)
+
+func forget_visitor(key:String)->void:
+ actions.erase(key);wand_ready.erase(key);spells.erase(key);arms.forget(key)
+
+func weapon_growth(origin:Vector3)->void:
+ while buds<CAP and (buds+harvested+1)*GOAL<=kills:
+  if not spawn(origin,true):break
 
 func _hit(id:int,move:StringName,damage:float,freeze:=3.2) -> void:
  var e:Dictionary=entities[id]
@@ -192,7 +249,10 @@ func _hit(id:int,move:StringName,damage:float,freeze:=3.2) -> void:
  elif e.mark>0 and move in [&"arc",&"breaker",&"surge",&"fall"]:
   damage*=2.;e.mark=0.
  e.hp-=damage
- if e.hp<=0:
+ if e.hp<=0:remove_echo(id,e)
+
+func remove_echo(id:int,e:Dictionary)->void:
+ if entities.has(id):
   entities.erase(id)
   if e.kind==2:
    buds-=1;harvested+=1
@@ -202,6 +262,55 @@ func _hit(id:int,move:StringName,damage:float,freeze:=3.2) -> void:
    opened.append([id,pack(e.p),winners,tick])
    if opened.size()>CAP:opened.pop_front()
   else:kills+=1
+
+# Crown actors use their own unshielded pools. The shared rift supplies
+# the actual live Echo (including elder armour and current shield).
+func weapon_allowed(key:String,feet:Vector3)->bool:
+ return pilots.has(key) and feet.is_finite() and not Lodge.reserved(xz(feet)) and xz(feet).distance_to(PAD)>=9.
+
+func weapon_radius(id:int)->float:
+ var kind:int=entities[id].kind
+ return Authority.Path.Field.radius({"bud":kind==2,"elder":kind==1})
+
+func weapon_body(id:int):
+ var e:Dictionary=entities[id]
+ var pools:=Combat.Pools.new()
+ pools.configure(health(e.kind))
+ pools.health=e.hp
+ var state:=Combat.new(pools)
+ state.marked=e.mark;state.frozen=e.frost
+ return {"pools":pools,"state":state,"bud":e.kind==2,"elder":e.kind==1,"warning_left":e.warning,
+  "delay":e.delay,"gust_end":e.get("gust",Vector3.INF)}
+
+func weapon_hit(_key:String,id:int,foe,effect:Dictionary)->void:
+ foe.state.receive(effect)
+ if foe.pools.health<=0:remove_echo(id,entities[id])
+
+func weapon_sync(id:int,foe)->void:
+ var e:Dictionary=entities[id]
+ e.hp=foe.pools.health;e.mark=foe.state.marked;e.frost=foe.state.frozen
+ e.warning=foe.warning_left;e.delay=foe.delay
+ if foe.gust_end.is_finite():e.gust=foe.gust_end
+
+# Only a blocked segment needs a stop point (feedback and displacement).
+func weapon_stop(a:Vector3,b:Vector3)->Vector3:
+ var low:=a
+ var high:=b
+ for i in 10:
+  var mid:=low.lerp(high,.5)
+  if reachable(a,mid):low=mid
+  else:high=mid
+ return low
+
+func weapon_gust(push:float,lift:float,id:int,foe,feet:Vector3,at:Vector3)->bool:
+ var p:Vector3=entities[id].p
+ var finish:=p+(at-feet).slide(Vector3.UP).normalized()*push+Vector3.UP*lift
+ if not reachable(p,finish):
+  var stop:=weapon_stop(p,finish)
+  finish=p.move_toward(stop,maxf(0.,p.distance_to(stop)-weapon_radius(id)))
+ if not _gust_floor(finish).is_finite():return false
+ foe.gust_end=finish
+ return true
 
 func _open_path(a:Vector3,b:Vector3) -> bool:
  if not a.is_finite() or not b.is_finite():return false
@@ -277,14 +386,16 @@ func advance(dt:float,poses:Dictionary) -> void:
  elapsed+=minf(.25,dt)
  while elapsed>=STEP:
   elapsed-=STEP;tick+=1
-  for key in actions.keys():
-   if not poses.has(key):actions.erase(key);wand_ready.erase(key)
   for key in pilots:commands(key,pilots[key],poses[key][7])
+  arms.step(self)
   _step_spells()
   simulate()
 
 func simulate() -> void:
  var active:=[]
+ var horizon:=55.
+ for key in pilots:
+  if arms.racks.has(key):horizon=maxf(horizon,arms.racks[key].reach+4.)
  for p in pilots.values():
   if not safe(xz(p)):active.append(p)
  delay-=STEP
@@ -304,7 +415,11 @@ func simulate() -> void:
   var e:Dictionary=entities[id]
   e.mark=maxf(0.,e.mark-STEP)
   if e.kind==2:continue
+  if e.has("gust"):
+   e.p=e.p.move_toward(e.gust,STEP*12.)
+   if e.p.is_equal_approx(e.gust):e.erase("gust")
   if e.frost>0:e.frost=maxf(0.,e.frost-STEP);continue
+  if e.has("gust"):continue
   if e.warning>0:
    e.warning=maxf(0.,e.warning-STEP)
    if e.warning==0:e.blast=tick;e.delay=3.2 if e.kind else 4.4
@@ -313,7 +428,7 @@ func simulate() -> void:
   for p:Vector3 in active:
    if p.distance_squared_to(e.p)<focus.distance_squared_to(e.p):focus=p
   var gap:=xz(focus).distance_to(xz(e.p))
-  if gap>55:entities.erase(id);continue
+  if gap>horizon:entities.erase(id);continue
   var dir:=xz(e.p).direction_to(xz(focus))
   var speed:=clampf(gap-(2.5 if e.kind else 1.7),-1.,2.55)
   var stride:=STEP*_root_stride(e.p)
@@ -347,7 +462,7 @@ static func integers(v:Variant,count:int) -> bool:
   if n!=int(n):return false
  return true
 
-func snapshot() -> Dictionary:
+func snapshot(pack_large:=true) -> Dictionary:
  var rows:=[]
  for id in entities:
   var e:Dictionary=entities[id]
@@ -365,10 +480,23 @@ func snapshot() -> Dictionary:
   for key in spells:
    var cast:Spell=spells[key]
    frame.w[key]=[cast.form,cast.element,cast.charge,cast.target,cast.age,cast.arrival]+pack(cast.start)+pack(cast.end-cast.start)+pack(cast.point)+cast.hits
+ var combat:=arms.snapshot(actions)
+ if combat:
+  frame.arms=combat
+  # Preserve fractional armour/falloff losses across migration. The old
+  # half-point preview cannot round a surviving target down to zero.
+  frame.exact=[]
+  for i in rows.size():
+   var e:Dictionary=entities[rows[i][0]]
+   rows[i][2]=maxi(1,rows[i][2])
+   frame.exact.append([maxi(1,roundi(e.hp*10000.))]+(pack(e.gust) if e.has("gust") else []))
+  if pack_large and (rows.size()>8 or opened.size()>2 or combat[0].size()>1):return Packet.compact(frame,4000,true)
  return frame
 
 func restore(state:Variant) -> bool:
- if not state is Dictionary or not integers(state.get("n"),5):return false
+ if not state is Dictionary:return false
+ state=Packet.expand(state,true)
+ if not integers(state.get("n"),5):return false
  for n in state.n:
   if n<0:return false
  if state.n[1]>state.n[0] or state.n[2]*GOAL>state.n[1] or state.n[4]>200:return false
@@ -376,6 +504,9 @@ func restore(state:Variant) -> bool:
  if not state.get("a") is Dictionary or state.a.size()>4:return false
  if not state.get("o") is Array or state.o.size()>CAP:return false
  var next:={}
+ if not arms.racks.is_empty() and state.n[3]<tick:return false
+ var exact:Variant=state.get("exact",[])
+ if not exact is Array or (state.has("exact") and (not state.has("arms") or exact.size()!=state.e.size())):return false
  var flowers:=0
  for row in state.e:
   if not integers(row,14) or row[0]<=0 or row[0]>state.n[0] or next.has(int(row[0])):return false
@@ -386,9 +517,24 @@ func restore(state:Variant) -> bool:
   if kind==2:flowers+=1
   next[int(row[0])]={"kind":kind,"hp":row[2]*.5,"frost":row[3]*.01,"mark":row[4]*.01,
    "delay":row[5]*.01,"warning":row[6]*.01,"blast":int(row[7]),"p":unpack(row.slice(8,11)),"aim":unpack(row.slice(11))}
+  if not exact.is_empty():
+   var meta:Variant=exact[next.size()-1]
+   if not (integers(meta,1) or integers(meta,4)) or meta[0]<=0 or meta[0]>health(kind)*10000:return false
+   var body:Dictionary=next[int(row[0])]
+   if absf(body.hp-meta[0]*.0001)>.5001:return false
+   body.hp=meta[0]*.0001
+   if meta.size()==4:
+    var finish:=unpack(meta.slice(1))
+    if kind==2 or finish.distance_to(body.p)>5.:return false
+    body.gust=finish
  if flowers>CAP or next.size()-flowers>MAX_FOES or (flowers+state.n[2])*GOAL>state.n[1]:return false
  for key in state.a:
   if not key is String or key.length()>40 or not integers(state.a[key],6):return false
+  var a:Array=state.a[key]
+  if a[0]<0 or a[1]<0 or a[4]<0 or a[4]>3:return false
+  if arms.racks.has(key) and a[0]<actions[key][0]:return false
+ var arsenal:=Authority.new()
+ if not arsenal.restore(state.get("arms",[]),state.a,int(state.n[3]),int(state.n[0])):return false
  var ready:Variant=state.get("ready",{})
  if not ready is Dictionary or ready.size()>4:return false
  for key in ready:
@@ -442,6 +588,7 @@ func restore(state:Variant) -> bool:
   consumed[id]=true
   for key in event[2]:
    if not key is String or key.length()>40:return false
+ arms=arsenal
  fields=fresh;spells=restored;wand_ready=ready
  entities=next;buds=flowers;serial=int(state.n[0]);kills=int(state.n[1]);harvested=int(state.n[2])
  tick=int(state.n[3]);delay=state.n[4]*.01;actions=state.a;opened=state.o

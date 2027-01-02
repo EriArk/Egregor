@@ -564,7 +564,7 @@ func freight_goal() -> Dictionary:
  var freight=feed.ship.computer.freight
  var lot:Dictionary=freight.manifest()
  if lot.is_empty():return {}
- return {"id":freight.destination(lot),"verb":"Unload" if lot.stage==2 else "Collect","cargo":lot.cargo}
+ return {"id":freight.destination(lot),"verb":"Unload" if lot.stage==2 else "Collect","cargo":feed.ship.training.trip.payday.cargo_label(lot)}
 
 func orbit_plot(freight:Dictionary={}) -> void:
  var a=helm.a
@@ -1028,7 +1028,7 @@ func _draw() -> void:
   var m:=reference().distance_to(a.position_of(focus))
   contact_label(318,range_caption(m),INK,19)
   var survey=a.world.survey
-  if survey.active==focus or survey.reports.has(str(focus)):
+  if survey.active==focus or survey.reports.has(str(focus)) or survey.deferred.has(str(focus)):
    var y:=mini(516,370+51*controls().size())
    survey.draw_grid(self,Rect2(844,y,52,52),focus,helm.f.location,-helm.f.attitude.z)
    label(Vector2(915,y+21),"N ↑",INK,16)
@@ -1041,7 +1041,9 @@ func _draw() -> void:
    contact_label(345,report if report!="" else d.tier+"   ·   "+d.title,GOLD,16)
   elif region!=a.sector:contact_label(345,Sounding.t("From jump entry"),DIM,16)
   elif focus==a.world.orbital.destination():
-   contact_label(345,(Card.L.t("Deliver","passage") if a.world.orbital.ready() else Card.t("Spacewalk"))+"   ·   "+(Card.L.t(a.world.orbital.job.title,"dock") if a.world.orbital.job.has("message") else a.world.orbital.job.title),GOLD,16)
+   var job:Dictionary=a.world.orbital.job
+   var label:String=a.world.orbital.Pay.OreWords.title(job) if job.family=="mining" else (Card.L.t(job.title,"dock") if job.has("message") else job.title)
+   contact_label(345,(Card.L.t("Deliver","passage") if a.world.orbital.ready() else Card.t("Spacewalk"))+"   ·   "+label,GOLD,16)
   elif focus==R.SISKIN:
    var contact:=preload("letter_album.gd").ship_line(a.world.transmission(focus))
    contact_label(345,Card.t("Spacewalk") if a.eva_stop(focus) else contact,DIM,16)

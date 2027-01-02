@@ -250,6 +250,21 @@ static func text(source: String) -> String:
 	return GameLanguage.t(source, "academy-day")
 
 
+# Only the walking ribbon uses this wording. Keep the full page for the
+# notebook, directions and replay, even after a partial collection.
+static func walk_hint(note: Dictionary, prepared: bool) -> String:
+	match note.get("id"):
+		"register", "stabilize":
+			return note.hint
+		"badge":
+			return GameLanguage.t("Take your things from the tray" if prepared else "Return to Orri", "academy-walk")
+		"settle":
+			return GameLanguage.t("Open your room door", "academy-walk")
+		"reach":
+			return objective("campus")
+	return ""
+
+
 static func page(event: String, step: Dictionary, serial: String) -> Dictionary:
 	var lines: Array = NOTES[event]
 	var hint: String = text(lines[0])

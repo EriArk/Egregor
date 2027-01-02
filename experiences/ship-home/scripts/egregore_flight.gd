@@ -23,6 +23,10 @@ var mode:=Mode.BERTH
 var berth:=0
 var destination:=1
 var location:=Vector3.ZERO
+# Keep the fraction of a step that cannot be represented at this sector's
+# coordinates. Without it gentle lateral thrust can round to zero every tick.
+var _step_anchor:=Vector3.INF
+var _step_rest:=Vector3.ZERO
 var attitude:=Basis.IDENTITY
 var velocity:=Vector3.ZERO
 var throttle:=0.0
@@ -1150,6 +1154,8 @@ func set_model(id:String) -> void:
  avionics.world.seat_limit=Fleet.MODELS[id].seats
 
 func reset(site:int) -> void:
+ _step_anchor=Vector3.INF
+ _step_rest=Vector3.ZERO
  deeds.reset_at(self,site)
  landing.reset()
  if expedition.away() or expedition.pending>=0:expedition.clear(self)
@@ -1285,7 +1291,7 @@ func manual_drive(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,br
  turn_rate=turn_cmd(turn_rate,stick*model.turn,roll*model.turn,avionics.drive_output(),dt)
  attitude=(attitude*Basis(Quaternion.from_euler(turn_rate*dt))).orthonormalized()
  if guidance.simple and is_zero_approx(roll):guidance.level_roll(self,dt)
- var speed:=22.0
+ var speed:=Regions.NORMAL_SPEED
  if avionics.cruise:speed=Regions.CRUISE_SPEED
  elif avionics.boost>0:speed=52.0
  if brake:avionics.cruise=false;avionics.boost=0
@@ -1296,6 +1302,9 @@ func manual_drive(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,br
  velocity=velocity.move_toward(Vector3.ZERO if brake else command,dt*(maxf(15,velocity.length()*1.5) if brake else (55 if avionics.cruise else 8.0*model.thrust)))
 
 func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool) -> void:
+ # A different pilot, autopilot, pad motion or a jump starts a new path.
+ var remainder:=_step_rest if location==_step_anchor else Vector3.ZERO
+ _step_anchor=Vector3.INF
  if remote_helm:return
  if expedition.pending>=0:
   var manual:=brake or not axes.is_zero_approx() or not strafe.is_zero_approx() or absf(roll)+absf(power)>.01
@@ -1327,12 +1336,17 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   if transition>=1:mode=Mode.FLYING
  else:
   manual_drive(dt,axes,roll,power,strafe,brake)
-  var next:=location+velocity*dt
+  var travel:=velocity*dt
+  if not velocity.is_zero_approx():travel+=remainder
+  var next:=location+travel
   if next.distance_to(avionics.ORIGINS[avionics.sector])>Regions.FLIGHT_RADIUS and next.distance_squared_to(avionics.ORIGINS[avionics.sector])>location.distance_squared_to(avionics.ORIGINS[avionics.sector]):
    next=location;throttle=0;velocity=Vector3.ZERO;avionics.say("Sector boundary · Use the shift drive")
   if hits_island(next) or hits_structure(location,next):
    avionics.impact(velocity.length());avionics.cruise=false
    velocity=Vector3.ZERO;throttle=0;next=location
+  # Discard blocked motion. It must never be applied after a collision.
+  _step_rest=Vector3.ZERO if velocity.is_zero_approx() else travel-(next-location)
+  _step_anchor=next
   if deeds.watch.job!="":deeds.watch.fly(self,location,next)
   var complete:=avionics.world.survey.update_pass(self,location,next)
   location=next

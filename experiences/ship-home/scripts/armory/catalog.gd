@@ -3,6 +3,7 @@ extends RefCounted
 ## Immutable family rules in game metres, seconds and degrees. No scene, ownership,
 ## permission, collision query or inventory mutation. Each call returns fresh data.
 const Copy = preload("copy.gd")
+const Catch = preload("../shore_catch.gd")
 const IDS := [
 	"sword", "sabre", "rapier", "katana", "greatsword", "hammer", "axe", "twins",
 	"daggers", "gauntlets", "spear", "halberd", "glaive", "staff", "scythe", "whip",
@@ -203,7 +204,7 @@ static func _base(sku: String) -> Profile:
 			p.family = "tool"
 			p.maker = "loom" if sku == "rod" else "light"
 			p.compatible = ["line"] if sku == "rod" else ["lens"]
-			p.reach = 6.0 if sku == "scanner" else 12.0
+			p.reach = Catch.CAST_MAX if sku == "rod" else (6.0 if sku == "scanner" else 12.0)
 			return p
 	return null
 
@@ -228,7 +229,7 @@ static func profile(sku: String, mods: Array = []) -> Profile:
 				p.spread *= 0.80
 			"sink": p.cooling *= 1.65
 			"lens": p.reach *= 1.16
-			"line": p.reach += 3.0
+			"line": p.reach += Catch.LINE_GAIN
 	return p
 
 

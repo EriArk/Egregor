@@ -3,7 +3,15 @@ extends "res://scripts/captain_freight.gd"
 const Forwarding = preload("registry/freight_permit.gd")
 const YardBoard = preload("school_map/board.gd")
 const Trial = preload("freight_trial.gd")
+const ManifestMoney = preload("port_pay/manifest.gd")
 const MANIFEST_MS := 5000
+# Only the reasons emitted by captain::quote and captain::rates for local lots.
+const FREIGHT_REASONS := [
+ "Issuer unavailable", "Supplier has insufficient free stock",
+ "Quote does not cover the goods and carriage", "Issuer cannot fund this lot",
+ "Port working capital unavailable", "Regional freight budget unavailable",
+ "No round trip between the freight ports"
+]
 ## The shell owns authentication. The native world owns this account's berth and pallet.
 var host
 var ship
@@ -15,6 +23,11 @@ const Notice=preload("meridian_watch/notice.gd")
 var reed:=Notice.new()
 var account_id := ""
 var berth:Dictionary = {}
+# Optional server-side observation, valid only with this confirmed berth.
+var _freight_read:Dictionary={}
+var _outbound:Dictionary={}
+var freight_outbound:Dictionary:
+ get:return _outbound if freight_current(site) else {}
 var ticket := ""
 var _voyage_ticket := ""
 var _access: int = Trial.WAIT
@@ -26,10 +39,16 @@ var spending:=false
 var outfitting:=false
 var vessels:=false
 var exchange_quote:Dictionary={}
+var starter_remaining:Variant=null
+var payment_version:=0
+var freight_support:Variant=null
+var _manifest_cursor:=-1
+var _exchange_due:Dictionary={}
 var income:Dictionary={}
 # The chart can attach after a regular manifest. Retain its filtered yard
 # projection for the original pilot and mooring, never the full response.
 var yard_reading:Dictionary={}
+var logbook:=preload("haul/carrier_pages.gd").new()
 var _yard_after:=0
 var _manifest_context:Dictionary={}
 const ACTIVITIES:={"fishing":"Fishing","botany":"Botany","mining":"Mining","hunting":"Hunting",
@@ -51,13 +70,19 @@ func _visiting() -> bool:
 # position request, even if its reply arrives after disembarkation. Keep
 # receipts and the personal berth. The next poll reads that berth first.
 func park_for_visit() -> void:
+ logbook.clear()
  if ticket!="" and ticket==_voyage_ticket:
   ticket="";writing=not queued.is_empty()
  _voyage_ticket="";_manifest_context={};yard_reading={}
  _access=Trial.WAIT;_manifest_due=0
+ _forget_offers()
  ready_manifest=false;read_required=true;next_poll=0;last_course=-1
 
 func reset_account() -> void:
+ logbook.clear()
+ _forget_offers()
+ _exchange_due={}
+ _manifest_cursor=-1;starter_remaining=null;freight_support=null;payment_version=0
  yard_reading={};_manifest_context={};_yard_after=0;_voyage_ticket=""
  _access=Trial.WAIT;_manifest_due=0
  office=Office.new()
@@ -78,6 +103,10 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
  if account_id!=host.dispatch_player or profile!=identity:
   reset_account()
   account_id=host.dispatch_player;profile=identity
+ if site!=local_site:
+  _forget_offers()
+  next_poll=0
+  if _manifest_context.has("site"):_manifest_context.site=-1
  site=local_site
  if not ticket.is_empty() or not host.pending.is_empty():return
  var now:=Time.get_ticks_msec()
@@ -136,18 +165,62 @@ func _send(method:String,args:Dictionary) -> void:
  writing=method not in ["manifest","flight"]
  if writing:ready_manifest=false
  _manifest_context={}
- if method=="manifest":
+ # A spend reply also belongs to the sending pilot instance and host.
+ if method in ["manifest","spend"]:
   var pilot=_pilot()
   _manifest_context={"pilot":weakref(pilot) if pilot is Object else null,"client":weakref(host),
-   "profile":profile,"actor":account_id}
+   "profile":profile,"actor":account_id,"site":site,"started":Time.get_ticks_msec()}
  args["expected_player_id"]=account_id
- if method=="freight":track_order(args)
+ if method=="freight":
+  if args.get("action")=="reserve":logbook.prepare(self,args)
+  track_order(args)
  ticket=host.send_dispatch(method,args)
  _voyage_ticket=ticket if method in ["manifest","berth","flight"] else ""
 
 func _same_pilot(context:Dictionary,pilot) -> bool:
  return context.pilot and context.pilot.get_ref()==pilot and context.client.get_ref()==host \
   and context.profile==profile and context.actor==account_id
+
+# UI observations are bound to a particular pilot instance and confirmed visit.
+# A chart-only GET cannot publish a quote or extend the manifest's lifetime.
+func _forget_offers()->void:
+ _freight_read={}
+ _outbound={}
+ if queued.get("action")=="reserve":queued={};writing=false
+
+func freight_current(at:int)->bool:
+ if at<0 or at!=site or not ready_manifest or read_required or writing or not queued.is_empty():return false
+ if _freight_read.is_empty() or not account_enabled() or account_id!=host.dispatch_player or _visiting():return false
+ if profile!=ship.profile or not ship.computer is Object or not ship.computer.has_method("freight_port") or ship.computer.freight_port()!=at:return false
+ var pilot=_pilot()
+ return _same_pilot(_freight_read,pilot) and ManifestMoney.owner(pilot,ship.profile,account_id) \
+  and _freight_read.site==at and berth.get("port")==at and berth.has("departed") and berth.departed==null \
+  and berth.get("revision")==_freight_read.revision and Time.get_ticks_msec()<_manifest_due
+
+func _listed_offer(note:Dictionary)->bool:
+ if not note.get("lot") is String or note.lot.is_empty():return false
+ for row in offers:
+  if not row is Dictionary or row.get("lot")!=null or row.get("id")!=note.lot:continue
+  var lot:Dictionary=ship.computer.freight.network(row)
+  if not lot.is_empty() and lot.source==site and lot.stage==0 and lot.dest==note.get("dest",lot.dest):return true
+ return false
+
+func _observe_freight(context:Dictionary,data:Dictionary)->void:
+ _outbound={}
+ _freight_read={}
+ if not ready_manifest or site<0 or berth.departed!=null:return
+ if context.get("site")!=site or Time.get_ticks_msec()-context.started>=MANIFEST_MS:
+  next_poll=0
+  return
+ _freight_read=context.merged({"revision":int(berth.revision)})
+ var note:Variant=data.get("freight_outbound")
+ if note is Dictionary and ManifestMoney.Money.whole(note.get("site"),site,site) and note.get("code") is String:
+  if note.code=="ready" and not _listed_offer(note):
+   # A hint with no corresponding row cannot authorize another shipment.
+   _freight_read={}
+   next_poll=Time.get_ticks_msec()+1000
+   return
+  _outbound=note.duplicate()
 
 func _yard_berth() -> bool:
  if _visiting():return false
@@ -196,23 +269,48 @@ func _yard_reply(chart:Dictionary,pilot,data:Dictionary,issue:String) -> void:
  _remember_yard(pilot,data)
  if not yard_reading.is_empty() and ready_manifest:next_poll=maxi(next_poll,_yard_after)
 
+# Recheck exactly the displayed warehouse offer, also after an intervening GET.
+# Never send the UI snapshot with the wire command.
+func _can_reserve(order:Dictionary,shown:Dictionary)->bool:
+ if not freight_current(order.site) or not active.is_empty() or service.get("status")=="active":return false
+ var pc=ship.computer
+ if pc.visiting() or pc.freight_port()!=site or not pc.use_shared_freight() or not ship.store.writable:return false
+ if ship.store.owner!=profile or ship.crew.seat or ship.flight.remote_helm or ship.instruments.radio.pending!="":return false
+ if shown.get("id")!=order.lot or shown.get("fee")!=order.fee or shown.get("attempt")!=order.attempt:return false
+ if shown.get("stage")!=0 or not shown.get("shared",false) or site not in [shown.get("source"),shown.get("dest")]:return false
+ var w=ship.flight.avionics.world
+ if not w.devices.online() or w.consignment_aboard() or (w.expedition.get("carrier")=="private" and w.expedition.get("phase")!="done"):return false
+ for item in offers:
+  if item is Dictionary and item.get("lot")==null and item.get("id")==order.lot and pc.freight.network(item)==shown:
+   if shown.source==site:return not pc.freight.recommend([shown]).is_empty()
+   return Forwarding.remote(w) and pc.freight.can_collect(shown)
+ return false
+
+func _changed_offer()->void:
+ status=preload("game_language.gd").t("Listing changed","quay-jobs")
+ next_poll=0
+
 func submit(row:Dictionary,local_site:int) -> void:
  if _visiting():return
  if row.freight_op in ["reserve","load"] and ship and ship.flight.avionics.world.get("trade_office") and ship.flight.avionics.world.trade_office.aboard():
   status=ship.flight.avionics.world.trade_office.hint();changed.emit();return
  if row.freight_op in ["reserve","load"] and ship and not ship.flight.avionics.world.devices.online():
   status=ship.flight.avionics.world.devices.HINT;changed.emit();return
- if row.freight_op=="reserve" and ship and not Forwarding.remote(ship.flight.avionics.world):
-  var idx:=offers.find_custom(func(o):return o.get("id")==row.lot and o.get("source")=="port-%d"%local_site)
-  if idx<0:
+ if row.freight_op=="reserve" and ship and not account_enabled():
+  var idx:=offers.find_custom(func(o):return o is Dictionary and o.get("id")==row.lot and o.get("source")=="port-%d"%local_site)
+  if idx<0 and not Forwarding.remote(ship.flight.avionics.world):
    status=Forwarding.why(ship.flight.avionics.world);changed.emit();return
  if not account_enabled():
   super.submit(row,local_site);return
  if not ready_manifest or writing or berth.is_empty() or berth.departed!=null or local_site<0 or local_site!=int(berth.port):return
  var order:Dictionary={"action":row.freight_op,"lot":row.lot,"site":local_site,"revision":int(berth.revision),"fee":int(row.fee),"attempt":int(row.attempt)}
+ if row.freight_op=="reserve":
+  if not _can_reserve(order,row.get("shipment",{})) or (not ticket.is_empty() and _manifest_context.has("berth")):
+   _changed_offer();changed.emit();return
  if ticket.is_empty():_send("freight",order)
  else:
   queued=order;writing=true
+  if order.action=="reserve":queued._shown=row.shipment.duplicate()
  status="Sending to dispatch…";changed.emit()
 
 func exchange(lots:int,cursor:int) -> bool:
@@ -222,6 +320,8 @@ func exchange(lots:int,cursor:int) -> bool:
  if site!=ship.flight.Regions.BAZAAR_CONTACT or berth.get("port")!=site or berth.get("departed")!=null:return false
  if exchange_quote.get("policy")!="carrier-v1" or exchange_quote.cursor!=cursor:return false
  if lots<1 or lots>exchange_quote.limit or lots*exchange_quote.cost>balance:return false
+ # A replay may include later transactions, but must cover this exact lot count.
+ _exchange_due={"cursor":cursor+lots*ManifestMoney.LOT_COST,"award":lots*ManifestMoney.LOT_SPARKS}
  _send("exchange",{"lots":lots,"cursor":cursor,"policy":exchange_quote.policy})
  return true
 
@@ -239,6 +339,14 @@ func _position_issue(incoming:Variant,maneuver:bool) -> String:
   for field in ["port","departed","target","due"]:
    if incoming.get(field)!=berth.get(field):return "stale_berth"
  return ""
+
+# A delayed read cannot undo a payment already confirmed by dispatch.
+func require_manifest_cursor(value:int)->void:
+ _manifest_cursor=maxi(_manifest_cursor,value)
+
+func _clear_manifest_money()->void:
+ balance=0;starter_remaining=null;freight_support=null;payment_version=0;exchange_quote={}
+ spending=false;outfitting=false;vessels=false
 
 func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
  if id.is_empty() or ticket!=id:return
@@ -259,11 +367,15 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   if method=="manifest" and same_pilot and account_enabled() and account_id==host.dispatch_player:
    _yard_reply(context,pilot,data,issue)
   return
+ if method in ["manifest","spend"] and (not account_enabled() or profile!=ship.profile or account_id!=host.dispatch_player \
+   or not same_pilot or (method=="spend" and context.is_empty())):
+  _forget_offers()
+  ticket="";writing=false;ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+1000
+  _clear_manifest_money()
+  changed.emit()
+  return
  if not account_enabled() or account_id!=host.dispatch_player:return
  ticket="";writing=false
- if method=="manifest" and context.get("pilot") and not same_pilot:
-  ready_manifest=false;read_required=true;next_poll=0
-  return
  if issue=="" and method in ["manifest","berth"] and data.get("player_id")==account_id:
   issue=_position_issue(data.get("berth"),method=="berth")
  if pilot and pilot.actor==account_id and pilot.link and issue=="voyage_changed":pilot.link.retry()
@@ -277,25 +389,42 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   return
  if method=="exchange":
   read_required=true;ready_manifest=false;next_poll=0;exchange_quote={}
-  if issue=="" and (data.get("player_id","")!=account_id or not data.has_all(["balance","received","sparks"])):
+  var due:=_exchange_due
+  _exchange_due={}
+  if issue=="" and (data.get("player_id","")!=account_id or due.is_empty()
+    or not ManifestMoney.Money.whole(data.get("cursor"),maxi(_manifest_cursor,due.cursor))
+    or not ManifestMoney.Money.whole(data.get("received"),due.award,due.award)
+    or not ManifestMoney.Money.whole(data.get("balance")) or not ManifestMoney.Money.whole(data.get("sparks"))):
    issue="invalid_exchange_receipt"
   if issue=="":
+   require_manifest_cursor(int(data.cursor))
    balance=int(data.balance)
    host.refresh_workshop()
   exchanged.emit(data if issue=="" else {},issue)
   changed.emit()
   return
  if issue!="" or data.get("player_id","")!=account_id:
+  if method=="manifest":_clear_manifest_money()
   ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+1000
   if issue in ["service_busy","backend_unavailable","dispatch_timeout","dispatch_unavailable"]:
    status="Reconnecting to the station…" if method=="manifest" else "Checking the station for updates…"
   elif issue=="Ship still in transit":status=issue
   else:status=issue.replace("_"," ").capitalize() if issue!="" else "Dispatch identity changed."
  elif method=="manifest":
-  if not data.get("offers") is Array:
+  var funds:=ManifestMoney.read(data,pilot,profile,account_id,_manifest_cursor)
+  if funds.is_empty() or not data.get("offers") is Array:
+   _clear_manifest_money()
    status="Dispatch returned an incomplete manifest.";ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+5000
   else:
-   if pilot and pilot.actor==account_id and pilot.link and pilot.active():pilot.link.observe_manifest(data)
+   if pilot.link:pilot.link.observe_manifest(data)
+   # Observing a voyage can reload the pilot before its balance is published.
+   if _pilot()!=pilot or not account_enabled() or profile!=ship.profile or account_id!=host.dispatch_player \
+     or not ManifestMoney.owner(pilot,profile,account_id) or (not context.is_empty() and not _same_pilot(context,pilot)):
+    _clear_manifest_money()
+    _forget_offers()
+    ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+1000
+    changed.emit()
+    return
    _access=Trial.access(data,pilot,account_id)
    var position:Dictionary=data.berth
    _apply_position(position,data.get("flight"),pilot)
@@ -305,18 +434,22 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    nearby=data.nearby if data.get("nearby") is Array else []
    office.enabled=data.get("corridor","")==Office.PROJECT
    if same_pilot:reed.observe(data)
-   spending=data.get("spending",false)==true
-   outfitting=data.get("outfitting",false)==true
-   vessels=data.get("vessels",false)==true
-   exchange_quote=data.get("exchange",{})
-   balance=int(data.balance);offers=data.offers;read_required=false
-   record_income(data.get("income",{}))
+   spending=funds.spending;outfitting=funds.outfitting;vessels=funds.vessels
+   exchange_quote=funds.exchange
+   if exchange_quote.has("cursor"):_manifest_cursor=exchange_quote.cursor
+   starter_remaining=funds.starter;freight_support=funds.support;payment_version=funds.version
+   balance=funds.balance;offers=data.offers;read_required=false
+   logbook.observe(self,pilot,data)
+   record_income(funds.income)
    ready_manifest=site==int(berth.port) if berth.departed==null else site<0
    _manifest_due=Time.get_ticks_msec()+MANIFEST_MS
    next_poll=_manifest_due if ready_manifest else 0
+   _observe_freight(context,data)
    if same_pilot and queued.is_empty():_remember_yard(pilot,data)
    if has_flight and position.departed!=null and transit.control!="mine" and not transit.following:next_poll=0
    if status!="Ship still in transit" or ready_manifest:status=""
+   if ready_manifest and offers.is_empty() and active.is_empty() and data.get("freight_unavailable") in FREIGHT_REASONS:
+    status=data.freight_unavailable
  elif method=="flight":
   transit.sequence=int(data.sequence)
   if queued.is_empty():return
@@ -330,7 +463,10 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   var order:=queued
   queued={}
   if issue=="" and ready_manifest and berth.departed==null and int(berth.revision)==order.revision and site==order.site:
-   _send("freight",order)
+   var shown:Dictionary=order.get("_shown",{})
+   order.erase("_shown")
+   if order.action=="reserve" and not _can_reserve(order,shown):_changed_offer()
+   else:_send("freight",order)
  changed.emit()
 
 # Compare lifetime totals, not wallet balances. An exchange or a manifest

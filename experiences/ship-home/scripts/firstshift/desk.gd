@@ -58,7 +58,7 @@ static func open(v, g, slot: int, safe := false) -> void:
 		rows.append(["shift_offer",label,v.id,slot,Ticket.intent(card,"deliver")])
 	rows.append(["shift_detail",t("See the work up close"),v.id,slot])
 	if not card.statement.is_empty():
-		rows.append(["shift_accounts",t("View the accounts"),v.id,slot])
+		rows.append(["shift_accounts",Ticket.Lang.t("Co-op accounts", "port-tasks"),v.id,slot])
 	# Keep the safe exit on the same reply page as the finished work.
 	# Directions stay together on the next page, even on an automatic refresh.
 	var ready: bool = card.here and card.phase==Trial.READY
@@ -80,7 +80,6 @@ static func open(v, g, slot: int, safe := false) -> void:
 	if ready:
 		# The shared bubble replaces the statement while the worker speaks.
 		saying=t("These soundings are out of date.") if card.archive_only else Ticket.Lang.t(READY_LINES[slot],"shift-reply")
-		detail+="   ·   "+_stock(card.statement)+"   ·   "+t("Work paid for")
 	else:
 		var waiting: bool = card.phase==Trial.PLEDGED
 		var variant_id: int = (v.id+slot+card.pick)%2
@@ -94,8 +93,8 @@ static func open(v, g, slot: int, safe := false) -> void:
 	v.conversation.show(v,card.name+"  ·  "+Jobs.title(card.role),saying,detail,card.actor,"warm",card.trade)
 
 
-static func _stock(report: Dictionary) -> String:
-	return t("On the shelf · %d") % report.shelf+"   ·   "+t("Still needed · %d") % report.remaining
+static func _payer() -> String:
+	return Ticket.Lang.t("The co-op pays the worker.", "port-tasks")
 
 
 static func _candidates(v, g, slot: int) -> void:
@@ -214,12 +213,12 @@ static func hint(v, g, row: Array) -> String:
 		"shift_more": return v.tidal.t("More paths")
 		"shift_find": return g.label(row[3])
 		"shift_pick":
-			var person: Dictionary=g.room.offers[row[3]].candidates[row[4]]
-			return person.name+"  ·  "+t("Skill %d  ·  %d cr") % [person.level,person.cost]
+			var card: Dictionary=g.room.offers[row[3]]
+			return card.candidates[row[4]].name+"  ·  "+Jobs.title(card.role)
 		"shift_offer","shift_sign":
 			var token: Dictionary=row[4]
 			if token.operation=="hire":
-				return t("Co-op pays %d cr") % token.amount
+				return _payer()
 			return t("Confirm the order") if v.confirm else row[1]
 	if g.inside() and g.slot(v.contact)>=0:
 		return Ticket.next(g.room.offers[g.slot(v.contact)],v.ship.flight.avionics.world.now)
@@ -244,8 +243,7 @@ static func show_piece(v, g, p) -> void:
 	Sheet.choice(p,v.menu[0],box,v.cursor==0,false,false,p.hover==0,p.held==0,v.ship.prompts)
 
 
-# Keep the top edge below the working surfaces. Allow the worker's title
-# and the complete co-op statement, including a ferry fare, to wrap.
+# Keep the order at the counter. The worker’s statement belongs to Accounts.
 static func paint(v, g, p) -> void:
 	var slot: int = g.slot(v.contact)
 	if slot<0 or v.menu.is_empty() or g.goods or v.conversation.active():
@@ -255,43 +253,38 @@ static func paint(v, g, p) -> void:
 	var row: Array = v.menu[v.cursor]
 	var chosen: int = row[4] if row[0]=="shift_pick" else g.picked
 	var product := Ticket.product(card)
-	var title := product+"   ·   "+t("People · %d") % card.profile.people
-	var first := t("Needed %d  ·  in stock %d") % [card.profile.demand[slot],card.profile.supply[slot]]
-	var line := t("Shortfall · %d") % card.need if card.need>0 else t("There is enough for everyone today.")
+	var title := t(Ticket.SHOPS[slot])+"  ·  "+product
+	var first := ""
+	var line := ""
 	var bottom := Ticket.next(card,now)
 	if card.can_enlist:
+		first=t(["Find a baker","Find a cartographer","Find a botanist"][slot])
+		line=t(Ticket.ISSUE[slot])
 		if chosen>=0 and card.candidates.has(chosen):
 			var person: Dictionary=card.candidates[chosen]
-			title=person.name+"  ·  "+Jobs.title(card.role)
-			if slot==Trial.Needs.BREAD:
-				title+="  ·  "+product
+			first=person.name+"  ·  "+Jobs.title(card.role)+"  ·  "+t(ORIGIN[chosen])
 			if g.delegated:
-				title=t("Council choice")+"  ·  "+title
-			first=t("Skill %d  ·  %d cr") % [person.level,person.pay]
-			first+="   ·   "+t("Transport · %d cr") % person.commute
-			line=t("Co-op pays %d cr") % person.cost+"   ·   "+t("Take-home savings · %d cr") % person.savings
+				title=t("Council choice")+"  ·  "+product
 		if v.confirm and g.promise.get("operation")=="hire":
 			bottom=t(["Wait for a delivery","Start the shift",ALTERNATE[slot]][g.promise.recipe])
-			if card.candidates[g.promise.pick].fare>0:
-				bottom+="    ·    "+t("Ferry paid by co-op · %d cr") % card.candidates[g.promise.pick].fare
 		elif Trial.WAIT in card.recipes:
 			bottom=t(BLOCKED[slot])+"  "+t(SOURCE[slot])
-		else:
-			bottom=t("The co-op covers this shift.")
+		elif g.picked>=0:
+			bottom=t("Start the shift")
 	elif not card.statement.is_empty():
 		var report: Dictionary=card.statement
 		title=card.name+"  ·  "+Jobs.title(card.role)
 		if slot==Trial.Needs.BREAD:
 			title+="  ·  "+product
 		first=Ticket.next(card,now)
+		bottom=_payer()
 		if card.can_supply:
 			line=t(BLOCKED[slot])
 			bottom=t("Supplies have arrived.") if card.supply_recipe==Trial.REGULAR else t(SOURCE[slot])
 		elif card.phase>=Trial.READY:
-			line=_stock(report)
-			bottom=t("These soundings are out of date.") if card.archive_only else t("Work paid for")
-		else:
-			bottom=t("The co-op covers this shift.")
+			bottom=t("The order is ready" if card.phase==Trial.READY else "Shift complete")
+			if card.archive_only:
+				bottom=t("These soundings are out of date.")
 		if g.accounts:
 			first=t("Wages · %d cr") % report.wage+"   ·   "+t("Transport · %d cr") % report.commute
 			line=t("Food and rent · %d cr") % report.food+"   ·   "+t("Take-home savings · %d cr") % report.saved

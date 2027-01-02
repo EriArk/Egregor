@@ -98,12 +98,12 @@ class Row extends Cabin:
 		parts.set_occupied(0)
 
 
-	func sync(current_world, rescue: Dictionary = {}) -> void:
+	func sync(current_world, rescue: Dictionary = {}, observers: Array = []) -> void:
 		if not current() or not current_world or current_world != home.flight.avionics.world \
-				or current_world.passengers() > anchors.size():
+				or current_world.passengers() + observers.size() > anchors.size():
 			clear_state()
 			return
-		var count: int = current_world.passengers()
+		var count: int = current_world.passengers() + observers.size()
 		var evacuating: bool = rescue.get("kind") == "evacuate" and rescue.get("phase") == "deliver" \
 			and typeof(rescue.get("id")) in [TYPE_INT, TYPE_FLOAT] and is_finite(rescue.id) \
 			and rescue.id == int(rescue.id) and rescue.get("name") is String and not rescue.name.strip_edges().is_empty()
@@ -115,7 +115,7 @@ class Row extends Cabin:
 				if g.seat == rescue_seat:
 					g.seat = null
 		rescue_seat.visible = evacuating
-		super.sync(current_world, rescue if evacuating else {})
+		super.sync(current_world, rescue if evacuating else {}, observers)
 		occupants.clear()
 		selected = -1
 		var mask := 0
@@ -209,7 +209,7 @@ func _init(room: Node3D, art: ShipInterior) -> void:
 
 # Bind after the old cabin leaves the tree, before the first manifest
 # refresh. Home keeps using passengers.nearby / caption / chat / tick.
-func bind(ship) -> bool:
+func bind(ship, live := false) -> bool:
 	if not is_instance_valid(ship) or not is_instance_valid(root) or not root.is_inside_tree() \
 			or ship.profile == "" or ship.store.owner != ship.profile or ship.crew.bridge.guest \
 			or ship.store.model != Fleet.INDUSTRIAL:
@@ -221,6 +221,17 @@ func bind(ship) -> bool:
 	if not deck or old is Row or (is_instance_valid(old) and old.is_inside_tree()):
 		return false
 	_previous = {"deck": deck, "seats": deck.seats, "rescue": deck.rescue_seat, "controller": old}
+	if live:
+		# DeckAccess uses the seat bank's port-facing local rectangle.
+		# Keep its physical proximity check and restore the original array.
+		_previous.saloons = deck.saloons
+		var rows: Array[Node3D] = []
+		for i in root.anchors.size():
+			var bank := Marker3D.new()
+			bank.rotation.y = PI * .5
+			root.chairs[i].add_child(bank)
+			rows.append(bank)
+		deck.saloons = rows
 	root.home = ship
 	root.profile = ship.profile
 	deck.seats = root.anchors
@@ -229,9 +240,9 @@ func bind(ship) -> bool:
 	return true
 
 
-func sync(world, rescue: Dictionary) -> void:
+func sync(world, rescue: Dictionary, observers: Array = []) -> void:
 	if is_instance_valid(root):
-		root.sync(world, rescue)
+		root.sync(world, rescue, observers)
 
 
 func station(feet: Vector3) -> String:
@@ -248,6 +259,8 @@ func release() -> void:
 	root.end_chat()
 	if not _previous.is_empty():
 		var deck = _previous.deck
+		if _previous.has("saloons"):
+			deck.saloons = _previous.saloons
 		if is_same(deck.seats, root.anchors):
 			deck.seats = _previous.seats
 		if deck.rescue_seat == root.rescue_seat:

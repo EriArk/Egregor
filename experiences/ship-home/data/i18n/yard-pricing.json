@@ -1,0 +1,17 @@
+[
+ ["%s cr","%s кр.","%s 点","%s cr","%s cr","%s cr"],
+ ["Cash %s","Наличные %s","现金 %s","Efectivo %s","Em mãos %s","手持ち %s"],
+ ["Account %s","Счёт %s","账户 %s","Cuenta %s","Conta %s","口座 %s"],
+ ["Short %s","Нужно ещё %s","还差 %s","Faltan %s","Faltam %s","不足 %s"],
+ ["Left %s","Остаток %s","余款 %s","Quedan %s","Restam %s","残額 %s"],
+ ["First ship free · New %s","Первый 0 кр. · Новый %s","首艘免费 · 新船 %s","Inicial gratis · Nueva %s","Inicial grátis · Nova %s","初期船は無料 · 新造船 %s"],
+ ["Hull %d%% · %s   /   Modules %s","Корпус %d%% · %s   /   Модули %s","船体 %d%% · %s   /   模块 %s","Casco %d%% · %s   /   Módulos %s","Casco %d%% · %s   /   Módulos %s","船体 %d%% · %s   /   モジュール %s"],
+ ["%d fuel · %s   /   %d missiles · %s","Топливо %d · %s   /   Ракеты %d · %s","燃料 %d · %s   /   导弹 %d · %s","Combustible %d · %s   /   Misiles %d · %s","Combustível %d · %s   /   Mísseis %d · %s","燃料 %d · %s   /   ミサイル %d発 · %s"],
+ ["Buy and park · %s","Купить и оставить в порту · %s","购买并停泊 · %s","Comprar y atracar · %s","Comprar e atracar · %s","購入して停泊 · %s"],
+ ["Confirm purchase · %s","Подтвердить покупку · %s","确认购买 · %s","Confirmar compra · %s","Confirmar compra · %s","購入を確定 · %s"],
+ ["Need %s more.","Не хватает %s","还差 %s。","Faltan %s.","Faltam %s.","あと %s 必要です。"],
+ ["Already in your fleet.","Уже в вашем флоте.","舰队中已有此船。","Ya está en tu flota.","Já está na sua frota.","すでに所有しています。"],
+ ["Dock your own ship at a shipyard.","Пришвартуйте свой корабль у верфи.","请将自己的船停靠在船厂。","Atraca tu nave en un astillero.","Atraque sua nave em um estaleiro.","自分の船を造船所に停泊させてください。"],
+ ["Save unavailable.","Сохранение недоступно.","无法保存。","No se puede guardar.","Não foi possível salvar.","保存できません。"],
+ ["Confirming payment…","Подтверждаем оплату…","正在确认付款…","Confirmando pago…","Confirmando pagamento…","支払いを確認中…"]
+]

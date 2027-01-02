@@ -263,7 +263,7 @@ func _history() -> void:
 					"lark", r.at, {"key": Director.Replay.LARK, "history": true})
 		elif is_same(r.get("track"), "aid"):
 			_aid(site, r)
-		elif r.get("track") in Director.Orders.TYPES and Director.Orders.station(site):
+		elif r.get("track") in Director.Orders.TYPES and Director.Orders.office(site,r.track):
 			_orbit(site, r)
 
 

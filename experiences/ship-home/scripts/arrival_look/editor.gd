@@ -180,7 +180,10 @@ func _finish(confirm: bool) -> void:
 		_pending = true
 		_retry = false
 		_focus = "confirm"
-		confirm_requested.emit(_look.duplicate(), _revision)
+		# The first listener can close and clear the editor synchronously.
+		# All listeners must receive the revision of this same preview.
+		var accepted_revision := _revision
+		confirm_requested.emit(_look.duplicate(), accepted_revision)
 	else:
 		_leaving = true
 		_studio.set_awake(false)

@@ -46,8 +46,10 @@ func present():
    description+="  "+caption("Waiting" if entry.has("advert") or entry.has("line_action") else "Aboard")
    if entry.trip.has("fare") and not entry.has("line_action"):description+="  "+caption("Pay on arrival")+"  "+Services.t("%d cr")%entry.trip.fare
    if entry.has("line_action"):description=entry.name+"  "+description+"  "+entry.body
-   elif entry.trip.get("graduate",false):description+="  "+rate(w,entry.trip)+"  "+Lines.hint("board")
+   elif entry.trip.get("graduate",false):description+="  "+Lines.hint("board")
    buttons[i].accessibility_name=description
+  elif entry.get("watch","")!="" and entry.blocked=="" and not entry.data.rate.is_empty():
+   buttons[i].accessibility_name=PortWatch.spoken(entry)
   else:buttons[i].accessibility_name=caption(entry.name)+"  "+caption(entry.measure)
  proposed=(row.has("advert") or row.get("line_action")=="pickup") and not pc.action.disabled
  var roster:Array=w.travellers(row.trip if proposed else {})
@@ -66,10 +68,6 @@ func present():
    var id:String=occupants[i].id.get_slice("/",0)
    b.accessibility_name=Aboard.member(occupants[i].label);b.tooltip_text=b.accessibility_name
    b.visible=pc.items.any(func(r):return r.get("trip",{}).get("id")==id)
-
-static func rate(w,trip:Dictionary)->String:
- var run:Dictionary=trip if trip.has("duration") else w.Service.departure(trip.origin,trip.slot*w.Service.SHIFT)
- return Lines.t("Base %d cr · Line rate %d%%")%[w.Service.fare(run),Lines.Terms.RATE[trip.tier]]
 
 func _draw():
  if not visible or pc.page!=pc.LOUNGE or pc.items.is_empty():return
@@ -129,7 +127,6 @@ func _draw():
   var refund:bool=row.get("line_action") in ["cancelled","abandoned"]
   P.print_at(self,Vector2(961,402),Lines.t("Back to port") if refund else caption("Pay on arrival"),219,18,P.MUTED,2)
   P.print_at(self,Vector2(961,438),("" if refund else "+")+Services.t("%d cr")%trip.fare,219,29,P.MUTED if refund else HONEY,2)
- if quoted:centered(980,462,rate(w,trip),397,17,OCEAN)
  var missing:int=w.passengers()+trip.seats-w.seat_limit
  if (waiting or row.get("line_action")=="pickup") and missing>0:
   var seats_needed:=caption("Free one more seat for the group.") if missing==1 else caption("Free %d more seats for the group.")%missing

@@ -163,7 +163,7 @@ func begin_trip() -> void:
  if ids.is_empty():next_trip=clock+28;return
  var id:String=ids[trip%ids.size()]
  stop=STOPS[(floori(float(trip)/ids.size())+trip%ids.size())%STOPS.size()];trip+=1
- if stop=="meal" and world.eaten.has(id):stop="water"
+ if stop=="meal" and (world.eaten.has(id) or preload("shore_income/kitchen/hold.gd").waiting(world,id)):stop="water"
  var g:Dictionary=guests[id]
  var start:Vector3=g.node.position
  if not walk(g,aisle(g),destination()):next_trip=clock+14;return

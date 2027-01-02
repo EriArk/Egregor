@@ -189,5 +189,9 @@
   ["Adjust","Настроить","调节","Ajustar","Ajustar","調整"],
   ["Undo step","Отменить шаг","撤回一步","Deshacer paso","Desfazer passo","一歩戻る"],
   ["Beacon","Маяк","信标","Baliza","Baliza","標識"],
-  ["Destination","Цель","终点","Destino","Destino","目的地"]
+  ["Destination","Цель","终点","Destino","Destino","目的地"],
+  ["No charge","Бесплатно","免费","Gratis","Grátis","無料"],
+  ["%d cr","%d кр.","%d 信用点","%d cr","%d cr","%d クレジット"],
+  ["Come back after the next delivery.","Загляни после следующей поставки.","等下一批物资送到后再来吧。","Vuelve tras la próxima entrega.","Volte depois da próxima entrega.","次の物資が届いてから、また来てください。"],
+  ["Your upgrade may take a while to sync.","Улучшение может появиться на других устройствах чуть позже.","升级可能稍后才会同步到其他设备。","La mejora puede tardar en verse en tus otros dispositivos.","A melhoria pode demorar a aparecer nos outros dispositivos.","他の端末に強化が反映されるまで少し時間がかかる場合があります。"]
 ]

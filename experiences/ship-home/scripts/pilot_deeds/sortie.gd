@@ -77,6 +77,7 @@ func intercept(f, local: bool, power: float, before: float) -> void:
 			or (a.hostile_id != a.Regions.JACKAL and (not a.raid.active(a) or a.raid.hull > 0)):
 		return
 	if wing:
+		watch.wing_disabled(f)
 		if not h.fighter.active or h.fighter.crew_remote or not a.plant.deployed:
 			return
 		_kite = true
@@ -89,6 +90,7 @@ func intercept(f, local: bool, power: float, before: float) -> void:
 
 
 func recover(wing) -> void:
+	watch.recover(wing)
 	if not _kite or wing.crew_remote or not wing.returning or not wing.active:
 		return
 	var f = wing.home.flight

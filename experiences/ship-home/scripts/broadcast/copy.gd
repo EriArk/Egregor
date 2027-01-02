@@ -117,11 +117,11 @@ static func _describe(kind: String, status: String, facts: Dictionary, site: int
 			if status == "restarted":
 				return _story(t("The crew got the drive running again"), [t("You helped with the restart")])
 		"mission":
-			if status in Director.Orders.TYPES and Director.Orders.station(site):
+			if status in Director.Orders.TYPES and Director.Orders.office(site,status):
 				var titles := {"rescue": "Missing crew rescued", "recorder": "Flight log recovered",
 						"power": "Power restored", "assay": "Mineral samples collected"}
 				if titles.has(status):
-					return _story(t(titles[status]), [t("Station contract paid")])
+					return _story(t(titles[status]), [t("Station contract paid") if Director.Orders.station(site) else t("The shipyard paid for the assay")])
 		"ferry", "crew", "linden": return _transit(kind, status, facts, site, at)
 		"freight", "pump", "unfilled", "shortage": return _trade(kind, status, facts, site, at)
 		"shipyard", "workshop": return _production(kind, status, facts, site, at)

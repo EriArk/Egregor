@@ -6,6 +6,7 @@ const Traits = preload("res://scripts/pilot_traits/effects.gd")
 const Suit=preload("res://addons/avatar/items/pressure_suit.gd")
 const Mender=preload("res://addons/avatar/items/repair_wand.tres")
 const Field=preload("eva_field.gd")
+const Words=preload("eva_words.gd")
 const HATCH:=Vector3(.56,-3.85,1.14)
 const BASE_PORTS:={"hull":Vector3(0,-2.63,2.18),"shield-core":Vector3(0,-.67,-6.36),
  "switchboard":Vector3(0,1.54,-1.54),"shift-core":Vector3(0,-.65,6.76)}
@@ -85,15 +86,15 @@ func in_space() -> bool:
 
 func blocker() -> String:
  if home.crew.bridge.guest:return Field.Rescue.t("Return to your own airlock")
- if home.flight.expedition.away():return "Return via Atlas before deploying"
+ if home.flight.expedition.away():return Words.t("Return via Atlas before deploying")
  var f=home.flight;var a=f.avionics
- if home.transit_locked or not home.store.recall.is_empty():return "Wait for the ship"
- if not in_space() or home.outside or home.riding or home.walker.seated or f.remote_helm:return "Return to your own airlock"
- if home.fighter.active or a.plant.deployed:return "Recover the fighter"
+ if home.transit_locked or not home.store.recall.is_empty():return Words.t("Wait for the ship")
+ if not in_space() or home.outside or home.riding or home.walker.seated or f.remote_helm:return Field.Rescue.t("Return to your own airlock")
+ if home.fighter.active or a.plant.deployed:return Words.t("Recover the fighter")
  if f.autopilot.active() or a.cruise or a.charge>0 or a.transit>0:
-  return Field.Rescue.t("Disengage autopilot and cruise") if a.world.siskin.stranded() else "Exit cruise and autopilot first"
- if f.velocity.length()>1.:return Field.Rescue.t("Brake to a stop first") if a.world.siskin.stranded() else "Brake to a stop first"
- if f.hits_island(f.to_local(HATCH)) or f.hits_structure(f.location,f.to_local(HATCH),false):return "Move clear of the surface"
+  return Field.Rescue.t("Disengage autopilot and cruise")
+ if f.velocity.length()>1.:return Field.Rescue.t("Brake to a stop first")
+ if f.hits_island(f.to_local(HATCH)) or f.hits_structure(f.location,f.to_local(HATCH),false):return Words.t("Move clear of the surface")
  return ""
 
 func begin(mode:Phase) -> void:
@@ -136,10 +137,10 @@ func change_suit(index:int) -> void:
 func launch() -> bool:
  if phase!=Phase.LOCKER:return false
  if not is_instance_valid(suit) or not suit.sealed():
-  message="Seal the helmet first";message_time=2.;return false
+  message=Words.t("Seal the helmet first");message_time=2.;return false
  var why:=blocker()
  if why!="" or home._station()!="dock_lift":
-  finish();home.notify(why if why!="" else "Return to airlock");return false
+  finish();home.notify(why if why!="" else Words.t("Return to airlock"));return false
  home.store.eva_kit=Suit.STYLES[style]
  phase=Phase.SPACE;clock=0.;speed=Vector3.ZERO;at=HATCH;path.assign([at]);turn=Vector2(PI,.18)
  home.Exterior.configure_camera(camera,false);camera.fov=65
@@ -320,14 +321,14 @@ func cue_id() -> String:
  return "eva/board"
 
 func cue_label() -> String:
- if phase==Phase.LOCKER:return "Seal & exit"
+ if phase==Phase.LOCKER:return Words.t("Seal & exit")
  if task.has("siskin"):return task.cue
  if task.has("contract"):
   if task.has("cue"):return task.cue
-  return {"power":"Hold to restore power","rescue":"Evacuate crew","recorder":"Download flight log","assay":"Extract crystal"}[task.family]
- if task.has("id"):return "Hold to test tool" if calibrating else "Hold to repair"
- if task.has("sku"):return "Collect "+home.store.drift.GOODS[task.sku][0]
- return "Board ship"
+  return Words.t({"power":"Hold to restore power","rescue":"Evacuate crew","recorder":"Download flight log","assay":"Extract crystal"}[task.family])
+ if task.has("id"):return Words.t("Hold to test tool" if calibrating else "Hold to repair")
+ if task.has("sku"):return Words.t("Collect · %s")%Words.item(home.store.drift.GOODS[task.sku][0])
+ return Words.part("Board ship")
 
 func interact(expected:="") -> void:
  if phase==Phase.LOCKER and expected=="eva/launch":launch();return
@@ -345,15 +346,22 @@ func interact(expected:="") -> void:
  if not task.has("sku"):_board();return
  var sku:String=task.sku
  var before:int=home.store.drift.stock.get(sku,0)
+ var book=home.flight.avionics.world.orbital
+ var units:int=book.collected()
  var error:String=home.store.drift.collect(home,task)
  message_time=2.4
- if error!="":message=error;return
+ if error!="":message=Words.L.t(error,"frontier") if error=="Hold full" else Words.t(error);return
  speed=Vector3.ZERO;reaching=.62
  source=task.at+(at-task.at).normalized()*task.radius;pickup.show()
  field.last_clock=-1
  var gained:=maxi(1,home.store.drift.stock.get(sku,0)-before)
- message="+%d  "%gained+str(home.store.drift.GOODS[sku][0])+("   ·   Cargo" if home.store.drift.stock.get(sku,0)>before else "   ·   Inventory")
- if home.store.drift.casing(task):message="+%d %s    ·    +1 Hull scrap"%[gained,home.store.drift.GOODS[sku][0]]
+ var title:=Words.item(home.store.drift.GOODS[sku][0])
+ var dest:=Words.L.t("Cargo","mission") if home.store.drift.stock.get(sku,0)>before else Words.L.t("Inventory","notebook")
+ message="+%d %s   ·   %s"%[gained,title,dest]
+ if book.job.get("family")=="mining" and book.collected()>units:
+  var label:String=book.Pay.OreWords.t("Sealed · %d/%d")%[book.collected(),book.job.units]
+  message=label+"   ·   "+message if home.store.drift.stock.get(sku,0)>before else title+"   ·   "+label
+ if home.store.drift.casing(task):message=Words.t("+%d %s   ·   +1 Hull scrap")%[gained,title]
  refresh()
 
 func mend(dt:float) -> void:
@@ -401,7 +409,7 @@ func mend(dt:float) -> void:
  if task.has("contract"):field.detail.complete(self,task);return
  var id:String=task.id
  if inside and calibrating:
-  finish();home.notify("Tool calibrated · Integrity unchanged")
+  finish();home.notify(Words.t("Tool calibrated · Integrity unchanged"))
   repaired.emit(id,true);return
  var deed = preload("pilot_deeds/deeds.gd").watch(home,"repair",id)
  var old:=health(id)
@@ -412,7 +420,7 @@ func mend(dt:float) -> void:
  var ok:bool=deed.save()
  if not ok:
   set_health(id,old);home.store.systems=saved
- message=("%s   ·   %d%%"%[task.title,int(cap)]) if ok else "Could not save repair"
+ message=("%s   ·   %d%%"%[Words.part(task.title),int(cap)]) if ok else Words.t("Could not save repair")
  message_time=2.
  if ok:repaired.emit(id,false)
  if inside:finish();home.notify(message)
@@ -458,7 +466,7 @@ func steer(dt:float) -> void:
    speed=speed.slide(away.normalized());next=at+speed*dt
  var f=home.flight
  if next.distance_to(HATCH)>LIMIT:
-  message=Field.Rescue.t("Tether limit") if field.detail.rescue else "Tether limit"
+  message=Field.Rescue.t("Tether limit")
   message_time=1.;speed=Vector3.ZERO;return
  if f.hits_island(f.to_local(next)) or f.hits_structure(f.to_local(at),f.to_local(next),false) or not ray(at,next).is_empty():
   speed=Vector3.ZERO;return
@@ -539,12 +547,11 @@ func present() -> void:
   p.show_focus(id,cue_label(),"tool_primary" if tool else "field_interact",tool)
  var back:="field_jump" if locker_back(p.gamepad)=="field_jump" else "eva_back"
  match phase:
-  Phase.LOCKER:p.actions([["tab_pair","Suit"],[back,"Back"]])
-  Phase.WORK:p.actions([[back,"Stow"]])
+  Phase.LOCKER:p.actions([["tab_pair",Words.t("Suit")],[back,Words.part("Back")]])
+  Phase.WORK:p.actions([[back,Words.t("Stow")]])
   Phase.REEL:p.actions([])
   Phase.SPACE:
    var actions:=[["field_jump","Up"],["field_aim","Down"],["eva_boost","Boost"],["quick_ship","Reel in"]]
    if task.has("id") and at.distance_to(HATCH)<1.4:actions.push_front(["field_interact","Board"])
-   if field.detail.rescue:
-    for row:Array in actions:row[1]=Field.Rescue.t(row[1])
+   for row:Array in actions:row[1]=Field.Rescue.t(row[1])
    p.actions(actions)

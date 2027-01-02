@@ -114,10 +114,12 @@ func charting(s,a):
   var at:int=ship.computer.freight_port()
   var next:=-1
   for id in s.BRIEFS:
-   if s.reports.has(str(id)):continue
+   if not s.funded(id):continue
    if next<0 or s.BRIEFS[id][0]==at:next=id
    if s.BRIEFS[id][0]==at:break
-  if next<0:finish()
+  if next<0:
+   if s.reports.size()==s.BRIEFS.size():finish()
+   else:hint(0,"Find a survey office",s.Terms.t("Check back later"))
   elif s.BRIEFS[next][0]!=at:hint(0,"Find a survey office","One available commission is at "+a.CATALOG[s.BRIEFS[next][0]].name+". Open Research there.")
   else:hint(0,"Accept a chart commission","Open Research at this port. Accept a survey, then use Journal → Route.")
   return

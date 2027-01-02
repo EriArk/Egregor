@@ -4,6 +4,7 @@ extends RefCounted
 const Tales=preload("signal_tales/words.gd")
 const G=preload("drift_generator.gd")
 const Rescue=preload("siskin/rescue.gd")
+const Words=preload("eva_words.gd")
 var rescue:Rescue
 const DARK=Color("182635")
 const STEEL=Color("526b7b")
@@ -30,9 +31,12 @@ func mount(field,id:int) -> void:
  if field.zone.kind=="wreck" and book.powered(id,f.avionics.world.now):energize(field)
  if job.get("target")!=id:return
  contact=id
+ # Real veins are already built by the belt. No duplicate assay meshes,
+ # invisible interaction discs or second route through prove().
+ if job.family=="mining":return
  for i in job.steps.size():
   var spec:Dictionary=job.steps[i]
-  var task:={"at":f.to_global(field.centre+spec.point),"radius":spec.radius,"title":spec.label,
+  var task:={"at":f.to_global(field.centre+spec.point),"radius":spec.radius,"title":Words.goal(spec.label),
    "contract":job.id,"step":i,"symbol":job.symbol,"family":job.family}
   if job.family=="power":task.id="relay-"+str(i)
   if job.has("message"):
@@ -128,6 +132,31 @@ func build(root:Node3D,art,t:Dictionary,spent:bool) -> void:
  art.label(root,"EVAC" if pod else t.title.to_upper(),Vector3(0,height*.5+.27,.34),0,46,signal_color)
  art.batch_static(root)
 
+func _mining(field,book,at:Vector3) -> void:
+ var nearest:=INF
+ var wait:=0
+ var now:int=field.home.flight.avionics.world.now
+ var hold=field.home.store.drift
+ for site:Dictionary in field.sites:
+  if site.sku!=book.job.sku or site.get("ambient",false):continue
+  var rest:int=hold.wait_for(site,now)
+  if rest>0:
+   if wait==0 or rest<wait:wait=rest
+   continue
+  var distance:float=at.distance_to(site.at)-site.radius
+  if distance>=nearest:continue
+  nearest=distance
+  step={"symbol":"ore","key":site.key}
+  guide=site.at
+ if not field.home.flight.avionics.world.devices.online():
+  hint=book.Pay.OreWords.module_hint()
+  guide=Vector3.INF
+ else:
+  hint=book.Pay.OreWords.progress(book.job,book.collected())
+  if step.is_empty():
+   if wait>0:hint+="   ·   %d:%02d"%[floori(wait/60.),wait%60]
+   else:hint+="   ·   "+Tales.t("Return to %s")%field.zone.name
+
 func update(field,at:Vector3,cell:Vector3i) -> void:
  if rescue:
   rescue.update(field,cell)
@@ -140,7 +169,10 @@ func update(field,at:Vector3,cell:Vector3i) -> void:
  if not belt and last_cell==cell and last_done==book.done:return
  last_cell=cell;last_done=book.done;step={};guide=Vector3.INF
  if book.ready():
-  hint=("Follow the exit markers   ·   "+field.exit_label) if field.room!="" else "Return aboard   ·   "+f.avionics.CATALOG[book.job.port].name
+  hint=Words.t("Follow the exit markers   ·   %s")%field.exit_label if field.room!="" else Words.t("Return aboard   ·   %s")%f.avionics.CATALOG[book.job.port].name
+  return
+ if book.job.family=="mining":
+  _mining(field,book,at)
   return
  var nearest:=INF
  var left:=0
@@ -152,7 +184,7 @@ func update(field,at:Vector3,cell:Vector3i) -> void:
   if distance<nearest:nearest=distance;step=target
  if step.is_empty():return
  var spec:Dictionary=book.job.steps[step.step]
- hint="%s    %d / %d"%[step.title if step.has("trace") else book.job.title,targets.size()-left,targets.size()]
+ hint="%s    %d / %d"%[step.title if step.has("trace") else Words.goal(book.job.title),targets.size()-left,targets.size()]
  guide=step.at
  if belt:return
  hint+="    ·    "+spec.room
@@ -186,13 +218,13 @@ func complete(e,action:Dictionary) -> void:
  e.message_time=2.5
  var deed = preload("pilot_deeds/deeds.gd").watch(home,"orbit")
  if not book.prove(w,action.contract,contact,i):
-  e.message="Check free passenger seats";return
+  e.message=Words.t("Check free passenger seats");return
  var heading_home:bool=book.ready() and a.target==contact
  if not home.computer.save_order(book.destination() if heading_home else -1,deed):
-  w.restore(before);home.store.region_state=before;e.message="Could not save field work";return
- e.message={"override":"Unlocked","power":"System restored","rescue":"Crew safe aboard","recorder":"Flight log copied","assay":"Crystal secured"}[action.family]
+  w.restore(before);home.store.region_state=before;e.message=Words.t("Could not save field work");return
+ e.message=Words.t({"override":"Unlocked","power":"System restored","rescue":"Crew safe aboard","recorder":"Flight log copied","assay":"Crystal secured"}[action.family])
  if book.ready() and action.family=="power":
-  energize(e.field);e.message="Power restored   ·   Exit lights online"
+  energize(e.field);e.message=Words.t("Power restored   ·   Exit lights online")
  if action.has("reply"):
   e.message=action.reply;e.message_time=4.
   if i+1<fixtures.size():fixtures[i+1].show()

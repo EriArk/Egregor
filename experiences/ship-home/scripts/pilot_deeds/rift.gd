@@ -307,7 +307,7 @@ static func collect(h, scope: String, subject: Variant, old: Dictionary, out: Re
 	if now.is_empty() or old.is_empty() or now.events != old.events or now.site != old.site \
 			or now.serial != old.serial or v.health != v.max_health \
 			or v.shield != v.max_shield or v.mana != v.max_mana or v.energy != v.max_energy \
-			or now.cash - old.cash not in [0, h.flight.avionics.world.RIFT_FEE]:
+			or (not h.echoes.watch.valid_payment(h.echoes, now.cash - old.cash) if old.serial > 0 else now.cash - old.cash not in [0, h.flight.avionics.world.RIFT_FEE]):
 		return
 	var source := "rift/" + str(old.site)
 	if old.serial > 0:

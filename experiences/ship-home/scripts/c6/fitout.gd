@@ -96,7 +96,7 @@ func enter(ship) -> bool:
 		return false
 	_changing = true
 	_park(ship)
-	var mounted := quarters.attach(ship)
+	var mounted := quarters.attach(ship, true, not _booking)
 	if not mounted or not _rail.attach(ship,quarters.bridge):
 		if not mounted or quarters.detach():
 			_recover()

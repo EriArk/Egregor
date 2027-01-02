@@ -1,0 +1,12 @@
+[
+  ["Finish the current assignment first.","Сначала завершите текущее задание.","请先完成当前任务。","Termina primero el encargo actual.","Conclua primeiro a missão atual.","今の依頼を先に完了してください。"],
+  ["Already paid.","Награда уже получена.","奖励已发放。","Ya has cobrado.","Recompensa já recebida.","報酬は受け取り済みです。"],
+  ["No funds for this assignment yet.","У заказчика пока нет средств.","委托方暂时没有足够资金。","El cliente aún no tiene fondos.","O contratante ainda não tem verba.","依頼主の資金が不足しています。"],
+  ["Free %d seats first.","Освободите пассажирские места · %d","请先空出%d个座位。","Libera %d plazas primero.","Primeiro libere %d assentos.","先に座席を%d席空けてください。"],
+  ["Finish your watch first.","Сначала завершите вахту.","请先完成值勤任务。","Termina la guardia primero.","Termine a ronda primeiro.","先に警備任務を終えてください。"],
+  ["Reach the escape pod. Bring the survivors back to %s. Seats needed · %d","Доберитесь до капсулы и верните выживших на %s. Нужно мест · %d","前往逃生舱，将幸存者送回%s。所需座位 · %d","Llega a la cápsula y lleva a los supervivientes a %s. Plazas necesarias · %d","Vá até a cápsula e leve os sobreviventes de volta a %s. Assentos necessários · %d","脱出カプセルに向かい、生存者を%sに送り届けよう。必要な座席 · %d"],
+  ["Download the flight log and bring it back to %s.","Скачайте запись самописца и доставьте её на %s.","下载飞行日志并带回%s。","Descarga el registro de vuelo y llévalo a %s.","Baixe o registro de voo e leve-o de volta a %s.","飛行記録をダウンロードして%sに持ち帰ろう。"],
+  ["Repair both faults and return to %s.","Устраните обе неисправности и вернитесь на %s.","修好两处故障后返回%s。","Repara las dos averías y vuelve a %s.","Conserte os dois defeitos e volte a %s.","故障を2か所修理して%sに戻ろう。"],
+  ["We’re testing a hull alloy. Collect fresh samples from %d marked rocks and bring them back to the yard.","Испытываем сплав для обшивки. Привезите на верфь по пробе с каждого из %d отмеченных астероидов.","船厂正在测试船体合金。请从标记的%d颗小行星上采集新鲜样本，带回船厂。","Probamos una aleación para el casco. Trae al astillero muestras frescas de los %d asteroides marcados.","Testamos uma liga para o casco. Traga ao estaleiro amostras frescas dos %d asteroides marcados.","船体用の合金を試験中です。印のついた小惑星%d個から新しい試料を採り、造船所に届けてください。"],
+  ["Collect a sample from each marked rock (%d) and return to %s.","Возьмите по образцу с каждого отмеченного астероида (%d) и вернитесь на %s.","从每个标记的小行星上取样（共%d处），然后返回%s。","Recoge una muestra de cada roca marcada (%d) y vuelve a %s.","Colete uma amostra de cada rocha marcada (%d) e volte a %s.","印のついた岩（%d個）から試料を1つずつ採り、%sに帰ろう。"]
+]

@@ -1,0 +1,18 @@
+[
+ ["Start this dish again.","Начните готовку заново.","请重新开始烹饪。","Vuelve a preparar el plato.","Prepare o prato de novo.","もう一度作り直そう。"],
+ ["Could not save. Try again.","Не удалось сохранить. Повторите.","保存失败，请重试。","No se pudo guardar. Reintenta.","Falha ao salvar. Tente de novo.","保存できません。もう一度試そう。"],
+ ["The order changed. Take another look.","Заказ изменился. Взгляните ещё раз.","订单变了，请再看一眼。","Cambió el pedido. Revísalo.","O pedido mudou. Confira de novo.","注文が変わったよ。もう一度見てね。"],
+ ["That order has gone. The dish is yours.","Заказ сняли. Блюдо ваше.","订单取消了，菜留给你。","Ya no hay pedido. El plato es tuyo.","Pedido cancelado. O prato é seu.","注文は取り消し。料理はどうぞ。"],
+ ["Cabin seat %d · %s","Салон, место %d · %s","客舱 %d 号座 · %s","Asiento %d · %s","Assento %d · %s","客室 %d 番席 · %s"],
+ ["Shipyard · %s","Верфь · %s","船厂 · %s","Astillero · %s","Estaleiro · %s","造船所 · %s"],
+ ["We can’t pay today.","Пока не можем заплатить.","暂时付不起。","Hoy no podemos pagar.","Hoje não dá pra pagar.","今は払えないんだ。"],
+ ["For yourself","Для себя","留给自己","Para ti","Para você","自分用"],
+ ["One for us? %s · %d cr","Нам одну? %s · %d кр.","能给我们一份吗？%s · %d 点","¿Una porción? %s · %d cr","Faz uma pra gente? %s · %d cr","一人前お願い！ %s · %d Cr"],
+ ["Thanks, I was hungry! +%d cr","Спасибо, я как раз к обеду! +%d кр.","谢谢，正饿着呢！+%d 点","¡Gracias, tenía hambre! +%d cr","Valeu, bateu a fome! +%d cr","おなかペコペコだったよ！ +%d Cr"],
+ ["That hit the spot! +%d cr","Вот теперь есть силы! +%d кр.","吃饱了，有劲了！+%d 点","¡Qué bien me sentó! +%d cr","Que delícia! +%d cr","元気が出たよ！ +%d Cr"],
+ ["Lunch for the shift! +%d cr","Смене хватит на обед! +%d кр.","工班的午饭到了！+%d 点","¡Comida para el turno! +%d cr","Almoço pro turno! +%d cr","作業班のお昼だ！ +%d Cr"],
+ ["Hand over · +%d cr","Передать · +%d кр.","交付 · +%d 点","Entregar · +%d cr","Entregar · +%d cr","渡す · +%d Cr"],
+ ["Served","Передано","已交付","Entregado","Entregue","受け渡し済み"],
+ ["Materials lab","Лаборатория материалов","材料实验室","Lab. de materiales","Lab. de materiais","材料研究室"],
+ ["Orders only · %s · %d cr","Только на заказ · %s · %d кр.","仅接单 · %s · %d 点","Solo encargos · %s · %d cr","Só por encomenda · %s · %d cr","注文分のみ · %s · %d Cr"]
+]

@@ -3,6 +3,7 @@ extends RefCounted
 ## Shared speech/choices for input. Only the current objective and actual
 ## pod condition are added to EchoHUD. No second input layer or cursor.
 const Orders = preload("orders.gd")
+const Rates = preload("../combat_pay/rates.gd")
 const Identity = preload("../pilot_deeds/identity.gd")
 const FX = preload("../echo_fx.gd")
 var _visit := 0
@@ -15,14 +16,6 @@ static func _option(id: String, text: String, locked := false) -> Dictionary:
 static func _stamp(r) -> Array:
 	return [Identity.local(r.ship), r.site, r.watch.post.get_instance_id(),
 			r.watch.serial, r.watch.job, r.watch.returned]
-
-
-static func _fund(r) -> String:
-	var world = r.ship.flight.avionics.world
-	var port: int = r.ship.flight.Regions.BERTH_CONTACT[r.site]
-	if not world.ports.has(str(port)) or world.available_credits(port) < world.RIFT_FEE:
-		return Orders.t("Insufficient local funds")
-	return Orders.t("+%d cr") % world.RIFT_FEE
 
 
 func _say(r, pages: Array, choices: Array, offer := "") -> void:
@@ -51,7 +44,7 @@ func open(r) -> void:
 					titles.append(Orders.Career.event_name(event))
 			if not titles.is_empty():
 				pages.append(Orders.Career.career_name(id) + " · " + " · ".join(titles))
-		_say(r, pages, [_option("report", Orders.t("Confirm return") + " · " + _fund(r)),
+		_say(r, pages, [_option("report", Orders.t("Confirm return") + " · " + Orders.t("+%d cr") % w.reward_due()),
 				_option("withdraw", Orders.t("Stand down"))])
 	elif w.active():
 		_say(r, [Orders.t("Call it off? No pay or credit if we stop here.")],
@@ -101,13 +94,24 @@ func _answer(answer: String, r, visit: int, stamp: Array, offer: String) -> void
 					else Orders.t("Land a wand spell in each wave."))
 		lines.append(Orders.t(Orders.BRIEF[answer]))
 		lines.append(Orders.t("Blasts in the red circles can hit you and the scouts. No reward if you leave the area, evacuate or miss the objective."))
-		_say(r, lines, [_option("accept", Orders.t("Start watch") + " · " + _fund(r))], answer)
+		var funded: bool = w.funded(r, answer)
+		var accept := Rates.t("Watch unavailable for now")
+		if funded:
+			var rate := Rates.quote(answer)
+			accept = Rates.t("Take the watch · %d cr") % rate.base
+			if rate.max > rate.base:
+				lines[-1] += " " + Rates.t("Bonus +%d cr if all scouts return unhurt.") % (rate.max - rate.base)
+		elif Orders.next(p) <= 0:
+			accept = Orders.t("No room for another report.")
+		_say(r, lines, [_option("accept", accept, not funded), _option("stay", Rates.t("Leave"))], answer)
 
 
 static func _hint(r) -> String:
 	var w = r.watch
 	if w.returned:
 		return Orders.t("Report at the post")
+	if w.danger != 0:
+		return Orders.t("Intercept")
 	if not w.escorting(r):
 		return Orders.t("Stay near the scouts")
 	if r.foes.is_empty():

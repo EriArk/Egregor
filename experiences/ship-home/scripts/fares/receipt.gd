@@ -19,44 +19,6 @@ static func t(s: String) -> String:
 	return Lang.t(s, "frontier-rates")
 
 
-static func route_line(book, route: Dictionary) -> String:
-	var line: String = book.address(route.source) + "  →  " + book.address(route.receiver)
-	if route.collect:
-		line = book.address(route.receiver) + "  →  " + line
-	return line
-
-
-static func name_of(trip: Dictionary, serial: int) -> String:
-	return t("#%d  ·  Round trip" if trip.collect else "#%d  ·  From town") % serial
-
-
-static func bonuses(part: Dictionary) -> String:
-	if part.shortage>0 and part.complexity>0:
-		return t("Maps +%d  ·  Pilotage +%d") % [part.shortage,part.complexity]
-	if part.shortage>0:
-		return t("Chart shortage +%d") % part.shortage
-	if part.complexity>0:
-		return t("Pilotage +%d") % part.complexity
-	return t("Standard rate")
-
-
-static func duration(route: Dictionary) -> String:
-	if route.hops==0:
-		return t("Local  ·  %d m  ·  %d s") % [route.metres,route.seconds]
-	return t("Hops %d  ·  %d m  ·  %d s") % [route.hops,route.metres,route.seconds]
-
-
-static func summary(book, q: Dictionary, funded: bool) -> Array:
-	var part: Dictionary = q.parts
-	var route: Dictionary = q.route
-	var costs := t("Loading %d  ·  Fuel %d") % [part.loading, part.fuel]
-	var head := t("Port pays  +%d cr") % q.pay if funded else t("Not funded")
-	var label := t("Estimated net  %d cr") % q.net
-	var work := t("Ship %d  ·  Time %d") % [part.mobilisation, part.time]
-	var extras := bonuses(part)
-	var time := duration(route)
-	return [route_line(book, route), time, work, extras, costs, t("Est. costs  %d cr") % q.expenses, head, label]
-
 
 static func focused(v, index := -1) -> Dictionary:
 	if v.menu.is_empty():
@@ -80,33 +42,29 @@ static func passage(v, index := -1) -> Dictionary:
 	return row[2] if row[2] is Dictionary and row[2].has("shares") else {}
 
 
-# A charter spends local credits. A sponsored pilot receives only the
-# labour and route premiums. The launch and loading go straight to the crew.
-static func launch_lines(book, ticket: Dictionary) -> Array:
-	var q: Dictionary = ticket.rate
+# This page explains the player's job. The co-op's internal split belongs
+# to the saved contract. Only the actual pilot share is spendable.
+static func launch_card(book, ticket: Dictionary) -> Dictionary:
 	var split: Dictionary = ticket.shares
-	var lines := summary(book,q,ticket.funded)
-	lines[0] = t("Rate basis · %s") % lines[0]
-	lines[5] = t("Trip total %d cr") % q.total
-	if ticket.mode=="charter":
-		lines[6] = copy("Shuttle charter")
-		lines[7] = t("Pay %d cr") % split.charge
-		lines.append(book.t("A charter takes the settlers straight to camp. No escort needed."))
+	var charter: bool = ticket.mode=="charter"
+	var address: String = book.address(ticket.rate.route.receiver)
+	var message := copy("The co-op will take the settlers and their equipment straight to the island. You can stay here.") if charter else copy("Tow the settlers’ shuttle from any station to this beacon and help them ashore.")
+	var note := ""
+	var amount: String
+	if charter:
+		amount=t("Pay %d cr") % split.charge
 	else:
-		lines[6] = t("In kind %d cr") % split.in_kind
-		lines[7] = t("Pilot +%d cr") % split.captain if ticket.funded else copy("Pilot fee · %d cr") % split.captain
-		if split.own_fuel:
-			lines.append(t("Used pass · Fly on your fuel"))
-		else:
-			lines.append(copy("Co-op reserve · %d cr including a %d cr jump ticket") % [split.reserve, split.ticket])
-	return lines
+		if split.own_fuel:note=copy("Bring your own fuel for the jump and approach.")
+		amount=t("Pilot +%d cr") % split.captain if ticket.funded else copy("Escort on hold")
+	if not ticket.funded:
+		note=book.LaunchDesk.reason(ticket)
+	return {"address":address,"message":message,"note":note,"amount":amount}
 
 
 # This inspector is part of the same counter as the choices. Its geometry
 # never changes with the selected fare, its funding or the decision step.
-static func _title(c: Control, icon: String, heading: String, description: String) -> void:
+static func _title(c: Control, icon: String, heading: String) -> void:
 	Paper.page_heading(c, RIGHT, icon, heading, true)
-	Sheet.words(c, Rect2(RIGHT.position.x + 57., 180., RIGHT.size.x - 57., 35.), description, 19, Paper.MUTED, 800)
 
 
 static func _amount(c: Control, text: String, warning := false, paying := false) -> void:
@@ -116,14 +74,10 @@ static func _amount(c: Control, text: String, warning := false, paying := false)
 			Paper.ROSE if warning else Paper.HEAD if not paying else Color("634220"), 1000, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-static func _route(c: Control, address: String, length: String) -> void:
+static func _route(c: Control, address: String) -> void:
 	Paper.pill(c, ROUTE, Paper.BLUE.lerp(Paper.CREAM, .24))
 	Paper.Icons.draw(c, "course", ROUTE.position + Vector2(32., 36.), 28., Color("264f69"))
-	var line := ROUTE.grow_individual(-60., -2., -18., -2.)
-	if not length.is_empty():
-		line.size.y = 36.
-		Sheet.words(c, Rect2(line.position + Vector2.DOWN * 33., Vector2(line.size.x, 32.)), length, 18, Paper.INK, 800)
-	Sheet.words(c, line, address, 22, Color("234b61"), 950)
+	Sheet.words(c, ROUTE.grow_individual(-60., -2., -18., -2.), address, 22, Color("234b61"), 950)
 
 
 static func paint_pass(c: Control, book, order: Dictionary, action: String) -> void:
@@ -132,44 +86,43 @@ static func paint_pass(c: Control, book, order: Dictionary, action: String) -> v
 	var caption := copy("No pilot fee")
 	var text: String = book.t("Dock at any station, then choose “Collect the launch” in your journal.")
 	if action == "load":
-		text = t("Used pass · Fly on your fuel") if order.shares.own_fuel else book.t("The crew covers one jump to the island’s region.")
+		text = copy("Bring your own fuel for the jump and approach.") if order.shares.own_fuel else copy("Take the shuttle in tow and bring the settlers to the beacon.")
 	elif action == "land":
 		text = copy("The crew will set up camp here.")
 	elif action == "cancel":
 		text = copy("The crew will no longer be assigned to this island.")
 	if pilot:
 		caption = copy("Pay forfeited · %d cr") % order.shares.captain if action == "cancel" else t("Pilot +%d cr") % order.shares.captain
-	_title(c, "friends", title, t("Equipment included"))
-	_route(c, copy("Destination · %s") % book.address(order.site), "")
+	_title(c, "friends", title)
+	_route(c, copy("Destination · %s") % book.address(order.site))
 	Sheet.words(c, Rect2(RIGHT.position.x, 306., RIGHT.size.x, 139.), text, 23, Paper.DARK, 850)
-	if action == "request":
-		Sheet.words(c, TERMS, copy("The crew will wait at the station until you collect them."), 19, Paper.MUTED, 800)
 	_amount(c, caption, pilot and action == "cancel")
+
+
+# A port code is one word even on the narrow page. Keep the original
+# address for navigation, saved terms, spoken prompts and matching.
+static func _address_line(line: String, code: String) -> String:
+	return line.replace(code, code.replace("–", "–\u2060").replace(" ", "\u00a0"))
 
 
 static func paint(c: Control, book, ticket: Dictionary, action := "") -> void:
 	var funded: bool = ticket.get("funded", true)
 	var q: Dictionary = ticket.rate
 	var launch := ticket.has("shares")
-	var lines := launch_lines(book, ticket) if launch else summary(book, q, funded)
-	var label := t("Equipment included") if launch else name_of(q.route, ticket.serial)
-	var heading: String = t("%d settlers") % q.route.passengers if launch else book.freight.good(book, ticket)
-	var ending := action in ["return_case", "decline"]
-	var note: String = lines[8] if launch else t("No deadline  ·  Free return at pickup")
-	if ending:
-		lines[6] = lines[7]
-		lines[7] = copy("Pay forfeited · %d cr") % ticket.fee
-		note = copy("Closing this order releases the reserved fee.")
-	_title(c, "friends" if launch else "cargo", heading, label)
-	_route(c, route_line(book, q.route), lines[1])
-	for j in 5:
-		var y := 302. + 28. * j + (7. if j > 2 else 0.)
-		var text: String = lines[[2, 4, 3, 5, 6][j]]
-		var box := Rect2(RIGHT.position.x + 3., y, RIGHT.size.x - 6., 28.)
-		Sheet.words(c, box, text, 19 if j < 3 else 20, Paper.MUTED if j < 3 else Paper.INK, 800 if j < 3 else 950)
-	c.draw_dashed_line(Vector2(RIGHT.position.x, 390.), Vector2(RIGHT.end.x, 390.), Paper.RULE, 2., 6.)
-	Sheet.words(c, TERMS, note, 19, Paper.HEAD, 850)
-	_amount(c, lines[7], not funded or ending, action == "charter")
+	if not launch:
+		var freight: Dictionary = book.freight.paper(book, ticket, action)
+		_title(c, "cargo", freight.cargo)
+		var text := _address_line(freight.instruction, book.address(ticket.source))
+		text = _address_line(text, book.address(ticket.receiver))
+		Sheet.words(c, Rect2(RIGHT.position.x, 204., RIGHT.size.x, 230.), text, 26, Paper.DARK, 850)
+		_amount(c, freight.amount, freight.warning)
+		return
+	var offer:=launch_card(book,ticket)
+	_title(c, "friends", t("%d settlers") % q.route.passengers)
+	_route(c, offer.address)
+	Sheet.words(c, Rect2(RIGHT.position.x, 306., RIGHT.size.x, 139.), offer.message, 23, Paper.DARK, 850)
+	if not offer.note.is_empty():Sheet.words(c, TERMS, offer.note, 19, Paper.HEAD if funded else Paper.ROSE, 850)
+	_amount(c, offer.amount, not funded, ticket.mode=="charter")
 
 
 static func heading(row: Array) -> String:
@@ -187,7 +140,7 @@ static func subtitle(row: Array) -> String:
 	if not offer.has("shares"):return ""
 	match row[0]:
 		"escort":
-			return t("Pilot +%d cr") % offer.shares.captain if offer.funded else t("Not funded")
+			return t("Pilot +%d cr") % offer.shares.captain if offer.funded else copy("Escort on hold")
 		"charter":
 			return t("Pay %d cr") % offer.shares.charge
 		"request":

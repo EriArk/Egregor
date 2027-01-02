@@ -288,7 +288,7 @@ func settle(wallet, order: Dictionary, data: Dictionary, issue: String) -> void:
 	if not issue.is_empty() or not _receipt(order, data):
 		_notice(wallet, false, Lang.t(RETRY, "devices"))
 		return
-	wallet.pc.captain_freight.balance = int(data.balance)
+	wallet._confirmed_receipt(data)
 	var h = wallet.pc.ship
 	var draft := _current(h, order, stamp)
 	var paid := int(order.amount)

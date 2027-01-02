@@ -100,5 +100,6 @@
  ["Crew safe ashore   ·   %d rescued", "Экипаж на станции · Спасено %d", "船员已安全抵站 · 共救回 %d 人", "Tripulación en tierra · %d a salvo", "Tripulação em terra · %d a salvo", "乗員は無事に到着 · 救出人数 %d"],
  ["Auxiliary power is back. The exit lights can run for 30 minutes on the reserve.", "Резервное питание восстановлено. У выходов ещё полчаса будет светло.", "备用电源已恢复，出口灯能再亮 30 分钟。", "Vuelve a funcionar la alimentación auxiliar. La reserva da para 30 minutos de luz en las salidas.", "A energia auxiliar voltou. A reserva mantém as saídas iluminadas por 30 minutos.", "補助電源が復旧した。予備電力で出口の照明が30分間もつ。"],
  ["The station archive now has the log of the last flight.", "Журнал последнего рейса теперь в архиве станции.", "最后一趟的飞行日志已收入站内档案。", "El archivo de la estación ya tiene el registro del último vuelo.", "O registro do último voo já está no arquivo da estação.", "最後の便の航行ログがステーションの資料室に収められた。"],
- ["%s × %d   ·   Samples accepted for assay", "%s × %d   ·   Пробирная палата приняла образцы", "%s × %d · 化验室已接收样品", "%s × %d · Muestras recibidas para el análisis", "%s × %d · Amostras recebidas para análise", "%s × %d · 分析室が試料を受領"]
+ ["%s × %d   ·   Samples accepted for assay", "%s × %d   ·   Пробирная палата приняла образцы", "%s × %d · 化验室已接收样品", "%s × %d · Muestras recibidas para el análisis", "%s × %d · Amostras recebidas para análise", "%s × %d · 分析室が試料を受領"],
+ ["The next shift is on hold.","Следующая смена пока отложена.","下一班暂缓开工。","El siguiente turno está en pausa.","O próximo turno está suspenso.","次の作業は見合わせ中です。"]
 ]

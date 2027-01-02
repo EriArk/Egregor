@@ -4,6 +4,7 @@ extends RefCounted
 ## The family selects an existing field tool and journal vocabulary only.
 const R=preload("egregore_regions.gd")
 const G=preload("drift_generator.gd")
+const Radio=preload("drift_pay/radio.gd")
 const PERIOD:=300
 const CALLS:={
  "rescue":["Distress beacon","A rescue tender found the survivors."],
@@ -45,13 +46,30 @@ static func slot(cycle:int)->int:
 static func cycle(stamp:int)->int:
  return -1-stamp
 
-static func plan(port:int,stamp:int,family:String)->Dictionary:
+# One actual transmitter per region and cycle. Choosing a different family
+# or a richer station in a packet cannot change who commissioned the work.
+static func origin(region:int,tick:int)->Dictionary:
+ var ports:=R.PORT_CONTACT.filter(func(id):return R.CONTACTS[id].kind=="station" and R.CONTACTS[id].sector==region)
+ if ports.is_empty():return {}
+ var key:="signal/v1/%d/%d"%[region,tick]
+ var family:String=CALLS.keys()[(tick+pick("band/"+str(region),CALLS.size()))%CALLS.size()]
+ return {"port":ports[pick(key+"/port",ports.size())],"family":family}
+
+static func issued(order:Dictionary)->bool:
+ var from:=origin(R.CONTACTS[order.port].sector,cycle(order.slot))
+ return from.get("port")==order.port and from.get("family")==order.family
+
+# Unversioned callers and saved promises use the original price. DriftOrders
+# selects the commission revision explicitly when publishing a fresh call.
+static func plan(port:int,stamp:int,family:String,revision:=1)->Dictionary:
+ if stamp>=0 or family not in CALLS or revision not in [1,Radio.Rate.V2,Radio.Rate.REVISION]:return {}
+ if port not in R.PORT_CONTACT or R.CONTACTS[port].kind!="station":return {}
  var tick:=cycle(stamp)
  var key:="signal/v1/%d/%d/%s"%[port,tick,family]
  var origin:Dictionary=R.CONTACTS[port]
  var belt:=family=="assay"
  var sites:=[]
- for id in range(R.settled.size(),R.RAID_START):
+ for id:int in R.DRIFT_CONTACT:
   var site:Dictionary=R.CONTACTS[id]
   if site.sector==origin.sector and site.kind==("belt" if belt else "wreck"):sites.append(id)
  if sites.is_empty():return {}
@@ -77,6 +95,8 @@ static func plan(port:int,stamp:int,family:String)->Dictionary:
  var distance:float=origin.p.distance_to(contact.p)
  var seats:=1+pick(key+"/seats",2) if family=="rescue" else 0
  var sender:String=NAMES[pick(key+"/name",NAMES.size())] if family in ["rescue","power"] else "Unknown"
- return {"id":key,"family":family,"slot":stamp,"port":port,"target":target,"steps":steps,
-  "fee":27+ceili(distance/2000.)+seats*5+steps.size()*5,"seats":seats,"title":story[0],
+ var order:={"id":key,"family":family,"slot":stamp,"port":port,"target":target,"steps":steps,
+  "seats":seats,"title":story[0],
   "symbol":TOOLS[family],"distance":distance,"sender":sender,"message":story[1],"outcome":story[4]}
+ order.fee=Radio.local(order) if revision==1 else Radio.quote(order,revision).fee
+ return order

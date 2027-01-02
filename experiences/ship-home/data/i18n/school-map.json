@@ -71,6 +71,8 @@
   ["Sails in %s   ·   Flight %s   ·   Seats %d/%d","До вылета %s  ·  В пути %s  ·  Мест %d/%d","起飞倒计时 %s  ·  航程 %s  ·  空位 %d/%d","Sale en %s  ·  Vuelo %s  ·  Plazas %d/%d","Sai em %s  ·  Voo %s  ·  Vagas %d/%d","出発まで %s  ·  飛行 %s  ·  空席 %d/%d"],
   ["Walking map","Карта","步行地图","Mapa a pie","Mapa a pé","散策地図"],
   ["Atlas","Атлас","星图","Atlas","Atlas","アトラス"],
+  ["Ticket %s","Билет %s","船票 %s","Billete %s","Passagem %s","乗船券 %s"],
+  ["Accept and report back · %s","Приём и сдача · %s","接取和交付 · %s","Inicio y entrega · %s","Aceite e entrega · %s","受注と報告 · %s"],
   ["Jobs & ferry","Заказы и рейс","委托与渡船","Trabajo y ferry","Fretes e balsa","依頼と定期便"],
   ["Island tour","Экскурсия","环岛导览","Visita guiada","Visita à ilha","島の案内"],
   ["Jump network","Переходы между районами","跃迁航线","Red de saltos","Rede de saltos","跳躍航路"],
@@ -158,5 +160,10 @@
   ["No open jobs","Свободных заказов нет","暂无委托","Sin encargos libres","Sem serviços livres","募集中の依頼なし"],
   ["Check again next shift","Загляни в следующую смену","下一班再来看看","Vuelve en el próximo turno","Volte no próximo turno","次の当番の時間に確認"],
   ["Council","Совет","议事厅","Consejo","Conselho","評議会"],
-  ["Check your journal for work already taken. New offers depend on supplies and the next shift.","Принятые заказы ищи в журнале. Новые зависят от поставок и следующей смены.","已接委托可在日志中查看。新委托取决于供应和下一班次。","Consulta los encargos aceptados en el diario. Las nuevas ofertas dependen de los suministros y el turno.","Consulte os serviços aceitos no diário. As novas ofertas dependem dos suprimentos e do turno.","受けた依頼は日誌にある。次の当番や物資の状況に応じて新しい依頼が届く。"]
+  ["Check your journal for work already taken. New offers depend on supplies and the next shift.","Принятые заказы ищи в журнале. Новые зависят от поставок и следующей смены.","已接委托可在日志中查看。新委托取决于供应和下一班次。","Consulta los encargos aceptados en el diario. Las nuevas ofertas dependen de los suministros y el turno.","Consulte os serviços aceitos no diário. As novas ofertas dependem dos suprimentos e do turno.","受けた依頼は日誌にある。次の当番や物資の状況に応じて新しい依頼が届く。"],
+  ["Made %d parts","Изготовили деталей — %d","已制成 %d 个零件","Piezas fabricadas · %d","Peças fabricadas · %d","部品を%d個製造"],
+  ["Hull repaired","Корпус отремонтирован","船体已修复","Casco reparado","Casco reparado","船体の修理完了"],
+  ["Kit replaced","Комплект заменён","套件已更换","Equipo sustituido","Kit substituído","装備を交換しました"],
+  ["Shipment dispatched","Груз отправлен","货物已发运","Carga enviada","Carga enviada","出荷済み"],
+  ["The yard builds your first Wayfarer. The community covers it, along with your training.","Здесь собирают твой первый Wayfarer. Корабль и обучение оплачивает община.","船厂在这里建造你的第一艘 Wayfarer。造船和培训的费用都由社区承担。","Aquí construyen tu primer Wayfarer. La comunidad paga la nave y tu formación.","Aqui montam seu primeiro Wayfarer. A comunidade paga a nave e o seu treinamento.","最初のWayfarerはここで造られます。船と訓練の費用は共同体が負担します。"]
 ]

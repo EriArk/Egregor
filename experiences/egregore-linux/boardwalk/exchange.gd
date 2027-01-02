@@ -113,7 +113,13 @@ func refresh() -> void:
  elif not ready:note.text=t("Exchange unavailable") if feed.ready_manifest else t("Checking balance…")
  elif limit==0:
   note.text=t("%d cr eligible for exchange")%eligible
-  note.text+=t("\nStarter credits are for purchases only.") if feed.balance>eligible else t("\nTry a dispatch job, fishing or crafting to earn more credits.")
+  if feed.freight_support!=null and feed.freight_support>0:
+   if feed.starter_remaining!=null and feed.starter_remaining>0:
+    note.text+=t("\nStarter credits and freight supplements are for purchases only.")
+   else:note.text+=t("\nFreight supplements are for purchases only.")
+  elif feed.balance>eligible:note.text+=t("\nStarter credits are for purchases only.")
+  elif feed.payment_version==2:note.text+=t("\nTry a dispatch job to earn more credits.")
+  else:note.text+=t("\nTry a dispatch job, fishing or crafting to earn more credits.")
  else:
   note.text=t("%d cr eligible for exchange\nAfter exchange     %d cr")%[eligible,total-lots*quote.cost]
   if sparks>=0:note.text+=t("    ·    %d Sparks")%(sparks+lots*quote.sparks)

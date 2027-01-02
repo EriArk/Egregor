@@ -17,7 +17,7 @@ static func openings(v, rows: Array) -> void:
 	if book.order < 0:
 		var escort: Dictionary = fund.quote(owner,book,a,v.id,fund.ESCORT)
 		if not escort.is_empty():
-			var label := t("Escort · +%d cr") % escort.shares.captain if escort.funded else t("Escort · not funded")
+			var label := t("Escort · +%d cr") % escort.shares.captain if escort.funded else Lang.t("Escort on hold", "fare-paper")
 			rows.append(["escort",label,escort])
 		var volunteer: Dictionary = fund.quote(owner,book,a,v.id,fund.PERSONAL)
 		if not volunteer.is_empty():
@@ -44,7 +44,7 @@ static func reason(offer: Dictionary) -> String:
 	if offer.has("mandate"):
 		return offer.mandate
 	match offer.get("reason",""):
-		"fund": return t("Co-op short by %d cr") % offer.shortfall
+		"fund": return Lang.t("The co-op has paused this escort.", "fare-paper")
 		"credits": return t("You need %d cr more") % offer.shortfall
 		"pending_debit": return t("Finish the bank transfer first.")
 	return t("Terms changed. Check the new offer.")

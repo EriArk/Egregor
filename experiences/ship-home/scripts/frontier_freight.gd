@@ -7,7 +7,7 @@ const Plan=preload("atlas_region_plan.gd")
 const Lang=preload("game_language.gd")
 const Hold=preload("drift_hold.gd")
 const Fares=preload("fares/frontier_fares.gd")
-const Receipt=preload("fares/receipt.gd")
+const Pickup=preload("fares/freight_pickup.gd")
 const PERIOD:=480
 const KEEP:=24
 const ACTIVE:="frontier/waybill"
@@ -127,7 +127,7 @@ func restore(book,sites:Dictionary,data:Variant)->bool:
 static func _read_rate(book,sites:Dictionary,id:int,serial:Variant,accepted:Variant,slip:Variant)->Dictionary:
  if not Fares._amount(serial) or serial<1 or not Fares._amount(accepted,Fares.LIMIT-PERIOD):return {}
  if not book.Yards.valid_site(book,sites,id):return {}
- var q:=Fares.read(book,id,"freight",slip)
+ var q:=Pickup.read(book,id,slip)
  if q.is_empty() or q.goods_value!=null or q.pay<=0:return {}
  return {"source":id,"receiver":q.route.receiver,"good":q.route.sku,"fee":q.pay,
   "serial":int(serial),"accepted":int(accepted),"rate":q,"slip":q.inputs+[q.total]}
@@ -166,7 +166,8 @@ func valid_region(region:Dictionary,deadlines:Dictionary,owner:String)->bool:
  return state.held==expected.held and state.seal==expected.seal
 
 static func good(book,row:Dictionary)->String:
- return book.t(Hold.GOODS[row.good][0])
+ var label:String=book.t(Hold.GOODS[row.good][0])
+ return "%s × %d"%[label,row.rate.route.units] if row.has("rate") else label
 
 func tip(book,row:Dictionary,aboard:bool)->String:
  var target:int=row.receiver if aboard else row.source
@@ -177,19 +178,10 @@ func card(book,row:Dictionary,done:bool)->Dictionary:
  var finish:String=book.address(row.receiver)
  var product:=good(book,row)
  var steps:=[[t("Collect at %s")%origin,done or loaded],[t("Deliver to %s")%finish,done]]
- var note:=""
- var terms:=PackedStringArray()
- if row.has("rate"):
-  var q:Dictionary=row.rate
-  terms.append(Receipt.name_of(q.route,row.serial))
-  terms.append(Receipt.duration(q.route))
-  terms.append(Receipt.bonuses(q.parts))
-  note=rate_text("Est. loading %d + fuel %d  ·  Net %d cr")%[q.parts.loading,q.parts.fuel,q.net]
-  note+="\n"+(rate_text("Paid  ·  Balance then %d cr")%row.balance if done else rate_text("Fee reserved  ·  No time limit"))
  return {"key":ledger(row.source,row.at) if done else ACTIVE,"waybill":true,
   "title":t("Pier freight")+"   ·   "+product,"art":"yard","goal":-1,"pay":row.fee,
   "tip":t("Received at %s")%finish if done else tip(book,row,loaded),
-  "steps":steps,"waybill_terms":terms,"drop":"","locked":note,"origin":origin,"endpoint":finish}
+  "steps":steps,"drop":"","locked":"","origin":origin,"endpoint":finish}
 
 func append_pages(book,out:Array,history:bool)->void:
  if history:
@@ -210,43 +202,64 @@ func wait_for(ship,source:int)->int:
    break
  return maxi(0,due-ship.flight.avionics.world.now)
 
-func _listing(v)->Dictionary:
+# The selected job can stay open across a dispatch rotation. At confirmation
+# verify that exact village, its actual receiver, the rate and the free till.
+func _candidate(v,source:int)->Dictionary:
  if not bill.is_empty():return {}
- var trip=v.ship.flight.expedition
- var book=v.ship.store.frontier
- if v.entry.kind=="station":
-  # Rotate the selected source after each local freight window.
-  var stations:Array[int]=[]
-  for i in trip.plan.echoes.size():
-   if trip.plan.echoes[i].kind=="island" and book.serviced(trip.plan,i) and not wait_for(v.ship,book.site(trip.region,i)):
-    stations.append(i)
-  if stations.is_empty():return {}
-  var j:=floori(v.ship.flight.avionics.world.now/float(PERIOD))%stations.size()
-  return proposal(book,trip.chart,trip.plan,stations[j])
- if v.entry.kind=="island" and v.level()==2 and not wait_for(v.ship,v.id):
-  return proposal(book,trip.chart,trip.plan,trip.selected)
- return {}
-
-func offer(v)->Dictionary:
- var row:=_listing(v)
- if row.is_empty():return {}
  var store=v.ship.store
  var book=store.frontier
  var a=v.ship.flight.avionics
  var world=a.world
- # Only the Director with a persisted, balanced pier account can issue v1.
- if world==null or "pier_freight" not in world:return {}
- if escrow(world.pier_freight,world.now)<0:return {}
+ if world==null or "pier_freight" not in world or not world.ports.has(str(book.TARIFF)):return {}
+ if escrow(world.pier_freight,world.now)<0 or world.now>Fares.LIMIT-PERIOD:return {}
  var serial:=int(world.pier_freight.get("serial",0))+1
- if serial>Fares.LIMIT or world.now>Fares.LIMIT-PERIOD:return {}
- var q:=Fares.quote(book,a,row.source,"freight",{"collect":v.entry.kind=="station"})
- if q.is_empty() or q.route.receiver!=row.receiver or q.route.sku!=row.good:return {}
- row.fee=q.pay
- row.rate=q
- row.serial=serial
- row.owner=store.owner
- row.funded=Fares.dispatch_funds(book,world)>=q.pay
- return row
+ if serial>Fares.LIMIT or not book.Yards.valid_site(book,book.sites,source) or wait_for(v.ship,source):return {}
+ var collect:bool=v.entry.kind=="station"
+ if collect:
+  if book.Yards.source(book,source)!=v.id:return {}
+ elif v.entry.kind!="island" or v.level()!=2 or source!=v.id:return {}
+ var q:=Pickup.quote(book,a,source,collect)
+ if q.is_empty() or q.route.source!=source or (collect and q.route.receiver!=v.id):return {}
+ if not Fares._amount(world.captain_credits,Fares.LIMIT-q.pay):return {}
+ return {"source":source,"receiver":q.route.receiver,"good":q.route.sku,"fee":q.pay,"rate":q,
+  "serial":serial,"owner":store.owner,"funded":world.new_work_budget(book.TARIFF)>=q.pay}
+
+# Keep a short local run alongside a longer pickup. An expensive job must
+# not hide an affordable one. Do not expand the entire Atlas into quotes.
+func _offers(v)->Array[Dictionary]:
+ var offers:Array[Dictionary]=[]
+ if not bill.is_empty():return offers
+ if v.entry.kind!="station":
+  var direct:=_candidate(v,v.id)
+  if not direct.is_empty():offers.append(direct)
+  return offers
+ var trip=v.ship.flight.expedition
+ var book=v.ship.store.frontier
+ var local:Array[int]=[]
+ var remote:Array[int]=[]
+ for i in trip.plan.echoes.size():
+  var id:int=book.site(trip.region,i)
+  if trip.plan.echoes[i].kind=="island" and book.serviced(trip.plan,i) and not wait_for(v.ship,id):
+   local.append(id)
+ for id:int in book.sites:
+  if book.sites[id]==8 and book.Yards.source(book,id)==v.id and not wait_for(v.ship,id):
+   remote.append(id)
+ var rotation:=floori(v.ship.flight.avionics.world.now/float(PERIOD))
+ for group:Array in [remote,local]:
+  var choice:={}
+  for i in group.size():
+   var row:=_candidate(v,group[(rotation+i)%group.size()])
+   if row.is_empty():continue
+   if choice.is_empty() or row.fee<choice.fee:choice=row
+   if row.funded:break
+   if group==remote and i>=2:break
+  if not choice.is_empty():offers.append(choice)
+ if offers.size()==2 and offers[1].funded and (not offers[0].funded or needs_fuel(v,offers[0])):offers.reverse()
+ return offers
+
+func offer(v)->Dictionary:
+ var offers:=_offers(v)
+ return {} if offers.is_empty() else offers[0]
 
 # A menu shows the exact destination and reward. Rebuild the offer at the
 # moment of confirmation too. A changed listing cannot silently replace it.
@@ -260,11 +273,10 @@ func rows(v,out:Array,desk:String)->void:
   elif v.id==bill.receiver:
    out.append(["unload",t("Hand over the crate")+"   ·   +"+book.t("%d cr")%bill.fee,shown] if loaded else ["decline",t("Withdraw from the run"),shown])
   return
- var quote:=offer(v)
- if quote.is_empty():return
- var label:=rate_text("Freight +%d  ·  Net ~%d")%[quote.fee,quote.rate.net]
- if not quote.funded:label=rate_text("Freight · Port needs %d cr")%quote.fee
- out.append(["consign",label,quote])
+ for quote in _offers(v):
+  var label:=t("Distant freight · +%d cr" if quote.rate.route.jumps else "Local freight · +%d cr")%quote.fee
+  if not quote.funded:label=t("Freight on hold")
+  out.append(["consign",label,quote])
 
 static func sound(action:String,aboard:bool)->String:
  match action:
@@ -274,25 +286,45 @@ static func sound(action:String,aboard:bool)->String:
   "decline","return_case":return "pier_retract"
  return ""
 
+# Text for the existing exchange inspector, from the displayed or signed
+# waybill only. Its cargo is supplied by the village, with no pilot deposit.
+func paper(book,ticket:Dictionary,action:String)->Dictionary:
+ var funded:bool=ticket.get("funded",true)
+ var closing:=action in ["decline","return_case"]
+ var instruction:=t("Take the crate to the exchange at %s.")%book.address(ticket.receiver)
+ var amount:=rate_text("Port pays  +%d cr")%ticket.fee
+ if action=="consign" and ticket.rate.route.collect:
+  instruction=t("Pick up the crate at the village office on %s and bring it back here.")%book.address(ticket.source)
+ if action=="unload":instruction=t("Hand over the crate for your reward.")
+ if not funded:
+  instruction=t("The exchange has put this job on hold.")
+  amount=t("Freight on hold")
+ elif closing:
+  instruction=t("Return the crate without pay" if action=="return_case" else "Cancel the run without pay")
+  amount=t("No reward")
+ return {"cargo":good(book,ticket),"instruction":instruction,"amount":amount,"warning":not funded or closing}
+
 func counter_hint(v,quote:Dictionary)->String:
  var book=v.ship.store.frontier
- if not quote.get("funded",true):return rate_text("Port short of funds · Retry later (%d cr)")%quote.fee
+ if not quote.get("funded",true):return t("The exchange has put this job on hold.")
  if not v.ship.flight.avionics.world.devices.online():return t("Install the compression module on the lower deck first.")
- if quote.has("slip"):return tip(book,quote,loaded)
- return rate_text("The port provides the cargo")
+ if needs_fuel(v,quote):return t("Refuel in the home network before pickup.")
+ return ""
 
 func details(v,item:Array)->String:
  var book=v.ship.store.frontier
  var quote:Dictionary=item[2]
- var path:String=book.address(quote.source)+" → "+book.address(quote.receiver)
- if item[0]=="consign" and quote.has("rate") and quote.rate.route.collect:
-  path=book.address(quote.receiver)+" → "+book.address(quote.source)+" → "+book.SLOTS[quote.receiver%6]
- var line:String=good(book,quote)+"  "+path
- if quote.has("rate"):
-  var q:Dictionary=quote.rate
-  line+=" · "+rate_text("%d s")%q.route.seconds
-  if q.parts.shortage:line+=" · "+rate_text("Maps +%d")%q.parts.shortage
- return line
+ return good(book,quote)+"  "+book.address(quote.source)+" → "+book.address(quote.receiver)
+
+# A stamped leg already has a ticket. Count the drive charge once per
+# destination, not once per hop. A return to the home network stays free.
+static func needs_fuel(v,quote:Dictionary)->bool:
+ if not quote.has("rate") or quote.has("slip") or not quote.rate.route.jumps:return false
+ var book=v.ship.store.frontier
+ var a=v.ship.flight.avionics
+ var jumps:=int(not book.paid_for(floori(quote.receiver/6.)))
+ if quote.rate.route.collect and not book.paid_for(floori(quote.source/6.)):jumps+=1
+ return a.fuel<jumps*a.JUMP_COST
 
 func _matches(book)->bool:
  if bill.is_empty():return not loaded
@@ -332,12 +364,13 @@ func change(ship,action:String,quote:Dictionary)->String:
  var held:=int(account.get("held",0))
  match action:
   "consign":
-   var current:=offer(v)
+   if not Fares._amount(quote.get("source"),book.LIMIT-1):return error
+   var current:=_candidate(v,int(quote.source))
    if current.is_empty():return error
-   if not current.funded:return rate_text("Port short of funds · Retry later (%d cr)")%current.fee
+   if not current.funded:return t("The exchange has put this job on hold.")
    if quote!=current:return rate_text("Terms changed. Check the new offer.")
-   if (town and current.source!=v.id) or (office_here and current.receiver!=v.id):return error
-   var slip:=Fares.agree(book,a,current.source,"freight",current.rate,Fares.dispatch_funds(book,world),{"collect":office_here})
+   if needs_fuel(v,current):return t("Refuel in the home network before pickup.")
+   var slip:=Pickup.agree(book,a,current,world.new_work_budget(book.TARIFF))
    if slip.is_empty():return error
    serial=current.serial
    var agreed:=_read_rate(book,book.sites,current.source,serial,world.now,slip)

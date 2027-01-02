@@ -12,6 +12,7 @@ const CAST=[{},{"id":"office/operations","model":"Kimono_Female"},
 var selected:=0
 var counts:=[0,0,0,0]
 var office_focus:Dictionary={}
+var _dispatch:Dictionary={}
 
 func filter(group:int) -> void:
  if group==selected or counts[group]==0:return
@@ -77,50 +78,71 @@ func submit_freight(shown:Dictionary):
  if not pc.use_shared_freight() or not feed.ready_manifest or feed.writing or feed.site!=pc.freight_port():return
  var lot:Dictionary=pc.freight.manifest()
  if lot.is_empty():lot=pc.freight.shared_offer()
- if shown!=lot or lot.is_empty() or pc.freight_port()!=pc.freight.destination(lot):
-  pc.refresh();pc.notice.text="Shipment changed. Check the current offer.";return
- feed.submit({"freight_op":["reserve","load","deliver"][lot.stage],"lot":lot.id,"fee":lot.fee,"attempt":lot.attempt},pc.freight_port())
+ var site:int=pc.freight_port()
+ if shown!=lot or lot.is_empty() or site!=(pc.Quay.booking_site(lot,site) if lot.stage==0 else pc.freight.destination(lot)):
+  pc.refresh();pc.notice.text=pc.Quay.t(pc,"Listing changed");return
+ feed.submit({"freight_op":["reserve","load","deliver"][lot.stage],"lot":lot.id,"fee":lot.fee,"attempt":lot.attempt,"shipment":lot},pc.freight_port())
+
+func _card(event:Dictionary)->bool:
+ return event.code=="ready" and (pc.freight.starting() or pc.Quay.collection(event.lot,event.site))
 
 func refresh_carrier():
  if pc.items.is_empty():return
  var row:Dictionary=pc.items[pc.index]
- # While the dispatcher confirms a booking, never replace its button with
- # another offer. Once confirmed, follow the same lot even if the sort changed.
- if not pc.captain_freight.ready_manifest or pc.captain_freight.writing:
-  if row.id=="native-freight" and row.has("shipment"):pc.draw_selection()
+ var old_slot:int=pc.index
+ # A pending command keeps its disabled button. Even with equal balances
+ # and no active freight, the observed carrier or local lot may have changed.
+ if pc.captain_freight.writing and row.has("shipment"):
+  if row.id=="native-freight":pc.draw_selection()
   return
- var held:Dictionary=pc.freight.manifest()
- if held.is_empty() and pc.freight.starting():held=pc.freight.shared_offer()
+ var event:Dictionary=pc.Quay.describe(pc)
+ if row.id=="orbit-job" and not row.active and _dispatch==event:return
+ var held:Dictionary=pc.freight.manifest() if event.code=="held" else {}
+ if _card(event):held=event.lot
  var carrier:int=pc.items.find_custom(func(item):return item.id=="native-freight")
- if pc.atlas_count.text==pc.wallet.caption() and (carrier<0 or pc.items[carrier].get("shipment",{})==held) and pc.freight.paid.is_empty():
+ if _dispatch==event and pc.atlas_count.text==pc.wallet.caption() and (carrier<0 or pc.items[carrier].get("shipment",{})==held) and pc.freight.paid.is_empty():
   if row.id=="native-freight":pc.draw_selection()
   return
  pc.refresh()
  if not pc.freight.paid.is_empty():return
+ if row.id=="native-freight" and row.get("shipment",{}).get("stage")==0 and event.code!="held":
+  pc.Quay.restore_offer(pc,row,old_slot)
+  return
  var slot:int=pc.items.find_custom(func(item):return item.id==row.id and item.get("id_check")==row.get("id_check") and item.get("lot")==row.get("lot"))
  if slot>=0:pc.select(slot)
+ elif row.has("quay_op") and not pc.items.is_empty():pc.select(mini(old_slot,pc.items.size()-1))
+
+static func _office(family:String) -> int:
+ if family=="mining":return 3
+ return 2 if family in ["assay","recorder"] else 1
 
 func populate(site:int) -> void:
  var w=pc.ship.flight.avionics.world
  var book=w.orbital
  pc.order_watch=int(w.now/w.Orders.SHIFT)
  if book.job.is_empty():
-  for offer in book.offers(w,site):
+  for offer in book.board_offers(w,site):
    Board.add_work(pc,offer,false)
-   pc.items.back().office=2 if offer.family in ["assay","recorder"] else 1
+   pc.items.back().office=_office(offer.family)
  elif book.job.port==site and not pc.visiting():
   Board.accepted(pc)
-  label_rows(0,2 if book.job.family in ["assay","recorder"] else 1,"radio")
+  label_rows(0,_office(book.job.family),"radio")
  research(site)
  var start:int=pc.items.size()
+ _dispatch={}
  if pc.use_shared_freight() and not pc.visiting():
-  pc.add_entry("Carrier contracts","Regional freight","Check funded lots with the carrier network.","native-freight")
-  var cargo:Dictionary=pc.freight.manifest()
-  if cargo.is_empty() and pc.freight.starting():cargo=pc.freight.shared_offer()
+  _dispatch=pc.Quay.describe(pc)
+  pc.add_entry(_dispatch.title,pc.Quay.label(pc,"freight"),_dispatch.reason,"native-freight")
+  var cargo:Dictionary=pc.freight.manifest() if _dispatch.code=="held" else {}
+  if _card(_dispatch):cargo=_dispatch.lot
   if not cargo.is_empty():
    pc.items.back().shipment=cargo
+   pc.items.back().quay_scope=_dispatch.scope
    pc.items.back().name="Carrier · "+cargo.cargo
  elif not pc.use_shared_freight() and (not pc.visiting() or w.cargo_contract()==""):pc.add_freight_orders(w)
+ if not pc.ship.crew.bridge.guest and site==(pc.local_port() if pc.visiting() else pc.freight_port()):
+  if _dispatch.is_empty():_dispatch=pc.Quay.describe(pc)
+  pc.items.append_array(pc.Quay.rows(pc,_dispatch))
  if w.Service.station(site) and not pc.visiting():
   pc.add_entry("Passenger lounge","Departures","Review groups waiting for a flight at this station.","lounge")
   pc.items.back().symbol="user"
@@ -128,18 +150,23 @@ func populate(site:int) -> void:
  if not pc.ship.crew.bridge.guest and site in [w.Ticket.ORCHARD,w.Ticket.COUNCIL]:
   pc.PassageDesk.offer(pc,w)
  if site in w.Line.PORTS:pc.TransitDesk.offer(pc)
- if selected in [0,3]:pc.freight.promote(pc.items)
+ if selected in [0,3]:
+  # Surface paid work before blocked freight. The guide still has final priority.
+  if _dispatch.get("code") not in ["ready","held"]:
+   var shift:int=pc.items.find_custom(func(row):return row.get("quay_op")=="shift" and row.quay_terms.pay>0)
+   if shift>0:pc.items.push_front(pc.items.pop_at(shift))
+  pc.freight.promote(pc.items)
  var offered:Array=pc.items.duplicate()
  counts.fill(0);counts[0]=offered.size()
  for row in offered:counts[row.office]+=1
  if counts[selected]==0 and pc.desk_key!="ray_atlas":selected=0
  if selected:pc.items.assign(offered.filter(func(row):return row.office==selected))
  pc.atlas_count.text=pc.wallet.caption()
- pc.latest_label.text=w.R.CONTACTS[site].name+"   /   "+("All offices" if not selected else DESKS[selected])
+ pc.latest_label.text=pc.Quay.place(pc,site)+"   /   "+("All offices" if not selected else DESKS[selected])
  if selected:
   var known:=false
   for receipt in book.receipts.values():
-   var office:=2 if receipt.family in ["assay","recorder"] else 1
+   var office:=_office(receipt.family)
    if office==selected and receipt.port==site:known=true
   if selected==3:known=known or w.record.worked_at(site) or w.deliveries.any(func(r):return r.dest==site or r.source==site)
   pc.latest_label.text+="   ·   "+("Returning pilot" if known else "First contract")

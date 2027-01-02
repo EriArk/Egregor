@@ -9,6 +9,7 @@ const WRECK:="magnetite"
 var sites:Array[Dictionary]=[]
 const G=preload("drift_generator.gd")
 const Rescue=preload("siskin/rescue.gd")
+const Words=preload("eva_words.gd")
 var home
 var zone:Dictionary={}
 var centre:=Vector3.ZERO
@@ -51,12 +52,11 @@ func update(at:Vector3) -> void:
   room="";exit_point=f.to_global(centre+G.ENTRY+Vector3.BACK*6.)
   detail.update(self,at,cell)
   return
- room="Deck %d   /   %s"%[cell.y+1,zone.plan.rooms[cell]]
- if detail.rescue and is_instance_valid(model):room=Rescue.t("Deck %d   /   %s")%[cell.y+1,model.room_name(cell)]
+ var bay_name:String=model.room_name(cell) if detail.rescue and is_instance_valid(model) else Words.bay(zone.plan.rooms[cell])
+ room=Rescue.t("Deck %d   /   %s")%[cell.y+1,bay_name]
  var parent:Vector3i=zone.plan.route[cell]
  var next:=G.ENTRY+Vector3(parent)*G.STEP
- exit_label="Down" if parent.y<cell.y else ("Up" if parent.y>cell.y else "Exit")
- if detail.rescue:exit_label=Rescue.t(exit_label)
+ exit_label=Rescue.t("Down" if parent.y<cell.y else ("Up" if parent.y>cell.y else "Exit"))
  if cell==Vector3i.ZERO:next+=Vector3.BACK*8.
  exit_point=f.to_global(centre+next)
  detail.update(self,at,cell)
@@ -87,7 +87,7 @@ func attach_courier(f,a) -> bool:
 
 func attach_zone(f,a) -> bool:
  if attach_courier(f,a):return true
- for id in range(f.Regions.settled.size(),f.Regions.RAID_START):
+ for id:int in f.Regions.DRIFT_CONTACT:
   var row:Dictionary=a.CATALOG[id]
   if row.sector!=a.sector or a.range_to(id)>218.:continue
   zone=row;centre=a.position_of(id);model=a.bodies.get(id)

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "station_counter.gd"
+const Proceeds=preload("haul/proceeds.gd")
 const Traits = preload("res://scripts/pilot_traits/effects.gd")
 ## The directory only links to orders. The warehouse owns the handover,
 ## and yard bids are for loose salvage in the ship's hold alone.
@@ -159,6 +160,7 @@ func freight_labels(row:Dictionary)->PackedStringArray:
   var f:Dictionary=row.get("freight_preview",row.get("shipment",{}))
   var state:String=row.measure
   var tag:=freight_text(caption(t(state)))
+  if row.get("shipment",{}).get("stage")==0:tag=Proceeds.cash(pc,row.shipment,row.get("haul_estimate",{}))
   return PackedStringArray([shipment_title(row),"%s   × %d"%[freight_cargo(f.cargo),f.units],tag])
  if row.id=="stock":
   return PackedStringArray([t("Warehouse stock"),pc.ship.training.trip.payday.stock_label(row.measure),""])
@@ -415,30 +417,31 @@ func freight_message()->String:
   var amount:=message.trim_prefix("Delivered · +").trim_suffix(" credits")
   if amount.is_valid_int():return t("Paid  ·  +%d cr")%amount.to_int()
  if message=="Cargo offline · Install the compression module on the lower deck.":return Ports.t(message)
+ match message:
+  "Issuer unavailable":return freight_text("The customer is offline.")
+  "Supplier has insufficient free stock":return freight_text("Waiting for cargo at the warehouse.")
+  "Quote does not cover the goods and carriage","Issuer cannot fund this lot":return freight_text("The customer hasn’t confirmed payment yet.")
+  "Port working capital unavailable":return freight_text("The port can’t pay for another run yet.")
+  "Regional freight budget unavailable":return freight_text("The region can’t fund another run yet.")
+  "No round trip between the freight ports":return freight_text("There’s no return route between these ports.")
  return freight_text(message)
 
 func freight_note(fallback:=""):
  if message.is_empty():note(fallback);return
  P.lines(self,Rect2(780,474,401,54 if pc.action.visible else 110),freight_message(),18,RUST if pc.action.visible and pc.action.disabled else P.MUTED)
 
-# The fee is already reserved by the buyer. Quote only the fuel used
-# from pickup to delivery, never a top-up, reserve or positioning flight.
-static func loaded_leg(flight,order:Dictionary)->Dictionary:
- var a=flight.avionics
- if order.source not in a.Regions.BERTH_CONTACT or order.dest not in a.Regions.BERTH_CONTACT:return {}
- var step:Dictionary=a.itinerary.leg(flight,order.source,order.dest)
- if step.is_empty() or step.need>a.TANK:return {}
- var fuel:=preload("ship_service/bill.gd").fuel_price(0.,step.burn)
- return {"fuel":fuel,"net":int(order.fee)-fuel}
 
 func shipment(_w,row:Dictionary):
  var f:Dictionary=row.get("shipment",lot)
  var kind:int=lot.get("kind",3)
  var stage:int=f.get("stage",-1)
  heading("%s   × %d"%[freight_cargo(f.cargo),f.units],product_icon(kind,f.cargo) if not lot.is_empty() else "cargo",TINTS[kind],INKS[kind])
- draw_dashed_line(Vector2(805,224),Vector2(805,306),P.SEA,3.,6.)
+ # Leave the hauler button and the full warning area separate.
+ var top:=210 if stage==0 else 224
+ var gap:=58 if stage==0 else 82
+ draw_dashed_line(Vector2(805,top),Vector2(805,top+gap),P.SEA,3.,6.)
  for i in 2:
-  var y:=224+i*82
+  var y:=top+i*gap
   var here:bool=(f.source if i==0 else f.dest)==pc.freight_port()
   draw_circle(Vector2(805,y),20,P.SOFT if i==0 else P.BLUE,true,-1,true)
   S.Icons.draw(self,"cargo" if i==0 else "pin",Vector2(805,y),25,P.HEAD if i==0 else OCEAN)
@@ -446,40 +449,38 @@ func shipment(_w,row:Dictionary):
   var step:String=("Origin" if i==0 else "Received") if complete else ("Loaded" if stage==2 else "Pick up") if i==0 else "Deliver"
   P.print_at(self,Vector2(843,y-7),t(step)+("   ·   "+t("Here") if here else ""),323,17,P.MUTED)
   P.print_at(self,Vector2(843,y+21),port_name(f.source if i==0 else f.dest),338,24,INK)
- divider(346)
+ divider(304 if stage==0 else 346)
  if not f.has("fee"):
   var carrier:String=Words.t("Your ship","ferries") if f.carrier=="Your ship" else f.carrier
   heading_line(373,caption("Delivered by"),carrier,P.SOFT,P.HEAD)
   freight_note(caption("Signed receipt"));return
  var mine:=stage>=0
- heading_line(360,t("Paid" if stage==3 else "Your pay on delivery" if mine else "Carrier fee"),("+" if mine else "")+t("%d cr")%f.fee,P.SOFT,P.HEAD)
+ var amount:="+"+Proceeds.cash(pc,f,row.get("haul_estimate",{})) if mine else t("%d cr")%f.fee
+ if stage==3:amount=pc.figures.text
+ heading_line(314 if stage==0 else 360,t("Paid" if stage==3 else "Your pay on delivery" if mine else "Carrier fee"),amount,P.SOFT,P.HEAD)
  var chapter=pc.ship.training.trip.payday
  if chapter.first_order(f) and stage==3 and chapter.shipment_here(f.dest) and chapter.name_for(f.dest)!="":
   centered(980,451,t("%s signed for your shipment.")%chapter.name_for(f.dest),398,18,P.MUTED)
   P.lines(self,Rect2(780,474,401,54),chapter.received_note(f.dest),18,P.HEAD)
   return
+ if stage==3:return
+ if stage==0:
+  var note_text:String=pc.brief.conditions(row)
+  var alert:=freight_message() if not message.is_empty() and not pc.cargo_required(row) else ""
+  if not alert.is_empty() and not note_text.contains(alert):note_text=alert+"\n"+note_text
+  P.lines(self,Rect2(780,374,401,96 if pc.collection_button.visible else 155),note_text,18,P.DARK,800,HORIZONTAL_ALIGNMENT_CENTER)
+  return
  var who:=""
- if stage==0:who="Freight   ·   "+("Loads on acceptance" if not f.shared and pc.freight_port()==f.source else "Reserve for pickup")
- elif stage==1:who="Reserved   ·   Awaiting pickup"
+ if stage==1:who="Reserved   ·   Awaiting pickup"
  elif stage==2:who="Cargo secured"
  if not mine:who=caption("Carrier   ·   %s")%lot.carrier if row.has("carrier") else caption("You already have a freight order.")
- # The hauler button occupies the usual note slot. Leave two full lines
- # between the price and that button, even with the hold offline.
  var notice_here:bool=message!="" and pc.collection_button.visible
  var words:=freight_message() if notice_here else t(who)
  var tone:Color=RUST if notice_here and pc.action.disabled else P.MUTED
- if stage==0 and not notice_here:
-  var route:=loaded_leg(pc.ship.flight,f)
-  if not route.is_empty():
-   var estimate:=t("Fuel ≈ %d · Net ≈ %d cr")%[route.fuel,route.net]
-   if pc.collection_button.visible or not message.is_empty():
-    words+="\n"+estimate
-   else:
-    centered(980,504,estimate,398,18,RUST if route.net<0 else P.HEAD)
  if P.face(800).get_string_size(words,0,-1,18).x>398 or words.contains("\n"):
   P.lines(self,Rect2(780,418,401,54),words,18,tone,800,HORIZONTAL_ALIGNMENT_CENTER)
  else:centered(980,451,words,398,18,tone)
- if pc.collection_button.visible or (stage==3 and message.ends_with(pc.atlas_count.text)):return
+ if pc.collection_button.visible:return
  var tip:=""
  if stage==1 and pc.freight_port()==f.source:tip="Load before departure."
  elif stage==2 and pc.freight_port()==f.dest:tip="Unload to collect payment."

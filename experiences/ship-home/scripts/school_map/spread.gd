@@ -133,9 +133,12 @@ func _list(c: Control, rows: Array, small: bool) -> void:
 			var price: String = row.get("price", "")
 			var start := box.position + Vector2(68, 3)
 			var end := box.end.x - 16
-			_text(c, Rect2(start, Vector2(end - start.x - (103 if not price.is_empty() else 0), 30)), row.title, 23, P.INK, 1, 950)
+			var amount := 0.0
 			if not price.is_empty():
-				_text(c, Rect2(end - 100, start.y, 100, 30), price, 20, P.HEAD, 1, 950, HORIZONTAL_ALIGNMENT_RIGHT)
+				amount = clampf(ceilf(P.face(950).get_string_size(price, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x) + 4.0, 94.0, 198.0)
+			_text(c, Rect2(start, Vector2(end - start.x - amount - 8, 30)), row.title, 23, P.INK, 1, 950)
+			if not price.is_empty():
+				_text(c, Rect2(end - amount, start.y, amount, 30), price, 20, P.MUTED if row.kind == "ferry" else P.HEAD, 1, 950, HORIZONTAL_ALIGNMENT_RIGHT)
 			elif row.get("done", false):
 				P.Icons.draw(c, "shield", Vector2(end - 13, start.y + 15), 21, P.SEA)
 			_text(c, Rect2(start + Vector2.DOWN * 30, Vector2(end - start.x, 27)), row.measure, 19, P.MUTED, 1, 850)
@@ -194,7 +197,15 @@ func _inspector(c: Control, row: Dictionary, small: bool) -> void:
 		_text(c, Rect2(780, 266, 401, 152), row.summary, 23, P.INK, 6, 800)
 		c.draw_line(Vector2(780, 425), Vector2(1181, 425), P.RULE, 1.5)
 		var note: String = row.get("detail_note", row.measure) if _state.expanded else row.measure
-		_text(c, Rect2(780, 432, 401, 91), note, 21, P.HEAD, 3)
+		var warning := false
+		if row.kind=="offer":
+			var job: Dictionary = row.packet
+			warning = not job.blocker.is_empty()
+			if warning:note = job.blocker
+			elif job.kind in ["survey", "orbit"]:note = W.t("Accept and report back · %s") % W.contact(job.source)
+			elif job.kind=="charter":note = job.requirements
+			else:note = ""
+		_text(c, Rect2(780, 432, 401, 91), note, 21, P.ROSE if warning else P.HEAD, 3)
 	var ink := P.command(c, P.ACTION, true, _state.focus == "action", _state.hot == "action",
 			_state.pressed == "action", false, _state.disabled)
 	_text(c, P.ACTION.grow_individual(-14, 0, -14, 0), _state.verb, 22, ink, 1, 950, HORIZONTAL_ALIGNMENT_CENTER)

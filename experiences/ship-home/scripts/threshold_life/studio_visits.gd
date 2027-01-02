@@ -8,6 +8,11 @@ const Site = Company.Rounds.Site
 const PREFIX := "resident/"
 const REACH := 1.8
 const VISITS := {
+	"kite": {
+		"place":"court", "actions":["practice"], "name":"Kite",
+		"title":"Kite · Cadet",
+		"pages":["I jumped too soon last time. Gold ring first, then fasten the suit. Then we jump!"]
+	},
 	"coil": {
 		"place":"studios", "actions":["fit","check"], "name":"Coil",
 		"title":"Coil · Simulator technician",
@@ -40,6 +45,9 @@ static func _speaker(company: Company, id: String) -> Company.Wanderer:
 static func _distance(body: Node3D, feet: Vector3, place: String) -> float:
 	var local := body.get_parent_node_3d().to_local(feet)
 	if absf(local.y-body.position.y) >= .76:
+		return INF
+	# Talk from the pupil's side. Keep the entire approach to the fitting ring free.
+	if place == "court" and local.z > body.position.z:
 		return INF
 	if place == "studios":
 		# Keep the long boarding aisle free of prompts, and never reach

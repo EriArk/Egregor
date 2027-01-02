@@ -21,7 +21,7 @@ static func keep_reed(w, flight = null) -> bool:
 static func arrive(w, flight, contact: int) -> int:
 	var prior: int = w.Line.escrow(w.expedition.get("prior", {}))
 	var kept: bool = w.Trip.recall(w, flight)
-	w.Ticket.land(w, contact)
+	w.Ticket.land(w, contact, true)
 	if kept:
 		return prior
 	var refund: int = w.Line.escrow(w.passage)

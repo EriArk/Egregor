@@ -1,0 +1,23 @@
+[
+ ["Faster · cruise ≈%s · %s fuel","Круиз быстрее ≈%s · %s топлива","巡航更快 ≈%s · 耗油 %s","Crucero ≈%s · %s de combustible","Cruzeiro ≈%s · %s de combustível","巡航が速い 約%s · 燃料%s"],
+ ["Cruise ≈%s · %s fuel","Круиз ≈%s · %s топлива","巡航 ≈%s · 耗油 %s","Crucero ≈%s · %s de combustible","Cruzeiro ≈%s · %s de combustível","巡航 約%s · 燃料%s"],
+ ["Normal ≈%s · 0 fuel","Тягой ≈%s · без топлива","常速 ≈%s · 不耗油","Normal ≈%s · consumo 0","Normal ≈%s · consumo 0","通常 約%s · 燃料不要"],
+ ["Exit cruise\nBrake at 1 km from pad 33","Выйти из круиза\nТормози за 1 км до площадки 33","退出巡航\n距33号坪 1 公里时制动","Salir del crucero\nFrena a 1 km de la pista 33","Sair do cruzeiro\nFreie a 1 km da plataforma 33","巡航を解除\n33番の1 km手前でブレーキ"],
+ ["Apply thrust · %s exits cruise","Дай тягу · выход из круиза %s","加速 · 按 %s 退出巡航","Acelera · %s para salir del crucero","Acelere · %s sai do cruzeiro","加速 · %sで巡航を解除"],
+ ["Brake to 22 m/s · pad 33 ahead","Тормози до 22 м/с\nВпереди площадка 33","减速至 22 米/秒 · 前方33号坪","Frena hasta 22 m/s\nPista 33 al frente","Reduza para 22 m/s\nPlataforma 33 à frente","33番の手前で22 m/sまで減速"],
+ ["Brake now · keep the fuel reserve","Тормози · сохрани запас топлива","立即制动 · 留足备用燃料","Frena ya · guarda la reserva","Freie agora · poupe a reserva","今すぐ減速 · 予備燃料を確保"],
+ ["Low fuel · use normal thrust to 33","Мало топлива · долети до 33 на обычной тяге","燃料不足 · 用常速飞往33号坪","Poco combustible · sigue a la 33 a velocidad normal","Pouco combustível · siga até a 33 com propulsão normal","燃料不足 · 33番まで通常推力で"],
+ ["Brake · turn back to pad 33","Тормози и поверни к площадке 33","制动后转向33号坪","Frena y vuelve a la pista 33","Freie e volte à plataforma 33","減速して33番に向き直ろう"],
+ ["Another approach · autopilot to 33","Повторный заход · автопилот к 33","重新进场 · 自动飞往33号坪","Otro intento · piloto automático a la 33","Nova aproximação · piloto automático até a 33","再進入 · 33番へ自動操縦"],
+ ["Turn back to the pad 33 marker","Развернись к метке площадки 33","转向33号坪标记","Vira hacia la marca de la pista 33","Vire para a marca da plataforma 33","33番のマーカーに向き直ろう"],
+ ["Follow the pad 33 marker · %d m","К метке площадки 33 · %d м","跟随33号坪标记 · %d 米","Sigue la marca de la pista 33 · %d m","Siga a marca da plataforma 33 · %d m","33番のマーカーへ · %d m"],
+ ["Pad 33 · choose landing aid\nManual ≤8 m · height ≤9 m · ≤2.5 m/s","Площадка 33 · выбери посадку\nВручную ≤8 м · высота ≤9 м · ≤2,5 м/с","33号坪 · 选择着陆方式\n手动 偏差≤8米 · 高≤9米 · ≤2.5米/秒","Pista 33 · elige aterrizaje\nManual ≤8 m · altura ≤9 m · ≤2,5 m/s","Plataforma 33 · escolha o pouso\nManual ≤8 m · altura ≤9 m · ≤2,5 m/s","33番 · 着陸方法を選択\n手動 ずれ≤8 m · 高さ≤9 m · ≤2.5 m/s"],
+ ["%s · align all four feet","%s · совмести все четыре опоры","%s · 对齐四个支脚","%s · alinea los cuatro apoyos","%s · alinhe os quatro apoios","%s · 4本の脚を合わせよう"],
+ ["Autopilot · brakes at %d m","Автопилот · торможение за %d м","自动驾驶 · 距目标 %d 米时制动","Piloto automático · frena a %d m","Piloto automático · freia a %d m","自動操縦 · %d m手前で減速"],
+ ["Autopilot · slowing for pad 33","Автопилот тормозит у площадки 33","自动驾驶 · 正在向33号坪减速","Piloto automático · frenando para la 33","Piloto automático · freando para a 33","自動操縦 · 33番へ減速中"],
+ ["Exit cruise","Выключить круиз","退出巡航","Salir del crucero","Sair do cruzeiro","巡航を解除"],
+ ["Cruise ends at 850 m. Request a pad there.","За 850 м круиз выключится. Тогда запроси площадку.","距站点850米时自动退出巡航，再申请停机坪。","El crucero termina a 850 m. Pide pista entonces.","O cruzeiro termina a 850 m. Peça uma plataforma.","850 m手前で巡航が解除されたら着陸を申請しよう。"],
+ ["To radio range · cruise ≈%s · normal ≈%s","До зоны связи · круиз ≈%s · тягой ≈%s","进入通信范围 · 巡航约%s · 常速约%s","Hasta tener señal · crucero ≈%s · normal ≈%s","Até o alcance do rádio · cruzeiro ≈%s · normal ≈%s","通信圏まで · 巡航 約%s · 通常 約%s"],
+ ["No fuel used in practice. Request a pad at 850 m.","В тренажёре топливо не тратится. Запроси площадку за 850 м.","模拟训练不耗油。距站点850米时申请停机坪。","El simulador no gasta combustible. Pide pista a 850 m.","O simulador não gasta combustível. Peça uma plataforma a 850 m.","訓練では燃料不要。残り850 mで着陸を申請しよう。"],
+ ["%s exits cruise. Brake for the station at 850 m.","%s выключает круиз. За 850 м тормози у станции.","按 %s 退出巡航，距站点850米时制动。","%s desactiva el crucero. Frena a 850 m de la estación.","%s sai do cruzeiro. Freie a 850 m da estação.","%sで巡航を解除。ステーションの850 m手前で減速しよう。"]
+]

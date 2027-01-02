@@ -2,17 +2,22 @@
 extends "salvage_plate.gd"
 ## The station bench, dock service and cargo entry all open this card.
 const F=preload("foundry.gd")
+const Lang=preload("game_language.gd")
+const Devices=preload("device_slots.gd")
 var count:int
 var output:String
 var progress:float
 var amount:int
 var price:int
 
+static func words(key:String) -> String:
+ return Lang.t(key,"field-day" if key==Devices.HINT else "foundry")
+
 static func cargo(pc) -> void:
  pc.action.show()
  pc.action.disabled=pc.ship.crew.bridge.guest or pc.visiting() or pc.ship.flight.remote_helm
- pc.action.text="Open foundry" if F.available(pc) else "Find shipyard"
- pc.notice.text="Hull scrap stays aboard this ship."
+ pc.action.text=words("Open foundry") if F.available(pc) else words("Find shipyard")
+ pc.notice.text=words("Hull scrap stays aboard this ship.")
 
 static func locate(pc) -> void:
  if F.available(pc):
@@ -25,11 +30,14 @@ static func locate(pc) -> void:
   if not a.world.is_yard(site):continue
   if destination<0 or a.CATALOG[site].sector==a.sector:destination=site
   if a.CATALOG[site].sector==a.sector:break
- pc.notice.text=a.reply if destination>=0 and a.navigate_to(destination) else "Route unavailable."
+ pc.notice.text=a.reply if destination>=0 and a.navigate_to(destination) else words("Route unavailable.")
 
 static func display(pc) -> void:
+ pc.parts_offer={}
+ pc.parts_button.hide()
+ pc.action.disabled=true
  if not F.available(pc):
-  pc.confirmation.clear();pc.notice.text="Dock your ship here to recycle.";return
+  pc.confirmation.clear();pc.notice.text=words("Dock your ship here to recycle.");return
  var w=pc.ship.flight.avionics.world
  var site:int=pc.freight_port()
  var port:Dictionary=w.ports[str(site)]
@@ -44,39 +52,41 @@ static func display(pc) -> void:
  var sell:=F.offer(pc,"parts")
  view.price=sell.get("cr",0)
  pc.figures.text="%s    /    %s"%[w.R.CONTACTS[site].name,F.status(port,w.now)]
- pc.description.text="Sell two plates to supply the yard or cast a spare for the Kite. Melting takes %d s."%F.Yard.MELT_TIME
- pc.action.disabled=true
+ pc.description.text=words("Two plates make one spare in %d s.")%F.Yard.MELT_TIME
+ if view.price>0:pc.description.text+=" "+words("The yard offers %d cr for the pair.")%view.price
  if not m.is_empty():
   view.progress=clampf(1.-float(m.due-w.now)/F.Yard.MELT_TIME,0.,1.)
   pc.confirmation.clear()
   if m.kind=="spare":
-   pc.description.text="Your drive spares stay here until collection. You can leave and return in any of your ships."
+   pc.description.text=words("Your spare will be waiting here.")
+   pc.notice.text=pc.description.text
    if m.due<=w.now:
     var pickup:=F.offer(pc,"collect")
-    pc.action.show();pc.action.text="Collect drive spares";pc.action.disabled=pickup.has("reason")
-    pc.notice.text=pickup.get("reason","Collect into the current ship’s hold.")
+    pc.action.show();pc.action.text=words("Collect drive spares");pc.action.disabled=pickup.has("reason")
+    pc.notice.text=words(pickup.get("reason","Collect into the current ship’s hold."))
   else:
-   pc.description.text="The yard has paid for the scrap and set aside two provisions. Four components will enter local freight stock."
-   pc.notice.text="No pickup needed. The yard completes the order while you travel."
+   pc.description.text=words("Paid. The yard will make four components.")
+   pc.notice.text=words("The crew will finish the batch while you're away.")
   return
  var own:=F.offer(pc,"spare")
  pc.action.show();pc.action.disabled=own.has("reason")
- pc.action.text="Cast spare · 2 scrap"
- pc.notice.text=own.get("reason",sell.get("reason","Local campaign   ·   One mould at a time"))
- if not sell.has("reason"):pc.offer_parts(sell,"Sell 2 scrap · +%d cr"%view.price)
+ pc.action.text=words("Cast spare · 2 scrap")
+ pc.notice.text=words(own.get("reason",sell.get("reason","One mould at a time.")))
+ if not sell.has("reason"):pc.offer_parts(sell,words("Sell 2 scrap · +%d cr")%view.price)
  if pc.confirmation.has("yard"):
-  if pc.confirmation.yard!=sell:
-   pc.confirmation.clear();pc.notice.text="Order changed · Check price again."
+  if not sell.has("cr") or pc.confirmation.yard!=sell:
+   pc.confirmation.clear();pc.notice.text=words("Order changed · Check price again.")
   else:
    pc.parts_button.hide();pc.notice.size.x=800
-   pc.notice.text="Sell two plates for component production? You keep the credits."
-   pc.action.text="Confirm sale · +%d cr"%view.price
+   pc.notice.text=words("Sell both plates to the yard?")
+   pc.action.disabled=false
+   pc.action.text=words("Confirm sale · +%d cr")%view.price
  elif pc.confirmation.has("cast"):
-  if pc.confirmation.cast!=own:pc.confirmation.clear()
+  if own.has("reason") or pc.confirmation.cast!=own:pc.confirmation.clear()
   else:
    pc.parts_button.hide();pc.notice.size.x=800
-   pc.notice.text="Use two plates and collect the spare here after %d s?"%F.Yard.MELT_TIME
-   pc.action.text="Confirm casting"
+   pc.notice.text=words("Use both plates? Collect the spare here in %d s.")%F.Yard.MELT_TIME
+   pc.action.text=words("Confirm casting")
 
 static func activate(pc) -> void:
  if not F.available(pc):return
@@ -85,14 +95,18 @@ static func activate(pc) -> void:
  if quote.is_empty():
   if port.has("melt"):quote=F.offer(pc,"collect")
   else:
-   pc.confirmation={"cast":F.offer(pc,"spare")}
+   var own:=F.offer(pc,"spare")
+   if not own.has("reason"):pc.confirmation={"cast":own}
    pc.draw_selection();return
  var result:=F.commit(pc,quote)
  pc.confirmation.clear()
- pc.draw_selection();pc.notice.text=result
+ pc.draw_selection();pc.notice.text=words(result)
 
 func caption(x:int,y:int,label:String,tint:Color) -> void:
- draw_string(get_theme_default_font(),Vector2(x-99,y),label,HORIZONTAL_ALIGNMENT_CENTER,198,19,tint)
+ var font:=Lang.font_for(Lang.current())
+ var px:=19
+ while px>14 and font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>180.:px-=1
+ draw_string(font,Vector2(x-90,y),label,HORIZONTAL_ALIGNMENT_CENTER,180,px,tint)
 
 func _draw() -> void:
  var pending:=output!=""
@@ -109,12 +123,12 @@ func _draw() -> void:
  icon("spares",Vector2(5.*width/6.,47),36)
  icon("hull_scrap",Vector2(width*.5,47),38)
  Deck.Icons.draw(self,"modules",Vector2(width/6.,47),49,b)
- caption(5.*width/6.,101,"Drive spares ×1",a)
- caption(5.*width/6.,129,"Your ship",a)
- caption(width*.5,101,"Hull scrap ×%d"%amount,Deck.INK)
- caption(width*.5,129,"%d aboard"%count,Deck.AQUA if count>=amount else Deck.GOLD)
- caption(width/6.,101,"Components ×4",b)
- caption(width/6.,129,"Yard stock" if not price else "+%d local cr"%price,b)
+ caption(5.*width/6.,101,words("Drive spares ×1"),a)
+ caption(5.*width/6.,129,words("Your ship"),a)
+ caption(width*.5,101,words("Hull scrap ×%d")%amount,Deck.INK)
+ caption(width*.5,129,words("%d aboard")%count,Deck.AQUA if count>=amount else Deck.GOLD)
+ caption(width/6.,101,words("Components ×4"),b)
+ caption(width/6.,129,words("Yard stock") if not price else words("+%d local cr")%price,b)
  if pending:
   draw_rect(Rect2(0,155,width,4),Color(left,.18))
   draw_rect(Rect2(0,155,width*progress,4),left)

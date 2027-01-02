@@ -6,6 +6,7 @@ const Hardware=preload("instrument_hardware.gd")
 const Instrument=preload("repair_instrument.gd")
 const YardParts=preload("res://scripts/yard_catalog.gd")
 const Rescue=preload("siskin/rescue.gd")
+const Words=preload("eva_words.gd")
 var e
 func _process(_dt:float) -> void:
  e=home.eva
@@ -17,37 +18,38 @@ func locker() -> void:
  frame.set_corner_radius_all(24);frame.border_color=LINE;frame.set_border_width_all(2)
  draw_style_box(frame,Rect2(42,128,394,358))
  Icons.draw(self,"wardrobe",Vector2(90,179),32,JADE)
- label(Vector2(122,186),"AIRLOCK    /    EVA",20,JADE)
- label(Vector2(76,257),e.Suit.STYLES[e.style],46)
+ glass_line(Vector2(122,186),Words.t("AIRLOCK    /    EVA"),20,JADE,288.,HORIZONTAL_ALIGNMENT_LEFT)
+ glass_line(Vector2(76,257),Rescue.t(e.Suit.STYLES[e.style]),46,INK,225.,HORIZONTAL_ALIGNMENT_LEFT)
  label(Vector2(317,251),"0%d   /   02"%(e.style+1),19,ICE)
  for i in 2:
   draw_line(Vector2(76+i*165,284),Vector2(229+i*165,284),JADE if i==e.style else LINE,4,true)
  for i in 3:
   var y:=327.+i*43
   Icons.draw(self,["user","ship","work"][i],Vector2(89,y-6),24,JADE)
-  label(Vector2(117,y),["Pressure helmet","Twin flight pack","Repair tool"][i],20)
- label(Vector2(76,458),e.message if e.message_time>0 else "Quick change   ·   For this spacewalk",17,ALERT if e.message_time>0 else ICE)
+  var line:=Words.L.t("Repair tool","signal-tales") if i==2 else Words.t(["Pressure helmet","Twin flight pack"][i])
+  glass_line(Vector2(117,y),line,20,INK,293.,HORIZONTAL_ALIGNMENT_LEFT)
+ glass_line(Vector2(76,458),e.message if e.message_time>0 else Words.t("Quick change   ·   For this spacewalk"),17,ALERT if e.message_time>0 else ICE,335.,HORIZONTAL_ALIGNMENT_LEFT)
 
 func on_socket()->bool:
  return e.phase in [e.Phase.WORK,e.Phase.SPACE] and e.task.has("id") and not e.task.has("contract") and not e.task.has("siskin")
 
-func rescue_line(at:Vector2,line:String,px:int,tone:Color,width:float) -> void:
+func glass_line(at:Vector2,line:String,px:int,tone:Color,width:float,align:=HORIZONTAL_ALIGNMENT_CENTER) -> void:
  var font:=Rescue.L.font_for(Rescue.L.current())
  var span:=font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
  var fit:=mini(px,floori(px*width/maxf(1.,span)))
- draw_string(font,at,line,HORIZONTAL_ALIGNMENT_CENTER,width,maxi(1,fit),tone)
+ draw_string(font,at,line,align,width,maxi(1,fit),tone)
 
 func draw_tool(at:Vector2):
  var id:String=e.task.id
  var inside:bool=e.phase==e.Phase.WORK
  var target:int=int(home.flight.avionics.plant.FIELD_LIMIT) if inside else 100
- var title:String="Tool calibration" if e.calibrating else e.task.title
- var value:String="No wear" if e.calibrating else "%d%%   →   %d%%"%[floori(e.health(id)),target]
+ var title:=Words.t("Tool calibration") if e.calibrating else Words.part(e.task.title)
+ var value:String=Words.t("No wear") if e.calibrating else "%d%%   →   %d%%"%[floori(e.health(id)),target]
  var tone:=JADE if e.progress>0. else SUN
  Hardware.bezel(self,Rect2(at,Vector2(462,80)),16,Hardware.COPPER)
  Instrument.component(self,id,at+Vector2(44,40),24.,tone)
- label(at+Vector2(80,36),title,20,INK)
- label(at+Vector2(295,36),value,20,tone,HORIZONTAL_ALIGNMENT_RIGHT,145)
+ glass_line(at+Vector2(80,36),title,20,INK,210.,HORIZONTAL_ALIGNMENT_LEFT)
+ glass_line(at+Vector2(295,36),value,20,tone,145.,HORIZONTAL_ALIGNMENT_RIGHT)
  Hardware.meter(self,Rect2(at+Vector2(81,50),Vector2(290,10)),e.progress,20,JADE)
  label(at+Vector2(375,61),"%d%%"%floori(e.progress*100),17,JADE,HORIZONTAL_ALIGNMENT_RIGHT,65)
  var lens:Camera3D=get_viewport().get_camera_3d()
@@ -75,23 +77,27 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
  var vec:=Vector2(direction.x,-direction.y)
  if vec.length()<.001:vec=Vector2.DOWN
  var xy:Vector2=e.camera.unproject_position(pos) if direction.z<-.05 else size*.5+vec.normalized()*size.x
- var p:=xy.clamp(Vector2(66,108),size-Vector2(66,128))
+ var unit:=minf(size.x/1152.,size.y/648.)
+ # Reserve the entire glass rail, including optional second lines, before
+ # the marker is clamped. Keep the arrow together with its icon.
+ var second:bool=e.field.next_ready>0 or not e.field.detail.hint.is_empty()
+ var top:=maxf(108.,(112. if second else 72.)*unit+34.)
+ var p:=xy.clamp(Vector2(66,top),size-Vector2(66,128))
  # Do not draw the ship marker through a resource or over a working tool.
  if not site.has("gate") and absf(p.x-size.x*.425)<size.x*.15 and absf(p.y-size.y*.52)<size.y*.28:
   if site.has("sku") or e.task.has("sku") or e.task.has("id") or not e.approach.is_empty():return
  # Keep background contacts clear of the progress rail and active cue.
  # A doorway remains visible even when it needs to move above the rail.
- var unit:=minf(size.x/1152.,size.y/648.)
  var below:float=size.y-(info_height(unit)+(35 if on_socket() else 0))*unit
  if not e.task.is_empty() or not e.approach.is_empty() or e.message_time>0:
   if absf(p.x-size.x*.5)<231.*unit+56. and p.y+48.>below:
    if not site.has("gate"):return
-   p.y=maxf(108.,below-48.)
+   p.y=maxf(top,below-48.)
+ for prior in used:
+  if prior.distance_to(p)<60:return
  if xy!=p:
   var arrow:=(xy-p).normalized()
   draw_line(p+arrow*21,p+arrow*29,tint,3,true)
- for prior in used:
-  if prior.distance_to(p)<60:return
  used.append(p)
  draw_circle(p,18,GLASS);rim(p,18,tint,1.6)
  var symbol:="ore" if site.has("sku") else ("work" if site.has("id") else "ship")
@@ -101,14 +107,12 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
   tint=YardParts.COLORS[site.sku]
   if site.sku in YardParts.SALVAGE or site.sku=="spares":symbol="cargo"
  Icons.draw(self,symbol,p,21,tint)
- var title:=str(site.get("direction",""))+"%d m"%ceili(distance)
- if e.field.detail.rescue:title=str(site.get("direction",""))+Rescue.t("%d m")%ceili(distance)
+ var title:=str(site.get("direction",""))+Rescue.t("%d m")%ceili(distance)
  if site.has("sku") and distance>site.radius and Traits.value(Traits.current(home),"logistics","size_error",1.)<1.:
-  title="%.1f m"%(distance-site.radius)
+  title=Words.t("%.1f m")%(distance-site.radius)
  var half:=56 if site.has("direction") else 30
  draw_rect(Rect2(p+Vector2(-half,22),Vector2(half*2,21)),GLASS)
- if e.field.detail.rescue:rescue_line(p+Vector2(-half,38),title,15,tint,half*2)
- else:label(p+Vector2(-half,38),title,15,tint,HORIZONTAL_ALIGNMENT_CENTER,half*2)
+ glass_line(p+Vector2(-half,38),title,15,tint,half*2)
 
 # Show the NEXT traversable door, never a line through the wreck to the ship.
 func return_beacon() -> Dictionary:
@@ -120,9 +124,9 @@ func return_beacon() -> Dictionary:
   if field.detail.guide==field.exit_point and not field.detail.step.is_empty():return {}
   return {"at":field.exit_point,"gate":true,"direction":field.exit_label+"  "}
  if field.detail.contact>=0 and home.flight.avionics.world.orbital.ready():
-  return {"at":e.HATCH,"gate":true,"objective":"ship","direction":"Ship  "}
+  return {"at":e.HATCH,"gate":true,"objective":"ship","direction":Rescue.t("Ship")+"  "}
  if field.exit_point.is_finite() and field.detail.guide!=field.exit_point:
-  return {"at":field.exit_point,"gate":true,"direction":"Entry  "}
+  return {"at":field.exit_point,"gate":true,"direction":Rescue.t("Entry")+"  "}
  return {}
 
 func _draw() -> void:
@@ -156,34 +160,26 @@ func _draw() -> void:
   rail(dim.x-260,21,232,JADE)
   var tether:=[roundi(e.speed.length()),roundi(e.at.distance_to(e.HATCH)),int(e.LIMIT)]
   var hull:=[roundi(home.flight.avionics.hull),e.Suit.STYLES[e.style]]
-  if rescue:
-   rescue_line(Vector2(86,51),Rescue.t("EVA    %d m/s     ·     %d / %d m")%tether,18,INK,235.)
-   hull[1]=Rescue.t(hull[1])
-   rescue_line(Vector2(dim.x-238,51),Rescue.t("Hull   %d%%    /    %s")%hull,19,JADE,190.)
-  else:
-   label(Vector2(86,51),"EVA    %d m/s     ·     %d / %d m"%tether,18)
-   label(Vector2(dim.x-238,51),"Hull   %d%%    /    %s"%hull,19,JADE)
+  glass_line(Vector2(86,51),Rescue.t("EVA    %d m/s     ·     %d / %d m")%tether,18,INK,235.)
+  hull[1]=Rescue.t(hull[1])
+  glass_line(Vector2(dim.x-238,51),Rescue.t("Hull   %d%%    /    %s")%hull,19,JADE,190.)
  if e.phase==e.Phase.SPACE and not e.field.zone.is_empty():
   var zone=e.field.zone
-  var title:String=zone.name+"   /   "+(e.field.room if e.field.room!="" else ("Entry" if zone.kind=="wreck" else zone.plan.seams))
+  var title:String=zone.name+"   /   "+(e.field.room if e.field.room!="" else (Rescue.t("Entry") if zone.kind=="wreck" else Words.seams(zone.plan)))
   rail(dim.x*.5-214,21,428,SUN)
-  if rescue:
-   if e.field.room=="":title=zone.name+"   /   "+Rescue.t("Entry")
-   rescue_line(Vector2(dim.x*.5-202,51),title,18,SUN,404)
-  else:label(Vector2(dim.x*.5-202,51),title,18,SUN,HORIZONTAL_ALIGNMENT_CENTER,404)
+  glass_line(Vector2(dim.x*.5-202,51),title,18,SUN,404)
   if e.field.detail.hint!="":
    var hint_at:=Vector2(dim.x*.5-209,73)
    draw_rect(Rect2(hint_at,Vector2(418,31)),GLASS)
-   if rescue:rescue_line(hint_at+Vector2(4,21),e.field.detail.hint,17,ALERT if rescue.warning!="" else JADE,410)
-   else:label(hint_at+Vector2(4,21),e.field.detail.hint,17,JADE,HORIZONTAL_ALIGNMENT_CENTER,410)
+   glass_line(hint_at+Vector2(4,21),e.field.detail.hint,17,ALERT if rescue and rescue.warning!="" else JADE,410)
   if e.field.next_ready>0:
    var wait:int=e.field.next_ready
    var at:=Vector2(dim.x-246,99)
    draw_rect(Rect2(at-Vector2(8,21),Vector2(201,29)),GLASS)
-   label(at,"Next cache   %d:%02d"%[floori(wait/60.),wait%60],17,ICE)
+   glass_line(at,Words.t("Next cache   %d:%02d")%[floori(wait/60.),wait%60],17,ICE,185.)
  var caption:=""
  var color:=JADE
- if e.phase==e.Phase.REEL:caption=Rescue.t("Returning to airlock") if rescue else "Returning to airlock"
+ if e.phase==e.Phase.REEL:caption=Rescue.t("Returning to airlock")
  elif e.message_time>0 and e.progress<=0.:caption=e.message
  elif e.task.has("siskin"):
   color=SUN
@@ -196,15 +192,12 @@ func _draw() -> void:
  elif e.task.has("sku"):caption=home.store.drift.destination(home,e.task)
  elif not e.approach.is_empty() and e.task.is_empty():
   var target:Dictionary=e.approach
-  var title:String=home.store.drift.GOODS[target.sku][0] if target.has("sku") else target.title
+  var title:String=Words.item(home.store.drift.GOODS[target.sku][0]) if target.has("sku") else target.title
   var remaining:float=e.at.distance_to(target.at)-target.radius-e.REACH
-  caption=title+"   ·   Move %.1f m closer"%maxf(.1,remaining)
-  if target.has("siskin"):caption=Rescue.t("%s · %.1f m closer")%[title,maxf(.1,remaining)]
+  caption=Rescue.t("%s · %.1f m closer")%[title,maxf(.1,remaining)]
   color=ICE
  if caption!="":
   var p:=Vector2(dim.x*.5-231,dim.y-info_height(unit))
   rail(p.x,p.y,462,color)
-  if rescue or caption in [Rescue.t("Short tether · Park nearer Siskin"),Rescue.t("Hail Siskin for a position fix")]:
-   rescue_line(p+Vector2(12,30),caption,20,color,438)
-  else:label(p+Vector2(12,30),caption,20,color,HORIZONTAL_ALIGNMENT_CENTER,438)
+  glass_line(p+Vector2(12,30),caption,20,color,438)
   if e.progress>0.:draw_line(p+Vector2(14,44),p+Vector2(14+434*e.progress,44),JADE,6,true)

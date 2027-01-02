@@ -9,6 +9,9 @@ const Wallet = preload("../credit_wallet.gd")
 
 const LIMIT := 2_147_483_647 # Regional ledger limit, exact on a JSON round trip.
 const VERSION := 1
+# V2 is a commissioned move. Same route, same total. The operator of
+# the towing ship now earns the ship rate. Former pilot-only slips stay V1.
+const COMMISSION := 2
 # Packed agreement. All fields before TOTAL are pricing inputs.
 enum Slip { VERSION, SITE, KIND, LINKS, BURN, JUMP, TANK, PRICE, RISK, VALUE, COLLECT, TOTAL, SIZE }
 const KINDS := ["kit", "charter", "escort", "freight"]
@@ -129,7 +132,8 @@ static func quote(book, avionics, id: int, kind: String, terms := {}) -> Diction
 		return {}
 	var links := Needs.links(book, id)
 	var burn := roundi(avionics.cruise_burn(1.) * 1000.)
-	var inputs := [VERSION, id, kind, links, burn, int(avionics.JUMP_COST), int(avionics.TANK),
+	var version := COMMISSION if kind == "escort" else VERSION
+	var inputs := [version, id, kind, links, burn, int(avionics.JUMP_COST), int(avionics.TANK),
 			int(tank), int(terms.get("risk", 0)), goods, route.collect]
 	return _calculate(route, inputs)
 
@@ -168,7 +172,7 @@ static func _calculate(route: Dictionary, inputs: Array) -> Dictionary:
 	var captain := kind in ["escort", "freight"]
 	var fee := total - covered
 	var expenses: int = parts.loading + fuel - covered
-	return {"version": VERSION, "site": inputs[Slip.SITE], "kind": kind, "route": route, "parts": parts,
+	return {"version": inputs[Slip.VERSION], "site": inputs[Slip.SITE], "kind": kind, "route": route, "parts": parts,
 			"goods_value": inputs[Slip.VALUE], "total": total, "prepaid": covered, "fee": fee,
 			"expenses": expenses, "net": fee - expenses, "payer": "organisation" if captain else "captain",
 			"charge": 0 if captain else total, "pay": fee if captain else 0, "inputs": inputs}
@@ -216,8 +220,7 @@ static func agree(book, avionics, id: int, kind: String, shown: Dictionary, budg
 	return now.inputs + [now.total]
 
 
-# Replay only the agreed v1 inputs. A change in traffic, fitting or fuel
-# tariff must not silently change a signed price. Keep v1 when adding v2.
+# Replay the terms as signed, including who supplied the towing ship.
 static func read(book, id: int, kind: String, slip: Variant, agreed_risk: Variant = 0) -> Dictionary:
 	if book == null or not slip is Array or slip.size() != Slip.SIZE or not _amount(agreed_risk):
 		return {}
@@ -231,7 +234,9 @@ static func read(book, id: int, kind: String, slip: Variant, agreed_risk: Varian
 			inputs.append(int(slip[i]))
 		else:
 			return {}
-	if inputs[Slip.VERSION] != VERSION or inputs[Slip.SITE] != id:
+	if inputs[Slip.SITE] != id:
+		return {}
+	if inputs[Slip.VERSION] != VERSION and (inputs[Slip.VERSION] != COMMISSION or kind != "escort"):
 		return {}
 	if inputs[Slip.LINKS] >= 128 or not _amount(slip[Slip.TOTAL]):
 		return {}
